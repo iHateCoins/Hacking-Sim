@@ -1,0 +1,247 @@
+// Desktop apps. Each app: { id, title, glyph, size:[w,h], mount(body, win, wm), refresh?(win), onOpen?(win) }
+// `os` (from main.js) gives: g (current Game), term, wm, quiet(cmd, args) -> lines, refresh()
+
+import { el } from './wm.js';
+import { getNode, canRead, canWrite, parentOf } from './fs.js';
+import * as D from './data.js';
+
+const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
+export const GLYPHS = {
+  terminal: svg('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h8"/>', '#7ee787'),
+  files: svg('<path d="M3 9a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', '#e3b341'),
+  notepad: svg('<path d="M8 4h12l6 6v18H8z"/><path d="M20 4v6h6M12 16h10M12 20h10M12 24h6"/>', '#c9d1d9'),
+  mail: svg('<rect x="3" y="7" width="26" height="18" rx="2"/><path d="M3 9l13 9 13-9"/>', '#79c0ff'),
+  jobs: svg('<rect x="3" y="10" width="26" height="16" rx="2"/><path d="M11 10V7h10v3M3 16h26"/>', '#d2a8ff'),
+  shop: svg('<path d="M6 10h20l-2 16H8z"/><path d="M11 13V8a5 5 0 0 1 10 0v5"/>', '#ffa657'),
+  exploits: svg('<ellipse cx="16" cy="18" rx="6" ry="8"/><path d="M16 10v16M10 14l-5-3M22 14l5-3M10 20H4M22 20h6M11 25l-4 3M21 25l4 3M13 9l-2-4M19 9l2-4"/>', '#ff7b72'),
+};
+
+function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
+function btn(text, fn, cls = 'btn') { const b = el('button', cls, text); b.addEventListener('click', fn); return b; }
+
+export function makeApps(os) {
+  // ---------------- Terminal ----------------
+  const terminal = {
+    id: 'terminal', title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460],
+    mount(body) { body.classList.add('term-body'); body.append(os.termEl); },
+    onFocus() { setTimeout(() => os.term.focus(), 0); },
+  };
+
+  // ---------------- Files ----------------
+  const files = {
+    id: 'files', title: 'Files', glyph: GLYPHS.files, size: [520, 400],
+    mount(body) {
+      this.body = body;
+      body.classList.add('app');
+      this.bar = el('div', 'toolbar');
+      this.list = el('div', 'list files-list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.bar, this.list, this.foot);
+    },
+    onOpen() { this.m = null; this.refresh(); },
+    refresh() {
+      const g = os.g, s = g.sess;
+      if (this.m !== s.m || this.user !== s.user) { this.m = s.m; this.user = s.user; this.path = s.cwd; }
+      const n = getNode(s.m.fs, this.path);
+      if (!n || n.t !== 'd' || !canRead(n, s.user)) this.path = '/';
+      const node = getNode(s.m.fs, this.path);
+      this.bar.textContent = '';
+      this.bar.append(
+        btn('Up', () => { this.path = parentOf(this.path)[0] || '/'; this.refresh(); }),
+        btn('Home', () => { this.path = s.user === 'root' ? '/root' : `/home/${s.user}`; this.refresh(); }),
+        el('span', 'path', this.path),
+      );
+      this.list.textContent = '';
+      const names = Object.keys(node.c).sort((a, b) => (node.c[b].t === 'd') - (node.c[a].t === 'd') || a.localeCompare(b));
+      if (!names.length) this.list.append(el('div', 'empty', 'Empty folder'));
+      for (const k of names) {
+        const c = node.c[k];
+        const ok = canRead(c, s.user);
+        const it = el('button', 'item' + (ok ? '' : ' locked'));
+        it.innerHTML = c.t === 'd' ? GLYPHS.files : GLYPHS.notepad;
+        it.append(el('span', 'name', k), el('span', 'meta', ok ? c.o : 'locked'));
+        it.addEventListener('click', () => {
+          const p = (this.path === '/' ? '' : this.path) + '/' + k;
+          if (!ok) { this.foot.textContent = `${k}: permission denied`; return; }
+          if (c.t === 'd') { this.path = p; this.refresh(); }
+          else os.openFile(p);
+        });
+        this.list.append(it);
+      }
+      this.foot.textContent = `${s.m.host} (${s.local ? 'local' : s.m.lan}) as ${s.user}${s.kind === 'file' ? ', file access' : ''}`;
+      os.wm.setTitle('files', `Files - ${s.m.host}`);
+    },
+  };
+
+  // ---------------- Notepad ----------------
+  const notepad = {
+    id: 'notepad', title: 'Notepad', glyph: GLYPHS.notepad, size: [500, 380],
+    mount(body) {
+      body.classList.add('app');
+      this.bar = el('div', 'toolbar');
+      this.text = el('textarea', 'note');
+      this.text.spellcheck = false;
+      this.foot = el('div', 'foot dim', 'Open a file from Files.');
+      this.save = btn('Save', () => this.write());
+      this.pathEl = el('span', 'path', 'untitled');
+      this.bar.append(this.save, this.pathEl);
+      body.append(this.bar, this.text, this.foot);
+      this.text.addEventListener('input', () => { this.dirty = true; this.foot.textContent = 'Unsaved changes'; });
+    },
+    load(path) {
+      const g = os.g, s = g.sess;
+      const n = getNode(s.m.fs, path);
+      this.doc = { m: s.m, user: s.user, path, kind: s.kind };
+      this.pathEl.textContent = `${s.m.host}:${path}`;
+      this.text.value = n.x ? '(binary file)' : n.c;
+      const editable = !n.x && s.kind === 'shell' && canWrite(n, s.user);
+      this.text.readOnly = !editable;
+      this.save.disabled = !editable;
+      this.dirty = false;
+      this.foot.textContent = editable ? 'Editable' : 'Read-only';
+      os.wm.setTitle('notepad', `Notepad - ${parentOf(path)[1]}`);
+    },
+    write() {
+      const d = this.doc;
+      if (!d) return;
+      const g = os.g;
+      if (!g.sessions.some(s => s.m === d.m && s.user === d.user)) { this.foot.textContent = 'Connection to that machine is closed.'; return; }
+      const n = getNode(d.m.fs, d.path);
+      if (!n) { this.foot.textContent = 'File no longer exists.'; return; }
+      n.c = this.text.value;
+      this.dirty = false;
+      this.foot.textContent = 'Saved';
+      g.save();
+      os.refresh();
+    },
+  };
+
+  // ---------------- Mail ----------------
+  const mail = {
+    id: 'mail', title: 'Mail', glyph: GLYPHS.mail, size: [560, 400],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.mail.length) this.list.append(el('div', 'empty', 'Inbox empty'));
+      for (const m of g.s.mail) {
+        const it = el('button', 'item mail-item' + (m.read ? '' : ' unread') + (m.id === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', m.subject), el('span', 'meta', m.from));
+        it.addEventListener('click', () => { this.sel = m.id; m.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      }
+      const m = g.s.mail.find(x => x.id === this.sel);
+      this.view.textContent = '';
+      if (!m) { this.view.append(el('div', 'empty', 'Select a message')); return; }
+      this.view.append(el('div', 'subj', m.subject), el('div', 'dim', `From ${m.from}, ${m.t}`), el('div', 'msg', m.body));
+    },
+  };
+
+  // ---------------- Jobs ----------------
+  const jobs = {
+    id: 'jobs', title: 'Contracts', glyph: GLYPHS.jobs, size: [540, 440],
+    mount(body) {
+      body.classList.add('app');
+      this.list = el('div', 'list cards');
+      this.foot = el('div', 'foot dim');
+      body.append(this.list, this.foot);
+    },
+    say(lines) { const l = lines[0]; if (l) { this.foot.textContent = l.t; this.foot.className = 'foot ' + (l.c || 'dim'); } },
+    card(j, active) {
+      const c = el('div', 'card' + (active ? ' active' : ''));
+      c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', '$' + j.reward)));
+      c.append(el('div', 'dim', `${j.where} · ${j.netType} · security ${j.sec}/5`));
+      c.append(el('div', 'desc', j.desc));
+      const act = el('div', 'actions');
+      if (active) {
+        if (j.type === 'creds') {
+          const inp = el('input', 'field');
+          inp.placeholder = 'password';
+          inp.autocapitalize = 'off';
+          act.append(inp, btn('Submit', () => { this.say(os.quiet('submit', [String(j.id), inp.value.trim()])); os.refresh(); }));
+        }
+        act.append(btn('Drop', () => { this.say(os.quiet('jobs', ['drop', String(j.id)])); os.refresh(); }, 'btn ghost'));
+      } else {
+        act.append(btn('Accept', () => { this.say(os.quiet('jobs', ['accept', String(j.id)])); os.refresh(); }));
+      }
+      c.append(act);
+      return c;
+    },
+    refresh() {
+      const J = os.g.s.jobs;
+      const focusId = document.activeElement && this.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+      if (focusId) return; // don't wipe a password being typed
+      this.list.textContent = '';
+      this.list.append(el('div', 'section', `Active (${J.active.length}/3)`));
+      if (!J.active.length) this.list.append(el('div', 'empty', 'No active contracts'));
+      J.active.forEach(j => this.list.append(this.card(j, true)));
+      this.list.append(el('div', 'section', 'Open'));
+      J.open.forEach(j => this.list.append(this.card(j, false)));
+    },
+  };
+
+  // ---------------- Shop ----------------
+  const shop = {
+    id: 'shop', title: 'Shop', glyph: GLYPHS.shop, size: [480, 420],
+    mount(body) {
+      body.classList.add('app');
+      this.list = el('div', 'list cards');
+      this.foot = el('div', 'foot dim');
+      body.append(this.list, this.foot);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      this.list.append(el('div', 'section', `Balance $${g.p.money}`));
+      for (const it of D.SHOP_ITEMS) {
+        const owned = g.hasItem(it.id);
+        const c = el('div', 'card' + (owned ? ' owned' : ''));
+        c.append(row('card-head', el('span', 'card-title', it.name), el('span', 'reward', '$' + it.price)));
+        c.append(el('div', 'desc', it.desc));
+        const b = btn(owned ? 'Installed' : 'Buy', () => {
+          const lines = os.quiet('shop', ['buy', it.id]);
+          const l = lines[lines.length - 1];
+          if (l) { this.foot.textContent = l.t; this.foot.className = 'foot ' + (l.c || ''); }
+          os.refresh();
+        });
+        b.disabled = owned || g.p.money < it.price;
+        c.append(row('actions', b));
+        this.list.append(c);
+      }
+    },
+  };
+
+  // ---------------- Exploit notes ----------------
+  const exploits = {
+    id: 'exploits', title: 'Exploit DB', glyph: GLYPHS.exploits, size: [500, 380],
+    mount(body) {
+      body.classList.add('app');
+      this.list = el('div', 'list');
+      body.append(this.list);
+    },
+    refresh() {
+      const db = os.g.p.db;
+      this.list.textContent = '';
+      const keys = Object.keys(db).sort();
+      if (!keys.length) { this.list.append(el('div', 'empty', 'Nothing yet. Scan something and it shows up here.')); return; }
+      for (const k of keys) {
+        const [lib, ver] = k.split('@');
+        this.list.append(row('db-head', el('span', 'card-title', lib), el('span', 'dim', ver)));
+        if (!db[k].length) this.list.append(el('div', 'db-row dim', 'no holes'));
+        for (const v of db[k]) {
+          this.list.append(row('db-row', el('span', 'mono hi', v.addr), el('span', 'mono', v.key), el('span', v.result ? 'ok' : 'dim', v.result || 'untested')));
+        }
+      }
+    },
+  };
+
+  const all = [terminal, files, notepad, mail, jobs, shop, exploits];
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}

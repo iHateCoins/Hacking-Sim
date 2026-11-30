@@ -2,14 +2,42 @@ import { Terminal, parse } from './terminal.js';
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
+import { WindowManager } from './wm.js';
+import { makeApps } from './apps.js';
 
 const $ = id => document.getElementById(id);
 const term = new Terminal({ out: $('out'), input: $('cmd'), prompt: $('prompt'), screen: $('screen') });
 let g = null;
 let mode = 'boot';
 
-function refresh() {
-  if (!g) return;
+const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
+const os = {
+  get g() { return mode === 'play' ? g : null; },
+  term, wm, termEl: $('termwrap'),
+  refresh: () => refresh(),
+  // Run a command without echoing in the terminal; used by app buttons.
+  quiet(name, args) {
+    const lines = [];
+    if (!g || mode !== 'play') return lines;
+    const ctx = makeCtx();
+    ctx.out = (t, c) => lines.push({ t, c });
+    COMMANDS[name].run(ctx, args);
+    g.checkJobs();
+    g.save();
+    return lines;
+  },
+  openFile(path) {
+    const win = wm.open('notepad');
+    win.app.load(path);
+  },
+};
+for (const app of makeApps(os)) wm.register(app);
+wm.open('terminal');
+$('showdesk').addEventListener('click', () => wm.showDesktop());
+
+// Cheap: status bar and meters, every tick.
+function status() {
+  if (!g || mode !== 'play') return;
   term.setPrompt(g.prompt());
   $('s-ip').textContent = g.p.ip;
   $('s-money').textContent = '$' + g.p.money;
@@ -22,9 +50,18 @@ function refresh() {
   $('s-trace-n').textContent = Math.floor(g.trace) + '%';
   const u = g.unread();
   $('s-mail').textContent = u ? `${u} new` : 'none';
-  $('mail').classList.toggle('new', u > 0);
-  $('s-chain').textContent = g.sessions.map(s => s.m.host).join(' > ');
-  $('title').textContent = `Terminal - ${g.sess.user}@${g.sess.m.host}`;
+  $('mailstat').classList.toggle('new', u > 0);
+  const mi = document.querySelector('.icon[data-app="mail"]');
+  if (mi) mi.dataset.badge = u || '';
+  if (wm.wins.mail) wm.wins.mail.badge = u || '';
+  $('s-chain').textContent = g.remote ? g.sessions.map(s => s.m.host).join(' > ') : '';
+  wm.setTitle('terminal', `Terminal - ${g.sess.user}@${g.sess.m.host}`);
+}
+
+// After anything that changes game state: status plus every open app.
+function refresh() {
+  status();
+  if (g && mode === 'play') wm.refresh();
 }
 
 function makeCtx() {
@@ -79,6 +116,7 @@ function chooseHandle(line) {
   g.save();
   mode = 'play';
   welcome(true);
+  wm.refresh();
 }
 
 function welcome(fresh) {
@@ -97,10 +135,11 @@ function hook() {
 async function start(reset) {
   term.clear();
   g = null;
+  mode = 'boot';
   const boot = ['GreyOS 4.2 (tty1)', 'mounting /dev/sda1 ... ok', 'loading kernel_module.so ... ok', 'starting network ... ok'];
   for (const l of boot) { term.out(l, 'dim'); if (!reset) await new Promise(r => setTimeout(r, 120)); }
   g = reset ? null : Game.load();
-  if (g) { hook(); mode = 'play'; welcome(false); return; }
+  if (g) { hook(); mode = 'play'; welcome(false); wm.restore(['terminal']); return; }
   mode = 'handle';
   term.out('');
   term.out('No profile found.', 'warn');
@@ -129,7 +168,8 @@ setInterval(() => {
   const now = performance.now();
   const dt = (now - last) / 1000;
   last = now;
-  if (g && mode === 'play') { g.tick(dt); refresh(); }
+  if (g && mode === 'play') { g.tick(dt); status(); }
+  $('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
 setInterval(() => g && g.save(), 10000);
 

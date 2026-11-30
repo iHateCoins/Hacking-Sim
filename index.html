@@ -10,28 +10,34 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="desk">
+<div id="os">
   <header id="bar">
     <span class="logo">GreyOS</span>
     <span class="stat"><b>IP</b> <span id="s-ip">-</span></span>
     <span class="stat money"><span id="s-money">$0</span></span>
     <span class="stat" id="heat"><b>HEAT</b> <span class="meter"><i id="s-heat"></i></span> <span id="s-heat-n">0</span></span>
-    <span class="stat" id="mail"><b>MAIL</b> <span id="s-mail">none</span></span>
+    <span class="stat" id="mailstat"><b>MAIL</b> <span id="s-mail">none</span></span>
     <span class="stat trace" id="trace" hidden><b>TRACE</b> <span class="meter"><i id="s-trace"></i></span> <span id="s-trace-n">0%</span></span>
+    <span class="chain" id="s-chain"></span>
   </header>
 
-  <section id="win">
-    <div class="chrome">
-      <span class="dots"><i></i><i></i><i></i></span>
-      <span id="title">Terminal</span>
-      <span id="s-chain" class="chain"></span>
-    </div>
-    <div id="screen">
-      <div id="out"></div>
-      <div id="inline"><span id="prompt"></span><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Command"></div>
-    </div>
-  </section>
+  <main id="desk">
+    <div id="icons"></div>
+  </main>
 
+  <footer id="taskbar">
+    <button id="showdesk" aria-label="Show desktop"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><rect x="18" y="5" width="9" height="9" rx="1.5"/><rect x="5" y="18" width="9" height="9" rx="1.5"/><rect x="18" y="18" width="9" height="9" rx="1.5"/></svg></button>
+    <div id="tasks"></div>
+    <span id="clock"></span>
+  </footer>
+</div>
+
+<!-- Terminal contents; the Terminal window adopts this on boot. -->
+<div id="termwrap">
+  <div id="screen">
+    <div id="out"></div>
+    <div id="inline"><span id="prompt"></span><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Command"></div>
+  </div>
   <nav id="keys" aria-label="Terminal keys">
     <button data-k="tab">Tab</button>
     <button data-k="up">&uarr;</button>
