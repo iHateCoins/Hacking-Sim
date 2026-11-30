@@ -331,3 +331,6 @@ textarea.note[readonly] { color: var(--ink); }
 .wnum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wpos { color: var(--green); }
 .wneg { color: var(--red); }
+.wunread { color: var(--cyan); font-size: 10px; }
+.wcompose, .wreply { max-width: 520px; margin: 10px 0; }
+.wform textarea { padding: 8px 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); resize: vertical; }

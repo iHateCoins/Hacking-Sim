@@ -117,21 +117,22 @@ export const economyMethods = {
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
-    this.financeStep(days); // service loans, issue new borrowing, handle defaults
-    // Average wealth is measured AFTER owner draws and loan activity, so it
-    // reflects the full day.
-    let total = 0, n = 0;
-    for (const id of sim.order) { total += sim.people[id].balance || 0; n++; }
-    this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
-    this.refreshFinances(cap); // make the live wealth visible to anyone who hacks in
+    this.financeStep(days); // service loans and handle defaults
     // Lifecycle: firms that stay meaningfully insolvent for a while fail for good.
     // Banks are treated as too-important-to-vanish, so banking never disappears.
     for (const org of Object.values(sim.orgs)) {
       if (org.kind !== 'bank' && (org.redDays || 0) >= 5 && org.cash < -1500 && r.chance(0.35)) this.bankruptOrg(org);
     }
     this.socialStep(r); // the labour market and relationships move too
+    this.npcStep(days); // residents make their own decisions (incl. saving) and correspond
     // Keep the town's firm count near target: found eagerly when short, rarely when full.
     const orgCount = Object.keys(sim.orgs).length;
     if (orgCount < 48 && r.chance(orgCount < ECON.orgTarget ? 0.45 : 0.07)) this.foundBusiness(r);
+    // Average checking wealth, measured at the very end so it reflects owner
+    // draws, loan activity and NPC saving/spending decisions for the full day.
+    let total = 0, n = 0;
+    for (const id of sim.order) { total += sim.people[id].balance || 0; n++; }
+    this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
+    this.refreshFinances(cap); // make the live wealth visible to anyone who hacks in
   }
 };

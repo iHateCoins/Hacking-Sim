@@ -291,21 +291,35 @@ registerSite({
     const host = req.host;
     const sess = req.sessions[host];
     const brand = host + ' mail';
-    if (sess && sess.personId != null && req.path.startsWith('/inbox')) {
-      const p = game.world.sim.people[sess.personId];
-      if (!p) return loginPage(req, host, 'session expired');
-      const nav = link(host + '/inbox', 'Inbox') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
-      const mm = req.path.match(/^\/inbox\/(\d+)/);
-      if (mm) {
-        const msg = (p.mail || [])[+mm[1]];
-        if (!msg) return page(req, brand, chrome(brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
-        return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(p.email)}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${link(host + '/inbox', '← Inbox')}`, nav));
-      }
-      const mail = p.mail || [];
-      const rows = mail.length ? mail.map((msg, i) => `<tr class="wmrow"><td>${link(host + '/inbox/' + i, msg.from)}</td><td>${link(host + '/inbox/' + i, msg.subj)}</td></tr>`).join('') : `<tr><td colspan="2" class="wdim">Inbox empty.</td></tr>`;
-      return page(req, p.email + ' — inbox', chrome(brand, `<h2>${esc(p.email)}</h2><table class="wtable wmtable"><tr><th>From</th><th>Subject</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+    const who = mailWho(game, sess);
+    if (!who) return loginPage(req, host, req.query.err ? 'Incorrect email or password.' : '');
+    const nav = link(host + '/inbox', 'Inbox') + ' · ' + link(host + '/sent', 'Sent') + ' · ' + link(host + '/compose', 'Compose') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    // Compose
+    if (req.path === '/compose') {
+      const to = req.query.to || '', subj = req.query.subj || '';
+      const note = req.query.sent ? `<p class="wok">Message sent.</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      return page(req, brand + ' — compose', chrome(brand, `<h2>New message</h2>${note}<form data-action="compose" class="wform wcompose"><label>To<input name="to" value="${esc(to)}" autocomplete="off" placeholder="name@provider"></label><label>Subject<input name="subj" value="${esc(subj)}" autocomplete="off"></label><label>Message<textarea name="body" rows="7"></textarea></label><button type="submit">Send</button></form>`, nav), { bookmarkable: false });
     }
-    return loginPage(req, host, req.query.err ? 'incorrect email or password' : '');
+    // Sent box
+    if (req.path === '/sent') {
+      const box = (who.sent || []).slice().reverse();
+      const rows = box.length ? box.map(msg => `<tr class="wmrow"><td class="wdim">${esc(mailDate(msg))}</td><td>${esc(msg.to || '')}</td><td>${esc(msg.subj)}</td></tr>`).join('') : `<tr><td colspan="3" class="wdim">No sent mail.</td></tr>`;
+      return page(req, who.email + ' — sent', chrome(brand, `<h2>Sent</h2><table class="wtable wmtable"><tr><th>Date</th><th>To</th><th>Subject</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+    }
+    // Single message (mark read)
+    const mm = req.path.match(/^\/inbox\/(\d+)/);
+    if (mm) {
+      const msg = (who.inbox || [])[+mm[1]];
+      if (!msg) return page(req, brand, chrome(brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
+      msg.read = true;
+      const reply = `<form data-action="compose" class="wform wreply"><input type="hidden" name="to" value="${esc(msg.from)}"><input type="hidden" name="subj" value="re: ${esc(msg.subj)}"><label>Reply<textarea name="body" rows="4"></textarea></label><button type="submit">Send reply</button></form>`;
+      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
+    }
+    // Inbox (newest first; links use the real array index)
+    const mail = who.inbox || [];
+    const rows = mail.length ? mail.map((msg, i) => ({ msg, i })).reverse().map(({ msg, i }) =>
+      `<tr class="wmrow"><td>${msg.read ? '' : '<span class="wunread">●</span>'}</td><td>${link(host + '/inbox/' + i, msg.from)}</td><td>${link(host + '/inbox/' + i, msg.subj)}</td><td class="wdim">${esc(mailDate(msg))}</td></tr>`).join('') : `<tr><td colspan="4" class="wdim">Inbox empty.</td></tr>`;
+    return page(req, who.email + ' — inbox', chrome(brand, `<h2>${esc(who.email)}</h2><table class="wtable wmtable"><tr><th></th><th>From</th><th>Subject</th><th>Date</th></tr>${rows}</table>`, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host;
@@ -314,14 +328,35 @@ registerSite({
       const user = (f.user || '').trim().toLowerCase();
       const pass = f.pass || '';
       const email = user.includes('@') ? user : `${user}@${host}`;
+      // The player's own webmail, then any resident's.
+      if (game.p.email && game.p.email.toLowerCase() === email && game.p.emailPw === pass) return { setSession: { host, data: { player: true } }, goto: host + '/inbox' };
       const sim = game.world.sim;
       const person = sim.order.map(id => sim.people[id]).find(p => p.email === email && p.emailPw === pass);
       if (person) return { setSession: { host, data: { personId: person.id } }, goto: host + '/inbox' };
       return { goto: host + '/?err=1' };
     }
+    if (action === 'compose') {
+      const sess = req.sessions[host];
+      const who = mailWho(game, sess);
+      if (!who) return { goto: host + '/?err=1' };
+      const to = (f.to || '').trim(), subj = (f.subj || '').slice(0, 80), body = (f.body || '').slice(0, 2000);
+      if (!to) return { goto: host + '/compose?err=' + encodeURIComponent('Enter a recipient.') };
+      // Player sends (and may get a reply); a cracked NPC account sends as them.
+      const res = who.player ? game.playerSendEmail(to, subj, body) : game.sendEmail(who.email, to, subj, body);
+      if (!res || !res.ok) return { goto: host + '/compose?err=' + encodeURIComponent('No account at that address.') + '&to=' + encodeURIComponent(to) };
+      return { goto: host + '/compose?sent=1' };
+    }
     return { goto: host };
   },
 });
+// Resolve the mailbox for a session: the player's own, or a resident's.
+function mailWho(game, sess) {
+  if (!sess) return null;
+  if (sess.player) return { player: true, email: game.p.email, inbox: game.s.player.mail, sent: game.s.player.sent };
+  if (sess.personId != null) { const p = game.world.sim.people[sess.personId]; return p ? { personId: p.id, email: p.email, inbox: p.mail, sent: p.sent } : null; }
+  return null;
+}
+function mailDate(msg) { if (msg.t == null) return ''; const f = C.fmt(msg.t); return f.date; }
 function loginPage(req, host, err) {
   const brand = host + ' mail';
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';

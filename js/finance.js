@@ -26,11 +26,13 @@ export const financeMethods = {
     const fin = this.s.fin = { seq: 1, txSeq: 1, loanSeq: 1, accounts: {}, loans: {}, nos: {} };
     fin.extWorld = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-WORLD', cap: 0 });
     this.acct(fin.extWorld).bal = 0;
+    fin.escrow = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-ESCROW', cap: 0 });
+    this.acct(fin.escrow).bal = 0;
     // Player banks at the first bank in town.
     this.s.player.bank = sim.banks[0] || null;
     if (this.s.player.savings == null) this.s.player.savings = 0;
-    this.s.player.accChk = this._openAccount({ type: 'player', owner: { type: 'player' }, field: 'money', no: this._genNo(r), cap: HIST_CAP.player });
-    this.s.player.accSav = this._openAccount({ type: 'player', owner: { type: 'player' }, field: 'savings', no: this._genNo(r), cap: HIST_CAP.savings });
+    this.s.player.accChk = this._openAccount({ type: 'checking', owner: { type: 'player' }, field: 'money', no: this._genNo(r), cap: HIST_CAP.player });
+    this.s.player.accSav = this._openAccount({ type: 'savings', owner: { type: 'player' }, field: 'savings', no: this._genNo(r), cap: HIST_CAP.savings });
     if (!this.s.player.bankPw) this.s.player.bankPw = makePassword(r, 3).pw;
     for (const id of sim.order) this._openPerson(sim.people[id], r);
     for (const org of Object.values(sim.orgs)) this._openOrgAccount(org, r);
@@ -56,8 +58,10 @@ export const financeMethods = {
     if (p.accChk) return;
     if (p.savings == null) p.savings = Math.max(0, Math.round((p.balance || 0) * (0.1 + r.next() * 0.6)));
     if (!p.bankPw) { const bp = r.chance(p.reuse) ? { pw: p.homePw, s: p.homePwS } : makePassword(r, p.homePwS); p.bankPw = bp.pw; this.world.sim.pw[fakeHash(bp.pw)] = { pw: bp.pw, s: bp.s }; }
-    p.accChk = this._openAccount({ type: 'checking', owner: { type: 'person', id: p.id }, field: 'balance', no: p.acct || this._genNo(r), cap: HIST_CAP.checking });
-    this.s.fin.nos[p.acct] = 1;
+    // Account numbers must be globally unique: a resident's seeded number can
+    // collide with another's, so regenerate on any clash.
+    if (!p.acct || this.s.fin.nos[p.acct]) p.acct = this._genNo(r); else this.s.fin.nos[p.acct] = 1;
+    p.accChk = this._openAccount({ type: 'checking', owner: { type: 'person', id: p.id }, field: 'balance', no: p.acct, cap: HIST_CAP.checking });
     p.accSav = this._openAccount({ type: 'savings', owner: { type: 'person', id: p.id }, field: 'savings', no: this._genNo(r), cap: HIST_CAP.savings });
   },
   _openOrgAccount(org, r) {
@@ -110,6 +114,36 @@ export const financeMethods = {
   earn(amount, desc) { return this.tx(this.s.fin.extWorld, this.s.player.accChk, amount, desc); },
   spend(amount, desc) { return this.tx(this.s.player.accChk, this.s.fin.extWorld, amount, desc); },
 
+  // ---- contract escrow ----
+  // When a contract is posted, the client escrows the reward from a real account
+  // (the hiring firm's for corporate espionage, otherwise the client's own).
+  // Whatever they can't cover is topped up from outside town, so the board never
+  // stalls, but the money the player earns is drawn from the town's accounts.
+  fundContract(job, clientPersonId, clientOrgId) {
+    const sim = this.world.sim;
+    const org = clientOrgId && sim.orgs[clientOrgId];
+    const person = clientPersonId && sim.people[clientPersonId];
+    const src = (org && org.accOp) ? org.accOp : (person && person.accChk);
+    job.escrow = 0; job.escrowSrc = null;
+    if (!src) return;
+    const amt = Math.max(0, Math.min(job.reward, Math.floor(this.acctBalance(src) * 0.9)));
+    if (amt > 0) { this.tx(src, this.s.fin.escrow, amt, `Escrow — ${job.title}`); job.escrow = amt; job.escrowSrc = src; }
+  },
+  payContract(job) {
+    const esc = job.escrow || 0;
+    if (esc > 0) this.tx(this.s.fin.escrow, this.s.player.accChk, esc, `Contract: ${job.title}`);
+    const rest = (job.reward || 0) - esc;
+    if (rest > 0) this.tx(this.s.fin.extWorld, this.s.player.accChk, rest, `Contract: ${job.title}`);
+  },
+  refundContract(job) {
+    const esc = job.escrow || 0;
+    if (esc > 0) {
+      const dst = (job.escrowSrc && this.s.fin.accounts[job.escrowSrc]) ? job.escrowSrc : this.s.fin.extWorld;
+      this.tx(this.s.fin.escrow, dst, esc, `Refund — ${job.title}`);
+    }
+    job.escrow = 0;
+  },
+
   // ---- transfers (used by the bank website) ----
   transfer(fromId, toNo, amount, desc, byPlayerOwnAccount) {
     amount = Math.round(amount);
@@ -129,10 +163,57 @@ export const financeMethods = {
     }
     return { ok: true };
   },
-  _bankOfAccount(a) { return this.s.player.bank ? this.world.sim.orgs[this.s.player.bank] : null; },
+  // The bank an account actually belongs to — by the owner's bank, not the
+  // player's.
+  _bankOfAccount(a) {
+    if (!a) return null;
+    const o = a.owner;
+    if (o.type === 'person') { const p = this.world.sim.people[o.id]; return p && p.bank ? this.world.sim.orgs[p.bank] : null; }
+    if (o.type === 'player') return this.s.player.bank ? this.world.sim.orgs[this.s.player.bank] : null;
+    if (o.type === 'org') return this.world.sim.orgs[o.id] || null;
+    return null;
+  },
+  // Outstanding principal a bank currently has on its books.
+  _bankExposure(bankId) { let s = 0; for (const l of Object.values(this.s.fin.loans)) if (l.bank === bankId && (l.status === 'active' || l.status === 'default')) s += l.balance; return s; },
+  // Reasonable lending limits: a borrower's total debt stays within a multiple
+  // of their annual income (or a floor for the unemployed), they hold at most a
+  // couple of loans, and a bank won't lend past a multiple of its own cash.
+  _canLend(bank, person, principal) {
+    if (!bank || bank.kind !== 'bank' || !person) return false;
+    const existing = this.loansOf(person.id);
+    if (existing.length >= 2) return false;
+    const income = person.salary || 12000;
+    const debt = existing.reduce((s, l) => s + l.balance, 0);
+    if (debt + principal > income * 1.5 + 4000) return false;
+    const cash = bank.cash || 0;
+    if (this._bankExposure(bank.id) + principal > Math.max(150000, cash * 6)) return false;
+    return true;
+  },
 
   // ---- loans ----
+  // A resident's own bank (fallbacks to any bank). Used for borrowing.
+  _bankFor(person, r) { const sim = this.world.sim; return (sim.orgs[person.bank] && sim.orgs[person.bank].kind === 'bank') ? person.bank : (sim.banks.length ? r.pick(sim.banks) : null); },
+  // A resident applies for a loan; the bank approves only within lending limits,
+  // clamping the amount to what the borrower can reasonably service.
+  requestLoan(personId, principalWanted, r) {
+    const sim = this.world.sim;
+    const person = sim.people[personId];
+    if (!person) return null;
+    const bankId = this._bankFor(person, r);
+    const bank = bankId && sim.orgs[bankId];
+    if (!bank) return null;
+    const income = person.salary || 12000;
+    const debt = this.loansOf(personId).reduce((s, l) => s + l.balance, 0);
+    let principal = Math.round(Math.min(principalWanted, income * 1.5 + 4000 - debt));
+    principal = Math.round(principal / 500) * 500;
+    if (principal < 1000) return null;
+    if (!this._canLend(bank, person, principal)) return null;
+    return this.grantLoan(personId, bankId, principal, 0.05 + r.next() * 0.13, r);
+  },
   grantLoan(personId, bankId, principal, rate, r) {
+    const bank = this.world.sim.orgs[bankId];
+    const borrower = this.world.sim.people[personId];
+    if (!bank || !borrower || !this._canLend(bank, borrower, principal)) return null;
     const term = r.int(12, 48); // periods
     const periodInterest = rate / 12;
     const payment = Math.max(25, Math.round((principal * periodInterest) / (1 - Math.pow(1 + periodInterest, -term)))); // amortized
@@ -143,9 +224,7 @@ export const financeMethods = {
     };
     this.s.fin.loans[loan.id] = loan;
     // The bank advances the principal into the borrower's checking.
-    const bank = this.world.sim.orgs[bankId];
-    const borrower = this.world.sim.people[personId];
-    if (bank && borrower) this.tx(bank.accOp, borrower.accChk, principal, `Loan advance ${loan.no}`);
+    this.tx(bank.accOp, borrower.accChk, principal, `Loan advance ${loan.no}`);
     return loan;
   },
   _seedLoans(r) {
@@ -155,8 +234,7 @@ export const financeMethods = {
       const p = sim.people[id];
       const strain = (p.balance || 0) < 8000 ? 0.35 : 0.08;
       if (r.chance(strain * (0.6 + (1 - (p.trait === 'paranoid' ? 0.8 : 0.3))))) {
-        const bank = sim.orgs[p.bank] && sim.orgs[p.bank].kind === 'bank' ? p.bank : r.pick(sim.banks);
-        this.grantLoan(id, bank, r.int(2, 30) * 1000, 0.05 + r.next() * 0.12, r);
+        this.requestLoan(id, r.int(2, 24) * 1000, r);
       }
     }
   },
@@ -167,15 +245,6 @@ export const financeMethods = {
       if (loan.status !== 'active' && loan.status !== 'default') continue;
       let guard = 0;
       while (this.s.clock.min >= loan.nextDue && guard++ < 4) this._serviceLoan(loan);
-    }
-    // New borrowing: a strained resident occasionally takes out a loan.
-    if (sim.banks.length && r.chance(0.5)) {
-      const pool = sim.order.map(id => sim.people[id]).filter(p => p.employer && (p.balance || 0) < 6000 && !Object.values(this.s.fin.loans).some(l => l.borrower === p.id && (l.status === 'active' || l.status === 'default')));
-      if (pool.length) {
-        const p = r.pick(pool);
-        const bank = sim.orgs[p.bank] && sim.orgs[p.bank].kind === 'bank' ? p.bank : r.pick(sim.banks);
-        this.grantLoan(p.id, bank, r.int(2, 18) * 1000, 0.06 + r.next() * 0.12, r);
-      }
     }
   },
   _serviceLoan(loan) {
@@ -194,6 +263,12 @@ export const financeMethods = {
       loan.missed++;
       loan.balance = Math.round(loan.balance + interest + loan.payment * 0.08); // interest + late fee
       this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
+      // The bank writes to the borrower — a real, discoverable dunning notice.
+      if (loan.missed <= 3 && borrower.email && this.sendEmail) {
+        const dire = loan.missed >= 3;
+        this.sendEmail(`collections@${bank.domain}`, borrower.email, `${dire ? 'FINAL NOTICE' : 'Payment overdue'} — ${loan.no}`,
+          `${dire ? 'Your loan is now in default.' : 'Our records show a missed payment.'} Loan ${loan.no}, outstanding balance $${Math.round(loan.balance).toLocaleString()}. Please bring the account current${dire ? ' immediately to avoid collection.' : ' to avoid late fees.'}`);
+      }
       if (loan.missed >= 3 && loan.status === 'active') {
         loan.status = 'default';
         this.recordEvent('finance', 2, `${borrower.full} defaulted on a loan at ${bank.name}.`, true, { org: bank.id });

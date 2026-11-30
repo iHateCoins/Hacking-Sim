@@ -74,6 +74,7 @@ export const contractsMethods = {
       for (const j of arr.slice()) {
         if (!this.jobDoable(j)) {
           arr.splice(arr.indexOf(j), 1);
+          this.refundContract(j); // return the escrowed reward to the client
           if (active) this.mail(j.client, `re: ${j.title}`, `No good — your way in got shut. Call it off.`);
         }
       }
@@ -148,6 +149,8 @@ export const contractsMethods = {
         job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
       }
     }
+    // The client escrows the reward from a real account (firm for espionage).
+    this.fundContract(job, client.id, job.source === 'espionage' ? client.employer : null);
     this.s.jobs.open.push(job);
     return job;
   },
@@ -235,7 +238,7 @@ export const contractsMethods = {
   completeJob(job) {
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.s.jobs.done++;
-    this.earn(job.reward, `Contract: ${job.title}`); // the client pays from outside
+    this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you $${job.reward}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +$${job.reward} (balance $${this.p.money})`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you

@@ -12,6 +12,33 @@ export const societyMethods = {
   // laid off, poached and given raises, and acquaintances form and fade. This
   // keeps emergent contracts fresh (new rivalries, new ties) without rebuilding
   // the network — a workstation stays put; only the model's who-works-where moves.
+  // Reusable employment operations (used by both the daily labour market and
+  // NPC decisions, so who-works-where, desks, accounts, files and admin never
+  // drift out of sync).
+  reassignOrgAdmin(org) {
+    const sim = this.world.sim;
+    if (org.adminId && org.employees.includes(org.adminId)) return;
+    org.adminId = org.employees[0] || null;
+    const net = this.netOfOrg(org.id);
+    if (net) {
+      const a = org.adminId ? sim.people[org.adminId] : null;
+      net.admin = { name: a ? a.full : 'IT', email: a ? a.email : `it@${org.domain}` };
+    }
+  },
+  employPerson(person, org, r) {
+    const role = r.pick(Object.keys(org.roles || { staff: 1 }));
+    person.employer = org.id; person.role = role;
+    person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
+    if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+    if (!org.employees.includes(person.id)) org.employees.push(person.id);
+    this.reconcileOrg(org); // give them a desk if one's free
+  },
+  unemployPerson(person) {
+    const org = this.world.sim.orgs[person.employer];
+    person.employer = null; person.role = null; person.salary = 0;
+    if (org) { org.employees = org.employees.filter(e => e !== person.id); this.reassignOrgAdmin(org); this.reconcileOrg(org); }
+  },
+
   socialStep(r) {
     const sim = this.world.sim;
     const orgs = Object.values(sim.orgs);
@@ -19,36 +46,13 @@ export const societyMethods = {
     const unemployed = working.filter(p => !p.employer);
     const employed = working.filter(p => p.employer);
 
-    const reassignAdmin = (org) => {
-      if (org.adminId && org.employees.includes(org.adminId)) return;
-      org.adminId = org.employees[0] || null;
-      const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
-      if (net) {
-        const a = org.adminId ? sim.people[org.adminId] : null;
-        net.admin = { name: a ? a.full : 'IT', email: a ? a.email : `it@${org.domain}` };
-      }
-    };
-    const hire = (person, org) => {
-      const role = r.pick(Object.keys(org.roles || { staff: 1 }));
-      person.employer = org.id; person.role = role;
-      person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
-      if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
-      if (!org.employees.includes(person.id)) org.employees.push(person.id);
-      this.reconcileOrg(org); // give them a desk if one's free
-    };
-    const leave = (person) => {
-      const org = sim.orgs[person.employer];
-      person.employer = null; person.role = null; person.salary = 0;
-      if (org) { org.employees = org.employees.filter(e => e !== person.id); reassignAdmin(org); this.reconcileOrg(org); }
-    };
-
     // Hiring: thriving/under-staffed firms pick up people looking for work.
     for (let i = 0; i < r.int(0, 2) && unemployed.length; i++) {
       const org = r.pick(orgs);
       if (org.employees.length >= org.sizeTarget * 1.5) continue;
       if ((org.cash || 0) < 0 && !r.chance(0.2)) continue; // broke firms rarely hire
       const person = unemployed.splice(r.int(0, unemployed.length - 1), 1)[0];
-      hire(person, org);
+      this.employPerson(person, org, r);
       if (r.chance(0.25)) this.recordEvent('labor', 0, `${org.name} hired ${person.full} as ${person.role}.`, r.chance(0.3), { org: org.id });
     }
     // Poaching: someone moves to a different firm.
@@ -57,7 +61,7 @@ export const societyMethods = {
       const dest = r.pick(orgs);
       if (dest.id !== person.employer && dest.employees.length < dest.sizeTarget * 1.5) {
         const fromName = sim.orgs[person.employer] ? sim.orgs[person.employer].name : 'their job';
-        leave(person); hire(person, dest);
+        this.unemployPerson(person); this.employPerson(person, dest, r);
         if (r.chance(0.3)) this.recordEvent('labor', 0, `${person.full} left ${fromName} for ${dest.name}.`, false, { org: dest.id });
       }
     }
@@ -65,7 +69,7 @@ export const societyMethods = {
     for (const org of orgs) {
       if ((org.cash || 0) >= 0 || org.employees.length <= 1 || !r.chance(0.3)) continue;
       const person = sim.people[r.pick(org.employees)];
-      leave(person);
+      this.unemployPerson(person);
       this.recordEvent('labor', 1, `${org.name} laid off ${person.full}.`, true, { org: org.id });
     }
     // Raises: slow wage drift for the employed.
