@@ -10,8 +10,9 @@ const SAVE_KEY = 'greyline.save.v1';
 const TRACE_RATE = [0, 0, 0, 0.9, 1.6, 2.6]; // % per second by security level
 const HEAT_MAX = 10;
 
-const HASH_TO_PW = {};
-for (const p of [...D.PASSWORDS, 'toor']) HASH_TO_PW[fakeHash(p)] = p;
+// Passwords that aren't tied to a person (the player's own box).
+const EXTRA_PW = { [fakeHash('toor')]: { pw: 'toor', s: 0 } };
+const r_pick = (...a) => a[Math.floor(Math.random() * a.length)];
 
 export class Game {
   constructor(state) {
@@ -192,13 +193,14 @@ export class Game {
     if (k) k.result = text;
   }
 
+  // Crack time grows with the password's real strength (0 weak .. 8 strong).
   crackSeconds(hash) {
-    const pw = HASH_TO_PW[hash];
-    if (!pw) return null;
-    let t = 2 + W.passwordIndex(pw) * 0.35;
+    const reg = this.world.sim.pw[hash] || EXTRA_PW[hash];
+    if (!reg) return null;
+    let t = 1.5 + reg.s * 1.15;
     if (this.hasItem('decipher2')) t /= 4;
     if (this.hasItem('crackrig')) t /= 3;
-    return { pw, t: Math.max(0.6, t) };
+    return { pw: reg.pw, t: Math.max(0.6, t) };
   }
 
   // ---- mail ----
@@ -227,47 +229,76 @@ export class Game {
     return false;
   }
 
+  // Contracts come from the society graph: a real person wants something done to
+  // someone in their life. The target's machine holds that person's real data.
   genJob() {
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
-    const nets = Object.values(this.world.nets).filter(n => !n.player);
+    const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
-    for (let tries = 0; tries < 80; tries++) {
-      const net = r.pick(nets);
-      if (net.sec > level + (tries > 40 ? 2 : 0)) continue;
-      const m = r.pick(net.machines.filter(x => !x.isRouter));
-      if (!m || !this.feasible(net, m)) continue;
-      if (this.s.jobs.open.concat(this.s.jobs.active).some(j => j.ip === net.ip && j.lan === m.lan)) continue;
+    const taken = this.s.jobs.open.concat(this.s.jobs.active);
+
+    // Candidate targets: a person's own machine that we could actually breach.
+    const cands = [];
+    for (const net of Object.values(this.world.nets)) {
+      if (net.player || net.sec > level + 1) continue;
+      for (const m of net.machines) {
+        if (m.isRouter || !m.personId) continue;
+        if (taken.some(j => j.ip === net.ip && j.lan === m.lan)) continue;
+        cands.push({ net, m });
+      }
+    }
+    for (const cand of r.shuffle(cands).slice(0, 60)) {
+      const { net, m } = cand;
+      if (!this.feasible(net, m)) continue;
+      const target = sim.people[m.personId];
+      // Client is someone who knows the target (or, failing that, anyone).
+      const client = target.contacts.length
+        ? sim.people[r.pick(target.contacts)]
+        : sim.people[r.pick(sim.order)];
+      if (client.id === target.id) continue;
+      const rel = W.relationLabel(sim, client.id, target.id);
       const type = r.pick(['creds', 'delete', 'steal']);
       const where = net.domain || net.ip;
-      const client = `${r.pick(D.FIRST_NAMES)}_${r.int(10, 99)}`;
-      const reward = Math.round((200 + net.sec * 260 + r.int(0, 200) + (type === 'creds' ? 100 : 0)) / 50) * 50;
-      const users = m.users.filter(u => u !== 'root');
-      const u = users.length ? r.pick(users) : 'root';
-      const job = { id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where, client, reward, sec: net.sec, netType: net.type };
+      const at = `"${m.host}" (${m.lan}) on ${where}`;
+      const reward = Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0)) / 50) * 50;
+      const motive = this.motive(rel, target, type);
+      const job = {
+        id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
+        client: client.full, clientEmail: client.email, clientId: client.id,
+        targetId: target.id, targetName: target.full, rel, reward, sec: net.sec, netType: net.type,
+      };
       if (type === 'creds') {
-        job.user = u;
-        job.title = `Password for "${u}"`;
-        job.desc = `I need the login password of user "${u}" on the machine "${m.host}" (${m.lan}) inside ${where}. Send it with: submit ${job.id} <password>`;
-        job.answer = m.pw[u];
+        job.user = target.login;
+        job.answer = m.pw[target.login];
+        job.title = `${target.full}'s password`;
+        job.desc = `${motive} I need the login password for "${target.login}" on ${at}. Crack it off the machine, then: submit ${job.id} <password>`;
       } else {
-        const name = r.pick(['evidence', 'invoice', 'audit', 'photos', 'contract', 'memo', 'payroll']) + '_' + r.hex(4) + r.pick(['.dat', '.txt', '.pdf', '.xls']);
-        const owner = net.sec >= 3 ? 'root' : u;
-        const path = owner === 'root' ? `/root/${name}` : `/home/${owner}/${name}`;
+        const name = r.pick(['evidence', 'invoice', 'audit', 'photos', 'contract', 'memo', 'records']) + '_' + r.hex(4) + r.pick(['.dat', '.txt', '.pdf']);
+        const owner = net.sec >= 3 ? 'root' : target.login;
+        const path = (owner === 'root' ? '/root/' : `/home/${target.login}/`) + name;
         const token = `#${r.hex(12)}`;
-        put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'internal use only', 'do not share'])}\nref ${token}\n${'x'.repeat(r.int(8, 30))}`, owner, false));
+        put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'do not share', 'private'])}\nre: ${target.full}\nref ${token}\n${'x'.repeat(r.int(8, 24))}`, owner, false));
         job.path = path; job.token = token;
         if (type === 'delete') {
-          job.title = `Delete ${name}`;
-          job.desc = `There's a file on "${m.host}" (${m.lan}) inside ${where} that shouldn't exist. Path: ${path}. Delete it. I'll know when it's gone.`;
+          job.title = `Delete a file on ${m.host}`;
+          job.desc = `${motive} There's a file that needs to disappear: ${path} on ${at}. Delete it; I'll know when it's gone.`;
         } else {
-          job.title = `Retrieve ${name}`;
-          job.desc = `Get me a copy of ${path} from "${m.host}" (${m.lan}) inside ${where}. Bring it to your own machine (use "get" from a shell on the target). I'll pay when it lands in your home folder.`;
+          job.title = `Retrieve a file from ${m.host}`;
+          job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
         }
       }
       this.s.jobs.open.push(job);
       return job;
     }
     return null;
+  }
+
+  motive(rel, target, type) {
+    const t = target.first[0].toUpperCase() + target.first.slice(1);
+    if (rel === 'partner') return r_pick(`I think ${t} is seeing someone else.`, `${t} and I share everything. Supposedly.`);
+    if (rel === 'family') return r_pick(`It's family business. ${t}.`, `${t} owes me, and won't admit it.`);
+    if (rel === 'coworker') return r_pick(`${t} is up for the same promotion I am.`, `${t} took credit for my work.`);
+    return r_pick(`${t} has something of mine.`, `Let's just say ${t} and I have history.`);
   }
 
   jobById(id) { return this.s.jobs.active.find(j => j.id === id) || this.s.jobs.open.find(j => j.id === id); }
@@ -297,4 +328,4 @@ export class Game {
   }
 }
 
-export { HASH_TO_PW, parentOf };
+export { parentOf };

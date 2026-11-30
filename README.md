@@ -27,14 +27,31 @@ python3 -m http.server 8000
 - A desktop with icons and windows: Terminal, Files, Notepad (edit files you have write access to), Mail, Contracts, Shop and Exploit DB. Drag windows by the title bar, resize from the corner, double-click to maximize. On phones each window fills the screen and the taskbar switches between them.
 - Files and Notepad follow your terminal: when you're in a remote shell, they browse that machine with that user's permissions.
 
+## The world is a simulation
+
+A new game builds a town before it builds a single machine (`js/sim.js`):
+
+1. **Organizations** — banks, a school, clinics, law firms, logistics, shops, etc. Each has a security level and a set of roles to fill.
+2. **People** — ~130-180 residents, each with an age and a security *habit* (careless -> paranoid) that sets how strong their passwords are and whether they reuse them or leave them in a text file.
+3. **Households** — people grouped into homes, sharing a surname and a network.
+4. **Jobs** — residents are hired into the organizations' roles. A network's admin is a real employee who works there.
+5. **Accounts** — everyone gets an email address at a provider and a bank account at one of the generated banks; balances follow their salary.
+6. **Relationships** — family, coworkers and a few friendships become each person's contacts and their email history.
+
+Only then does `js/netgen.js` build the internet *from* that model. A workstation belongs to an employee and holds that employee's files; the bank's server lists the accounts of people who actually bank there; a home PC's login password is that resident's real password. Because careless people reuse passwords, cracking someone's home PC can unlock their work login or email.
+
+Contracts are drawn from the graph: the client is a real person, and the target is someone in their life (a rival coworker, a suspicious partner), so the motive and the data line up. Everything is keyed by internal id (`p#`, `o#`, `h#`) and rebuilds identically from the seed, ready for later systems (a web browser, bank sites, an investigation when your heat climbs) to read the same data. World size lives in one table (`WORLD_SIZE` in `js/data.js`).
+
 ## Code map
 
 | File | What lives there |
 | --- | --- |
-| `js/data.js` | Tables: names, passwords, services, library versions, shop items. Most content expansion starts here. |
+| `js/data.js` | Tables: names, org kinds, roles, traits, services, versions, world size. Most expansion starts here. |
 | `js/rng.js` | Seeded RNG and fake password hashing. |
 | `js/fs.js` | Virtual filesystem and permissions. |
-| `js/world.js` | World generation, vulnerabilities, requirements. |
+| `js/sim.js` | The society model: people, orgs, jobs, accounts, relationships. |
+| `js/netgen.js` | Builds networks and filesystems from the society. |
+| `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
 | `js/game.js` | State, save/load, sessions, logs, heat, trace, mail, contracts. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |
