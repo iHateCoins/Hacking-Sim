@@ -18,7 +18,7 @@ export const lifecycleMethods = {
       for (const j of arr.slice()) {
         if (j.targetOrg === org.id || (net && j.ip === net.ip)) {
           arr.splice(arr.indexOf(j), 1);
-          this.refundContract(j); // return any escrowed reward
+          this.refundJob(j); // return any escrowed reward
           if (active) this.mail(j.client, `re: ${j.title}`, `Forget it — the target's gone under. Deal's off.`);
         }
       }

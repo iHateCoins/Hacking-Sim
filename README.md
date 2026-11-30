@@ -63,6 +63,7 @@ The town now runs on a clock and keeps turning while you play.
 - **Banking you can use and abuse**: every account is a real ledger account and every flow of money is a recorded transaction (see Money & banking, below). Each bank has an **online-banking site** — sign in to your own with your handle to check balances, read statements and move money between checking and savings; or crack a target's banking password, sign in as them, and drain their account (flagged as fraud). Banks also issue real **loans** that NPCs take out, repay, and sometimes default on — and a debt contract now erases an actual loan from the books.
 - **Living NPCs**: residents have persistent personalities (ambition, sociability, frugality, risk tolerance, honesty, loyalty) and dynamic circumstances (financial stress, job satisfaction, personal goals), and make their own utility-based decisions each day — saving, cutting back, borrowing, changing jobs, chasing goals — that read from and feed back into the real economy and labour market. They correspond by **email** about their actual lives, you have your own webmail account to write to them (and they write back), and cracking a mailbox is intel. See Living NPCs, below.
 - **A competitive marketplace**: businesses sell procedurally-generated products and services to identifiable customers, residents buy by need and preference, and firms build reputation, compete for market share, adjust prices and trade with each other. Corporate contracts arise from real competitive pressure, and you can shop at a firm's storefront — buying hardware and tools from a tech business funds it directly. See Commerce & competition, below.
+- **Cryptocurrency**: a fictional coin, NullCoin (NUL), runs alongside the banks with a live volatile market (swings and crashes that make the news), multiple wallets (software, cold, exchange-held) with recovery phrases, a working exchange with fees, slippage and confirmations, and some contracts that pay in crypto. It's an underground resource and an asset worth protecting, not a get-rich button — two 10% fees make day-trading a loser. See Cryptocurrency, below.
 
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
@@ -82,6 +83,7 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/society.js` | Labour market + relationships, reusable hire/leave operations, and keeping workstations/accounts/files in step with employment. |
 | `js/npc.js` | Living NPCs: persistent personalities, dynamic circumstances, utility-based decisions, and the email system (persistent send/receive, the player's webmail, NPC correspondence and replies). |
 | `js/commerce.js` | Commerce & competition: per-firm products/services, reputation, customer/revenue/market-share metrics, price adjustment, individual NPC purchasing, B2B trade, and the player storefront. |
+| `js/crypto.js` | NullCoin (NUL): the market, wallets (software/cold/exchange), buy/sell/transfer with fees, slippage, provenance, crypto contract escrow, and NPC wallets. Fiat side routes through the ledger. Parameters in `CRYPTO`. |
 | `js/lifecycle.js` | Business lifecycle: bankruptcy (network teardown) and founding (new firms online). |
 | `js/security.js` | Reactive administrators: rotate, patch, close ports, lock down, alert. |
 | `js/contracts.js` | Feasibility, emergent lead generation, contract completion and board upkeep. |
@@ -111,6 +113,7 @@ Sites are a **modular registry**: each is a handler `{ id, match, render, submit
 - **GreyPages** (`greypages.net`) — a public directory of residents and businesses (public info only: names, occupation, a public email, business listings).
 - **Business sites** — generated from each organization's data (home / team / contact), resolved live by domain or IP, with a customer rating. Firms that sell to the public have a **Shop** page showing real products, prices and quality; a tech firm's shop sells hardware upgrades and tools you can actually buy (the money goes to that business). See Commerce & competition, below.
 - **Online banking** (each bank's domain) — authenticated banking over the ledger (see below). Residents sign in with an account number and their banking password; you sign in to your own bank with your handle. Shows checking and savings balances, per-account statements, transfers, and loans with repayment. Everything is read live from the ledger, so it can never contradict the economy.
+- **NullX** (`nullx.market`) — the NullCoin (NUL) exchange: live price, a price chart, and buy/sell/move with a fee preview and confirmation. See Cryptocurrency, below.
 - **Webmail** (the mail providers, e.g. `mailbox.net`) — a full inbox/sent/compose client that authenticates against **real** credentials: your own webmail account, or any resident's. Reading someone's mail needs their password (crack it in-game); once in, you can read their correspondence, write as yourself, or **send as them**. Messages are timestamped, unread-marked, and bounded. See Living NPCs, below.
 - **The Dispatch** (`<town>.news`) — a web edition of the existing newspaper.
 
@@ -157,6 +160,19 @@ Businesses earn by selling to **identifiable customers**, not by abstract revenu
 - **You can shop.** Visit a firm's **Shop** page to see its catalogue and prices (authoritative, live). A tech firm's shop sells hardware upgrades and tools you can buy — the payment funds that business (and makes you one of its customers), tying your own progression into the economy.
 
 The commerce system is **owner-agnostic**: nothing assumes a firm is NPC-run, so player-owned businesses can later trade under the same rules.
+
+## Cryptocurrency (`js/crypto.js`)
+
+A single fictional coin, **NullCoin (NUL)**, runs alongside traditional banking as an operational resource for underground work — not a speculation engine. All balancing parameters live in one `CRYPTO` table (initial price $10; 10% fiat↔crypto exchange fees; 2.5% wallet-to-wallet fee; ~±2% ordinary daily volatility, occasional 5–15% swings and rare 25–60% crashes). Balances are held as **integer base-units** (8 decimals of precision) so no amount can drift or be duplicated, and the fiat side of every exchange trade routes through the existing ledger — crypto and cash stay consistent.
+
+- **Market.** A persistent price with bounded daily history, moved by a random walk with slow adoption drift and mean-reversion (so there's no guaranteed appreciation and no easy-to-exploit pattern), independent of your wealth. Notable swings and crashes make the newspaper. Two 10% fees mean day-trading loses to fees; patient buying into a crash can pay off.
+- **Wallets.** You manage multiple wallets — **software** (convenient), **cold** (offline, safer), and your **exchange-held** balance — each with a persistent address and a recovery phrase. Transfers between wallets pay the 2.5% network fee. Suitable NPCs (risk-taking, better-off, tech-leaning) hold wallets too, laying groundwork for future wallet-compromise gameplay.
+- **Exchange (NullX).** Sign in with your handle and the password mailed at the start to buy NUL with bank funds, sell back to cash, move coins between your wallets, and view history and the live chart. Large orders get **slippage** against the exchange's bounded reserves; every order previews its fee and final amount before you confirm.
+- **Contracts.** Some underground contracts pay in **NUL** (the coin amount is fixed when the contract is posted, so its cash value then floats with the market). Rewards show in their native currency with an approximate fiat value, flow through a crypto **escrow** that mirrors the fiat one, and land in your exchange wallet on completion.
+- **Provenance.** Funds carry a lightweight tag — legitimate, unverified, suspicious or restricted — foundation for future investigations and underground services. Exchange buys are legitimate; contract payouts arrive **unverified**.
+- **Wallet app.** A desktop Wallet shows total holdings and their approximate cash value, per-wallet balances, creation/management, send/receive, history, recovery phrases, and a link to NullX.
+
+Currencies serve distinct purposes: cash stays the way to buy hardware, mainstream services and ordinary banking; crypto is the rail for future underground markets, rare software and private-information trading. A small currency flag on prices/contracts lets future systems specify which they accept.
 
 ## Timing
 

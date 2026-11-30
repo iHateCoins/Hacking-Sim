@@ -70,6 +70,7 @@ export const economyMethods = {
       cash0[org.id] = org.cash;
     }
 
+    this.cryptoStep();        // advance the NullCoin market for the day
     this.commerceBegin(days); // roll market metrics, adjust prices, run B2B trade
 
     // Today's itemized shoppers: a rotating slice who buy from real businesses by

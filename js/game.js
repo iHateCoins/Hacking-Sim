@@ -16,6 +16,7 @@ import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
 import { commerceMethods } from './commerce.js';
+import { cryptoMethods } from './crypto.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SAVE_VER = 3; // bumped: saves are not kept compatible across builds yet
@@ -42,6 +43,7 @@ export class Game {
     this.initFinance();  // build/repair the financial subsystem (idempotent)
     this.initNpc();      // personalities, circumstances and the email system
     this.initCommerce(); // products, prices, reputation and market metrics
+    this.initCrypto();   // NullCoin market, wallets and the exchange
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -241,6 +243,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods);
 
 export { parentOf };

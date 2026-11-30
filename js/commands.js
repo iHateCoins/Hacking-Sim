@@ -552,7 +552,7 @@ export const COMMANDS = {
           if (J.active.length >= 3) return ctx.out('You already hold 3 contracts.', 'err');
           J.open = J.open.filter(x => x !== j);
           J.active.push(j);
-          g.mail(j.client, j.title, j.desc + `\n\nPayment: $${j.reward}`);
+          g.mail(j.client, j.title, j.desc + `\n\nPayment: ${g.rewardText(j)}`);
           ctx.out(`Accepted #${j.id}. Details sent to your mail.`, 'ok');
           ctx.out(j.desc);
           while (J.open.length < 4) if (!g.genJob()) break;
@@ -560,7 +560,7 @@ export const COMMANDS = {
           const j = J.active.find(x => x.id === id);
           if (!j) return ctx.out(`no active contract #${b}`, 'err');
           J.active = J.active.filter(x => x !== j);
-          g.refundContract(j); // return the client's escrowed reward
+          g.refundJob(j); // return the client's escrowed reward
           ctx.out(`Dropped #${j.id}.`, 'dim');
         }
         return;
@@ -568,11 +568,11 @@ export const COMMANDS = {
       if (a) {
         const j = g.jobById(parseInt(a, 10));
         if (!j) return ctx.out(`no contract #${a}`, 'err');
-        ctx.out(`#${j.id} ${j.title}  $${j.reward}`, 'hi');
+        ctx.out(`#${j.id} ${j.title}  ${g.rewardText(j)}`, 'hi');
         ctx.out(j.desc);
         return;
       }
-      const line = j => `#${pad(j.id, 4)}${pad('$' + j.reward, 7)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
+      const line = j => `#${pad(j.id, 4)}${pad(j.currency === 'crypto' ? 'Ƞ' + g.fmtNul(j.rewardNul) : '$' + j.reward, 9)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
       if (J.active.length) { ctx.out('ACTIVE', 'accent'); J.active.forEach(j => ctx.out(line(j), 'ok')); }
       ctx.out('OPEN', 'accent');
       if (!J.open.length) ctx.out('  (nothing right now)', 'dim');

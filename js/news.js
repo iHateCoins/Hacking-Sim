@@ -10,6 +10,8 @@ function headline(e) {
   if (e.kind === 'incident') return 'Crime';
   if (e.kind === 'business') return 'Business';
   if (e.kind === 'labor') return 'Jobs';
+  if (e.kind === 'crypto') return 'Markets';
+  if (e.kind === 'finance') return 'Money';
   return 'Town';
 }
 

@@ -14,6 +14,7 @@
 
 import * as D from './data.js';
 import * as C from './clock.js';
+import { CRYPTO } from './crypto.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -301,6 +302,82 @@ registerSite({
       if (res.error) return { goto: host + '/loans?lerr=' + encodeURIComponent(res.error) };
       return { goto: host + '/loans?paid=1' };
     }
+    return { goto: host };
+  },
+});
+
+// ===================== NullX crypto exchange =====================
+// A functional exchange over the NullCoin market. Fiat moves through the ledger;
+// crypto balances live in wallets. Every order previews its fee and the final
+// amount before the player confirms.
+function nulSpark(hist) {
+  if (!hist || hist.length < 2) return '<p class="wdim">Not enough history yet.</p>';
+  const pts = hist.slice(-60), ps = pts.map(h => h.p), min = Math.min(...ps), max = Math.max(...ps);
+  const W = 520, H = 120, pad = 6;
+  const x = i => pad + i * (W - 2 * pad) / (pts.length - 1);
+  const y = p => H - pad - (max === min ? 0.5 : (p - min) / (max - min)) * (H - 2 * pad);
+  const d = pts.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(h.p).toFixed(1)}`).join(' ');
+  return `<svg class="nulchart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}"/></svg><div class="wdim" style="display:flex;justify-content:space-between"><span>$${min.toFixed(2)}</span><span>last ${pts.length} days</span><span>$${max.toFixed(2)}</span></div>`;
+}
+function nulLogin(req, err) {
+  const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
+  return page(req, 'NullX', chrome('NullX', `<div class="whome"><div class="wlogo">NullX</div><p class="wdim">The NullCoin exchange. Sign in to trade.</p>${msg}<form data-action="login" class="wform"><label>Username<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
+}
+registerSite({
+  id: 'exchange',
+  match: (game, host) => host === CRYPTO.exHost ? {} : null,
+  index: (game) => [{ url: CRYPTO.exHost, title: 'NullX — NullCoin exchange', snippet: `Buy and sell NullCoin (NUL). Last $${game.s.crypto ? game.s.crypto.price.toFixed(2) : CRYPTO.initPrice}.`, text: 'nullx nullcoin nul crypto cryptocurrency exchange buy sell trade market' }],
+  render(game, req) {
+    const host = req.host, cr = game.s.crypto;
+    if (!req.sessions[host] || !req.sessions[host].player) return nulLogin(req, req.query.err ? 'Incorrect username or password.' : '');
+    const price = cr.price;
+    const nav = link(host, 'Trade') + ' · ' + link(host + '/chart', 'Chart') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    const ex = game.wallet(cr.player.exWallet);
+    const banner = `<div class="nulticker"><span class="wlogo" style="font-size:20px">NUL</span> <b>$${price.toFixed(2)}</b> <span class="wdim">· your exchange balance Ƞ${game.fmtNul(ex.balance)} (~$${Math.round(game.fiatOf(ex.balance)).toLocaleString()})</span></div>`;
+    if (req.path === '/chart') return page(req, 'NullX — Chart', chrome('NullX', `${banner}<h2>NullCoin price</h2>${nulSpark(cr.history)}`, nav), { bookmarkable: false });
+    // Buy preview + confirm
+    if (req.path === '/buy') {
+      const amt = Math.max(0, Math.round(+req.query.amt || 0));
+      const q = game.quoteBuy(amt);
+      return page(req, 'NullX — Buy', chrome('NullX', `${banner}<h2>Buy NUL</h2><table class="wtable"><tr><th>Spend</th><td class="wnum">$${q.fiat.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.buyFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>You receive</th><td class="wnum wpos">Ƞ${game.fmtNul(q.nulOut)} NUL</td></tr></table><form data-action="buy" class="winline"><input type="hidden" name="amt" value="${q.fiat}"><button type="submit">Confirm purchase</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+    }
+    // Sell preview + confirm
+    if (req.path === '/sell') {
+      const nul = Math.max(0, +req.query.amt || 0);
+      const nits = game._nits(nul);
+      const q = game.quoteSell(nits);
+      return page(req, 'NullX — Sell', chrome('NullX', `${banner}<h2>Sell NUL</h2><table class="wtable"><tr><th>Sell</th><td class="wnum">Ƞ${game.fmtNul(nits)} NUL</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>Gross</th><td class="wnum">$${q.gross.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.sellFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>You receive</th><td class="wnum wpos">$${q.net.toLocaleString()}</td></tr></table><form data-action="sell" class="winline"><input type="hidden" name="amt" value="${nul}"><button type="submit">Confirm sale</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+    }
+    // Dashboard
+    const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+    const wopts = game.playerWallets().map(w => `<option value="${w.id}">${esc(w.label)} · ${esc(w.addr)} (Ƞ${game.fmtNul(w.balance)})</option>`).join('');
+    const hist = ex.history.slice().reverse().slice(0, 12).map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}Ƞ${game.fmtNul(Math.abs(h.amt))}</td></tr>`; }).join('') || `<tr><td colspan="3" class="wdim">No activity yet.</td></tr>`;
+    const body = `${banner}${note}
+      <div class="nulgrid">
+        <div class="nulcard"><h3>Buy NUL</h3><form data-action="buyq" class="wform"><label>Spend (USD)<input name="amt" inputmode="numeric" placeholder="e.g. 500"></label><button type="submit">Preview</button></form></div>
+        <div class="nulcard"><h3>Sell NUL</h3><form data-action="sellq" class="wform"><label>Sell (NUL)<input name="amt" inputmode="decimal" placeholder="e.g. 5"></label><button type="submit">Preview</button></form></div>
+      </div>
+      <h3>Move NUL between your wallets</h3>
+      <form data-action="move" class="wform"><label>From<select name="from">${wopts}</select></label><label>To address<input name="to" autocomplete="off" placeholder="NUL1…"></label><label>Amount (NUL)<input name="amt" inputmode="decimal"></label><button type="submit">Send (${Math.round(CRYPTO.transferFee * 100)}% fee)</button></form>
+      <p class="wdim">Deposit to the exchange by sending to ${esc(ex.addr)}. Withdraw by sending from here to one of your wallets.</p>
+      <h3>Recent exchange activity</h3><table class="wtable"><tr><th>Date</th><th>Detail</th><th>Amount</th></tr>${hist}</table>
+      <p class="wdim">Exchange reserves: Ƞ${game.fmtNul(cr.exchange.nulReserve)} NUL · $${Math.round(game.acctBalance(cr.fiatAcct)).toLocaleString()} cash.</p>`;
+    return page(req, 'NullX', chrome('NullX', body, nav), { bookmarkable: false });
+  },
+  submit(game, req, action, f) {
+    const host = req.host, cr = game.s.crypto;
+    if (action === 'logout') return { clearSession: host, goto: host };
+    if (action === 'login') {
+      const user = (f.user || '').trim().toLowerCase(), pass = f.pass || '';
+      if (user === (game.p.user || '').toLowerCase() && pass === game.p.exPw) return { setSession: { host, data: { player: true } }, goto: host };
+      return { goto: host + '/?err=1' };
+    }
+    if (!req.sessions[host] || !req.sessions[host].player) return { goto: host + '/?err=1' };
+    if (action === 'buyq') return { goto: host + '/buy?amt=' + encodeURIComponent(Math.max(0, Math.round(+f.amt || 0))) };
+    if (action === 'sellq') return { goto: host + '/sell?amt=' + encodeURIComponent(Math.max(0, +f.amt || 0)) };
+    if (action === 'buy') { const res = game.buyCrypto(Math.round(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Bought Ƞ${game.fmtNul(res.nulOut)} NUL.`) : 'err=' + encodeURIComponent(res.err)) }; }
+    if (action === 'sell') { const res = game.sellCrypto(game._nits(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Sold for $${res.net.toLocaleString()}.`) : 'err=' + encodeURIComponent(res.err)) }; }
+    if (action === 'move') { const res = game.cryptoTransfer(f.from, (f.to || '').trim(), game._nits(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Sent Ƞ${game.fmtNul(res.recv)} NUL (fee Ƞ${game.fmtNul(res.fee)}).`) : 'err=' + encodeURIComponent(res.err)) }; }
     return { goto: host };
   },
 });

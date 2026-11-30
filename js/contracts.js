@@ -74,7 +74,7 @@ export const contractsMethods = {
       for (const j of arr.slice()) {
         if (!this.jobDoable(j)) {
           arr.splice(arr.indexOf(j), 1);
-          this.refundContract(j); // return the escrowed reward to the client
+          this.refundJob(j); // return the escrowed reward to the client
           if (active) this.mail(j.client, `re: ${j.title}`, `No good — your way in got shut. Call it off.`);
         }
       }
@@ -123,8 +123,14 @@ export const contractsMethods = {
       id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
       client: client.full, clientEmail: client.email, clientId: client.id,
       targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
-      targetOrg: net.orgId || null, clientOrg: client.employer || null,
+      targetOrg: net.orgId || null, clientOrg: client.employer || null, currency: 'fiat',
     };
+    // Some underground jobs pay in NullCoin. The crypto amount is fixed at
+    // posting (not re-pegged to later price moves); its fiat value then floats.
+    if (this.s.crypto && level >= 2 && (source === 'espionage' || source === 'debt' || net.sec >= 3) && r.chance(0.3)) {
+      job.currency = 'crypto';
+      job.rewardNul = this._nits(reward / this.s.crypto.price);
+    }
     if (lead.loanId) job.loanId = lead.loanId; // debt contracts tie to a real loan
     if (type === 'creds') {
       job.user = target.login;
@@ -149,8 +155,9 @@ export const contractsMethods = {
         job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
       }
     }
-    // The client escrows the reward from a real account (firm for espionage).
-    this.fundContract(job, client.id, job.source === 'espionage' ? client.employer : null);
+    // The client escrows the reward from a real account/wallet.
+    if (job.currency === 'crypto') this.cryptoFundContract(job, client.id);
+    else this.fundContract(job, client.id, job.source === 'espionage' ? client.employer : null);
     this.s.jobs.open.push(job);
     return job;
   },
@@ -242,13 +249,23 @@ export const contractsMethods = {
 
   jobById(id) { return this.s.jobs.active.find(j => j.id === id) || this.s.jobs.open.find(j => j.id === id); },
 
+  // Reward shown in its native currency, with an approximate fiat value for NUL.
+  rewardText(job) {
+    if (job.currency === 'crypto') return `Ƞ${this.fmtNul(job.rewardNul)} NUL (~$${Math.round(this.fiatOf(job.rewardNul)).toLocaleString()})`;
+    return `$${(job.reward || 0).toLocaleString()}`;
+  },
+  // Return a contract's escrow to its client, in whichever currency it used.
+  refundJob(job) { if (job.currency === 'crypto') this.cryptoRefundContract(job); else this.refundContract(job); },
+
 
   completeJob(job) {
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.s.jobs.done++;
-    this.payContract(job); // paid from the client's escrow (topped up from outside if short)
-    this.mail(job.client, `re: ${job.title}`, `Done. Paid you $${job.reward}. Pleasure doing business.`);
-    this.onMessage(`\n$$ Contract #${job.id} complete. +$${job.reward} (balance $${this.p.money})`, 'ok');
+    if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in NUL to your exchange wallet
+    else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
+    const paid = this.rewardText(job);
+    this.mail(job.client, `re: ${job.title}`, `Done. Paid you ${paid}. Pleasure doing business.`);
+    this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your NullX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
     // A debt contract wipes a real loan from the bank's books.
     if (job.loanId && this.s.fin.loans[job.loanId]) {

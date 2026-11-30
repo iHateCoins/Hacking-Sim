@@ -6,6 +6,7 @@ import { getNode, canRead, canWrite, parentOf } from './fs.js';
 import * as D from './data.js';
 import { MapView, buildWorldGraph } from './map.js';
 import * as web from './web.js';
+import { CRYPTO } from './crypto.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -20,6 +21,7 @@ export const GLYPHS = {
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
+  wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
 
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
@@ -158,7 +160,7 @@ export function makeApps(os) {
     say(lines) { const l = lines[0]; if (l) { this.foot.textContent = l.t; this.foot.className = 'foot ' + (l.c || 'dim'); } },
     card(j, active) {
       const c = el('div', 'card' + (active ? ' active' : ''));
-      c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', '$' + j.reward)));
+      c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', g.rewardText(j))));
       const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal' }[j.source];
       c.append(el('div', 'dim', `${srcLabel ? srcLabel + ' · ' : ''}${j.where} · ${j.netType} · security ${j.sec}/5`));
       c.append(el('div', 'desc', j.desc));
@@ -420,7 +422,86 @@ export function makeApps(os) {
     },
   };
 
-  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map];
+  // ---------------- Wallet (NullCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `Ƞ${g.fmtNul(total)} NUL`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · NUL $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open NullX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `Ƞ${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (Ƞ${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address NUL1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount NUL (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent Ƞ${g.fmtNul(res.recv)} (fee Ƞ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}Ƞ${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;
