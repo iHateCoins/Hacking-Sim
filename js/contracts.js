@@ -178,21 +178,29 @@ export const contractsMethods = {
   lead_personal(r, cands, sim) { return this.personalFrom(r, r.pick(cands), sim); },
 
 
-  // Corporate espionage: a firm wants an edge on a competitor in the same trade.
+  // Corporate espionage: a firm losing ground wants an edge on the competitor
+  // that's beating it. The target is preferentially a sector leader and the
+  // client a rival doing worse — a motive drawn from the real market.
   lead_espionage(r, cands, sim) {
     const orgCands = cands.filter(c => c.org && c.org.employees.length);
     if (!orgCands.length) return null;
     const byKind = {};
     for (const o of Object.values(sim.orgs)) (byKind[o.kind] ??= []).push(o);
-    for (const c of r.shuffle(orgCands)) {
+    // Consider stronger firms as targets first (highest market share).
+    const ranked = orgCands.slice().sort((a, b) => this.marketShare(b.org) - this.marketShare(a.org));
+    const ordered = r.chance(0.7) ? ranked : r.shuffle(orgCands);
+    for (const c of ordered) {
       const B = c.org;
       const rivals = (byKind[B.kind] || []).filter(o => o.id !== B.id && o.adminId);
       if (!rivals.length) continue;
-      const client = sim.people[r.pick(rivals).adminId];
+      // The worst-performing rival is the one most motivated to hire you.
+      rivals.sort((a, b) => (this.marketShare(a) - (a.cash || 0) / 1e6) - (this.marketShare(b) - (b.cash || 0) / 1e6));
+      const client = sim.people[rivals[0].adminId];
       const target = sim.people[c.m.personId];
       if (!client || client.id === target.id) continue;
       const rivalOrg = sim.orgs[client.employer];
-      const motive = `${rivalOrg ? rivalOrg.name : 'We'} and ${B.name} chase the same contracts, and ${B.name} keeps winning.`;
+      const share = Math.round(this.marketShare(B) * 100);
+      const motive = `${rivalOrg ? rivalOrg.name : 'We'} is losing customers to ${B.name}${share ? `, now around ${share}% of our market` : ''}. I need to know how they're doing it.`;
       return { net: c.net, m: c.m, target, client, rel: 'rival firm', source: 'espionage', motive, forceType: r.chance(0.6) ? 'steal' : 'creds' };
     }
     return null;

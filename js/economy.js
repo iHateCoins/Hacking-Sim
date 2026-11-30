@@ -70,10 +70,20 @@ export const economyMethods = {
       cash0[org.id] = org.cash;
     }
 
+    this.commerceBegin(days); // roll market metrics, adjust prices, run B2B trade
+
+    // Today's itemized shoppers: a rotating slice who buy from real businesses by
+    // need and preference; everyone else's local spending still feeds an aggregate
+    // pool. A resident's local spend is counted once, either way (no double-count).
+    const sc = this.s.commerce, N = sim.order.length;
+    const slice = Math.min(28, N), shoppers = new Set();
+    for (let k = 0; k < slice; k++) shoppers.add(sim.order[(sc.cursor + k) % N]);
+    sc.cursor = (sc.cursor + slice) % N;
+
     // Pass 1: residents earn and spend; build the day's local-spending pool.
     // Wages flow from the employer's account (so payroll IS the sum of wages),
-    // the unemployed draw a safety net from outside town, and spending leaves to
-    // landlords/out-of-town (the external account) — a real, bounded sink.
+    // the unemployed draw a safety net from outside town, and spending splits into
+    // out-of-town costs (the external sink) and local spending.
     let consumerPool = 0;
     for (const id of sim.order) {
       const p = sim.people[id];
@@ -87,23 +97,39 @@ export const economyMethods = {
       }
       const wantCost = (ECON.costBase + p.lifestyle * means) * days;
       const spend = Math.max(0, Math.min(wantCost, p.balance || 0)); // can't spend what you don't have
-      if (spend > 0) this.tx(p.accChk, ext, spend, 'Living expenses');
-      consumerPool += (spend / days) * ECON.localShare; // back to per-day for distribution
+      if (spend <= 0) continue;
+      const local = Math.round(spend * ECON.localShare);
+      const external = spend - local;
+      if (external > 0) this.tx(p.accChk, ext, external, 'Living expenses'); // rent / out of town
+      if (local > 0) {
+        if (shoppers.has(id)) {
+          const frug = (p.persona && p.persona.frugality != null) ? p.persona.frugality : 0.5;
+          const got = this.commerceBuy(p, local, frug, r); // real purchases from real firms
+          const rest = local - got;
+          if (rest > 0) this.tx(p.accChk, ext, rest, 'Living expenses'); // unplaced remainder
+        } else {
+          this.tx(p.accChk, ext, local, 'Living expenses');
+          consumerPool += local / days; // aggregate, distributed to firms below
+        }
+      }
     }
 
     // Pass 2: route local spending to consumer firms and run every firm's books.
     // Payroll already left via wages in pass 1, so here it's revenue in, overhead
     // out, and the owner's draw.
+    // Aggregate consumer revenue is distributed weighted by headcount AND
+    // reputation, so well-regarded firms win a bigger share — real competition.
     let consumerWeight = 0;
-    for (const o of orgs) if (ECON.consumer.has(o.kind)) consumerWeight += o.employees.length || 1;
+    const consumes = o => ECON.consumer.has(o.kind) && o.products && o.products.length;
+    for (const o of orgs) if (consumes(o)) consumerWeight += (o.employees.length || 1) * (0.5 + o.commerce.reputation);
     for (const org of orgs) {
       const heads = org.employees.length;
       const perHead = (org.kind === 'tech' || org.kind === 'law' || org.kind === 'news') ? ECON.exportPerHead : ECON.b2bPerHead;
       const external = heads * perHead * (0.8 + r.next() * 0.5);
-      const consumer = (ECON.consumer.has(org.kind) && consumerWeight) ? consumerPool * ((heads || 1) / consumerWeight) : 0;
+      const consumer = (consumes(org) && consumerWeight) ? consumerPool * (((heads || 1) * (0.5 + org.commerce.reputation)) / consumerWeight) : 0;
       const overhead = heads * ECON.overheadPerHead + ECON.overheadRent;
       if (external > 0) this.tx(ext, org.accOp, external * days, 'Revenue');
-      if (consumer > 0) this.tx(ext, org.accOp, consumer * days, 'Sales');
+      if (consumer > 0) { this.tx(ext, org.accOp, consumer * days, 'Sales'); this.recordAggregateSale(org, consumer * days); }
       if (overhead > 0) this.tx(org.accOp, ext, overhead * days, 'Overhead');
       // Owners draw surplus as personal income — caps runaway firm cash and makes
       // business owners the town's wealthy (and juicy targets).

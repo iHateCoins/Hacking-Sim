@@ -66,6 +66,7 @@ export const lifecycleMethods = {
     if (!org.adminId) org.adminId = org.employees[0];
     org.ownerId = org.employees[0]; // the founder owns it
     this._openOrgAccount(org, r); // give the new firm a ledger account
+    this._openCommerce(org, r);   // products, prices and market metrics
     addOrgNetwork(this.world, sim, org, this.s.seed);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }

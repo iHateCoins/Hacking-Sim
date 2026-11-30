@@ -41,8 +41,12 @@ export const financeMethods = {
     if (bank) this.mail('Greyline Mutual', 'Your online banking', `Welcome. Your account is set up at ${bank.name} (${bank.domain}).\n\nSign in with:\n  username: ${this.s.player.user}\n  password: ${this.s.player.bankPw}\n\nYou can check your balance, move money between checking and savings, and more. Keep this to yourself.`);
   },
 
-  // Keep accounts in step with the world (new orgs get accounts; dead ones drop).
+  // Keep accounts in step with the world (new orgs get accounts; dead ones drop),
+  // and backfill system accounts that an older save may be missing.
   _finReconcile() {
+    const fin = this.s.fin;
+    if (fin.extWorld == null || !fin.accounts[fin.extWorld]) { fin.extWorld = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-WORLD', cap: 0 }); this.acct(fin.extWorld).bal = 0; }
+    if (fin.escrow == null || !fin.accounts[fin.escrow]) { fin.escrow = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-ESCROW', cap: 0 }); this.acct(fin.escrow).bal = 0; }
     const sim = this.world.sim;
     for (const id of sim.order) if (!sim.people[id].accChk) this._openPerson(sim.people[id], new RNG('fin:' + this.s.seed + ':' + id));
     for (const org of Object.values(sim.orgs)) if (!org.accOp) this._openOrgAccount(org, new RNG('fin:' + this.s.seed + ':' + org.id));

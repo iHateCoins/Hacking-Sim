@@ -62,6 +62,7 @@ The town now runs on a clock and keeps turning while you play.
 - **A coherent money economy**: residents earn wages and spend on cost of living; a share of that spending is local business revenue. Firms also earn external/B2B income, pay wages and overhead, and net slightly profitable on average — with enough variance that weak ones slip into the red and can fail. Owners draw the surplus as personal income (so business owners become the town's wealthy, and runaway firm cash is capped). Employed residents accumulate wealth slowly; the unemployed draw down savings. Balances are written live into the simulated bank ledgers and home `bank.txt` files, so the money is something you *read by hacking*, not a free readout — break into a mark's home PC to see their real worth, or a bank's server to see the whole town's accounts.
 - **Banking you can use and abuse**: every account is a real ledger account and every flow of money is a recorded transaction (see Money & banking, below). Each bank has an **online-banking site** — sign in to your own with your handle to check balances, read statements and move money between checking and savings; or crack a target's banking password, sign in as them, and drain their account (flagged as fraud). Banks also issue real **loans** that NPCs take out, repay, and sometimes default on — and a debt contract now erases an actual loan from the books.
 - **Living NPCs**: residents have persistent personalities (ambition, sociability, frugality, risk tolerance, honesty, loyalty) and dynamic circumstances (financial stress, job satisfaction, personal goals), and make their own utility-based decisions each day — saving, cutting back, borrowing, changing jobs, chasing goals — that read from and feed back into the real economy and labour market. They correspond by **email** about their actual lives, you have your own webmail account to write to them (and they write back), and cracking a mailbox is intel. See Living NPCs, below.
+- **A competitive marketplace**: businesses sell procedurally-generated products and services to identifiable customers, residents buy by need and preference, and firms build reputation, compete for market share, adjust prices and trade with each other. Corporate contracts arise from real competitive pressure, and you can shop at a firm's storefront — buying hardware and tools from a tech business funds it directly. See Commerce & competition, below.
 
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
@@ -80,6 +81,7 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/finance.js` | The financial subsystem: uniquely-identified accounts, the central transaction ledger, and loans. One authoritative balance per entity, bounded history. |
 | `js/society.js` | Labour market + relationships, reusable hire/leave operations, and keeping workstations/accounts/files in step with employment. |
 | `js/npc.js` | Living NPCs: persistent personalities, dynamic circumstances, utility-based decisions, and the email system (persistent send/receive, the player's webmail, NPC correspondence and replies). |
+| `js/commerce.js` | Commerce & competition: per-firm products/services, reputation, customer/revenue/market-share metrics, price adjustment, individual NPC purchasing, B2B trade, and the player storefront. |
 | `js/lifecycle.js` | Business lifecycle: bankruptcy (network teardown) and founding (new firms online). |
 | `js/security.js` | Reactive administrators: rotate, patch, close ports, lock down, alert. |
 | `js/contracts.js` | Feasibility, emergent lead generation, contract completion and board upkeep. |
@@ -107,7 +109,7 @@ Sites are a **modular registry**: each is a handler `{ id, match, render, submit
 
 - **Greple** (`greple.net`) — a search engine that indexes every site's `index()` entries (businesses, directory, webmail, news).
 - **GreyPages** (`greypages.net`) — a public directory of residents and businesses (public info only: names, occupation, a public email, business listings).
-- **Business sites** — generated from each organization's data (home / team / contact), resolved live by domain or IP.
+- **Business sites** — generated from each organization's data (home / team / contact), resolved live by domain or IP, with a customer rating. Firms that sell to the public have a **Shop** page showing real products, prices and quality; a tech firm's shop sells hardware upgrades and tools you can actually buy (the money goes to that business). See Commerce & competition, below.
 - **Online banking** (each bank's domain) — authenticated banking over the ledger (see below). Residents sign in with an account number and their banking password; you sign in to your own bank with your handle. Shows checking and savings balances, per-account statements, transfers, and loans with repayment. Everything is read live from the ledger, so it can never contradict the economy.
 - **Webmail** (the mail providers, e.g. `mailbox.net`) — a full inbox/sent/compose client that authenticates against **real** credentials: your own webmail account, or any resident's. Reading someone's mail needs their password (crack it in-game); once in, you can read their correspondence, write as yourself, or **send as them**. Messages are timestamped, unread-marked, and bounded. See Living NPCs, below.
 - **The Dispatch** (`<town>.news`) — a web edition of the existing newspaper.
@@ -143,6 +145,18 @@ Decisions produce **discoverable, systemic** consequences rather than random eve
 A persistent email system underpins the correspondence. Messages are delivered to the recipient's inbox and the sender's sent box, timestamped, with bounded histories. NPCs write to each other out of their actual lives — a new job, a tight month, a goal reached — and banks send real **dunning notices** to borrowers who miss payments. All of it is private mail you can read by cracking a mailbox.
 
 You have your own **webmail account** (address and password mailed to you at the start). From the Browser you can sign in, read your mail, and **compose** to any resident; sociable NPCs write back after a short delay. Sign in to someone else's mailbox with their cracked password and you can send **as them** — a direct hook for social engineering.
+
+## Commerce & competition (`js/commerce.js`)
+
+Businesses earn by selling to **identifiable customers**, not by abstract revenue alone. Each firm has procedurally-generated **products and services** appropriate to its kind (a retailer sells groceries, household goods and apparel; a clinic sells visits and prescriptions; a tech firm sells repairs and licences), each with a persistent id, category, base price and quality.
+
+- **Individual purchasing.** A rotating slice of residents each day buy specific goods from specific firms, choosing by price, quality and reputation (frugal people weight price harder), and paying the business directly through the ledger. This progressively replaces the old aggregated consumer spending — a resident's local spend is counted once, either as itemized purchases or in the aggregate pool, never both.
+- **Competition.** Firms track customers, revenue, units and **market share**; the aggregate consumer pool is split by reputation as well as headcount, so well-regarded firms win more. Each firm carries a **reputation** and **customer satisfaction** (satisfaction rises with quality and falls with price premiums; reputation drifts toward it). Firms **adjust prices** in response: losing share trims prices, strong share with healthy cash raises them.
+- **B2B.** Firms buy services from other firms (utilities, shipping, software, repair), forming supplier relationships and moving money between businesses — competition that doesn't touch the town's external balance.
+- **Contracts from competition.** Corporate-espionage contracts now prefer a struggling firm as the client and the sector **leader** as the target, with a motive drawn from the real market ("losing customers to X, now ~N% of our market").
+- **You can shop.** Visit a firm's **Shop** page to see its catalogue and prices (authoritative, live). A tech firm's shop sells hardware upgrades and tools you can buy — the payment funds that business (and makes you one of its customers), tying your own progression into the economy.
+
+The commerce system is **owner-agnostic**: nothing assumes a firm is NPC-run, so player-owned businesses can later trade under the same rules.
 
 ## Timing
 

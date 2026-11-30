@@ -92,7 +92,10 @@ export const npcMethods = {
     }
     return res;
   },
-  _processReplies(r) {
+  // Deliver any scheduled replies that have come due. Called every tick so a
+  // reply lands at (not after) its intended time, not only on the daily step.
+  _processReplies() {
+    if (!this.s.npc || !this.s.npc.replies || !this.s.npc.replies.length) return;
     const due = this.s.npc.replies.filter(q => q.at <= this.s.clock.min);
     if (!due.length) return;
     this.s.npc.replies = this.s.npc.replies.filter(q => q.at > this.s.clock.min);
@@ -112,7 +115,7 @@ export const npcMethods = {
   npcStep(days) {
     const sim = this.world.sim;
     const r = new RNG(`npc:${this.s.seed}:${this.s.econ.day}`);
-    this._processReplies(r);
+    this._processReplies();
     const N = sim.order.length; if (!N) return;
     const slice = Math.min(14, N);
     for (let k = 0; k < slice; k++) {
@@ -189,8 +192,9 @@ export const npcMethods = {
     if (per.sociability > 0.45 && p.contacts && p.contacts.length) add(per.sociability * 0.4 * (0.5 + r.next() * 0.5), () => {
       const t = r.pick(SMALL_TALK); this._emailContact(p, t.subj, t.body, r);
     });
+    const workingAge = p.age >= 18 && p.age <= 67;
     // Ambitious + unhappy employees look to move.
-    if (p.employer && p.satisfaction < 0.4 && per.ambition > 0.5) add(per.ambition * (1 - p.satisfaction) * 0.7, () => {
+    if (workingAge && p.employer && p.satisfaction < 0.4 && per.ambition > 0.5) add(per.ambition * (1 - p.satisfaction) * 0.7, () => {
       const dest = this._hiringOrg(p, r);
       if (dest && r.chance(0.6)) {
         const fromName = this.world.sim.orgs[p.employer] ? this.world.sim.orgs[p.employer].name : 'my old job';
@@ -200,8 +204,8 @@ export const npcMethods = {
         this._emailContact(p, 'news', `started at ${dest.name} this week. better pay, fresh start.`, r);
       }
     });
-    // Ambitious unemployed look for work.
-    if (!p.employer && per.ambition > 0.3) add(per.ambition * 0.6, () => {
+    // Ambitious unemployed (of working age) look for work.
+    if (workingAge && !p.employer && per.ambition > 0.3) add(per.ambition * 0.6, () => {
       const dest = this._hiringOrg(p, r);
       if (dest) {
         this.employPerson(p, dest, r);

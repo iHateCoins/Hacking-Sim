@@ -15,6 +15,7 @@ import { societyMethods } from './society.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
+import { commerceMethods } from './commerce.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SAVE_VER = 3; // bumped: saves are not kept compatible across builds yet
@@ -38,8 +39,9 @@ export class Game {
       state.econ = { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 };
     }
     if (!state.admin) state.admin = []; // pending administrator responses
-    this.initFinance(); // build/repair the financial subsystem (idempotent)
-    this.initNpc();     // personalities, circumstances and the email system
+    this.initFinance();  // build/repair the financial subsystem (idempotent)
+    this.initNpc();      // personalities, circumstances and the email system
+    this.initCommerce(); // products, prices, reputation and market metrics
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -189,6 +191,7 @@ export class Game {
       this.publishPaper(pIdx);
       this.s.econ.paperIdx = pIdx;
     }
+    this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
   }
 
@@ -238,6 +241,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods);
 
 export { parentOf };

@@ -165,7 +165,18 @@ registerSite({
   })),
   render(game, req) {
     const o = req.ctx.org, sim = game.world.sim;
-    const nav = link(o.domain, 'Home') + ' · ' + link(o.domain + '/team', 'Team') + ' · ' + link(o.domain + '/contact', 'Contact');
+    const hasShop = (o.products && o.products.length) || o.kind === 'tech';
+    const nav = link(o.domain, 'Home') + ' · ' + (hasShop ? link(o.domain + '/shop', 'Shop') + ' · ' : '') + link(o.domain + '/team', 'Team') + ' · ' + link(o.domain + '/contact', 'Contact');
+    if (req.path === '/shop' && hasShop) {
+      const listings = game.storeListings(o);
+      const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      const rows = listings.map(L => {
+        const q = L.quality != null ? `<span class="wdim"> · ${stars(L.quality)}</span>` : '';
+        const act = L.kind === 'info' ? '<span class="wdim">in store</span>' : `<form data-action="buy" class="winline"><input type="hidden" name="id" value="${esc(L.id)}"><button type="submit">Buy</button></form>`;
+        return `<tr><td>${esc(L.name)}<div class="wdim" style="font-size:12px">${esc(L.sub || '')}${q ? '' : ''}</div></td><td class="wnum">$${L.price.toLocaleString()}</td><td>${act}</td></tr>`;
+      }).join('') || `<tr><td colspan="3" class="wdim">Nothing listed.</td></tr>`;
+      return page(req, o.name + ' — Shop', chrome(o.name, `<h1>${esc(o.name)} — shop</h1>${note}<table class="wtable"><tr><th>Item</th><th>Price</th><th></th></tr>${rows}</table><p class="wdim">${o.kind === 'tech' ? 'Hardware and tools ship to your rig on purchase.' : 'Catalogue and current prices.'}</p>`, nav), { bookmarkable: false });
+    }
     if (req.path === '/team') {
       const owner = o.ownerId != null ? sim.people[o.ownerId] : null;
       const staff = o.employees.map(id => sim.people[id]).filter(Boolean);
@@ -178,9 +189,21 @@ registerSite({
       return page(req, o.name + ' — Contact', chrome(o.name, `<h1>Contact ${esc(o.name)}</h1><table class="wtable"><tr><th>Web</th><td>${esc(o.domain)}</td></tr><tr><th>Enquiries</th><td>${admin ? link(mailUrl(email), email) : esc(email)}</td></tr>${admin ? `<tr><th>Administrator</th><td>${esc(admin.full)}</td></tr>` : ''}</table>`, nav));
     }
     const blurb = aboutBlurb(o, sim.town);
-    return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p><p>${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+    const rep = o.commerce ? `<p class="wdim">Customer rating: ${stars(o.commerce.reputation)}</p>` : '';
+    return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p>${rep}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+  },
+  submit(game, req, action, f) {
+    const o = req.ctx.org;
+    if (action === 'buy') {
+      const res = game.buyFromStore(o.id, f.id);
+      return { goto: o.domain + '/shop?' + (res.ok ? 'ok=' + encodeURIComponent(res.ok) : 'err=' + encodeURIComponent(res.err)) };
+    }
+    return { goto: o.domain };
   },
 });
+// A 0–1 quality/reputation score as five stars.
+function stars(q) { const n = Math.round(clamp01(q) * 5); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 
 // ===================== online banking =====================
 // Authenticated banking over the real financial subsystem. A resident signs in
