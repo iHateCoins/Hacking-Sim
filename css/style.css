@@ -266,3 +266,55 @@ textarea.note[readonly] { color: var(--ink); }
 .paper .masthead { font-weight: 600; color: var(--white); font-size: 16px; letter-spacing: .04em; border-bottom: 2px solid #3a3326; padding-bottom: 4px; margin-bottom: 2px; }
 .paper .art-h { color: var(--amber); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-top: 12px; }
 .paper .art-b { line-height: 1.55; margin-top: 2px; }
+
+/* ---------- web browser ---------- */
+.browser-app { display: flex; flex-direction: column; background: var(--panel); }
+.wtoolbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #252c35; flex: none; }
+.wtb { height: 30px; min-width: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--chrome); cursor: pointer; font-size: 14px; }
+.wtb:disabled { opacity: .35; cursor: default; }
+.wtb.on { color: var(--amber); }
+.waddr { flex: 1; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); }
+.wbookmarks { display: flex; gap: 6px; padding: 5px 8px; border-bottom: 1px solid #252c35; overflow-x: auto; flex: none; scrollbar-width: none; }
+.wbm { flex: none; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid #2b333d; background: #171d24; color: var(--cyan); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.wbm:hover { background: #1d242c; }
+.wcontent { flex: 1; overflow-y: auto; background: #10151b; color: var(--ink); padding: 0; }
+
+/* rendered site chrome */
+.wsite { min-height: 100%; }
+.wbar { padding: 10px 16px; background: #0c1016; border-bottom: 1px solid #222a33; font-weight: 600; color: var(--white); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.wnav { font-weight: 400; font-size: 12px; }
+.wbody { padding: 16px 18px; max-width: 760px; }
+.wbody h1 { font-size: 22px; margin: 0 0 8px; color: var(--white); }
+.wbody h2 { font-size: 15px; margin: 18px 0 6px; color: var(--cyan); }
+.wl { color: var(--cyan); cursor: pointer; text-decoration: none; }
+.wl:hover { text-decoration: underline; }
+.wdim { color: var(--dim); }
+.werr { color: var(--red); }
+.whome { max-width: 520px; margin: 6vh auto; text-align: center; padding: 0 16px; }
+.wlogo { font-size: 32px; font-weight: 600; color: var(--white); letter-spacing: .02em; margin-bottom: 14px; }
+.wsearch { display: flex; gap: 6px; margin: 10px 0; }
+.wsearch input { flex: 1; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 14px var(--font); }
+.wsearch button, .wform button { height: 34px; padding: 0 16px; border-radius: 8px; border: 1px solid #2f5a3b; background: #1f3a27; color: var(--green); cursor: pointer; font: 13px var(--font); }
+.wform { display: grid; gap: 10px; max-width: 320px; margin: 14px auto; text-align: left; }
+.wform label { display: grid; gap: 4px; font-size: 12px; color: var(--dim); }
+.wform input { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); }
+.wresults { margin-top: 10px; }
+.wresult { margin: 0 0 16px; }
+.wrtitle { font-size: 15px; }
+.wrurl { color: #6fae6f; font-size: 12px; }
+.wrsnip { color: var(--ink); font-size: 13px; }
+.wtable { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13px; }
+.wtable th { text-align: left; color: var(--dim); font-weight: 400; padding: 5px 10px 5px 0; border-bottom: 1px solid #252c35; vertical-align: top; white-space: nowrap; }
+.wtable td { padding: 5px 10px 5px 0; border-bottom: 1px solid #1a2129; vertical-align: top; }
+.wmtable .wmrow td { cursor: pointer; }
+.whero { margin-bottom: 10px; }
+.wtag { color: var(--amber); margin: 0; }
+.wmsg { margin-bottom: 14px; }
+.wmhead { padding-bottom: 8px; border-bottom: 1px solid #252c35; margin-bottom: 10px; }
+.wmbody { white-space: pre-wrap; line-height: 1.6; }
+.wmast { font-size: 24px; font-weight: 600; color: var(--white); border-bottom: 2px solid #3a3326; padding-bottom: 6px; }
+.wart { margin: 14px 0; }
+.warth { color: var(--amber); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.wartb { line-height: 1.55; margin-top: 2px; }
+.warch { margin-top: 20px; padding-top: 10px; border-top: 1px solid #252c35; font-size: 12px; color: var(--dim); }
+.wpad { padding: 24px; }

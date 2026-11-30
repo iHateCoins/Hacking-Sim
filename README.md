@@ -81,6 +81,7 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/contracts.js` | Feasibility, emergent lead generation, contract completion and board upkeep. |
 | `js/clock.js` | In-game time: 1 min/sec, day length, paper schedule. |
 | `js/news.js` | The town newspaper: compiles a daily edition from public events. |
+| `js/web.js` | The simulated internet: a modular site registry/router and the site handlers (search, directory, business, webmail, news). |
 | `js/shell.js` | One terminal's connection chain and trace meter. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |
@@ -93,6 +94,20 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 `game.js` is the simulation hub. Each subsystem lives in its own module (`economy`, `society`, `lifecycle`, `security`, `contracts`, `news`) that reads game state and owns none of its own; their methods are mixed onto `Game.prototype` via `Object.assign`, so they call one another as plain `this.` methods with no behaviour change. This keeps `game.js` small while letting each subsystem evolve independently.
 
 Save data lives in `localStorage` under `greyline.save.v1`. Save format is not kept compatible between builds yet (the stored version is bumped when the schema changes); an incompatible save is dropped and a new game starts.
+
+## The web (`js/web.js`)
+
+A simulated internet you explore in the **Browser** app (or `browse [address]` from a terminal). It has an address bar, back/forward history, bookmarks, internal links, and a home search engine. Every page is derived from authoritative simulation data at request time — nothing is duplicated — so sites appear when a business is founded and go dark when it goes bankrupt.
+
+Sites are a **modular registry**: each is a handler `{ id, match, render, submit?, index? }` registered with `registerSite()`. Adding banking, online stores, job boards or forums later is just another handler; the router and browser need no changes. The included handlers:
+
+- **Greple** (`greple.net`) — a search engine that indexes every site's `index()` entries (businesses, directory, webmail, news).
+- **GreyPages** (`greypages.net`) — a public directory of residents and businesses (public info only: names, occupation, a public email, business listings).
+- **Business sites** — generated from each organization's data (home / team / contact), resolved live by domain or IP.
+- **Webmail** (the mail providers, e.g. `mailbox.net`) — a login page that authenticates against each resident's **real** credentials; the inbox is that NPC's persistent `mail`. Reading someone's mail is private — you need their email password, which you get in-game by cracking it. Wrong credentials are rejected.
+- **The Dispatch** (`<town>.news`) — a web edition of the existing newspaper.
+
+Public sites expose only public information; anything private sits behind simulated authentication that checks credentials the player must obtain in-game. All of it is fictional in-memory routing — no real network is touched. Adding a site type later: write a handler and `registerSite()` it.
 
 ## Timing
 

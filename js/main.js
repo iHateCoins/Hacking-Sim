@@ -30,13 +30,14 @@ const os = {
       out: (t, c) => lines.push({ t, c }),
       wait: async () => true, progress: async () => true,
       res: p => { const s = sh.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
-      clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), restart: () => location.reload(),
+      clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
     COMMANDS[name].run(ctx, args);
     g.checkJobs(); g.save();
     return lines;
   },
   openFile(path) { const win = wm.open('notepad'); win.app.load(path); },
+  browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
 };
 for (const app of makeApps(os)) wm.register(app);
 
@@ -156,6 +157,7 @@ function makeCtx(entry) {
     history: entry.term.history,
     openApp: id => wm.open(id),
     openTerminal: () => createTerminal(),
+    browse: url => os.browse(url),
     restart: () => location.reload(),
   };
 }
@@ -201,8 +203,9 @@ function welcome(entry, fresh) {
 function hook(entry) {
   g.onMessage = (t, c) => { (activeTerm && activeTerm.term || entry.term).out(t, c); refresh(); };
   g.timeScale = SPEED; // developer mode accelerates in-game time (not trace/autosave)
-  // Testing aid: open the game with #dev in the URL to start flush with cash.
-  if (location.hash === '#dev') g.p.money = Math.max(g.p.money, 100000);
+  // Testing aid: open the game with #dev in the URL to start flush with cash and
+  // expose the game on window for console inspection.
+  if (location.hash === '#dev') { g.p.money = Math.max(g.p.money, 100000); window.__greyline = g; }
 }
 
 async function boot(entry, reset) {

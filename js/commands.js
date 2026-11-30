@@ -125,6 +125,15 @@ export const COMMANDS = {
     run(ctx) { const f = ctx.g.timeText(); ctx.out(`${f.long}  ${f.time}`, 'accent'); },
   },
 
+  browse: {
+    group: 'net', usage: 'browse [address]', file: true, help: 'Opens the web browser, optionally at an address (e.g. browse greple.net).',
+    run(ctx, [url]) {
+      if (!ctx.browse) return ctx.out('The browser needs the desktop interface.', 'err');
+      ctx.browse(url);
+      ctx.out(url ? `Opening ${url} ...` : 'Opening the browser...', 'dim');
+    },
+  },
+
   news: {
     group: 'game', usage: 'news [n]', file: true, help: 'The town newspaper. A new edition comes out every morning at 5am.',
     run(ctx, [n]) {

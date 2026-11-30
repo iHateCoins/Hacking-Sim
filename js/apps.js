@@ -5,6 +5,7 @@ import { el } from './wm.js';
 import { getNode, canRead, canWrite, parentOf } from './fs.js';
 import * as D from './data.js';
 import { MapView, buildWorldGraph } from './map.js';
+import * as web from './web.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -18,6 +19,7 @@ export const GLYPHS = {
   map: svg('<circle cx="8" cy="9" r="3"/><circle cx="24" cy="12" r="3"/><circle cx="14" cy="23" r="3"/><path d="M10.5 10.5l11 1M10 11l3.2 9M22 14l-6.5 7"/>', '#7ee787'),
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
+  browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
 };
 
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
@@ -321,7 +323,97 @@ export function makeApps(os) {
     },
   };
 
-  const all = [files, notepad, mail, jobs, news, shop, hardware, exploits, map];
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'Greple' },
+    { url: web.DIR_HOST, title: 'GreyPages' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};
+      this.history = []; this.hidx = -1;
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.placeholder = 'Search Greple or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(bar, this.bmBar, this.content);
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      const pg = web.resolve(os.g, url, this.sessions);
+      const landed = pg.url || web.hostOf(url);
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      const res = web.submit(os.g, host, name, fields, this.sessions);
+      if (res.setSession) this.sessions[res.setSession.host] = res.setSession.data;
+      if (res.clearSession) delete this.sessions[res.clearSession];
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked()); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;
