@@ -142,24 +142,39 @@ export function generateSociety(seed, opts = {}) {
   }
 
   // ---- 4. employment ----
+  // Breadth-first: fill each org's first opening before anyone's second, so the
+  // workforce spreads across organizations instead of starving the later ones.
   const workers = r.shuffle(S.order.filter(id => S.people[id].age >= 20 && S.people[id].age <= 67));
-  const orgList = Object.values(S.orgs);
+  let orgList = Object.values(S.orgs);
+  const maxOpen = Math.max(0, ...orgList.map(o => o.openings.length));
   let wi = 0;
-  for (const org of orgList) {
-    for (const role of org.openings) {
+  const hire = (org, role) => {
+    const person = S.people[workers[wi++]];
+    person.employer = org.id;
+    person.role = role;
+    person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
+    if (r.chance(person.reuse)) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+    else { const w = makePassword(r, person.homePwS); person.workPw = register(w); person.workPwS = w.s; }
+    org.employees.push(person.id);
+    if (role === org.adminRole && !org.adminId) org.adminId = person.id;
+  };
+  for (let slot = 0; slot < maxOpen && wi < workers.length; slot++) {
+    for (const org of orgList) {
       if (wi >= workers.length) break;
-      const person = S.people[workers[wi++]];
-      person.employer = org.id;
-      person.role = role;
-      person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
-      // Work login password: reuse personal, or a separate one.
-      if (r.chance(person.reuse)) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
-      else { const w = makePassword(r, person.homePwS); person.workPw = register(w); person.workPwS = w.s; }
-      org.employees.push(person.id);
-      if (role === org.adminRole && !org.adminId) org.adminId = person.id;
+      const role = org.openings[slot];
+      if (role !== undefined) hire(org, role);
     }
   }
   for (const org of orgList) if (!org.adminId && org.employees.length) org.adminId = org.employees[0];
+
+  // ---- 4b. weed out organizations that ended up with no staff ----
+  for (const org of orgList) {
+    if (org.employees.length) continue;
+    delete S.orgs[org.id];
+    const bi = S.banks.indexOf(org.id);
+    if (bi >= 0) S.banks.splice(bi, 1);
+  }
+  orgList = Object.values(S.orgs);
 
   // ---- 5. bank accounts ----
   for (const id of S.order) {

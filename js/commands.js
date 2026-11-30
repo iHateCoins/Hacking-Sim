@@ -112,6 +112,14 @@ export const COMMANDS = {
 
   clear: { group: 'system', usage: 'clear', file: true, help: 'Clears the screen.', run(ctx) { ctx.clear(); } },
 
+  map: {
+    group: 'system', usage: 'map', file: true, help: 'Opens the world map: every person, home and organization and how they link.',
+    run(ctx) {
+      if (ctx.openApp) { ctx.openApp('map'); ctx.out('Opening the network map...', 'dim'); }
+      else ctx.out('The map needs the desktop interface.', 'err');
+    },
+  },
+
   history: {
     group: 'system', usage: 'history', file: true, help: 'Shows commands you have typed.',
     run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },

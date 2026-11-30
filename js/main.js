@@ -30,6 +30,7 @@ const os = {
     const win = wm.open('notepad');
     win.app.load(path);
   },
+  openApp(id) { wm.open(id); },
 };
 for (const app of makeApps(os)) wm.register(app);
 wm.open('terminal');
@@ -73,6 +74,7 @@ function makeCtx() {
     res: p => { const s = g.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => term.clear(),
     history: term.history,
+    openApp: id => wm.open(id),
     restart: () => start(true),
   };
 }

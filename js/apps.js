@@ -4,6 +4,7 @@
 import { el } from './wm.js';
 import { getNode, canRead, canWrite, parentOf } from './fs.js';
 import * as D from './data.js';
+import { MapView, buildWorldGraph } from './map.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -14,6 +15,7 @@ export const GLYPHS = {
   jobs: svg('<rect x="3" y="10" width="26" height="16" rx="2"/><path d="M11 10V7h10v3M3 16h26"/>', '#d2a8ff'),
   shop: svg('<path d="M6 10h20l-2 16H8z"/><path d="M11 13V8a5 5 0 0 1 10 0v5"/>', '#ffa657'),
   exploits: svg('<ellipse cx="16" cy="18" rx="6" ry="8"/><path d="M16 10v16M10 14l-5-3M22 14l5-3M10 20H4M22 20h6M11 25l-4 3M21 25l4 3M13 9l-2-4M19 9l2-4"/>', '#ff7b72'),
+  map: svg('<circle cx="8" cy="9" r="3"/><circle cx="24" cy="12" r="3"/><circle cx="14" cy="23" r="3"/><path d="M10.5 10.5l11 1M10 11l3.2 9M22 14l-6.5 7"/>', '#7ee787'),
 };
 
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
@@ -240,7 +242,19 @@ export function makeApps(os) {
     },
   };
 
-  const all = [terminal, files, notepad, mail, jobs, shop, exploits];
+  // ---------------- Network Map (testing view) ----------------
+  const map = {
+    id: 'map', title: 'Network Map', glyph: GLYPHS.map, size: [820, 560],
+    mount(body) { body.classList.add('map-app'); this.host = el('div', 'map-wrap'); body.append(this.host); },
+    onOpen() {
+      if (!os.g) return;
+      if (!this.view) this.view = new MapView(this.host);
+      if (this.seed !== os.g.s.seed) { this.graph = buildWorldGraph(os.g.world.sim); this.seed = os.g.s.seed; }
+      this.view.setGraph(this.graph);
+    },
+  };
+
+  const all = [terminal, files, notepad, mail, jobs, shop, exploits, map];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;
