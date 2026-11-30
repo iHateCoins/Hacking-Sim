@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Greyline</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%230e1116%27/%3E%3Cpath d=%27M3 5l3 3-3 3M8 11h5%27 stroke=%27%237ee787%27 stroke-width=%271.6%27 fill=%27none%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="desk">
+  <header id="bar">
+    <span class="logo">GreyOS</span>
+    <span class="stat"><b>IP</b> <span id="s-ip">-</span></span>
+    <span class="stat money"><span id="s-money">$0</span></span>
+    <span class="stat" id="heat"><b>HEAT</b> <span class="meter"><i id="s-heat"></i></span> <span id="s-heat-n">0</span></span>
+    <span class="stat" id="mail"><b>MAIL</b> <span id="s-mail">none</span></span>
+    <span class="stat trace" id="trace" hidden><b>TRACE</b> <span class="meter"><i id="s-trace"></i></span> <span id="s-trace-n">0%</span></span>
+  </header>
+
+  <section id="win">
+    <div class="chrome">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span id="title">Terminal</span>
+      <span id="s-chain" class="chain"></span>
+    </div>
+    <div id="screen">
+      <div id="out"></div>
+      <div id="inline"><span id="prompt"></span><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Command"></div>
+    </div>
+  </section>
+
+  <nav id="keys" aria-label="Terminal keys">
+    <button data-k="tab">Tab</button>
+    <button data-k="up">&uarr;</button>
+    <button data-k="down">&darr;</button>
+    <button data-k="ctrlc">^C</button>
+    <button data-k="ls ">ls</button>
+    <button data-k="jobs">jobs</button>
+    <button data-k="enter" class="go">&crarr;</button>
+  </nav>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
