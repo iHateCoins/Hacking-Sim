@@ -73,7 +73,12 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/sim.js` | The society model: people, orgs, jobs, accounts, relationships. |
 | `js/netgen.js` | Builds networks and filesystems from the society. |
 | `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
-| `js/game.js` | Shared state: save/load, clock, economy, events, news, hardware, heat, contracts. |
+| `js/game.js` | The simulation hub: state, save/load, clock, heat/trace, exploit knowledge, messaging. Subsystem methods are mixed onto `Game.prototype` from the modules below. |
+| `js/economy.js` | The money loop: wages, spending, business books, owner draws, live ledgers (`ECON` tuning). |
+| `js/society.js` | Labour market + relationships, and keeping workstations/accounts/files in step with employment. |
+| `js/lifecycle.js` | Business lifecycle: bankruptcy (network teardown) and founding (new firms online). |
+| `js/security.js` | Reactive administrators: rotate, patch, close ports, lock down, alert. |
+| `js/contracts.js` | Feasibility, emergent lead generation, contract completion and board upkeep. |
 | `js/clock.js` | In-game time: 1 min/sec, day length, paper schedule. |
 | `js/news.js` | The town newspaper: compiles a daily edition from public events. |
 | `js/shell.js` | One terminal's connection chain and trace meter. |
@@ -85,7 +90,7 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/main.js` | Boot and wiring. |
 | `tests/regression.mjs` | Node regression suite (see Testing). |
 
-`game.js` is the simulation hub (economy, society, business lifecycle, security, contracts). Subsystems are being separated out incrementally as they stabilize — the newspaper now lives in `js/news.js`; economy, society/labour, business lifecycle, security and contracts are the intended next extractions, each as a module that reads game state and owns none of its own.
+`game.js` is the simulation hub. Each subsystem lives in its own module (`economy`, `society`, `lifecycle`, `security`, `contracts`, `news`) that reads game state and owns none of its own; their methods are mixed onto `Game.prototype` via `Object.assign`, so they call one another as plain `this.` methods with no behaviour change. This keeps `game.js` small while letting each subsystem evolve independently.
 
 Save data lives in `localStorage` under `greyline.save.v1`. Save format is not kept compatible between builds yet (the stored version is bumped when the schema changes); an incompatible save is dropped and a new game starts.
 

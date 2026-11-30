@@ -1,0 +1,154 @@
+// The labour market and social graph: hiring, layoffs, poaching, raises, and
+// relationships forming/fading — plus keeping each org's workstations, accounts
+// and files in step with who actually works there. Mixed onto Game.prototype.
+
+import { fakeHash } from './rng.js';
+import { getNode, put, file, mkdirp } from './fs.js';
+import { payFor, roleLabel } from './sim.js';
+
+export const societyMethods = {
+
+  // The town's labour market and social graph drift each day: people are hired,
+  // laid off, poached and given raises, and acquaintances form and fade. This
+  // keeps emergent contracts fresh (new rivalries, new ties) without rebuilding
+  // the network — a workstation stays put; only the model's who-works-where moves.
+  socialStep(r) {
+    const sim = this.world.sim;
+    const orgs = Object.values(sim.orgs);
+    const working = sim.order.map(id => sim.people[id]).filter(p => p.age >= 18 && p.age <= 67);
+    const unemployed = working.filter(p => !p.employer);
+    const employed = working.filter(p => p.employer);
+
+    const reassignAdmin = (org) => {
+      if (org.adminId && org.employees.includes(org.adminId)) return;
+      org.adminId = org.employees[0] || null;
+      const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
+      if (net) {
+        const a = org.adminId ? sim.people[org.adminId] : null;
+        net.admin = { name: a ? a.full : 'IT', email: a ? a.email : `it@${org.domain}` };
+      }
+    };
+    const hire = (person, org) => {
+      const role = r.pick(Object.keys(org.roles || { staff: 1 }));
+      person.employer = org.id; person.role = role;
+      person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
+      if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+      if (!org.employees.includes(person.id)) org.employees.push(person.id);
+      this.reconcileOrg(org); // give them a desk if one's free
+    };
+    const leave = (person) => {
+      const org = sim.orgs[person.employer];
+      person.employer = null; person.role = null; person.salary = 0;
+      if (org) { org.employees = org.employees.filter(e => e !== person.id); reassignAdmin(org); this.reconcileOrg(org); }
+    };
+
+    // Hiring: thriving/under-staffed firms pick up people looking for work.
+    for (let i = 0; i < r.int(0, 2) && unemployed.length; i++) {
+      const org = r.pick(orgs);
+      if (org.employees.length >= org.sizeTarget * 1.5) continue;
+      if ((org.cash || 0) < 0 && !r.chance(0.2)) continue; // broke firms rarely hire
+      const person = unemployed.splice(r.int(0, unemployed.length - 1), 1)[0];
+      hire(person, org);
+      if (r.chance(0.25)) this.recordEvent('labor', 0, `${org.name} hired ${person.full} as ${person.role}.`, r.chance(0.3), { org: org.id });
+    }
+    // Poaching: someone moves to a different firm.
+    if (employed.length && r.chance(0.5)) {
+      const person = r.pick(employed);
+      const dest = r.pick(orgs);
+      if (dest.id !== person.employer && dest.employees.length < dest.sizeTarget * 1.5) {
+        const fromName = sim.orgs[person.employer] ? sim.orgs[person.employer].name : 'their job';
+        leave(person); hire(person, dest);
+        if (r.chance(0.3)) this.recordEvent('labor', 0, `${person.full} left ${fromName} for ${dest.name}.`, false, { org: dest.id });
+      }
+    }
+    // Layoffs: a firm in the red lets someone go.
+    for (const org of orgs) {
+      if ((org.cash || 0) >= 0 || org.employees.length <= 1 || !r.chance(0.3)) continue;
+      const person = sim.people[r.pick(org.employees)];
+      leave(person);
+      this.recordEvent('labor', 1, `${org.name} laid off ${person.full}.`, true, { org: org.id });
+    }
+    // Raises: slow wage drift for the employed.
+    for (let i = 0; i < 3 && employed.length; i++) {
+      const p = r.pick(employed);
+      if (r.chance(0.5)) p.salary = Math.round((p.salary * (1 + r.next() * 0.06)) / 500) * 500;
+    }
+    // Relationships: new acquaintances form; a few fade.
+    for (let i = 0; i < r.int(1, 3); i++) {
+      const a = r.pick(working), b = r.pick(working);
+      if (a.id === b.id) continue;
+      if (!a.contacts.includes(b.id) && a.contacts.length < 10) a.contacts.push(b.id);
+      if (!b.contacts.includes(a.id) && b.contacts.length < 10) b.contacts.push(a.id);
+    }
+    if (r.chance(0.4)) {
+      const p = r.pick(working);
+      if (p.contacts.length > 2) p.contacts.splice(r.int(0, p.contacts.length - 1), 1);
+    }
+  },
+
+
+  // ---- keeping the network in step with the society (issue 1) ----
+  // A workstation belongs to the org it sits on. Its occupant (personId) must be
+  // a current employee, and that employee's workIp must point back at it. When
+  // employment changes we vacate desks whose occupant left and hand empty desks
+  // to employees who have none — moving the account and files with them — so the
+  // model, the machines, the logins and the files never contradict each other.
+  netOfOrg(orgId) { return Object.values(this.world.nets).find(n => n.orgId === orgId) || null; },
+
+
+  vacateWorkstation(net, m) {
+    const sim = this.world.sim;
+    const p = m.personId != null ? sim.people[m.personId] : null;
+    if (p) {
+      m.users = m.users.filter(u => u !== p.login);
+      delete m.pw[p.login];
+      const home = getNode(m.fs, '/home');
+      if (home && home.c[p.login]) delete home.c[p.login];
+      if (p.workIp === net.ip) p.workIp = null;
+    }
+    m.personId = null;
+    const pw = getNode(m.fs, '/etc/passwd');
+    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+  },
+
+
+  assignWorkstation(net, m, person) {
+    const sim = this.world.sim;
+    if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+    const login = person.login;
+    if (!m.users.includes(login)) m.users.push(login);
+    m.pw[login] = person.workPw;
+    sim.pw[fakeHash(person.workPw)] = { pw: person.workPw, s: person.workPwS ?? 2 };
+    const base = `/home/${login}`;
+    if (!getNode(m.fs, base)) mkdirp(m.fs, base + '/Desktop', login, false);
+    const org = net.orgId ? sim.orgs[net.orgId] : null;
+    put(m.fs, `${base}/Desktop/notes.txt`, file(`${person.full}\n${org ? org.name : ''} - ${roleLabel(person.role || 'staff')}`, login, false));
+    m.personId = person.id;
+    person.workIp = net.ip;
+    const pw = getNode(m.fs, '/etc/passwd');
+    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+  },
+
+
+  reconcileOrg(org) {
+    const net = this.netOfOrg(org.id);
+    if (!net) return;
+    const sim = this.world.sim;
+    const current = new Set(org.employees);
+    const hasJob = (m) => this.s.jobs.open.concat(this.s.jobs.active).some(j => j.ip === net.ip && j.lan === m.lan);
+    // Vacate desks whose occupant no longer works here — but never one a live
+    // contract depends on (that would void the contract behind the player's back).
+    for (const m of net.machines) {
+      if (m.isRouter || m.personId == null) continue;
+      if (!current.has(m.personId) && !hasJob(m)) this.vacateWorkstation(net, m);
+    }
+    // Hand empty desks to employees who have none.
+    const occupied = new Set(net.machines.filter(m => !m.isRouter && m.personId != null).map(m => m.personId));
+    const needy = org.employees.filter(id => !occupied.has(id) && !sim.people[id].workIp);
+    let ni = 0;
+    for (const m of net.machines) {
+      if (m.isRouter || m.personId != null || ni >= needy.length) continue;
+      this.assignWorkstation(net, m, sim.people[needy[ni++]]);
+    }
+  }
+};
