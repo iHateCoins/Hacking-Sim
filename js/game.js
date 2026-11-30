@@ -6,7 +6,7 @@ import { getNode, put, file, walk, parentOf } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
-import { makePassword } from './sim.js';
+import { makePassword, payFor } from './sim.js';
 import * as C from './clock.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -272,6 +272,84 @@ export class Game {
       org.cash = Math.round(org.cash + (revenue - payroll) * days);
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
+    }
+    this.socialStep(r); // the labour market and relationships move too
+  }
+
+  // The town's labour market and social graph drift each day: people are hired,
+  // laid off, poached and given raises, and acquaintances form and fade. This
+  // keeps emergent contracts fresh (new rivalries, new ties) without rebuilding
+  // the network — a workstation stays put; only the model's who-works-where moves.
+  socialStep(r) {
+    const sim = this.world.sim;
+    const orgs = Object.values(sim.orgs);
+    const working = sim.order.map(id => sim.people[id]).filter(p => p.age >= 18 && p.age <= 67);
+    const unemployed = working.filter(p => !p.employer);
+    const employed = working.filter(p => p.employer);
+
+    const reassignAdmin = (org) => {
+      if (org.adminId && org.employees.includes(org.adminId)) return;
+      org.adminId = org.employees[0] || null;
+      const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
+      if (net) {
+        const a = org.adminId ? sim.people[org.adminId] : null;
+        net.admin = { name: a ? a.full : 'IT', email: a ? a.email : `it@${org.domain}` };
+      }
+    };
+    const hire = (person, org) => {
+      const role = r.pick(Object.keys(org.roles || { staff: 1 }));
+      person.employer = org.id; person.role = role;
+      person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
+      if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+      if (!org.employees.includes(person.id)) org.employees.push(person.id);
+    };
+    const leave = (person) => {
+      const org = sim.orgs[person.employer];
+      if (org) { org.employees = org.employees.filter(e => e !== person.id); reassignAdmin(org); }
+      person.employer = null; person.role = null; person.salary = 0;
+    };
+
+    // Hiring: thriving/under-staffed firms pick up people looking for work.
+    for (let i = 0; i < r.int(0, 2) && unemployed.length; i++) {
+      const org = r.pick(orgs);
+      if (org.employees.length >= org.sizeTarget * 1.5) continue;
+      if ((org.cash || 0) < 0 && !r.chance(0.2)) continue; // broke firms rarely hire
+      const person = unemployed.splice(r.int(0, unemployed.length - 1), 1)[0];
+      hire(person, org);
+      if (r.chance(0.25)) this.recordEvent('labor', 0, `${org.name} hired ${person.full} as ${person.role}.`, r.chance(0.3), { org: org.id });
+    }
+    // Poaching: someone moves to a different firm.
+    if (employed.length && r.chance(0.5)) {
+      const person = r.pick(employed);
+      const dest = r.pick(orgs);
+      if (dest.id !== person.employer && dest.employees.length < dest.sizeTarget * 1.5) {
+        const fromName = sim.orgs[person.employer] ? sim.orgs[person.employer].name : 'their job';
+        leave(person); hire(person, dest);
+        if (r.chance(0.3)) this.recordEvent('labor', 0, `${person.full} left ${fromName} for ${dest.name}.`, false, { org: dest.id });
+      }
+    }
+    // Layoffs: a firm in the red lets someone go.
+    for (const org of orgs) {
+      if ((org.cash || 0) >= 0 || org.employees.length <= 1 || !r.chance(0.3)) continue;
+      const person = sim.people[r.pick(org.employees)];
+      leave(person);
+      this.recordEvent('labor', 1, `${org.name} laid off ${person.full}.`, true, { org: org.id });
+    }
+    // Raises: slow wage drift for the employed.
+    for (let i = 0; i < 3 && employed.length; i++) {
+      const p = r.pick(employed);
+      if (r.chance(0.5)) p.salary = Math.round((p.salary * (1 + r.next() * 0.06)) / 500) * 500;
+    }
+    // Relationships: new acquaintances form; a few fade.
+    for (let i = 0; i < r.int(1, 3); i++) {
+      const a = r.pick(working), b = r.pick(working);
+      if (a.id === b.id) continue;
+      if (!a.contacts.includes(b.id) && a.contacts.length < 10) a.contacts.push(b.id);
+      if (!b.contacts.includes(a.id) && b.contacts.length < 10) b.contacts.push(a.id);
+    }
+    if (r.chance(0.4)) {
+      const p = r.pick(working);
+      if (p.contacts.length > 2) p.contacts.splice(r.int(0, p.contacts.length - 1), 1);
     }
   }
 

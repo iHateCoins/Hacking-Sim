@@ -55,6 +55,8 @@ The town now runs on a clock and keeps turning while you play.
 
 - **Reactive administrators**: when a break-in is *detected* (you got traced and your IP was in the logs), the target's admin responds after a delay that shrinks with the network's security. They rotate the machine's passwords (anything you cracked stops working, but the new one is crackable again), patch the software you likely came through (that exploit is gone), close an exposed port (forcing a router pivot), and — at banks and the like — lock down the whole LAN and go on alert so traces run faster for a day. Serious lockdowns make the papers. Stay clean and nothing changes; get sloppy and the town hardens against you.
 
+- **A moving labour market**: each day people are hired, laid off by struggling firms, poached between firms and given raises, and acquaintances form and fade. Network boxes stay put, but who-works-where and who-knows-whom drift, which keeps the emergent contracts fresh. When a firm's admin leaves, the role is reassigned and `whois`/the map update to match.
+
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
 ## Code map

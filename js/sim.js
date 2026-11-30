@@ -247,4 +247,4 @@ export function relationLabel(sim, aId, bId) {
   return 'acquaintance';
 }
 
-export { roleLabel, makePassword };
+export { roleLabel, makePassword, payFor };
