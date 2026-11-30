@@ -60,10 +60,15 @@ export class Shell {
   disconnectAll() { while (this.remote) this.disconnect(); }
 
   traceRate() {
-    let sec = 0;
-    for (const s of this.sessions) if (!s.local) sec = Math.max(sec, s.net.sec);
+    let sec = 0, alert = false;
+    const now = this.g.clock.min;
+    for (const s of this.sessions) if (!s.local) {
+      sec = Math.max(sec, s.net.sec);
+      if (s.net.alertUntil && s.net.alertUntil > now) alert = true;
+    }
     let r = TRACE_RATE[sec] || 0;
     if (this.g.hasItem('proxy')) r *= 0.5;
+    if (alert) r *= 1.7; // a network on alert traces faster
     return r * (1 + this.g.p.heat * 0.06);
   }
 

@@ -6,6 +6,7 @@ import { getNode, put, file, walk, parentOf } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
+import { makePassword } from './sim.js';
 import * as C from './clock.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -25,6 +26,7 @@ export class Game {
       state.clock = { min: C.START_MIN }; state.events = []; state.news = [];
       state.econ = { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 };
     }
+    if (!state.admin) state.admin = []; // pending administrator responses
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -36,7 +38,7 @@ export class Game {
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: Date.now(), busted: false,
       clock: { min: C.START_MIN },
-      events: [], news: [],
+      events: [], news: [], admin: [],
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
@@ -138,6 +140,7 @@ export class Game {
         this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`);
         // A detected break-in is public knowledge: it can make the papers.
         this.recordEvent('incident', 2, `Break-in reported at ${net.name} after intruder traced to ${m.host}.`, true);
+        this.scheduleAdmin(net, m);
       }
     }
     if (now - this.s.lastHeatDecay > 300000) {
@@ -164,6 +167,82 @@ export class Game {
       this.publishPaper(pIdx);
       this.s.econ.paperIdx = pIdx;
     }
+    this.processAdmin();
+  }
+
+  // ---- reactive administrators ----
+  // A detected break-in prompts the admin to respond, after a delay that shrinks
+  // with the network's security level (a bank reacts fast; a home barely at all).
+  scheduleAdmin(net, m) {
+    if (net.player) return;
+    if (this.s.admin.some(a => a.ip === net.ip && a.lan === m.lan)) return; // one response pending at a time
+    const delay = Math.max(45, 240 - net.sec * 35) + Math.floor(Math.random() * 60); // in-game minutes
+    this.s.admin.push({ ip: net.ip, lan: m.lan, at: this.s.clock.min + delay });
+  }
+
+  processAdmin() {
+    for (const a of this.s.admin.slice()) {
+      if (this.s.clock.min < a.at) continue;
+      this.s.admin.splice(this.s.admin.indexOf(a), 1);
+      const net = this.world.nets[a.ip];
+      const m = net && net.machines.find(x => x.lan === a.lan);
+      if (net && m) this.adminRespond(net, m);
+    }
+  }
+
+  adminRespond(net, m) {
+    const r = new RNG(`admin:${this.s.seed}:${net.ip}:${m.lan}:${Math.floor(this.s.clock.min)}`);
+    const sec = net.sec;
+    const did = [];
+    if (this.rotatePasswords(net, m, r, sec >= 3)) did.push('rotated credentials');
+    if (sec >= 2 && this.patchService(net, m, r)) did.push('patched software');
+    if (sec >= 3 && this.closeForward(net, m)) did.push('closed an exposed port');
+    if (sec >= 4) { // a serious shop hardens the whole LAN
+      for (const mm of net.machines) if (!mm.isRouter && mm !== m) this.rotatePasswords(net, mm, r, false);
+      did.push('locked down the network');
+    }
+    if (sec >= 3) net.alertUntil = this.s.clock.min + C.DAY; // faster traces while on alert
+    if (!did.length) return;
+    this.recordEvent('admin', sec >= 3 ? 1 : 0, `${net.name} tightened security after the break-in (${did.join(', ')}).`, sec >= 3);
+  }
+
+  // New passwords on a machine. Anything you cracked here stops working; the new
+  // ones are registered so they are crackable again, and matching contracts update.
+  rotatePasswords(net, m, r, includeRoot) {
+    let changed = false;
+    for (const u of m.users) {
+      if (u === 'root' && !includeRoot) continue;
+      const np = makePassword(r, Math.min(8, net.sec + r.int(0, 2)));
+      m.pw[u] = np.pw;
+      this.world.sim.pw[fakeHash(np.pw)] = { pw: np.pw, s: np.s };
+      for (const job of this.s.jobs.open.concat(this.s.jobs.active)) {
+        if (job.type === 'creds' && job.ip === net.ip && job.lan === m.lan && job.user === u) job.answer = np.pw;
+      }
+      changed = true;
+    }
+    const pwNode = getNode(m.fs, '/etc/passwd');
+    if (pwNode) pwNode.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+    return changed;
+  }
+
+  // Upgrade a vulnerable service to a newer version — the hole you used is gone.
+  patchService(net, m, r) {
+    const vuln = m.services.filter(s => W.getVulns(this.s.seed, s.lib, s.ver).length > 0);
+    if (!vuln.length) return false;
+    const s = r.pick(vuln);
+    const idx = D.LIB_VERSIONS.indexOf(s.ver);
+    s.ver = D.LIB_VERSIONS[Math.min(D.LIB_VERSIONS.length - 1, idx + r.int(2, 4))];
+    const libN = getNode(m.fs, '/lib/' + s.lib);
+    if (libN) libN.c = `library ${s.lib}\nversion ${s.ver}`;
+    return true;
+  }
+
+  // Pull a port forward that exposed this machine, forcing a router pivot next time.
+  closeForward(net, m) {
+    const port = Object.keys(net.fwd).find(p => net.fwd[p] === m.lan);
+    if (port === undefined) return false;
+    delete net.fwd[port];
+    return true;
   }
 
   recordEvent(kind, sev, text, pub = false, tags = null) {

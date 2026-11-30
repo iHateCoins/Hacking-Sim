@@ -53,6 +53,8 @@ The town now runs on a clock and keeps turning while you play.
 - **Event log**: the simulation records what actually happens — break-ins that get detected, business troubles, contracts you finish — with in-game timestamps.
 - **Newspaper** (`news`, or the News app): every morning at 5am the town Dispatch compiles the previous day's *real* events into a dated edition. Stay undetected and the crime page stays empty; get traced and you make the headlines.
 
+- **Reactive administrators**: when a break-in is *detected* (you got traced and your IP was in the logs), the target's admin responds after a delay that shrinks with the network's security. They rotate the machine's passwords (anything you cracked stops working, but the new one is crackable again), patch the software you likely came through (that exploit is gone), close an exposed port (forcing a router pivot), and — at banks and the like — lock down the whole LAN and go on alert so traces run faster for a day. Serious lockdowns make the papers. Stay clean and nothing changes; get sloppy and the town hardens against you.
+
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
 ## Code map
