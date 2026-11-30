@@ -75,6 +75,7 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
 | `js/game.js` | Shared state: save/load, clock, economy, events, news, hardware, heat, contracts. |
 | `js/clock.js` | In-game time: 1 min/sec, day length, paper schedule. |
+| `js/news.js` | The town newspaper: compiles a daily edition from public events. |
 | `js/shell.js` | One terminal's connection chain and trace meter. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |
@@ -82,9 +83,29 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/apps.js` | Desktop apps. Add one by returning another app object from `makeApps`. |
 | `js/map.js` | Live world-map view: builds the society graph and draws it on a canvas. |
 | `js/main.js` | Boot and wiring. |
+| `tests/regression.mjs` | Node regression suite (see Testing). |
 
-Save data lives in `localStorage` under `greyline.save.v1`.
+`game.js` is the simulation hub (economy, society, business lifecycle, security, contracts). Subsystems are being separated out incrementally as they stabilize — the newspaper now lives in `js/news.js`; economy, society/labour, business lifecycle, security and contracts are the intended next extractions, each as a module that reads game state and owns none of its own.
+
+Save data lives in `localStorage` under `greyline.save.v1`. Save format is not kept compatible between builds yet (the stored version is bumped when the schema changes); an incompatible save is dropped and a new game starts.
+
+## Timing
+
+One set of rules governs time, so world evolution and live threats stay predictable:
+
+- `game.tick(dt)` is called once per animation frame with **real seconds** elapsed.
+- The **world clock** advances by `dt * timeScale` in-game minutes. `timeScale` is **1** in normal play (one in-game minute per real second, so a day is 24 real minutes) and **90** in developer mode. Everything the world does on its own keys off the clock: the economy, society and business lifecycle (daily), the newspaper (5am), administrator responses, and log-review detection and heat decay.
+- The **trace meter** runs on **real time** (raw `dt`, never scaled), so an active connection is always a live, real-time threat no matter the time scale.
+- **Developer mode** (`.../#dev`): accelerates in-game time ~90×, and starts you with cash. It does not change trace or autosave, which stay real-time.
 
 ## Testing
 
-Open the game at `.../#dev` to start with plenty of cash for trying out hardware and upgrades.
+A pure-Node regression suite (no browser or network) covers the stabilization issues and world self-consistency over long, multi-seed simulations:
+
+```
+node tests/regression.mjs      # or: tests/run.sh
+```
+
+It asserts, across five seeds over 120 in-game days each (~81k checks): every workstation's occupant is a current employee with matching work IP, account and `/etc/passwd`; every home PC's occupant maps to its household; every contract on the board is actually completable (correct permission level) after administrator lockdowns and bankruptcies; no negative personal balances; domains resolve only to live networks; organization IDs are unique and never reused; owner draws are reflected in average wealth; and the town stays alive (firms, banking, contracts) throughout. Run it before committing.
+
+Open the game at `.../#dev` to start with cash and fast-forward time for manual testing.

@@ -51,7 +51,9 @@ export class Shell {
     const s = this.sessions.pop();
     const logN = getNode(s.m.fs, '/var/system.log');
     if (logN && logN.c.includes(this.g.p.ip) && !this.g.s.reviews.some(r => r.ip === s.net.ip && r.lan === s.m.lan)) {
-      this.g.s.reviews.push({ ip: s.net.ip, lan: s.m.lan, at: Date.now() + 45000 + s.net.sec * -5000 });
+      // Scheduled in in-game minutes: the admin reviews logs a while after you
+      // leave, sooner on better-run networks.
+      this.g.s.reviews.push({ ip: s.net.ip, lan: s.m.lan, at: this.g.clock.min + Math.max(20, 75 - s.net.sec * 8) });
     }
     if (!this.remote) this.trace = 0;
     return s;

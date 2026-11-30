@@ -304,7 +304,7 @@ export const COMMANDS = {
     group: 'net', usage: 'ping <ip|domain>', help: 'Checks a host is reachable.',
     async run(ctx, [a]) {
       if (!a) return ctx.out('usage: ping <ip>', 'err');
-      const loc = ctx.ctx.sh.locate(a);
+      const loc = ctx.sh.locate(a);
       if (!await ctx.wait(500)) return;
       if (!loc) return ctx.out(`${a}: unreachable`, 'err');
       ctx.out(`${a} is up (${10 + (a.length * 7) % 80}ms)`, 'ok');

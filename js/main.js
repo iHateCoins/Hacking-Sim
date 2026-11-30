@@ -200,6 +200,7 @@ function welcome(entry, fresh) {
 
 function hook(entry) {
   g.onMessage = (t, c) => { (activeTerm && activeTerm.term || entry.term).out(t, c); refresh(); };
+  g.timeScale = SPEED; // developer mode accelerates in-game time (not trace/autosave)
   // Testing aid: open the game with #dev in the URL to start flush with cash.
   if (location.hash === '#dev') g.p.money = Math.max(g.p.money, 100000);
 }
@@ -220,7 +221,7 @@ let last = performance.now();
 setInterval(() => {
   const now = performance.now();
   const dt = (now - last) / 1000; last = now;
-  if (g && mode === 'play') { g.tick(dt * SPEED); status(); $('clock').textContent = g.timeText().time; }
+  if (g && mode === 'play') { g.tick(dt); status(); $('clock').textContent = g.timeText().time; }
   else $('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
 setInterval(() => g && g.save(), 10000);

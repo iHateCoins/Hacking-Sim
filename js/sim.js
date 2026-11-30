@@ -31,17 +31,14 @@ function orgName(r, kind) {
   return b ? `${r.pick(D.ORG_A)} ${r.pick(b)}` : `${r.pick(D.ORG_A)} Group`;
 }
 
-function newOrgId(S) {
-  let max = 0;
-  for (const k of Object.keys(S.orgs)) { const n = +k.slice(1); if (n >= max) max = n + 1; }
-  return 'o' + max;
-}
-
 // Create an organization, register it, and return it. Used both at world
-// generation and at runtime when a new business is founded.
+// generation and at runtime when a new business is founded. IDs come from a
+// monotonic counter (S.orgSeq) so a bankrupt firm's id is never reused — past
+// events that reference it stay unambiguous.
 export function buildOrg(S, r, kind) {
   const def = D.ORG_KINDS[kind];
-  const id = newOrgId(S);
+  if (S.orgSeq == null) S.orgSeq = 0;
+  const id = 'o' + (S.orgSeq++);
   const name = orgName(r, kind);
   const base = name.toLowerCase().replace(/[^a-z]+/g, '');
   let domain = `${base}.${def.tld}`, n = 2;
@@ -53,7 +50,7 @@ export function buildOrg(S, r, kind) {
     sizeTarget: r.int(def.size[0], def.size[1]),
     customers: !!def.customers, ledger: !!def.ledger, grades: !!def.grades,
     roles: def.roles, adminRole: def.adminRole,
-    employees: [], openings: [], adminId: null, ip: null,
+    employees: [], openings: [], adminId: null, ownerId: null, ip: null,
     cash: 3000 + r.int(0, 5000), redDays: 0,
   };
   org.openings.push(def.adminRole);
@@ -88,8 +85,8 @@ export function generateSociety(seed, opts = {}) {
   const pwReg = {}; // hash -> { pw, s } for the whole world
   const register = ({ pw, s }) => { pwReg[fakeHash(pw)] = { pw, s }; return pw; };
 
-  const S = { seed, town, people: {}, orgs: {}, households: {}, banks: [], pw: pwReg, order: [] };
-  let pid = 0, oid = 0, hid = 0;
+  const S = { seed, town, people: {}, orgs: {}, households: {}, banks: [], pw: pwReg, order: [], orgSeq: 0 };
+  let pid = 0, hid = 0;
 
   // ---- 1. organizations ----
   const kinds = Object.keys(D.ORG_KINDS);
@@ -176,6 +173,10 @@ export function generateSociety(seed, opts = {}) {
     }
   }
   for (const org of orgList) if (!org.adminId && org.employees.length) org.adminId = org.employees[0];
+  // Ownership is distinct from the IT admin: the owner is the proprietor (first
+  // hire), the admin is whoever holds the admin-role seat. They may be the same
+  // person, but ownership does not move when the admin seat is reassigned.
+  for (const org of orgList) if (org.employees.length) org.ownerId = org.employees[0];
 
   // ---- 4b. weed out organizations that ended up with no staff ----
   for (const org of orgList) {

@@ -2,17 +2,19 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { RNG, fakeHash, hashStr } from './rng.js';
-import { getNode, put, file, walk, parentOf } from './fs.js';
+import { getNode, put, file, walk, parentOf, mkdirp } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
-import { makePassword, payFor, buildOrg } from './sim.js';
+import { makePassword, payFor, buildOrg, roleLabel } from './sim.js';
 import { addOrgNetwork } from './netgen.js';
 import * as C from './clock.js';
+import { publishEdition } from './news.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SAVE_VER = 2; // bumped: saves are not kept compatible across builds yet
 const HEAT_MAX = 10;
+const HEAT_DECAY_MIN = 300; // in-game minutes per heat point shed
 
 // Economy tuning. Daily, per-resident and per-employee amounts.
 const ECON = {
@@ -38,6 +40,7 @@ export class Game {
     this.s = state;
     this.shells = new Set(); // runtime: one Shell per open terminal
     this.onMessage = () => {};
+    this.timeScale = 1; // in-game minutes per real second; raised in developer mode
     if (!state.player.hw) state.player.hw = { cpu: 0, ram: 0, gpu: 0, net: 0 }; // migrate old saves
     if (!state.clock) {
       state.clock = { min: C.START_MIN }; state.events = []; state.news = [];
@@ -53,7 +56,7 @@ export class Game {
       v: SAVE_VER, seed, world,
       player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 } },
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
-      reviews: [], lastHeatDecay: Date.now(), busted: false,
+      reviews: [], lastHeatDecay: C.START_MIN, busted: false,
       clock: { min: C.START_MIN },
       events: [], news: [], admin: [],
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
@@ -140,17 +143,26 @@ export class Game {
     }
   }
 
+  // Timing rules (see README > Timing):
+  //  - dt is REAL seconds elapsed. tick() is called once per animation interval.
+  //  - The world clock advances by dt * timeScale in-game minutes (timeScale is 1
+  //    in normal play — 1 min/sec — and higher in developer mode). Everything the
+  //    world does on its own keys off the clock: economy/society/business/news
+  //    (daily), administrator responses, and log-review detection + heat decay.
+  //  - The trace meter runs on REAL time (raw dt), so an active connection is
+  //    always a live, real-time threat regardless of timeScale.
   tick(dt) {
-    this.advanceClock(dt); // the world keeps turning even after a bust
+    this.advanceClock(dt); // world time (scaled); runs the daily/scheduled sim
     if (this.s.busted) return;
-    const now = Date.now();
-    for (const sh of this.shells) sh.tick(dt); // each terminal traces independently
+    for (const sh of this.shells) sh.tick(dt); // trace: real-time, unscaled
+    const now = this.s.clock.min;
     for (const r of this.s.reviews.slice()) {
       if (now < r.at) continue;
       this.s.reviews.splice(this.s.reviews.indexOf(r), 1);
       const net = this.world.nets[r.ip];
       const m = net && net.machines.find(x => x.lan === r.lan);
-      const logN = m && getNode(m.fs, '/var/system.log');
+      if (!net || !m) continue;
+      const logN = getNode(m.fs, '/var/system.log');
       // Not every admin reads every log. Better-run networks always do.
       const careful = Math.random() < 0.35 + 0.13 * net.sec;
       if (logN && logN.c.includes(this.p.ip) && careful) {
@@ -160,7 +172,7 @@ export class Game {
         this.scheduleAdmin(net, m);
       }
     }
-    if (now - this.s.lastHeatDecay > 300000) {
+    if (now - this.s.lastHeatDecay > HEAT_DECAY_MIN) {
       this.s.lastHeatDecay = now;
       if (this.p.heat > 0) this.p.heat--;
     }
@@ -173,7 +185,7 @@ export class Game {
 
   advanceClock(dt) {
     const c = this.s.clock;
-    c.min += dt; // 1 in-game minute per real second
+    c.min += dt * this.timeScale; // in-game minutes
     const dayNow = Math.floor(c.min / C.DAY);
     if (dayNow > this.s.econ.day) {
       this.economicStep(Math.min(3, dayNow - this.s.econ.day)); // cap catch-up after a pause
@@ -221,6 +233,7 @@ export class Game {
     if (sec >= 3) net.alertUntil = this.s.clock.min + C.DAY; // faster traces while on alert
     if (!did.length) return;
     this.recordEvent('admin', sec >= 3 ? 1 : 0, `${net.name} tightened security after the break-in (${did.join(', ')}).`, sec >= 3);
+    this.revalidateJobs(); // a lockdown may have voided a contract — drop & refill
   }
 
   // New passwords on a machine. Anything you cracked here stops working; the new
@@ -304,18 +317,20 @@ export class Game {
     const cap = s => s[0].toUpperCase() + s.slice(1);
 
     // Pass 1: residents earn and spend; build the day's local-spending pool.
-    let consumerPool = 0, total = 0, n = 0;
+    // A resident can only spend what they actually have, so the pool reflects
+    // real expenditure (no money conjured from an overdrawn account).
+    let consumerPool = 0;
     for (const id of sim.order) {
       const p = sim.people[id];
       if (p.lifestyle == null) p.lifestyle = 0.52 + r.next() * 0.26; // stable spend ratio
       const means = p.employer ? (p.salary || 0) / 365 : 95;
       const income = p.employer ? means : ECON.benefit; // wage, or a small safety net
-      const cost = ECON.costBase + p.lifestyle * means;
-      p.balance = Math.max(0, Math.round((p.balance || 0) + (income - cost) * days));
-      consumerPool += cost * ECON.localShare; // per-day; spent at local businesses
-      total += p.balance; n++;
+      const wantCost = (ECON.costBase + p.lifestyle * means) * days;
+      const available = (p.balance || 0) + income * days;
+      const spend = Math.max(0, Math.min(wantCost, available)); // can't spend what you don't have
+      p.balance = Math.round(available - spend);
+      consumerPool += (spend / days) * ECON.localShare; // back to per-day for distribution
     }
-    this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
 
     // Pass 2: route local spending to consumer firms and run every firm's books.
     const orgs = Object.values(sim.orgs);
@@ -336,13 +351,18 @@ export class Game {
       if (org.cash > ECON.drawFloor) {
         const draw = (org.cash - ECON.drawFloor) * ECON.drawRate * days;
         org.cash = Math.round(org.cash - draw);
-        const owner = org.adminId && sim.people[org.adminId];
+        // Surplus goes to the business owner, not the IT admin.
+        const owner = org.ownerId && sim.people[org.ownerId];
         if (owner) owner.balance = Math.round((owner.balance || 0) + draw);
       }
       org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
+    // Average wealth is measured AFTER owner draws, so it reflects the full day.
+    let total = 0, n = 0;
+    for (const id of sim.order) { total += sim.people[id].balance || 0; n++; }
+    this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
     this.refreshFinances(cap); // make the live wealth visible to anyone who hacks in
     // Lifecycle: firms that stay meaningfully insolvent for a while fail for good.
     // Banks are treated as too-important-to-vanish, so banking never disappears.
@@ -359,7 +379,7 @@ export class Game {
   // contracts against it are cancelled, and the town reads about it.
   bankruptOrg(org) {
     const sim = this.world.sim;
-    for (const id of org.employees.slice()) { const p = sim.people[id]; p.employer = null; p.role = null; p.salary = 0; }
+    for (const id of org.employees.slice()) { const p = sim.people[id]; p.employer = null; p.role = null; p.salary = 0; p.workIp = null; }
     org.employees = [];
     const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
     const drop = (arr, active) => {
@@ -375,6 +395,7 @@ export class Game {
     delete sim.orgs[org.id];
     const bi = sim.banks.indexOf(org.id); if (bi >= 0) sim.banks.splice(bi, 1);
     this.recordEvent('business', 2, `${org.name} has gone out of business.`, true, { org: org.id });
+    while (this.s.jobs.open.length < 4) if (!this.genJob()) break; // refill the board (issue 3)
   }
 
   // Take a network offline: kick anyone connected and forget it everywhere.
@@ -407,6 +428,7 @@ export class Game {
       if (role === org.adminRole && !org.adminId) org.adminId = p.id;
     }
     if (!org.adminId) org.adminId = org.employees[0];
+    org.ownerId = org.employees[0]; // the founder owns it
     addOrgNetwork(this.world, sim, org, this.s.seed);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }
@@ -437,11 +459,12 @@ export class Game {
       person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
       if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
       if (!org.employees.includes(person.id)) org.employees.push(person.id);
+      this.reconcileOrg(org); // give them a desk if one's free
     };
     const leave = (person) => {
       const org = sim.orgs[person.employer];
-      if (org) { org.employees = org.employees.filter(e => e !== person.id); reassignAdmin(org); }
       person.employer = null; person.role = null; person.salary = 0;
+      if (org) { org.employees = org.employees.filter(e => e !== person.id); reassignAdmin(org); this.reconcileOrg(org); }
     };
 
     // Hiring: thriving/under-staffed firms pick up people looking for work.
@@ -488,28 +511,70 @@ export class Game {
     }
   }
 
-  // Compile the edition that comes out at the 5am of the given paper index.
-  publishPaper(idx) {
-    const at = idx * C.DAY + C.PAPER_MIN;
-    const from = at - C.DAY;
+  // ---- keeping the network in step with the society (issue 1) ----
+  // A workstation belongs to the org it sits on. Its occupant (personId) must be
+  // a current employee, and that employee's workIp must point back at it. When
+  // employment changes we vacate desks whose occupant left and hand empty desks
+  // to employees who have none — moving the account and files with them — so the
+  // model, the machines, the logins and the files never contradict each other.
+  netOfOrg(orgId) { return Object.values(this.world.nets).find(n => n.orgId === orgId) || null; }
+
+  vacateWorkstation(net, m) {
     const sim = this.world.sim;
-    const day = this.s.events.filter(e => e.pub && e.m >= from && e.m < at);
-    const items = [];
-    for (const e of day.sort((a, b) => b.sev - a.sev).slice(0, 5)) {
-      items.push({ h: headline(e), b: e.text });
+    const p = m.personId != null ? sim.people[m.personId] : null;
+    if (p) {
+      m.users = m.users.filter(u => u !== p.login);
+      delete m.pw[p.login];
+      const home = getNode(m.fs, '/home');
+      if (home && home.c[p.login]) delete home.c[p.login];
+      if (p.workIp === net.ip) p.workIp = null;
     }
-    const orgN = Object.keys(sim.orgs).length;
-    const market = this.s.econ.avgBalance
-      ? `The average resident holds about $${this.s.econ.avgBalance.toLocaleString()}, with ${orgN} businesses trading across town. Payroll cleared overnight.`
-      : `Markets quiet.`;
-    items.push({ h: 'Town & Money', b: market });
-    if (day.length === 0) items.unshift({ h: 'A quiet night in ' + sim.town, b: `No incidents reported to the ${sim.town} desk overnight.` });
-    const ed = { idx, date: C.fmt(at).long, town: sim.town, items, read: false };
-    this.s.news.unshift(ed);
-    if (this.s.news.length > 10) this.s.news.length = 10;
-    this.onMessage(`\n~ The ${sim.town} Dispatch is out (${C.fmt(at).date}). Read it: "news".`, 'accent');
-    return ed;
+    m.personId = null;
+    const pw = getNode(m.fs, '/etc/passwd');
+    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
   }
+
+  assignWorkstation(net, m, person) {
+    const sim = this.world.sim;
+    if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
+    const login = person.login;
+    if (!m.users.includes(login)) m.users.push(login);
+    m.pw[login] = person.workPw;
+    sim.pw[fakeHash(person.workPw)] = { pw: person.workPw, s: person.workPwS ?? 2 };
+    const base = `/home/${login}`;
+    if (!getNode(m.fs, base)) mkdirp(m.fs, base + '/Desktop', login, false);
+    const org = net.orgId ? sim.orgs[net.orgId] : null;
+    put(m.fs, `${base}/Desktop/notes.txt`, file(`${person.full}\n${org ? org.name : ''} - ${roleLabel(person.role || 'staff')}`, login, false));
+    m.personId = person.id;
+    person.workIp = net.ip;
+    const pw = getNode(m.fs, '/etc/passwd');
+    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+  }
+
+  reconcileOrg(org) {
+    const net = this.netOfOrg(org.id);
+    if (!net) return;
+    const sim = this.world.sim;
+    const current = new Set(org.employees);
+    const hasJob = (m) => this.s.jobs.open.concat(this.s.jobs.active).some(j => j.ip === net.ip && j.lan === m.lan);
+    // Vacate desks whose occupant no longer works here — but never one a live
+    // contract depends on (that would void the contract behind the player's back).
+    for (const m of net.machines) {
+      if (m.isRouter || m.personId == null) continue;
+      if (!current.has(m.personId) && !hasJob(m)) this.vacateWorkstation(net, m);
+    }
+    // Hand empty desks to employees who have none.
+    const occupied = new Set(net.machines.filter(m => !m.isRouter && m.personId != null).map(m => m.personId));
+    const needy = org.employees.filter(id => !occupied.has(id) && !sim.people[id].workIp);
+    let ni = 0;
+    for (const m of net.machines) {
+      if (m.isRouter || m.personId != null || ni >= needy.length) continue;
+      this.assignWorkstation(net, m, sim.people[needy[ni++]]);
+    }
+  }
+
+  // The newspaper lives in news.js; the game just triggers it at each 5am.
+  publishPaper(idx) { return publishEdition(this, idx); }
   unreadNews() { return this.s.news.filter(e => !e.read).length; }
 
   // ---- exploits ----
@@ -547,23 +612,72 @@ export class Game {
   }
   unread() { return this.s.mail.filter(m => !m.read).length; }
 
-  // ---- jobs ----
-  feasible(net, m) {
+  // ---- jobs & feasibility ----
+  // What access the player could actually attain on a machine, by level:
+  //  root       — full control (needed to read /etc/passwd, touch root-owned files)
+  //  ownerShell — a shell as the box's own user (read+write their files)
+  //  ownerFile  — read-only file access as that user (read their files)
+  caps(net, m) {
     const seed = this.s.seed;
     const ok = (mm) => (v) => v.reqs.every(q => q.k === 'active' || W.reqMet(q, net, mm));
     const svcVulns = (mm, services) => services.flatMap(s => W.getVulns(seed, s.lib, s.ver).filter(ok(mm)));
-    const fwdServices = (mm) => mm.services.filter(s => net.fwd[s.port] === mm.lan);
+    const fwd = (mm) => mm.services.filter(s => net.fwd[s.port] === mm.lan);
     const router = net.machines[0];
     const pivot = W.getVulns(seed, D.ROUTER_LIB, router.routerVer).filter(ok(router)).some(v => v.result === 'shell')
-      || net.machines.some(mm => !mm.isRouter && svcVulns(mm, fwdServices(mm)).some(v => v.result === 'shell'));
-    const direct = svcVulns(m, fwdServices(m));
-    const inside = pivot ? svcVulns(m, m.services) : [];
-    const reach = [...direct, ...inside];
-    if (reach.some(v => v.level === 'root')) return true;
-    if (reach.some(v => v.result === 'shell')) {
-      return W.getVulns(seed, D.KERNEL_LIB, m.kernelVer).filter(ok(m)).some(v => v.level === 'root');
+      || net.machines.some(mm => !mm.isRouter && svcVulns(mm, fwd(mm)).some(v => v.result === 'shell'));
+    const reach = [...svcVulns(m, fwd(m)), ...(pivot ? svcVulns(m, m.services) : [])];
+    const kernelRoot = W.getVulns(seed, D.KERNEL_LIB, m.kernelVer).filter(ok(m)).some(v => v.level === 'root');
+    const anyShell = reach.some(v => v.result === 'shell');
+    const root = reach.some(v => v.level === 'root') || (anyShell && kernelRoot);
+    const user = m.users.find(u => u !== 'root');
+    const ownerShell = root || reach.some(v => v.result === 'shell' && W.landUser(m, v.level) === user);
+    const ownerFile = ownerShell || reach.some(v => v.result === 'file' && W.landUser(m, v.level) === user);
+    return { root, ownerShell, ownerFile };
+  }
+
+  // Which contract types a machine can actually support, given its security
+  // (sec 3+ keeps the target file root-owned, so those need root).
+  feasibleTypes(net, m) {
+    const c = this.caps(net, m);
+    const t = [];
+    if (c.root) t.push('creds');
+    if (net.sec >= 3) { if (c.root) t.push('delete', 'steal'); }
+    else {
+      if (c.root || c.ownerShell) t.push('delete');
+      if (c.root || c.ownerFile) t.push('steal');
     }
+    return t;
+  }
+
+  feasible(net, m) { return this.feasibleTypes(net, m).length > 0; }
+
+  // Can an existing contract still be completed? (used after the world changes)
+  jobDoable(job) {
+    const net = this.world.nets[job.ip];
+    if (!net) return false;
+    const m = net.machines.find(x => x.lan === job.lan);
+    if (!m) return false;
+    const c = this.caps(net, m);
+    if (job.type === 'creds') return c.root && m.users.includes(job.user);
+    const rootOwned = job.path && job.path.startsWith('/root');
+    if (job.type === 'delete') return rootOwned ? c.root : (c.root || c.ownerShell);
+    if (job.type === 'steal') return rootOwned ? c.root : (c.root || c.ownerFile);
     return false;
+  }
+
+  // Drop any contracts the world has made impossible, then refill the board.
+  revalidateJobs() {
+    const kill = (arr, active) => {
+      for (const j of arr.slice()) {
+        if (!this.jobDoable(j)) {
+          arr.splice(arr.indexOf(j), 1);
+          if (active) this.mail(j.client, `re: ${j.title}`, `No good — your way in got shut. Call it off.`);
+        }
+      }
+    };
+    kill(this.s.jobs.open, false);
+    kill(this.s.jobs.active, true);
+    while (this.s.jobs.open.length < 4) if (!this.genJob()) break;
   }
 
   // Contracts emerge from the simulation. A lead is a real motive that already
@@ -594,7 +708,10 @@ export class Game {
     const { net, m, target, client, rel, source, motive } = lead;
     const where = net.domain || net.ip;
     const at = `"${m.host}" (${m.lan}) on ${where}`;
-    const type = lead.forceType || r.pick(['creds', 'delete', 'steal']);
+    // Only offer a contract type the player can actually pull off on this box.
+    const types = this.feasibleTypes(net, m);
+    if (!types.length) return null;
+    const type = (lead.forceType && types.includes(lead.forceType)) ? lead.forceType : r.pick(types);
     const bonus = (source === 'espionage' || source === 'debt') ? 280 : 0;
     const reward = Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0) + bonus) / 50) * 50;
     const job = {
@@ -732,11 +849,5 @@ export class Game {
   }
 }
 
-// Short section header a headline sits under, by event kind.
-function headline(e) {
-  if (e.kind === 'incident') return 'Crime';
-  if (e.kind === 'business') return 'Business';
-  return 'Town';
-}
 
 export { parentOf };
