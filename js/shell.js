@@ -43,6 +43,7 @@ export class Shell {
     this.g.log(m, `${how}: connection from ${this.g.p.ip} as ${user}`);
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
     this.sessions.push({ net, m, user, kind, cwd: getNode(m.fs, cwd) ? cwd : '/' });
+    if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
   }
 
   disconnect() {

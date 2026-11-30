@@ -6,6 +6,7 @@ import { getNode, put, file, walk, parentOf } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
+import * as C from './clock.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const HEAT_MAX = 10;
@@ -20,6 +21,10 @@ export class Game {
     this.shells = new Set(); // runtime: one Shell per open terminal
     this.onMessage = () => {};
     if (!state.player.hw) state.player.hw = { cpu: 0, ram: 0, gpu: 0, net: 0 }; // migrate old saves
+    if (!state.clock) {
+      state.clock = { min: C.START_MIN }; state.events = []; state.news = [];
+      state.econ = { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 };
+    }
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -30,6 +35,9 @@ export class Game {
       player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 } },
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: Date.now(), busted: false,
+      clock: { min: C.START_MIN },
+      events: [], news: [],
+      econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
     g.mail('nyx', 'you made it', `Good. You're online.\n\nI'll keep it short. People pay for access, and I find the people. Type "jobs" to see what's open. Pick something easy first: a home network, or anything with security 1-2.\n\nAlways look before you touch: nmap, then scan. And clean the logs before you leave a box. Admins read them.\n\nIf you get lost, type "tutorial".\n\n- nyx`);
@@ -92,8 +100,8 @@ export class Game {
 
   // ---- logs, sessions, trace ----
   stamp() {
-    const d = new Date();
-    return d.toISOString().slice(0, 19).replace('T', ' ');
+    const f = C.fmt(this.s.clock.min);
+    return `${f.date} ${f.time}`;
   }
 
   log(m, text) {
@@ -114,6 +122,7 @@ export class Game {
   }
 
   tick(dt) {
+    this.advanceClock(dt); // the world keeps turning even after a bust
     if (this.s.busted) return;
     const now = Date.now();
     for (const sh of this.shells) sh.tick(dt); // each terminal traces independently
@@ -125,7 +134,11 @@ export class Game {
       const logN = m && getNode(m.fs, '/var/system.log');
       // Not every admin reads every log. Better-run networks always do.
       const careful = Math.random() < 0.35 + 0.13 * net.sec;
-      if (logN && logN.c.includes(this.p.ip) && careful) this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`);
+      if (logN && logN.c.includes(this.p.ip) && careful) {
+        this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`);
+        // A detected break-in is public knowledge: it can make the papers.
+        this.recordEvent('incident', 2, `Break-in reported at ${net.name} after intruder traced to ${m.host}.`, true);
+      }
     }
     if (now - this.s.lastHeatDecay > 300000) {
       this.s.lastHeatDecay = now;
@@ -133,6 +146,78 @@ export class Game {
     }
     this.checkJobs();
   }
+
+  // ---- in-game time, economy and news ----
+  get clock() { return this.s.clock; }
+  timeText() { return C.fmt(this.s.clock.min); }
+
+  advanceClock(dt) {
+    const c = this.s.clock;
+    c.min += dt; // 1 in-game minute per real second
+    const dayNow = Math.floor(c.min / C.DAY);
+    if (dayNow > this.s.econ.day) {
+      this.economicStep(Math.min(3, dayNow - this.s.econ.day)); // cap catch-up after a pause
+      this.s.econ.day = dayNow;
+    }
+    const pIdx = C.paperIndex(c.min);
+    if (pIdx > this.s.econ.paperIdx) {
+      this.publishPaper(pIdx);
+      this.s.econ.paperIdx = pIdx;
+    }
+  }
+
+  recordEvent(kind, sev, text, pub = false, tags = null) {
+    this.s.events.push({ m: this.s.clock.min, kind, sev, text, pub, tags });
+    if (this.s.events.length > 400) this.s.events.splice(0, this.s.events.length - 400);
+  }
+
+  // One or more in-game days of money moving through the town.
+  economicStep(days) {
+    const sim = this.world.sim;
+    const r = new RNG(`econ:${this.s.seed}:${this.s.econ.day}`);
+    let total = 0, n = 0;
+    for (const id of sim.order) {
+      const p = sim.people[id];
+      const payDaily = (p.salary || 0) / 365;
+      const costDaily = 18 + (p.salary || 20000) / 365 * (0.45 + r.next() * 0.35); // rent, food, life
+      p.balance = Math.max(0, Math.round((p.balance || 0) + (payDaily - costDaily) * days));
+      total += p.balance; n++;
+    }
+    this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
+    // Business cash flow; crossing thresholds is real news.
+    for (const org of Object.values(sim.orgs)) {
+      if (org.cash == null) org.cash = 2000 + org.employees.length * 1500;
+      const payroll = org.employees.reduce((s, eid) => s + (sim.people[eid].salary || 0), 0) / 365;
+      const revenue = org.employees.length * (120 + r.next() * 160) * (org.customers ? 1.3 : 1);
+      const before = org.cash;
+      org.cash = Math.round(org.cash + (revenue - payroll) * days);
+      if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true);
+      else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true);
+    }
+  }
+
+  // Compile the edition that comes out at the 5am of the given paper index.
+  publishPaper(idx) {
+    const at = idx * C.DAY + C.PAPER_MIN;
+    const from = at - C.DAY;
+    const sim = this.world.sim;
+    const day = this.s.events.filter(e => e.pub && e.m >= from && e.m < at);
+    const items = [];
+    for (const e of day.sort((a, b) => b.sev - a.sev).slice(0, 5)) {
+      items.push({ h: headline(e), b: e.text });
+    }
+    const market = this.s.econ.avgBalance
+      ? `The average resident holds about $${this.s.econ.avgBalance.toLocaleString()}. Payroll cleared across the town's employers overnight.`
+      : `Markets quiet.`;
+    items.push({ h: 'Town & Money', b: market });
+    if (day.length === 0) items.unshift({ h: 'A quiet night in ' + sim.town, b: `No incidents reported to the ${sim.town} desk overnight.` });
+    const ed = { idx, date: C.fmt(at).long, town: sim.town, items, read: false };
+    this.s.news.unshift(ed);
+    if (this.s.news.length > 10) this.s.news.length = 10;
+    this.onMessage(`\n~ The ${sim.town} Dispatch is out (${C.fmt(at).date}). Read it: "news".`, 'accent');
+    return ed;
+  }
+  unreadNews() { return this.s.news.filter(e => !e.read).length; }
 
   // ---- exploits ----
   vulns(lib, ver) { return W.getVulns(this.s.seed, lib, ver); }
@@ -268,6 +353,7 @@ export class Game {
     this.p.money += job.reward;
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you $${job.reward}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +$${job.reward} (balance $${this.p.money})`, 'ok');
+    this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
     while (this.s.jobs.open.length < 4) if (!this.genJob()) break;
   }
 
@@ -285,6 +371,13 @@ export class Game {
       }
     }
   }
+}
+
+// Short section header a headline sits under, by event kind.
+function headline(e) {
+  if (e.kind === 'incident') return 'Crime';
+  if (e.kind === 'business') return 'Business';
+  return 'Town';
 }
 
 export { parentOf };

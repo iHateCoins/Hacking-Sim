@@ -120,6 +120,31 @@ export const COMMANDS = {
     },
   },
 
+  time: {
+    group: 'system', usage: 'time', file: true, help: 'The current in-game date and time. Time runs at 1 minute per second.',
+    run(ctx) { const f = ctx.g.timeText(); ctx.out(`${f.long}  ${f.time}`, 'accent'); },
+  },
+
+  news: {
+    group: 'game', usage: 'news [n]', file: true, help: 'The town newspaper. A new edition comes out every morning at 5am.',
+    run(ctx, [n]) {
+      const { g } = ctx;
+      if (!g.s.news.length) return ctx.out('No editions yet. The first paper lands at 5am.', 'dim');
+      if (n) {
+        const ed = g.s.news[parseInt(n, 10) - 1];
+        if (!ed) return ctx.out('no such edition', 'err');
+        ed.read = true;
+        ctx.out(`THE ${ed.town.toUpperCase()} DISPATCH`, 'hi');
+        ctx.out(ed.date, 'dim');
+        for (const it of ed.items) { ctx.out(`\n${it.h}`, 'accent'); ctx.out(it.b); }
+        return;
+      }
+      ctx.out(`THE ${g.s.news[0].town.toUpperCase()} DISPATCH`, 'hi');
+      g.s.news.forEach((ed, i) => ctx.out(`${ed.read ? ' ' : '*'} ${pad(i + 1, 3)}${ed.date}${i === 0 ? '  (latest)' : ''}`, ed.read ? 'dim' : ''));
+      ctx.out('"news 1" reads the latest.', 'dim');
+    },
+  },
+
   history: {
     group: 'system', usage: 'history', file: true, help: 'Shows commands you have typed.',
     run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },

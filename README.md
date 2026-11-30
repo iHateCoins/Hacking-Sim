@@ -44,6 +44,17 @@ Only then does `js/netgen.js` build the internet *from* that model. A workstatio
 
 Contracts are drawn from the graph: the client is a real person, and the target is someone in their life (a rival coworker, a suspicious partner), so the motive and the data line up. Everything is keyed by internal id (`p#`, `o#`, `h#`) and rebuilds identically from the seed, ready for later systems (a web browser, bank sites, an investigation when your heat climbs) to read the same data. World size lives in one table (`WORLD_SIZE` in `js/data.js`).
 
+## A living world (in progress)
+
+The town now runs on a clock and keeps turning while you play.
+
+- **In-game clock** (`time`, shown in the status bar): one in-game minute per real second, so a day is 24 real minutes.
+- **Economy**: each in-game day, residents earn their salary, pay for living costs and their wealth drifts; employers take in revenue and pay wages, and a business crossing into the red (or into a strong run) is a real event. Add `#dev` to the URL to run time ~90x and start with cash for testing.
+- **Event log**: the simulation records what actually happens — break-ins that get detected, business troubles, contracts you finish — with in-game timestamps.
+- **Newspaper** (`news`, or the News app): every morning at 5am the town Dispatch compiles the previous day's *real* events into a dated edition. Stay undetected and the crime page stays empty; get traced and you make the headlines.
+
+This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
+
 ## Code map
 
 | File | What lives there |
@@ -54,7 +65,8 @@ Contracts are drawn from the graph: the client is a real person, and the target 
 | `js/sim.js` | The society model: people, orgs, jobs, accounts, relationships. |
 | `js/netgen.js` | Builds networks and filesystems from the society. |
 | `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
-| `js/game.js` | Shared state: save/load, hardware, logs, heat, mail, contracts. |
+| `js/game.js` | Shared state: save/load, clock, economy, events, news, hardware, heat, contracts. |
+| `js/clock.js` | In-game time: 1 min/sec, day length, paper schedule. |
 | `js/shell.js` | One terminal's connection chain and trace meter. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |

@@ -17,6 +17,7 @@ export const GLYPHS = {
   exploits: svg('<ellipse cx="16" cy="18" rx="6" ry="8"/><path d="M16 10v16M10 14l-5-3M22 14l5-3M10 20H4M22 20h6M11 25l-4 3M21 25l4 3M13 9l-2-4M19 9l2-4"/>', '#ff7b72'),
   map: svg('<circle cx="8" cy="9" r="3"/><circle cx="24" cy="12" r="3"/><circle cx="14" cy="23" r="3"/><path d="M10.5 10.5l11 1M10 11l3.2 9M22 14l-6.5 7"/>', '#7ee787'),
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
+  news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
 };
 
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
@@ -290,7 +291,36 @@ export function makeApps(os) {
     },
   };
 
-  const all = [files, notepad, mail, jobs, shop, hardware, exploits, map];
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  const all = [files, notepad, mail, jobs, news, shop, hardware, exploits, map];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

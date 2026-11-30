@@ -259,3 +259,10 @@ textarea.note[readonly] { color: var(--ink); }
 .map-lk .rel { color: var(--dim); font-size: 11px; flex: none; width: 8.5em; }
 .map-lk .nm { cursor: pointer; }
 .map-x { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border: 0; background: none; color: var(--dim); font-size: 18px; cursor: pointer; }
+
+/* ---------- newspaper + clock ---------- */
+.stat.clock { color: var(--ink); }
+.paper { background: #15120d; }
+.paper .masthead { font-weight: 600; color: var(--white); font-size: 16px; letter-spacing: .04em; border-bottom: 2px solid #3a3326; padding-bottom: 4px; margin-bottom: 2px; }
+.paper .art-h { color: var(--amber); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-top: 12px; }
+.paper .art-b { line-height: 1.55; margin-top: 2px; }

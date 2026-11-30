@@ -6,6 +6,8 @@ import { WindowManager } from './wm.js';
 import { makeApps, GLYPHS } from './apps.js';
 
 const $ = id => document.getElementById(id);
+// Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
+const SPEED = location.hash === '#dev' ? 90 : 1;
 let g = null, mode = 'boot';
 const terminals = [];
 let activeTerm = null, seq = 0;
@@ -127,6 +129,12 @@ function status() {
   const mi = document.querySelector('.icon[data-app="mail"]');
   if (mi) mi.dataset.badge = u || '';
   if (wm.wins.mail) wm.wins.mail.badge = u || '';
+  const f = g.timeText();
+  $('s-date').textContent = `${f.date} ${f.time}`;
+  const un = g.unreadNews();
+  const ni = document.querySelector('.icon[data-app="news"]');
+  if (ni) ni.dataset.badge = un || '';
+  if (wm.wins.news) wm.wins.news.badge = un || '';
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
@@ -212,8 +220,8 @@ let last = performance.now();
 setInterval(() => {
   const now = performance.now();
   const dt = (now - last) / 1000; last = now;
-  if (g && mode === 'play') { g.tick(dt); status(); }
-  $('clock').textContent = new Date().toTimeString().slice(0, 5);
+  if (g && mode === 'play') { g.tick(dt * SPEED); status(); $('clock').textContent = g.timeText().time; }
+  else $('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
 setInterval(() => g && g.save(), 10000);
 
