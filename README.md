@@ -57,6 +57,8 @@ The town now runs on a clock and keeps turning while you play.
 
 - **A moving labour market**: each day people are hired, laid off by struggling firms, poached between firms and given raises, and acquaintances form and fade. Network boxes stay put, but who-works-where and who-knows-whom drift, which keeps the emergent contracts fresh. When a firm's admin leaves, the role is reassigned and `whois`/the map update to match.
 
+- **Business lifecycle**: firms live and die. One that stays deep in the red for several days goes out of business — everyone is laid off (and may be hired elsewhere later), its network goes offline for good, contracts against it are cancelled, and the town reads about it. New firms are founded over time, hiring from the unemployed and coming online with their own network. And your own espionage/sabotage contracts drain a target firm's finances, so hitting the same company repeatedly can be what pushes it under — your actions permanently reshape the town.
+
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
 ## Code map

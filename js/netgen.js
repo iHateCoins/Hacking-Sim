@@ -9,7 +9,7 @@
 // online box, but everyone who does is consistent everywhere they appear.
 
 import { dir, file, put, mkdirp, getNode } from './fs.js';
-import { fakeHash } from './rng.js';
+import { fakeHash, RNG } from './rng.js';
 import { makePassword, roleLabel } from './sim.js';
 import * as D from './data.js';
 
@@ -157,6 +157,16 @@ function serverDB(sim, r, m, org) {
     put(m.fs, '/srv/data/clients.db', file(clients.map(p =>
       `${p.full},${p.acct || 'C' + r.int(1000, 9999)},${p.employer ? sim.orgs[p.employer].name : 'n/a'}`).join('\n') || '(empty)', 'root', false));
   }
+}
+
+// Bring a newly founded organization online: build its network and register it.
+export function addOrgNetwork(world, sim, org, seed) {
+  const used = new Set(Object.keys(world.nets));
+  const r = new RNG(`found:${seed}:${org.id}`);
+  const net = orgNet(sim, r, org, used);
+  world.nets[net.ip] = net;
+  if (net.domain) world.domains[net.domain] = net.ip;
+  return net;
 }
 
 // ---- organization network ----

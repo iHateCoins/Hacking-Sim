@@ -6,10 +6,12 @@ import { getNode, put, file, walk, parentOf } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
-import { makePassword, payFor } from './sim.js';
+import { makePassword, payFor, buildOrg } from './sim.js';
+import { addOrgNetwork } from './netgen.js';
 import * as C from './clock.js';
 
 const SAVE_KEY = 'greyline.save.v1';
+const SAVE_VER = 2; // bumped: saves are not kept compatible across builds yet
 const HEAT_MAX = 10;
 
 // Passwords that aren't tied to a person (the player's own box).
@@ -33,7 +35,7 @@ export class Game {
     const world = W.generateWorld(seed);
     const home = W.setupPlayer(world, user);
     const state = {
-      v: 1, seed, world,
+      v: SAVE_VER, seed, world,
       player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 } },
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: Date.now(), busted: false,
@@ -52,7 +54,7 @@ export class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const st = JSON.parse(raw);
-      if (st.v !== 1) return null;
+      if (st.v !== SAVE_VER) return null;
       return new Game(st);
     } catch { return null; }
   }
@@ -270,10 +272,73 @@ export class Game {
       const revenue = org.employees.length * (120 + r.next() * 160) * (org.customers ? 1.3 : 1);
       const before = org.cash;
       org.cash = Math.round(org.cash + (revenue - payroll) * days);
+      org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
+    // Lifecycle: firms that stay deep in the red long enough fail for good.
+    for (const org of Object.values(sim.orgs)) {
+      if ((org.redDays || 0) >= 4 && r.chance(0.45)) this.bankruptOrg(org);
+    }
     this.socialStep(r); // the labour market and relationships move too
+    // And now and then a new business opens its doors.
+    if (Object.keys(sim.orgs).length < 48 && r.chance(0.18)) this.foundBusiness(r);
+  }
+
+  // A business fails: everyone is laid off, its network goes offline for good,
+  // contracts against it are cancelled, and the town reads about it.
+  bankruptOrg(org) {
+    const sim = this.world.sim;
+    for (const id of org.employees.slice()) { const p = sim.people[id]; p.employer = null; p.role = null; p.salary = 0; }
+    org.employees = [];
+    const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
+    const drop = (arr, active) => {
+      for (const j of arr.slice()) {
+        if (j.targetOrg === org.id || (net && j.ip === net.ip)) {
+          arr.splice(arr.indexOf(j), 1);
+          if (active) this.mail(j.client, `re: ${j.title}`, `Forget it — the target's gone under. Deal's off.`);
+        }
+      }
+    };
+    drop(this.s.jobs.open, false); drop(this.s.jobs.active, true);
+    if (net) this.removeNet(net);
+    delete sim.orgs[org.id];
+    const bi = sim.banks.indexOf(org.id); if (bi >= 0) sim.banks.splice(bi, 1);
+    this.recordEvent('business', 2, `${org.name} has gone out of business.`, true, { org: org.id });
+  }
+
+  // Take a network offline: kick anyone connected and forget it everywhere.
+  removeNet(net) {
+    for (const sh of this.shells) {
+      sh.sessions = sh.sessions.filter((s, i) => i === 0 || s.net !== net);
+      sh.trace = 0;
+    }
+    delete this.world.nets[net.ip];
+    if (net.domain) delete this.world.domains[net.domain];
+    this.s.admin = this.s.admin.filter(a => a.ip !== net.ip);
+    this.s.reviews = this.s.reviews.filter(a => a.ip !== net.ip);
+  }
+
+  // A new firm is founded: it hires from the unemployed and comes online.
+  foundBusiness(r) {
+    const sim = this.world.sim;
+    const pool = sim.order.map(id => sim.people[id]).filter(p => !p.employer && p.age >= 20 && p.age <= 60);
+    if (pool.length < 3) return;
+    const kind = r.pick(Object.keys(D.ORG_KINDS).filter(k => k !== 'bank')); // banks are rare; don't spawn them
+    const org = buildOrg(sim, r, kind);
+    const n = Math.min(pool.length, Math.max(2, Math.min(org.sizeTarget, r.int(2, 5))));
+    for (let i = 0; i < n; i++) {
+      const p = pool.splice(r.int(0, pool.length - 1), 1)[0];
+      const role = i === 0 ? org.adminRole : r.pick(Object.keys(org.roles));
+      p.employer = org.id; p.role = role;
+      p.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
+      if (!p.workPw) { p.workPw = p.homePw; p.workPwS = p.homePwS; }
+      org.employees.push(p.id);
+      if (role === org.adminRole && !org.adminId) org.adminId = p.id;
+    }
+    if (!org.adminId) org.adminId = org.employees[0];
+    addOrgNetwork(this.world, sim, org, this.s.seed);
+    this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }
 
   // The town's labour market and social graph drift each day: people are hired,
@@ -465,6 +530,7 @@ export class Game {
       id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
       client: client.full, clientEmail: client.email, clientId: client.id,
       targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
+      targetOrg: net.orgId || null, clientOrg: client.employer || null,
     };
     if (type === 'creds') {
       job.user = target.login;
@@ -566,6 +632,16 @@ export class Game {
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you $${job.reward}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +$${job.reward} (balance $${this.p.money})`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
+    // Economic fallout: espionage/sabotage hurts the target firm (and helps the
+    // client's). Enough hits can push a company into the red and under.
+    const sim = this.world.sim;
+    const tOrg = job.targetOrg && sim.orgs[job.targetOrg];
+    if (tOrg && (job.source === 'espionage' || job.type !== 'creds')) {
+      tOrg.cash = (tOrg.cash || 0) - (5000 + Math.floor(Math.random() * 7000));
+      const cOrg = job.clientOrg && sim.orgs[job.clientOrg];
+      if (cOrg && job.source === 'espionage') cOrg.cash = (cOrg.cash || 0) + 3000;
+      if (job.source === 'espionage') this.recordEvent('business', 1, `${tOrg.name} lost ground after a data breach.`, true, { org: tOrg.id });
+    }
     while (this.s.jobs.open.length < 4) if (!this.genJob()) break;
   }
 

@@ -23,6 +23,46 @@ const PAY = {
 const payFor = role => (PAY[role] || 50) * 1000;
 const roleLabel = role => role.replace(/_/g, ' ');
 
+function orgName(r, kind) {
+  if (kind === 'bank') return `${r.pick(D.BANK_A)} ${r.pick(D.BANK_B)}`;
+  if (kind === 'clinic') return `${r.pick(D.ORG_A)} ${r.pick(D.CLINIC_B)}`;
+  if (kind === 'school') return `${r.pick(D.SCHOOL_PRE)} ${r.pick(D.SCHOOL_SUF)}`;
+  const b = D.ORG_B[kind];
+  return b ? `${r.pick(D.ORG_A)} ${r.pick(b)}` : `${r.pick(D.ORG_A)} Group`;
+}
+
+function newOrgId(S) {
+  let max = 0;
+  for (const k of Object.keys(S.orgs)) { const n = +k.slice(1); if (n >= max) max = n + 1; }
+  return 'o' + max;
+}
+
+// Create an organization, register it, and return it. Used both at world
+// generation and at runtime when a new business is founded.
+export function buildOrg(S, r, kind) {
+  const def = D.ORG_KINDS[kind];
+  const id = newOrgId(S);
+  const name = orgName(r, kind);
+  const base = name.toLowerCase().replace(/[^a-z]+/g, '');
+  let domain = `${base}.${def.tld}`, n = 2;
+  const taken = new Set(Object.values(S.orgs).map(o => o.domain));
+  while (taken.has(domain)) domain = `${base}${n++}.${def.tld}`;
+  const org = {
+    id, kind, label: def.label, name, domain,
+    sec: r.int(def.sec[0], def.sec[1]),
+    sizeTarget: r.int(def.size[0], def.size[1]),
+    customers: !!def.customers, ledger: !!def.ledger, grades: !!def.grades,
+    roles: def.roles, adminRole: def.adminRole,
+    employees: [], openings: [], adminId: null, ip: null,
+    cash: 3000 + r.int(0, 5000), redDays: 0,
+  };
+  org.openings.push(def.adminRole);
+  while (org.openings.length < org.sizeTarget) org.openings.push(weightedKey(r, def.roles));
+  S.orgs[id] = org;
+  if (kind === 'bank') S.banks.push(id);
+  return org;
+}
+
 // Build a password whose guessability matches a person's habit strength (0 weak … 8 strong).
 function makePassword(r, strength) {
   if (strength <= 0) return { pw: r.pick(D.WEAK_PW), s: 0 };
@@ -52,41 +92,11 @@ export function generateSociety(seed, opts = {}) {
   let pid = 0, oid = 0, hid = 0;
 
   // ---- 1. organizations ----
-  const usedDomains = new Set();
-  const orgName = kind => {
-    if (kind === 'bank') return `${r.pick(D.BANK_A)} ${r.pick(D.BANK_B)}`;
-    if (kind === 'clinic') return `${r.pick(D.ORG_A)} ${r.pick(D.CLINIC_B)}`;
-    if (kind === 'school') return `${r.pick(D.SCHOOL_PRE)} ${r.pick(D.SCHOOL_SUF)}`;
-    const b = D.ORG_B[kind];
-    return b ? `${r.pick(D.ORG_A)} ${r.pick(b)}` : `${r.pick(D.ORG_A)} Group`;
-  };
   const kinds = Object.keys(D.ORG_KINDS);
   // Guarantee at least one bank and one school; fill the rest at random.
   const plan = ['bank', 'school'];
   while (plan.length < orgsN) plan.push(r.pick(kinds));
-  for (const kind of r.shuffle(plan)) {
-    const def = D.ORG_KINDS[kind];
-    const id = 'o' + oid++;
-    let domain, base = orgName(kind).toLowerCase().replace(/[^a-z]+/g, '');
-    domain = `${base}.${def.tld}`;
-    let n = 2;
-    while (usedDomains.has(domain)) domain = `${base}${n++}.${def.tld}`;
-    usedDomains.add(domain);
-    const org = {
-      id, kind, label: def.label, name: orgName(kind), domain,
-      sec: r.int(def.sec[0], def.sec[1]),
-      sizeTarget: r.int(def.size[0], def.size[1]),
-      customers: !!def.customers, ledger: !!def.ledger, grades: !!def.grades,
-      roles: def.roles, adminRole: def.adminRole,
-      employees: [], openings: [], adminId: null, ip: null,
-    };
-    // Expand weighted roles into concrete openings up to headcount.
-    const roleKeys = Object.keys(def.roles);
-    org.openings.push(def.adminRole); // always one admin-ish role
-    while (org.openings.length < org.sizeTarget) org.openings.push(weightedKey(r, def.roles));
-    S.orgs[id] = org;
-    if (kind === 'bank') S.banks.push(id);
-  }
+  for (const kind of r.shuffle(plan)) buildOrg(S, r, kind);
 
   // ---- 2. people ----
   const usedLogins = new Set();
