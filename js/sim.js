@@ -194,7 +194,7 @@ export function generateSociety(seed, opts = {}) {
     p.bank = r.pick(S.banks);
     p.acct = 'ACC' + r.int(100000, 999999);
     const base = p.salary ? p.salary / 12 : r.int(400, 2500);
-    p.balance = Math.max(0, Math.round(base * r.int(1, 36) / 10) * 10);
+    p.balance = Math.max(0, Math.round(base * r.int(1, 36) / 100) * 10);
   }
 
   // ---- 6. relationships ----

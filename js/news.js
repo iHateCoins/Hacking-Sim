@@ -26,9 +26,10 @@ export function publishEdition(game, idx) {
     items.push({ h: headline(e), b: e.text });
   }
   const orgN = Object.keys(sim.orgs).length;
-  const market = game.s.econ.avgBalance
-    ? `The average resident holds about $${game.s.econ.avgBalance.toLocaleString()}, with ${orgN} businesses trading across town. Payroll cleared overnight.`
-    : `Markets quiet.`;
+  const wealth = game.residentWealth();
+  const market = wealth.count
+    ? `The typical resident holds about ${wealth.median.toLocaleString()} in checking and savings (median). The average is ${wealth.mean.toLocaleString()}, with the wealthiest 10% holding ${wealth.top10Share}% of resident bank balances. ${orgN} businesses are trading across town.`
+    : 'Markets quiet.';
   items.push({ h: 'Town & Money', b: market });
   if (day.length === 0) items.unshift({ h: 'A quiet night in ' + sim.town, b: `No incidents reported to the ${sim.town} desk overnight.` });
   const ed = { idx, date: C.fmt(at).long, town: sim.town, items, read: false };

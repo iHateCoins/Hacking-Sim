@@ -75,7 +75,10 @@ export const societyMethods = {
     // Raises: slow wage drift for the employed.
     for (let i = 0; i < 3 && employed.length; i++) {
       const p = r.pick(employed);
-      if (r.chance(0.5)) p.salary = Math.round((p.salary * (1 + r.next() * 0.06)) / 500) * 500;
+      // Modest, occasional raises within the role's pay band, not endless compounding.
+      if (r.chance(0.05) && p.salary < payFor(p.role) * 1.25) {
+        p.salary = Math.min(Math.round(payFor(p.role) * 1.25 / 500) * 500, Math.round((p.salary * (1 + r.next() * 0.04)) / 500) * 500);
+      }
     }
     // Relationships: new acquaintances form; a few fade.
     for (let i = 0; i < r.int(1, 3); i++) {

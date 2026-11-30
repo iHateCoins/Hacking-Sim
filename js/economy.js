@@ -8,6 +8,13 @@ import { getNode } from './fs.js';
 // Economy tuning. Daily, per-resident and per-employee amounts.
 export const ECON = {
   costBase: 20,          // fixed daily cost of living
+  wageTaxBands: [25000, 75000], // fictional annual tax brackets
+  wageTaxRates: [0.08, 0.18, 0.28],
+  drawTax: 0.25,
+  reserveMonths: 6,      // protected liquid buffer for optional large expenses
+  purchaseChance: 1 / 28, // occasional durable goods, repairs, travel
+  surplusPurchaseMin: 0.05,
+  surplusPurchaseMax: 0.10,
   benefit: 26,           // daily income for the unemployed (safety net / odd jobs)
   localShare: 0.55,      // fraction of a resident's spend that stays in town
   b2bPerHead: 170,       // per-employee external revenue, ordinary firms
@@ -21,6 +28,46 @@ export const ECON = {
 };
 
 export const economyMethods = {
+
+  // Fictional tax brackets, evaluated on annual wages, not on accumulated savings.
+  _dailyWageTax(salary) {
+    const n = Math.max(0, salary || 0);
+    const [a, b] = ECON.wageTaxBands, [x, y, z] = ECON.wageTaxRates;
+    return (Math.min(n, a) * x + Math.max(0, Math.min(n, b) - a) * y + Math.max(0, n - b) * z) / 365;
+  },
+  _residentDailyCosts(p) {
+    const lifestyle = Math.max(0.3, Math.min(0.85, p.lifestyle ?? 0.65));
+    if (!p.employer) return ECON.costBase + 20 * lifestyle;
+    const takeHome = Math.max(0, (p.salary || 0) / 365 - this._dailyWageTax(p.salary));
+    return Math.max(ECON.costBase, takeHome * (0.76 + 0.22 * lifestyle));
+  },
+  // Wealthier residents periodically spend surplus on real outside-town goods/services.
+  // No balance cap, confiscation, or automatic depletion of their emergency reserve.
+  _residentMajorExpense(p, days, r) {
+    if (p.age < 18 || !r.chance(1 - Math.pow(1 - ECON.purchaseChance, days))) return;
+    const checking = this.acctBalance(p.accChk), saving = this.acctBalance(p.accSav);
+    const buffer = this._residentDailyCosts(p) * 30 * ECON.reserveMonths;
+    const surplus = Math.max(0, checking + saving - buffer);
+    const frugality = p.persona?.frugality ?? 0.5;
+    const rate = ECON.surplusPurchaseMin + (ECON.surplusPurchaseMax - ECON.surplusPurchaseMin) * (1 - frugality);
+    const amount = Math.min(Math.floor(surplus), Math.round(surplus * rate));
+    if (amount < 50) return;
+    const desc = r.pick(['Major purchase — household goods', 'Home and vehicle maintenance', 'Travel and discretionary expenses']);
+    if (checking < amount) this.tx(p.accSav, p.accChk, amount - checking, 'Savings for major purchase');
+    this.tx(p.accChk, this.s.fin.extWorld, amount, desc);
+  },
+  residentWealth() {
+    const vals = this.world.sim.order.map(id => {
+      const p = this.world.sim.people[id];
+      return (p.balance || 0) + (p.savings || 0);
+    }).sort((a, b) => a - b);
+    const n = vals.length;
+    const total = vals.reduce((s, v) => s + v, 0);
+    const top = vals.slice(-Math.ceil(n / 10)).reduce((s, v) => s + v, 0);
+    return { count: n, mean: n ? Math.round(total / n) : 0,
+      median: n ? Math.round((vals[Math.floor((n - 1) / 2)] + vals[Math.floor(n / 2)]) / 2) : 0,
+      top10Share: total > 0 ? Math.round(top / total * 100) : 0 };
+  },
 
   // Write current balances into the simulated files, so a resident's home PC and
   // a bank's ledger show real, live wealth when you break in — the economy is
@@ -89,15 +136,15 @@ export const economyMethods = {
     for (const id of sim.order) {
       const p = sim.people[id];
       if (p.lifestyle == null) p.lifestyle = 0.52 + r.next() * 0.26; // stable spend ratio
-      const means = p.employer ? (p.salary || 0) / 365 : 95;
-      const income = p.employer ? means : ECON.benefit; // wage, or a small safety net
+      const income = p.employer ? (p.salary || 0) / 365 : ECON.benefit; // wage, or a small safety net
       if (income > 0) {
         const emp = p.employer && sim.orgs[p.employer];
         const src = (emp && emp.accOp) ? emp.accOp : ext;
         this.tx(src, p.accChk, income * days, emp ? `Salary — ${emp.name}` : 'Assistance');
+        if (emp) this.tx(p.accChk, ext, Math.min(Math.round(this._dailyWageTax(p.salary) * days), p.balance || 0), 'Income tax');
       }
-      const wantCost = (ECON.costBase + p.lifestyle * means) * days;
-      const spend = Math.max(0, Math.min(wantCost, p.balance || 0)); // can't spend what you don't have
+      const wantCost = this._residentDailyCosts(p) * days;
+      const spend = Math.max(0, Math.min(Math.round(wantCost), p.balance || 0)); // can't spend what you don't have
       if (spend <= 0) continue;
       const local = Math.round(spend * ECON.localShare);
       const external = spend - local;
@@ -137,13 +184,17 @@ export const economyMethods = {
       if (org.cash > ECON.drawFloor) {
         const draw = Math.round((org.cash - ECON.drawFloor) * ECON.drawRate * days);
         const owner = org.ownerId && sim.people[org.ownerId];
-        if (owner && draw > 0) this.tx(org.accOp, owner.accChk, draw, `Owner draw — ${org.name}`);
+        if (owner && draw > 0) {
+          this.tx(org.accOp, owner.accChk, draw, `Owner draw — ${org.name}`);
+          this.tx(owner.accChk, ext, Math.round(draw * ECON.drawTax), 'Tax on owner distribution');
+        }
       }
       const before = cash0[org.id];
       org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
+    for (const id of sim.order) this._residentMajorExpense(sim.people[id], days, r);
     this.financeStep(days); // service loans and handle defaults
     // Lifecycle: firms that stay meaningfully insolvent for a while fail for good.
     // Banks are treated as too-important-to-vanish, so banking never disappears.

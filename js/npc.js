@@ -128,7 +128,7 @@ export const npcMethods = {
     this.s.npc.cursor = (this.s.npc.cursor + slice) % N;
   },
 
-  _monthlyNeed(p) { return Math.max(700, Math.round(((p.salary || 13000) / 12) * (0.4 + (p.lifestyle || 0.6) * 0.35))); },
+  _monthlyNeed(p) { return Math.round(this._residentDailyCosts(p) * 30); },
   _financialStress(p) {
     const need = this._monthlyNeed(p);
     const runway = this.acctBalance(p.accChk) / Math.max(300, need);

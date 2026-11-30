@@ -60,7 +60,11 @@ export const financeMethods = {
   },
   _openPerson(p, r) {
     if (p.accChk) return;
-    if (p.savings == null) p.savings = Math.max(0, Math.round((p.balance || 0) * (0.1 + r.next() * 0.6)));
+    if (p.savings == null) {
+      // Allocate the opening liquid balance; savings are not newly created money.
+      p.savings = Math.max(0, Math.round((p.balance || 0) * (0.1 + r.next() * 0.6)));
+      p.balance -= p.savings;
+    }
     if (!p.bankPw) { const bp = r.chance(p.reuse) ? { pw: p.homePw, s: p.homePwS } : makePassword(r, p.homePwS); p.bankPw = bp.pw; this.world.sim.pw[fakeHash(bp.pw)] = { pw: bp.pw, s: bp.s }; }
     // Account numbers must be globally unique: a resident's seeded number can
     // collide with another's, so regenerate on any clash.
