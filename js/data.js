@@ -73,11 +73,41 @@ export const VULN_KEYS = ['auth_buffer','check_user','parse_header','strcpy_pass
 // World size presets. Everything scales from here, so a bigger town is one number.
 export const WORLD_SIZE = { people: [120, 180], orgs: [25, 40] };
 
-// Shop: id, name, price, description. Effects are read in game.js via hasItem().
+// Shop: one-off software tools. Effects are read in game.js via hasItem().
 export const SHOP_ITEMS = [
   { id: 'scanpro',    name: 'ScanPro 2.0',        price: 900,  desc: 'scan shows each exploit\'s requirements before you fire it.' },
-  { id: 'decipher2',  name: 'Decipher XL',        price: 1400, desc: 'Cracks password hashes 4x faster.' },
   { id: 'logwipe',    name: 'LogWipe',            price: 1200, desc: 'Adds the "wipelog" command: clears your IP from a log with user access.' },
   { id: 'proxy',      name: 'Bounce Proxy',       price: 2500, desc: 'Traces run 50% slower against you.' },
-  { id: 'crackrig',   name: 'GPU Crack Rig',      price: 4000, desc: 'Cracks hashes another 3x faster (stacks with Decipher XL).' },
 ];
+
+// ---- hardware ----
+// Your rig has four components, each a ladder of tiers you upgrade in order.
+// mult = speed multiplier for the activity that component drives; terms = how
+// many terminal windows RAM lets you run at once. Tier 0 is the starting part.
+export const HARDWARE = {
+  cpu: { label: 'CPU', affects: 'scan & exploit speed', unit: 'x', tiers: [
+    { name: 'Stock 2-core',     mult: 1,   price: 0 },
+    { name: 'Quad-core 3.4GHz', mult: 1.7, price: 1200 },
+    { name: 'Octa-core 4.2GHz', mult: 2.6, price: 3400 },
+    { name: 'Threadripper 32c', mult: 4.0, price: 7800 },
+  ] },
+  gpu: { label: 'GPU', affects: 'password cracking speed', unit: 'x', tiers: [
+    { name: 'Integrated',       mult: 1,   price: 0 },
+    { name: 'GTX gaming card',  mult: 2.5, price: 1500 },
+    { name: 'RTX compute card', mult: 5,   price: 4200 },
+    { name: '4x mining rig',    mult: 9,   price: 9500 },
+  ] },
+  ram: { label: 'RAM', affects: 'how many terminals run at once', unit: 'win', tiers: [
+    { name: '4 GB',  terms: 1, price: 0 },
+    { name: '8 GB',  terms: 2, price: 900 },
+    { name: '16 GB', terms: 3, price: 2200 },
+    { name: '32 GB', terms: 4, price: 4800 },
+    { name: '64 GB', terms: 6, price: 9000 },
+  ] },
+  net: { label: 'Network', affects: 'scan, nmap & transfer speed', unit: 'x', tiers: [
+    { name: 'DSL line',   mult: 1,   price: 0 },
+    { name: 'Cable modem', mult: 1.8, price: 700 },
+    { name: 'Fiber 1Gb',  mult: 3,   price: 2600 },
+    { name: 'Leased line', mult: 5,   price: 6200 },
+  ] },
+};

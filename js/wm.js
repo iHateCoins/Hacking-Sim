@@ -25,19 +25,23 @@ export class WindowManager {
     });
   }
 
+  // Register an app without a desktop icon (windows created on demand, e.g. terminals).
+  define(app) { this.apps[app.id] = app; }
+
   register(app) {
     this.apps[app.id] = app;
+    const launch = () => { if (app.onLaunch) app.onLaunch(); else this.open(app.id); };
     const ic = el('button', 'icon');
     ic.dataset.app = app.id;
     ic.innerHTML = app.glyph;
     ic.appendChild(el('span', 'icon-label', app.title));
     // Touch: single tap opens. Mouse: click selects, double-click opens.
     ic.addEventListener('click', e => {
-      if (e.pointerType === 'touch' || this.mobile.matches || e.detail === 0) this.open(app.id);
+      if (e.pointerType === 'touch' || this.mobile.matches || e.detail === 0) launch();
       else this.selectIcon(ic);
     });
-    ic.addEventListener('dblclick', () => this.open(app.id));
-    ic.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(app.id); });
+    ic.addEventListener('dblclick', launch);
+    ic.addEventListener('keydown', e => { if (e.key === 'Enter') launch(); });
     this.iconsEl.appendChild(ic);
   }
 
@@ -167,6 +171,7 @@ export class WindowManager {
   close(id) {
     const win = this.wins[id];
     win.open = false;
+    win.app.onClosed && win.app.onClosed();
     this.minimize(id);
     this.persist();
   }

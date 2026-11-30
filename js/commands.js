@@ -16,7 +16,7 @@ function svcFor(m, port) { return m.services.find(s => s.port === port); }
 function target(ctx, addr, portArg) {
   const { g } = ctx;
   if (!addr) return { err: 'missing address' };
-  const loc = g.locate(addr);
+  const loc = ctx.sh.locate(addr);
   if (!loc) return { err: `${addr}: host unreachable` };
   const { net } = loc;
   let m = loc.m;
@@ -45,16 +45,16 @@ function libsOf(m) {
 }
 
 function needShell(ctx) {
-  if (ctx.g.sess.kind !== 'shell') { ctx.out('Not available: this is a file-access session.', 'err'); return false; }
+  if (ctx.sh.sess.kind !== 'shell') { ctx.out('Not available: this is a file-access session.', 'err'); return false; }
   return true;
 }
 
 function readable(ctx, path) {
   const { g } = ctx;
   const abs = ctx.res(path);
-  const n = getNode(g.sess.m.fs, abs);
+  const n = getNode(ctx.sh.sess.m.fs, abs);
   if (!n) { ctx.out(`${path}: no such file or directory`, 'err'); return null; }
-  if (!canRead(n, g.sess.user)) { ctx.out(`${path}: permission denied`, 'err'); return null; }
+  if (!canRead(n, ctx.sh.sess.user)) { ctx.out(`${path}: permission denied`, 'err'); return null; }
   return { abs, n };
 }
 
@@ -125,7 +125,7 @@ export const COMMANDS = {
     run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },
   },
 
-  whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.g.sess.user); } },
+  whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
   status: {
     group: 'system', usage: 'status', file: true, help: 'Money, heat, gear and progress.',
@@ -136,9 +136,10 @@ export const COMMANDS = {
       ctx.out(`Balance    $${g.p.money}`, 'ok');
       ctx.out(`Heat       ${'#'.repeat(g.p.heat)}${'.'.repeat(10 - g.p.heat)} ${g.p.heat}/10`, g.p.heat >= 6 ? 'err' : '');
       ctx.out(`Contracts  ${g.s.jobs.done} done, ${g.s.jobs.active.length} active`);
-      const items = g.p.items.map(id => D.SHOP_ITEMS.find(i => i.id === id).name);
+      const items = g.p.items.map(id => (D.SHOP_ITEMS.find(i => i.id === id) || {}).name).filter(Boolean);
       ctx.out(`Gear       ${items.length ? items.join(', ') : 'stock tools'}`);
-      if (g.remote) ctx.out(`Chain      ${g.sessions.map(s => s.m.host).join(' > ')}`, 'dim');
+      ctx.out(`Rig        CPU ${g.spec('cpu').mult}x · GPU ${g.spec('gpu').mult}x · NET ${g.spec('net').mult}x · ${g.maxTerminals()} term`);
+      if (ctx.sh.remote) ctx.out(`Chain      ${ctx.sh.sessions.map(s => s.m.host).join(' > ')}`, 'dim');
     },
   },
 
@@ -154,7 +155,7 @@ export const COMMANDS = {
   },
 
   // ---------------- files ----------------
-  pwd: { group: 'files', usage: 'pwd', file: true, help: 'Prints the current folder.', run(ctx) { ctx.out(ctx.g.sess.cwd); } },
+  pwd: { group: 'files', usage: 'pwd', file: true, help: 'Prints the current folder.', run(ctx) { ctx.out(ctx.sh.sess.cwd); } },
 
   ls: {
     group: 'files', usage: 'ls [-l] [path]', file: true, help: 'Lists a folder. -l shows owner and access.',
@@ -184,7 +185,7 @@ export const COMMANDS = {
       const r = readable(ctx, p || '~');
       if (!r) return;
       if (r.n.t !== 'd') return ctx.out(`${p}: not a folder`, 'err');
-      ctx.g.sess.cwd = r.abs;
+      ctx.sh.sess.cwd = r.abs;
     },
   },
 
@@ -207,13 +208,13 @@ export const COMMANDS = {
       const p = args.find(a => !a.startsWith('-'));
       if (!p) return ctx.out('usage: rm [-r] <path>', 'err');
       const abs = ctx.res(p);
-      const n = getNode(g.sess.m.fs, abs);
+      const n = getNode(ctx.sh.sess.m.fs, abs);
       if (!n) return ctx.out(`${p}: no such file`, 'err');
       if (abs === '/') return ctx.out('nice try.', 'err');
       if (n.t === 'd' && !args.includes('-r')) return ctx.out(`${p}: is a folder (use rm -r)`, 'err');
-      if (!canWrite(n, g.sess.user)) return ctx.out(`${p}: permission denied`, 'err');
+      if (!canWrite(n, ctx.sh.sess.user)) return ctx.out(`${p}: permission denied`, 'err');
       const [d, name] = parentOf(abs);
-      delete getNode(g.sess.m.fs, d).c[name];
+      delete getNode(ctx.sh.sess.m.fs, d).c[name];
       ctx.out(`removed ${abs}`, 'dim');
     },
   },
@@ -225,11 +226,11 @@ export const COMMANDS = {
       if (!p) return ctx.out('usage: mkdir <path>', 'err');
       const abs = ctx.res(p);
       const [d, name] = parentOf(abs);
-      const parent = getNode(g.sess.m.fs, d);
+      const parent = getNode(ctx.sh.sess.m.fs, d);
       if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-      if (!canWrite(parent, g.sess.user)) return ctx.out('permission denied', 'err');
+      if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
       if (parent.c[name]) return ctx.out(`${p}: exists`, 'err');
-      parent.c[name] = dir(g.sess.user, false);
+      parent.c[name] = dir(ctx.sh.sess.user, false);
     },
   },
 
@@ -240,10 +241,10 @@ export const COMMANDS = {
       if (!p) return ctx.out('usage: touch <file> [text]', 'err');
       const abs = ctx.res(p);
       const [d, name] = parentOf(abs);
-      const parent = getNode(g.sess.m.fs, d);
+      const parent = getNode(ctx.sh.sess.m.fs, d);
       if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-      if (!canWrite(parent, g.sess.user)) return ctx.out('permission denied', 'err');
-      parent.c[name] = mkfile(text.join(' '), g.sess.user, false);
+      if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
+      parent.c[name] = mkfile(text.join(' '), ctx.sh.sess.user, false);
     },
   },
 
@@ -260,7 +261,7 @@ export const COMMANDS = {
   ifconfig: {
     group: 'net', usage: 'ifconfig', help: 'Shows this machine\'s addresses.',
     run(ctx) {
-      const s = ctx.g.sess;
+      const s = ctx.sh.sess;
       ctx.out(`Public IP  ${s.net.ip}\nLAN IP     ${s.m.lan}\nGateway    ${s.net.machines[0].lan}`);
     },
   },
@@ -268,8 +269,8 @@ export const COMMANDS = {
   arp: {
     group: 'net', usage: 'arp', help: 'Lists the machines on this LAN.',
     run(ctx) {
-      for (const m of ctx.g.sess.net.machines) {
-        ctx.out(`${pad(m.lan, 15)}${pad(m.host, 14)}${m.isRouter ? 'router' : m === ctx.g.sess.m ? '(this)' : ''}`);
+      for (const m of ctx.sh.sess.net.machines) {
+        ctx.out(`${pad(m.lan, 15)}${pad(m.host, 14)}${m.isRouter ? 'router' : m === ctx.sh.sess.m ? '(this)' : ''}`);
       }
     },
   },
@@ -278,7 +279,7 @@ export const COMMANDS = {
     group: 'net', usage: 'ping <ip|domain>', help: 'Checks a host is reachable.',
     async run(ctx, [a]) {
       if (!a) return ctx.out('usage: ping <ip>', 'err');
-      const loc = ctx.g.locate(a);
+      const loc = ctx.ctx.sh.locate(a);
       if (!await ctx.wait(500)) return;
       if (!loc) return ctx.out(`${a}: unreachable`, 'err');
       ctx.out(`${a} is up (${10 + (a.length * 7) % 80}ms)`, 'ok');
@@ -303,10 +304,10 @@ export const COMMANDS = {
       const { g } = ctx;
       if (!needShell(ctx)) return;
       if (!a) return ctx.out('usage: nmap <ip>', 'err');
-      const loc = g.locate(a);
+      const loc = ctx.sh.locate(a);
       if (!loc) return ctx.out(`${a}: host unreachable`, 'err');
       ctx.out(`Starting nmap on ${a} ...`, 'dim');
-      if (!await ctx.progress('scanning', 1.2)) return;
+      if (!await ctx.progress('scanning', 1.2, 'net')) return;
       const rows = [];
       if (loc.m) {
         if (loc.m.isRouter) rows.push(['0', 'router', loc.m.routerVer, loc.m.lan]);
@@ -336,7 +337,7 @@ export const COMMANDS = {
       if (!mt || !pw) return ctx.out('usage: ssh user@ip password [port]', 'err');
       const [, user, host] = mt;
       const port = parseInt(portArg || '22', 10);
-      const loc = g.locate(host);
+      const loc = ctx.sh.locate(host);
       if (!loc) return ctx.out(`${host}: unreachable`, 'err');
       const m = g.machineForPort(loc.net, port, loc.m);
       if (!m || svcFor(m, port).name !== 'ssh') return ctx.out(`${host}:${port}: no ssh service`, 'err');
@@ -346,7 +347,7 @@ export const COMMANDS = {
         g.log(m, `ssh: failed login for ${user} from ${g.p.ip}`);
         return ctx.out('Access denied.', 'err');
       }
-      g.connect(loc.net, m, user, 'shell', 'ssh');
+      ctx.sh.connect(loc.net, m, user, 'shell', 'ssh');
       ctx.out(`Connected to ${m.host} as ${user}.`, 'ok');
     },
   },
@@ -358,7 +359,7 @@ export const COMMANDS = {
       if (!needShell(ctx)) return;
       let targets;
       if (a === 'local') {
-        targets = libsOf(g.sess.m);
+        targets = libsOf(ctx.sh.sess.m);
         ctx.out(`Scanning ${targets.length} local libraries ...`, 'dim');
       } else {
         const t = target(ctx, a, portArg);
@@ -367,7 +368,7 @@ export const COMMANDS = {
         ctx.out(`Connecting to ${t.lib} on ${a}${t.port ? ':' + t.port : ''} ...`, 'dim');
       }
       for (const t of targets) {
-        if (!await ctx.progress(`${t.lib} ${t.ver}`, 1.4 + Math.random() * 1.2)) return;
+        if (!await ctx.progress(`${t.lib} ${t.ver}`, 1.4 + Math.random() * 1.2, 'net')) return;
         const vs = g.vulns(t.lib, t.ver);
         g.remember(t.lib, t.ver, vs);
         if (!vs.length) { ctx.out(`${t.lib} ${t.ver}: no vulnerabilities found`, 'warn'); continue; }
@@ -392,15 +393,15 @@ export const COMMANDS = {
       if (!a || !b || !addr || !key) return ctx.out('usage: exploit <ip> <port> <addr> <key>', 'err');
       let t;
       if (a === 'local') {
-        const lib = libsOf(g.sess.m).find(l => l.lib === b);
+        const lib = libsOf(ctx.sh.sess.m).find(l => l.lib === b);
         if (!lib) return ctx.out(`${b}: no such library in /lib`, 'err');
-        t = { net: g.sess.net, m: g.sess.m, lib: lib.lib, ver: lib.ver, local: true };
+        t = { net: ctx.sh.sess.net, m: ctx.sh.sess.m, lib: lib.lib, ver: lib.ver, local: true };
       } else {
         t = target(ctx, a, b);
         if (t.err) return ctx.out(t.err, 'err');
       }
       ctx.out(`Overflowing ${addr} in ${t.lib} ...`, 'dim');
-      if (!await ctx.progress('injecting', 1.6)) return;
+      if (!await ctx.progress('injecting', 1.6, 'cpu')) return;
       const v = g.vulns(t.lib, t.ver).find(x => x.addr.toLowerCase() === addr.toLowerCase() && x.key === key);
       if (!v) return ctx.out('Exploit failed: nothing to overflow at that address.', 'err');
       t.m.active = g.isActive(t.net, t.m);
@@ -413,7 +414,7 @@ export const COMMANDS = {
       }
       const user = W.landUser(t.m, v.level);
       g.learnResult(t.lib, t.ver, v.addr, `${v.result} as ${v.level}`);
-      g.connect(t.net, t.m, user, v.result, t.lib);
+      ctx.sh.connect(t.net, t.m, user, v.result, t.lib);
       if (v.result === 'shell') ctx.out(`Success. Shell opened on ${t.m.host} as ${user}.`, 'ok');
       else ctx.out(`Success. File access on ${t.m.host} as ${user}.\nYou can browse and read, not run programs.`, 'ok');
       if (t.net.sec >= 3) ctx.out(`Security ${t.net.sec}/5: a trace has started.`, 'warn');
@@ -460,19 +461,19 @@ export const COMMANDS = {
     group: 'net', usage: 'get <path>', file: true, help: 'Downloads a file from the remote machine to ~/Downloads at home.',
     async run(ctx, [p]) {
       const { g } = ctx;
-      if (!g.remote) return ctx.out('You are already home. Use cp.', 'err');
+      if (!ctx.sh.remote) return ctx.out('You are already home. Use cp.', 'err');
       if (!p) return ctx.out('usage: get <path>', 'err');
       const r = readable(ctx, p);
       if (!r) return;
       if (r.n.t !== 'f') return ctx.out('only files can be downloaded', 'err');
-      if (!await ctx.progress('transferring', 1 + r.n.c.length / 400)) return;
+      if (!await ctx.progress('transferring', 1 + r.n.c.length / 400, 'net')) return;
       const hm = g.homeNet.machines[1];
       const dl = `/home/${g.p.user}/Downloads`;
       if (!getNode(hm.fs, dl)) mkdirp(hm.fs, dl, g.p.user, false);
       let name = parentOf(r.abs)[1], i = 1;
       while (getNode(hm.fs, `${dl}/${name}`)) name = `${parentOf(r.abs)[1]}.${i++}`;
       put(hm.fs, `${dl}/${name}`, mkfile(r.n.c, g.p.user, false));
-      g.log(g.sess.m, `file transfer: ${r.abs} sent to ${g.p.ip}`);
+      g.log(ctx.sh.sess.m, `file transfer: ${r.abs} sent to ${g.p.ip}`);
       ctx.out(`Saved to ~/Downloads/${name}`, 'ok');
     },
   },
@@ -482,10 +483,10 @@ export const COMMANDS = {
     async run(ctx) {
       const { g } = ctx;
       if (!g.hasItem('logwipe')) return ctx.out('command not found: wipelog (buy LogWipe in the shop)', 'err');
-      if (!g.remote) return ctx.out('Run this on a remote machine.', 'err');
-      const n = getNode(g.sess.m.fs, '/var/system.log');
+      if (!ctx.sh.remote) return ctx.out('Run this on a remote machine.', 'err');
+      const n = getNode(ctx.sh.sess.m.fs, '/var/system.log');
       if (!n) return ctx.out('No log on this machine.', 'dim');
-      if (!await ctx.progress('scrubbing', 1.5)) return;
+      if (!await ctx.progress('scrubbing', 1.5, 'cpu')) return;
       const lines = n.c.split('\n');
       const keep = lines.filter(l => !l.includes(g.p.ip));
       n.c = keep.join('\n');
@@ -497,7 +498,7 @@ export const COMMANDS = {
     group: 'net', usage: 'exit', file: true, help: 'Closes the current remote session.',
     run(ctx) {
       const { g } = ctx;
-      const s = g.disconnect();
+      const s = ctx.sh.disconnect();
       if (!s) return ctx.out('You are home. Nothing to exit.', 'dim');
       ctx.out(`Connection to ${s.m.host} closed.`, 'dim');
     },
@@ -595,6 +596,27 @@ export const COMMANDS = {
       ctx.out('"shop buy <id>" to purchase.', 'dim');
     },
   },
+
+  rig: {
+    group: 'game', usage: 'rig | rig buy <cpu|gpu|ram|net>', file: true, help: 'Your computer. Upgrade CPU, GPU, RAM and network.',
+    run(ctx, [a, part]) {
+      const { g } = ctx;
+      if (a === 'buy') {
+        if (!D.HARDWARE[part]) return ctx.out('Pick one of: cpu, gpu, ram, net', 'err');
+        const res = g.upgrade(part);
+        return ctx.out(res.err || res.ok, res.err ? 'err' : 'ok');
+      }
+      ctx.out(`Balance $${g.p.money}`, 'ok');
+      for (const [key, h] of Object.entries(D.HARDWARE)) {
+        const cur = h.tiers[g.p.hw[key]];
+        const next = h.tiers[g.p.hw[key] + 1];
+        const stat = h.unit === 'win' ? `${cur.terms} terminal${cur.terms > 1 ? 's' : ''}` : `${cur.mult}x`;
+        ctx.out(`${pad(key, 5)}${pad(h.label, 9)}${cur.name}  (${stat})`, 'hi');
+        ctx.out(`     ${h.affects}${next ? `  ->  next: ${next.name} $${next.price}` : '  (maxed)'}`, 'dim');
+      }
+      ctx.out('"rig buy cpu" (or gpu/ram/net) to upgrade.', 'dim');
+    },
+  },
 };
 
 function copyMove(ctx, a, b, move) {
@@ -603,32 +625,32 @@ function copyMove(ctx, a, b, move) {
   const r = readable(ctx, a);
   if (!r) return;
   let dest = ctx.res(b);
-  const dn = getNode(g.sess.m.fs, dest);
+  const dn = getNode(ctx.sh.sess.m.fs, dest);
   if (dn && dn.t === 'd') dest = dest + '/' + parentOf(r.abs)[1];
   const [d, name] = parentOf(dest);
-  const parent = getNode(g.sess.m.fs, d);
+  const parent = getNode(ctx.sh.sess.m.fs, d);
   if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-  if (!canWrite(parent, g.sess.user)) return ctx.out('permission denied', 'err');
+  if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
   if (move) {
-    if (!canWrite(r.n, g.sess.user)) return ctx.out('permission denied', 'err');
+    if (!canWrite(r.n, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
     const [sd, sn] = parentOf(r.abs);
-    delete getNode(g.sess.m.fs, sd).c[sn];
+    delete getNode(ctx.sh.sess.m.fs, sd).c[sn];
     parent.c[name] = r.n;
   } else {
     const c = clone(r.n);
-    c.o = g.sess.user;
+    c.o = ctx.sh.sess.user;
     parent.c[name] = c;
   }
 }
 
 // Tab completion: commands for the first word, paths after.
-export function complete(g, line) {
+export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
   if (parts.length === 1) options = Object.keys(COMMANDS).filter(c => !COMMANDS[c].item || g.hasItem(COMMANDS[c].item));
   else {
-    const s = g.sess;
+    const s = shell.sess;
     const slash = last.lastIndexOf('/');
     const dpart = slash >= 0 ? last.slice(0, slash + 1) : '';
     const base = dpart ? (dpart.startsWith('/') ? dpart : s.cwd + '/' + dpart) : s.cwd;

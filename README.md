@@ -25,6 +25,8 @@ python3 -m http.server 8000
 - Logs record your IP. Admins may review them after you leave → heat. Security 3+ networks trace you live. Heat 10 = game over.
 - Contracts (`jobs`) pay money; spend it in the `shop` on better tools.
 - A desktop with icons and windows: Terminal, Files, Notepad (edit files you have write access to), Mail, Contracts, Shop, Exploit DB and a **Network Map** (the `map` command or its icon) that draws the current save's whole society — people, homes and organizations and how they link. Drag windows by the title bar, resize from the corner, double-click to maximize. On phones each window fills the screen and the taskbar switches between them.
+- **Your rig has upgradeable hardware** (`rig`, or the Hardware app): CPU speeds up scan/exploit, GPU speeds up password cracking, Network speeds up nmap and transfers, and RAM sets how many terminal windows you can run at once.
+- **Multiple terminals**: open more with the taskbar `+` button or the Terminal icon (up to your RAM limit). Each window is an independent shell with its own connection chain and its own trace meter, so you can hold several hacks at once.
 - Files and Notepad follow your terminal: when you're in a remote shell, they browse that machine with that user's permissions.
 
 ## The world is a simulation
@@ -52,7 +54,8 @@ Contracts are drawn from the graph: the client is a real person, and the target 
 | `js/sim.js` | The society model: people, orgs, jobs, accounts, relationships. |
 | `js/netgen.js` | Builds networks and filesystems from the society. |
 | `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
-| `js/game.js` | State, save/load, sessions, logs, heat, trace, mail, contracts. |
+| `js/game.js` | Shared state: save/load, hardware, logs, heat, mail, contracts. |
+| `js/shell.js` | One terminal's connection chain and trace meter. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |
 | `js/wm.js` | Window manager: desktop icons, windows, taskbar, layout memory. |
@@ -61,3 +64,7 @@ Contracts are drawn from the graph: the client is a real person, and the target 
 | `js/main.js` | Boot and wiring. |
 
 Save data lives in `localStorage` under `greyline.save.v1`.
+
+## Testing
+
+Open the game at `.../#dev` to start with plenty of cash for trying out hardware and upgrades.

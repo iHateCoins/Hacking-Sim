@@ -3,177 +3,220 @@ import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
-import { makeApps } from './apps.js';
+import { makeApps, GLYPHS } from './apps.js';
 
 const $ = id => document.getElementById(id);
-const term = new Terminal({ out: $('out'), input: $('cmd'), prompt: $('prompt'), screen: $('screen') });
-let g = null;
-let mode = 'boot';
+let g = null, mode = 'boot';
+const terminals = [];
+let activeTerm = null, seq = 0;
 
 const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
 const os = {
   get g() { return mode === 'play' ? g : null; },
-  term, wm, termEl: $('termwrap'),
+  wm,
+  shell() { return activeTerm && activeTerm.shell; },
   refresh: () => refresh(),
-  // Run a command without echoing in the terminal; used by app buttons.
+  openApp: id => wm.open(id),
+  openTerminal: () => createTerminal(),
+  // Run a command with no terminal echo; used by app buttons (money/jobs, not sessions).
   quiet(name, args) {
     const lines = [];
     if (!g || mode !== 'play') return lines;
-    const ctx = makeCtx();
-    ctx.out = (t, c) => lines.push({ t, c });
+    const sh = activeTerm ? activeTerm.shell : null;
+    const ctx = {
+      g, sh,
+      out: (t, c) => lines.push({ t, c }),
+      wait: async () => true, progress: async () => true,
+      res: p => { const s = sh.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
+      clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), restart: () => location.reload(),
+    };
     COMMANDS[name].run(ctx, args);
-    g.checkJobs();
-    g.save();
+    g.checkJobs(); g.save();
     return lines;
   },
-  openFile(path) {
-    const win = wm.open('notepad');
-    win.app.load(path);
-  },
-  openApp(id) { wm.open(id); },
+  openFile(path) { const win = wm.open('notepad'); win.app.load(path); },
 };
 for (const app of makeApps(os)) wm.register(app);
-wm.open('terminal');
-$('showdesk').addEventListener('click', () => wm.showDesktop());
 
-// Cheap: status bar and meters, every tick.
+// A "Terminal" launcher icon spawns a new terminal window (RAM permitting).
+wm.register({ id: 'new-term', title: 'Terminal', glyph: GLYPHS.terminal, onLaunch: () => createTerminal() });
+$('showdesk').addEventListener('click', () => wm.showDesktop());
+$('newterm').addEventListener('click', () => createTerminal());
+
+// ---- terminal windows ----
+function buildTerminalDOM() {
+  const wrap = document.createElement('div'); wrap.className = 'termwrap';
+  wrap.innerHTML =
+    '<div class="screen"><div class="out"></div>' +
+    '<div class="inline"><span class="prompt"></span>' +
+    '<input class="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Command"></div></div>' +
+    '<nav class="keys" aria-label="Terminal keys">' +
+    '<button data-k="tab">Tab</button><button data-k="up">&uarr;</button><button data-k="down">&darr;</button>' +
+    '<button data-k="ctrlc">^C</button><button data-k="ls ">ls</button><button data-k="jobs">jobs</button>' +
+    '<button data-k="enter" class="go">&crarr;</button></nav>';
+  return {
+    wrap,
+    out: wrap.querySelector('.out'), input: wrap.querySelector('.cmd'),
+    prompt: wrap.querySelector('.prompt'), screen: wrap.querySelector('.screen'), keys: wrap.querySelector('.keys'),
+  };
+}
+
+function createTerminal() {
+  if (mode === 'play' && terminals.filter(t => t.open).length >= g.maxTerminals()) {
+    const t = activeTerm && activeTerm.term;
+    if (t) { t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM: "rig buy ram".`, 'warn'); }
+    return null;
+  }
+  const id = 'term' + (++seq);
+  const dom = buildTerminalDOM();
+  const term = new Terminal(dom);
+  const entry = { id, term, dom: dom.wrap, shell: null, open: true };
+  terminals.push(entry);
+
+  term.onSubmit = line => run(entry, line);
+  term.onComplete = line => (g && mode === 'play' && entry.shell ? complete(g, entry.shell, line) : null);
+  dom.keys.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault();
+    const k = b.dataset.k;
+    if (k === 'tab') term.tab();
+    else if (k === 'up') term.histMove(-1);
+    else if (k === 'down') term.histMove(1);
+    else if (k === 'ctrlc') term.interrupt();
+    else if (k === 'enter') { if (!term.busy) term.submit(); }
+    else term.input.value = k;
+    term.focus();
+  }));
+
+  wm.define({
+    id, title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460],
+    mount(body) { body.classList.add('term-body'); body.append(dom.wrap); },
+    onFocus() { activeTerm = entry; if (entry.shell) refresh(); setTimeout(() => term.focus(), 0); },
+    onClosed() { entry.open = false; if (entry.shell) { g.dropShell(entry.shell); entry.shell = null; } if (activeTerm === entry) activeTerm = terminals.find(t => t.open) || null; },
+  });
+  wm.open(id);
+  activeTerm = entry;
+  if (g && mode === 'play') attachShell(entry);
+  return entry;
+}
+
+function attachShell(entry) {
+  if (entry.shell) return;
+  entry.shell = g.makeShell(entry.id);
+  entry.shell.onMessage = (t, c) => { entry.term.out(t, c); refresh(); };
+  entry.shell.onPromptChange = () => refresh();
+}
+
+// ---- status / refresh ----
+function speed(kind) { return kind === 'cpu' ? g.cpuMult() : kind === 'net' ? g.netMult() : 1; }
+
 function status() {
   if (!g || mode !== 'play') return;
-  term.setPrompt(g.prompt());
   $('s-ip').textContent = g.p.ip;
   $('s-money').textContent = '$' + g.p.money;
   $('s-heat').style.width = g.p.heat * 10 + '%';
   $('s-heat-n').textContent = g.p.heat;
   $('heat').classList.toggle('hot', g.p.heat >= 6);
-  const tr = g.remote && g.traceRate() > 0;
+  const sh = activeTerm && activeTerm.shell;
+  const tr = sh && sh.remote && sh.traceRate() > 0;
   $('trace').hidden = !tr;
-  $('s-trace').style.width = Math.min(100, g.trace) + '%';
-  $('s-trace-n').textContent = Math.floor(g.trace) + '%';
+  $('s-trace').style.width = sh ? Math.min(100, sh.trace) + '%' : '0';
+  $('s-trace-n').textContent = sh ? Math.floor(sh.trace) + '%' : '0%';
   const u = g.unread();
   $('s-mail').textContent = u ? `${u} new` : 'none';
   $('mailstat').classList.toggle('new', u > 0);
   const mi = document.querySelector('.icon[data-app="mail"]');
   if (mi) mi.dataset.badge = u || '';
   if (wm.wins.mail) wm.wins.mail.badge = u || '';
-  $('s-chain').textContent = g.remote ? g.sessions.map(s => s.m.host).join(' > ') : '';
-  wm.setTitle('terminal', `Terminal - ${g.sess.user}@${g.sess.m.host}`);
+  $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
+  for (const t of terminals) {
+    if (!t.open || !t.shell) continue;
+    t.term.setPrompt(t.shell.prompt());
+    wm.setTitle(t.id, `Terminal - ${t.shell.sess.user}@${t.shell.sess.m.host}`);
+  }
 }
 
-// After anything that changes game state: status plus every open app.
-function refresh() {
-  status();
-  if (g && mode === 'play') wm.refresh();
-}
+function refresh() { status(); if (g && mode === 'play') wm.refresh(); }
 
-function makeCtx() {
+function makeCtx(entry) {
   return {
-    g,
-    out: (t, c) => term.out(t, c),
-    wait: ms => term.wait(ms),
-    progress: (l, s) => term.progress(l, s),
-    res: p => { const s = g.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
-    clear: () => term.clear(),
-    history: term.history,
+    g, sh: entry.shell,
+    out: (t, c) => entry.term.out(t, c),
+    wait: ms => entry.term.wait(ms),
+    progress: (l, s, kind) => entry.term.progress(l, s / speed(kind)),
+    res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
+    clear: () => entry.term.clear(),
+    history: entry.term.history,
     openApp: id => wm.open(id),
-    restart: () => start(true),
+    openTerminal: () => createTerminal(),
+    restart: () => location.reload(),
   };
 }
 
-async function run(line) {
-  if (mode === 'handle') return chooseHandle(line);
+async function run(entry, line) {
+  const term = entry.term;
+  if (mode === 'handle') return chooseHandle(entry, line);
   const words = parse(line);
   if (!words.length) return;
   const [name, ...args] = words;
   const cmd = COMMANDS[name];
-  if (!cmd || (cmd.item && !g.hasItem(cmd.item))) {
-    term.out(`${name}: command not found. Try "help".`, 'err');
-    return;
-  }
-  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) {
-    term.out('You were arrested. Type "newgame confirm".', 'err');
-    return;
-  }
-  if (g.sess.kind === 'file' && !cmd.file) {
-    term.out(`${name}: can't run programs from a file-access session.`, 'err');
-    return;
-  }
+  if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
+  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Type "newgame confirm".', 'err');
+  if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: can't run programs from a file-access session.`, 'err');
   term.setBusy(true);
-  try { await cmd.run(makeCtx(), args); }
+  try { await cmd.run(makeCtx(entry), args); }
   catch (e) { term.out('error: ' + e.message, 'err'); console.error(e); }
   term.setBusy(false);
-  g.checkJobs();
-  g.save();
-  refresh();
+  g.checkJobs(); g.save(); refresh();
 }
 
-function chooseHandle(line) {
+function chooseHandle(entry, line) {
   const h = line.trim().toLowerCase();
-  if (!/^[a-z][a-z0-9_]{1,11}$/.test(h)) {
-    term.out('2-12 characters: letters, numbers, underscore. Start with a letter.', 'err');
-    return;
-  }
-  term.out('Generating the internet ...', 'dim');
+  if (!/^[a-z][a-z0-9_]{1,11}$/.test(h)) return entry.term.out('2-12 characters: letters, numbers, underscore. Start with a letter.', 'err');
+  entry.term.out('Generating the internet ...', 'dim');
   g = Game.newGame(h);
-  hook();
-  g.save();
-  mode = 'play';
-  welcome(true);
+  hook(entry);
+  attachShell(entry);
+  g.save(); mode = 'play';
+  welcome(entry, true);
   wm.refresh();
 }
 
-function welcome(fresh) {
-  term.out('');
-  term.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
-  term.out(`Public IP ${g.p.ip}. ${g.unread()} unread mail.`);
-  term.out(fresh ? 'Start with "mail 1", then "jobs". Stuck? "tutorial".' : 'Type "jobs" or "help".', 'dim');
+function welcome(entry, fresh) {
+  const t = entry.term;
+  t.out('');
+  t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
+  t.out(`Public IP ${g.p.ip}. ${g.unread()} unread mail.`);
+  t.out(fresh ? 'Start with "mail 1", then "jobs". New window: the Terminal icon. Stuck? "tutorial".' : 'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
 
-function hook() {
-  g.onMessage = (t, c) => { term.out(t, c); refresh(); };
-  g.onPromptChange = refresh;
+function hook(entry) {
+  g.onMessage = (t, c) => { (activeTerm && activeTerm.term || entry.term).out(t, c); refresh(); };
+  // Testing aid: open the game with #dev in the URL to start flush with cash.
+  if (location.hash === '#dev') g.p.money = Math.max(g.p.money, 100000);
 }
 
-async function start(reset) {
-  term.clear();
-  g = null;
-  mode = 'boot';
-  const boot = ['GreyOS 4.2 (tty1)', 'mounting /dev/sda1 ... ok', 'loading kernel_module.so ... ok', 'starting network ... ok'];
-  for (const l of boot) { term.out(l, 'dim'); if (!reset) await new Promise(r => setTimeout(r, 120)); }
-  g = reset ? null : Game.load();
-  if (g) { hook(); mode = 'play'; welcome(false); wm.restore(['terminal']); return; }
+async function boot(entry, reset) {
+  const t = entry.term;
+  const lines = ['GreyOS 4.2 (tty1)', 'mounting /dev/sda1 ... ok', 'loading kernel_module.so ... ok', 'starting network ... ok'];
+  for (const l of lines) { t.out(l, 'dim'); if (!reset) await new Promise(r => setTimeout(r, 120)); }
+  g = Game.load();
+  if (g) { hook(entry); attachShell(entry); mode = 'play'; welcome(entry, false); wm.restore([]); return; }
   mode = 'handle';
-  term.out('');
-  term.out('No profile found.', 'warn');
-  term.out('Choose a handle:');
-  term.setPrompt({ user: 'new', host: 'greybox', cwd: '~', sym: '>', kind: 'shell' });
+  t.out(''); t.out('No profile found.', 'warn'); t.out('Choose a handle:');
+  t.setPrompt({ user: 'new', host: 'greybox', cwd: '~', sym: '>', kind: 'shell' });
+  t.focus();
 }
-
-term.onSubmit = line => run(line);
-term.onComplete = line => (g && mode === 'play' ? complete(g, line) : null);
-
-// Touch key bar
-document.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', e => {
-  e.preventDefault();
-  const k = b.dataset.k;
-  if (k === 'tab') term.tab();
-  else if (k === 'up') term.histMove(-1);
-  else if (k === 'down') term.histMove(1);
-  else if (k === 'ctrlc') term.interrupt();
-  else if (k === 'enter') { if (!term.busy) term.submit(); }
-  else term.input.value = k;
-  term.focus();
-}));
 
 let last = performance.now();
 setInterval(() => {
   const now = performance.now();
-  const dt = (now - last) / 1000;
-  last = now;
+  const dt = (now - last) / 1000; last = now;
   if (g && mode === 'play') { g.tick(dt); status(); }
   $('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
 setInterval(() => g && g.save(), 10000);
 
-start(false);
-term.focus();
+const first = createTerminal();
+boot(first, false);
+first.term.focus();

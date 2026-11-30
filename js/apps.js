@@ -16,18 +16,15 @@ export const GLYPHS = {
   shop: svg('<path d="M6 10h20l-2 16H8z"/><path d="M11 13V8a5 5 0 0 1 10 0v5"/>', '#ffa657'),
   exploits: svg('<ellipse cx="16" cy="18" rx="6" ry="8"/><path d="M16 10v16M10 14l-5-3M22 14l5-3M10 20H4M22 20h6M11 25l-4 3M21 25l4 3M13 9l-2-4M19 9l2-4"/>', '#ff7b72'),
   map: svg('<circle cx="8" cy="9" r="3"/><circle cx="24" cy="12" r="3"/><circle cx="14" cy="23" r="3"/><path d="M10.5 10.5l11 1M10 11l3.2 9M22 14l-6.5 7"/>', '#7ee787'),
+  hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
 };
 
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
 function btn(text, fn, cls = 'btn') { const b = el('button', cls, text); b.addEventListener('click', fn); return b; }
 
 export function makeApps(os) {
-  // ---------------- Terminal ----------------
-  const terminal = {
-    id: 'terminal', title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460],
-    mount(body) { body.classList.add('term-body'); body.append(os.termEl); },
-    onFocus() { setTimeout(() => os.term.focus(), 0); },
-  };
+  // Files and Notepad follow whichever terminal is focused.
+  const sess = () => { const sh = os.shell(); return sh && sh.sess; };
 
   // ---------------- Files ----------------
   const files = {
@@ -42,7 +39,8 @@ export function makeApps(os) {
     },
     onOpen() { this.m = null; this.refresh(); },
     refresh() {
-      const g = os.g, s = g.sess;
+      const s = sess();
+      if (!s) return;
       if (this.m !== s.m || this.user !== s.user) { this.m = s.m; this.user = s.user; this.path = s.cwd; }
       const n = getNode(s.m.fs, this.path);
       if (!n || n.t !== 'd' || !canRead(n, s.user)) this.path = '/';
@@ -91,7 +89,8 @@ export function makeApps(os) {
       this.text.addEventListener('input', () => { this.dirty = true; this.foot.textContent = 'Unsaved changes'; });
     },
     load(path) {
-      const g = os.g, s = g.sess;
+      const s = sess();
+      if (!s) return;
       const n = getNode(s.m.fs, path);
       this.doc = { m: s.m, user: s.user, path, kind: s.kind };
       this.pathEl.textContent = `${s.m.host}:${path}`;
@@ -107,7 +106,7 @@ export function makeApps(os) {
       const d = this.doc;
       if (!d) return;
       const g = os.g;
-      if (!g.sessions.some(s => s.m === d.m && s.user === d.user)) { this.foot.textContent = 'Connection to that machine is closed.'; return; }
+      if (![...g.shells].some(sh => sh.sessions.some(s => s.m === d.m && s.user === d.user))) { this.foot.textContent = 'Connection to that machine is closed.'; return; }
       const n = getNode(d.m.fs, d.path);
       if (!n) { this.foot.textContent = 'File no longer exists.'; return; }
       n.c = this.text.value;
@@ -254,7 +253,44 @@ export function makeApps(os) {
     },
   };
 
-  const all = [terminal, files, notepad, mail, jobs, shop, exploits, map];
+  // ---------------- Hardware ----------------
+  const hardware = {
+    id: 'hardware', title: 'Hardware', glyph: GLYPHS.hardware, size: [480, 440],
+    mount(body) {
+      body.classList.add('app');
+      this.list = el('div', 'list cards');
+      this.foot = el('div', 'foot dim');
+      body.append(this.list, this.foot);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      this.list.append(el('div', 'section', `Balance $${g.p.money} · ${g.maxTerminals()} terminal${g.maxTerminals() > 1 ? 's' : ''} max`));
+      for (const [key, h] of Object.entries(D.HARDWARE)) {
+        const cur = h.tiers[g.p.hw[key]];
+        const next = h.tiers[g.p.hw[key] + 1];
+        const stat = h.unit === 'win' ? `${cur.terms} terminals` : `${cur.mult}x`;
+        const c = el('div', 'card');
+        c.append(row('card-head', el('span', 'card-title', `${h.label} — ${cur.name}`), el('span', 'reward', stat)));
+        c.append(el('div', 'desc', h.affects));
+        const act = el('div', 'actions');
+        if (next) {
+          const b = btn(`${next.name} · $${next.price}`, () => {
+            const res = g.upgrade(key);
+            this.foot.textContent = res.err || res.ok;
+            this.foot.className = 'foot ' + (res.err ? 'err' : 'ok');
+            os.refresh();
+          });
+          b.disabled = g.p.money < next.price;
+          act.append(b);
+        } else act.append(el('span', 'dim', 'Maxed out'));
+        c.append(act);
+        this.list.append(c);
+      }
+    },
+  };
+
+  const all = [files, notepad, mail, jobs, shop, hardware, exploits, map];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

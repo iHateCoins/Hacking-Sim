@@ -27,27 +27,12 @@
 
   <footer id="taskbar">
     <button id="showdesk" aria-label="Show desktop"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><rect x="18" y="5" width="9" height="9" rx="1.5"/><rect x="5" y="18" width="9" height="9" rx="1.5"/><rect x="18" y="18" width="9" height="9" rx="1.5"/></svg></button>
+    <button id="newterm" aria-label="New terminal"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h6"/></svg><span>+</span></button>
     <div id="tasks"></div>
     <span id="clock"></span>
   </footer>
 </div>
 
-<!-- Terminal contents; the Terminal window adopts this on boot. -->
-<div id="termwrap">
-  <div id="screen">
-    <div id="out"></div>
-    <div id="inline"><span id="prompt"></span><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Command"></div>
-  </div>
-  <nav id="keys" aria-label="Terminal keys">
-    <button data-k="tab">Tab</button>
-    <button data-k="up">&uarr;</button>
-    <button data-k="down">&darr;</button>
-    <button data-k="ctrlc">^C</button>
-    <button data-k="ls ">ls</button>
-    <button data-k="jobs">jobs</button>
-    <button data-k="enter" class="go">&crarr;</button>
-  </nav>
-</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

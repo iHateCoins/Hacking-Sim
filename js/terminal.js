@@ -137,7 +137,7 @@ export class Terminal {
   setBusy(b) {
     this.busy = b;
     this.cancelled = false;
-    document.body.classList.toggle('busy', b);
+    this.screen.classList.toggle('busy', b);
   }
 }
 

@@ -5,9 +5,9 @@ import { RNG, fakeHash, hashStr } from './rng.js';
 import { getNode, put, file, walk, parentOf } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
+import { Shell } from './shell.js';
 
 const SAVE_KEY = 'greyline.save.v1';
-const TRACE_RATE = [0, 0, 0, 0.9, 1.6, 2.6]; // % per second by security level
 const HEAT_MAX = 10;
 
 // Passwords that aren't tied to a person (the player's own box).
@@ -17,11 +17,9 @@ const r_pick = (...a) => a[Math.floor(Math.random() * a.length)];
 export class Game {
   constructor(state) {
     this.s = state;
-    this.sessions = [];
-    this.trace = 0;
+    this.shells = new Set(); // runtime: one Shell per open terminal
     this.onMessage = () => {};
-    const home = this.homeNet;
-    this.sessions.push({ net: home, m: home.machines[1], user: this.s.player.user, kind: 'shell', cwd: `/home/${this.s.player.user}`, local: true });
+    if (!state.player.hw) state.player.hw = { cpu: 0, ram: 0, gpu: 0, net: 0 }; // migrate old saves
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -29,7 +27,7 @@ export class Game {
     const home = W.setupPlayer(world, user);
     const state = {
       v: 1, seed, world,
-      player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {} },
+      player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 } },
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: Date.now(), busted: false,
     };
@@ -58,33 +56,31 @@ export class Game {
   get world() { return this.s.world; }
   get p() { return this.s.player; }
   get homeNet() { return this.s.world.nets[this.s.player.ip]; }
-  get sess() { return this.sessions[this.sessions.length - 1]; }
-  get remote() { return this.sessions.length > 1; }
   hasItem(id) { return this.p.items.includes(id); }
 
-  prompt() {
-    const s = this.sess;
-    const h = `/home/${s.user}`;
-    const cwd = s.cwd === h ? '~' : s.cwd.startsWith(h + '/') ? '~' + s.cwd.slice(h.length) : s.cwd;
-    return { user: s.user, host: s.m.host, cwd, sym: s.user === 'root' ? '#' : '$', kind: s.kind, remote: !s.local };
+  // ---- hardware ----
+  spec(part) { return D.HARDWARE[part].tiers[this.p.hw[part]]; }
+  cpuMult() { return this.spec('cpu').mult; }
+  gpuMult() { return this.spec('gpu').mult; }
+  netMult() { return this.spec('net').mult; }
+  maxTerminals() { return this.spec('ram').terms; }
+  upgrade(part) {
+    const ladder = D.HARDWARE[part];
+    const next = ladder.tiers[this.p.hw[part] + 1];
+    if (!next) return { err: `${ladder.label} is already maxed out.` };
+    if (this.p.money < next.price) return { err: `Not enough money. ${next.name} costs $${next.price}.` };
+    this.p.money -= next.price;
+    this.p.hw[part]++;
+    return { ok: `Installed ${next.name}. Balance $${this.p.money}.`, next };
   }
+
+  // ---- shells (terminals) ----
+  makeShell(id) { const s = new Shell(this, id); this.shells.add(s); return s; }
+  dropShell(s) { this.shells.delete(s); }
 
   isActive(net, m) {
     if (net.player) return true;
     return hashStr(net.ip + m.lan + Math.floor(Date.now() / 90000)) % 2 === 0;
-  }
-
-  // Resolve an address from where the current session sits.
-  // Returns { net, m } where m is null for a bare public IP (router side).
-  locate(addr) {
-    const here = this.sess.net;
-    if (W.isLan(addr)) {
-      const m = here.machines.find(x => x.lan === addr);
-      return m ? { net: here, m } : null;
-    }
-    const ip = W.resolveHost(this.world, addr);
-    if (!ip) return null;
-    return { net: this.world.nets[ip], m: null };
   }
 
   // Which machine answers on a port of a network, given where we stand.
@@ -107,39 +103,12 @@ export class Game {
     else put(m.fs, '/var/system.log', file(line, 'root', true));
   }
 
-  connect(net, m, user, kind, how) {
-    this.log(m, `${how}: connection from ${this.p.ip} as ${user}`);
-    const cwd = user === 'root' ? '/root' : `/home/${user}`;
-    this.sessions.push({ net, m, user, kind, cwd: getNode(m.fs, cwd) ? cwd : '/' });
-  }
-
-  disconnect() {
-    if (!this.remote) return false;
-    const s = this.sessions.pop();
-    const logN = getNode(s.m.fs, '/var/system.log');
-    if (logN && logN.c.includes(this.p.ip) && !this.s.reviews.some(r => r.ip === s.net.ip && r.lan === s.m.lan)) {
-      this.s.reviews.push({ ip: s.net.ip, lan: s.m.lan, at: Date.now() + 45000 + s.net.sec * -5000 });
-    }
-    if (!this.remote) this.trace = 0;
-    return s;
-  }
-
-  disconnectAll() { while (this.remote) this.disconnect(); }
-
-  traceRate() {
-    let sec = 0;
-    for (const s of this.sessions) if (!s.local) sec = Math.max(sec, s.net.sec);
-    let r = TRACE_RATE[sec] || 0;
-    if (this.hasItem('proxy')) r *= 0.5;
-    return r * (1 + this.p.heat * 0.06);
-  }
-
   addHeat(n, why) {
     this.p.heat = Math.min(HEAT_MAX, this.p.heat + n);
     this.onMessage(`!! ${why} Heat +${n} (${this.p.heat}/${HEAT_MAX})`, 'err');
     if (this.p.heat >= HEAT_MAX && !this.s.busted) {
       this.s.busted = true;
-      this.disconnectAll();
+      for (const sh of this.shells) sh.disconnectAll();
       this.onMessage('\n*** KNOCK KNOCK ***\nYour door comes off its hinges. Too many logs, too many traces.\nGAME OVER. Type "newgame" to start again.', 'err');
     }
   }
@@ -147,18 +116,7 @@ export class Game {
   tick(dt) {
     if (this.s.busted) return;
     const now = Date.now();
-    const rate = this.traceRate();
-    if (rate > 0) {
-      this.trace += rate * dt;
-      if (this.trace >= 100) {
-        this.trace = 0;
-        const where = this.sess.net;
-        this.disconnectAll();
-        this.onMessage(`\n!! TRACE COMPLETE. ${where.name} traced your connection. Kicked back home.`, 'err');
-        this.addHeat(2, 'You were traced.');
-        this.onPromptChange && this.onPromptChange();
-      }
-    }
+    for (const sh of this.shells) sh.tick(dt); // each terminal traces independently
     for (const r of this.s.reviews.slice()) {
       if (now < r.at) continue;
       this.s.reviews.splice(this.s.reviews.indexOf(r), 1);
@@ -193,14 +151,15 @@ export class Game {
     if (k) k.result = text;
   }
 
-  // Crack time grows with the password's real strength (0 weak .. 8 strong).
+  // Crack time grows with the password's real strength (0 weak .. 8 strong),
+  // and shrinks with the GPU you've installed.
   crackSeconds(hash) {
     const reg = this.world.sim.pw[hash] || EXTRA_PW[hash];
     if (!reg) return null;
-    let t = 1.5 + reg.s * 1.15;
-    if (this.hasItem('decipher2')) t /= 4;
+    let t = (1.5 + reg.s * 1.15) / this.gpuMult();
+    if (this.hasItem('decipher2')) t /= 4; // legacy tool from older saves
     if (this.hasItem('crackrig')) t /= 3;
-    return { pw: reg.pw, t: Math.max(0.6, t) };
+    return { pw: reg.pw, t: Math.max(0.4, t) };
   }
 
   // ---- mail ----
