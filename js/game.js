@@ -270,8 +270,8 @@ export class Game {
       const revenue = org.employees.length * (120 + r.next() * 160) * (org.customers ? 1.3 : 1);
       const before = org.cash;
       org.cash = Math.round(org.cash + (revenue - payroll) * days);
-      if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true);
-      else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true);
+      if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
+      else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
   }
 
@@ -352,71 +352,126 @@ export class Game {
     return false;
   }
 
-  // Contracts come from the society graph: a real person wants something done to
-  // someone in their life. The target's machine holds that person's real data.
+  // Contracts emerge from the simulation. A lead is a real motive that already
+  // exists in the world — a business rivalry, a bank debt, a grudge between two
+  // people who know each other — and the target's machine holds the real data.
   genJob() {
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
     const taken = this.s.jobs.open.concat(this.s.jobs.active);
 
-    // Candidate targets: a person's own machine that we could actually breach.
-    const cands = [];
+    // Breachable targets: a real person's machine we could actually get into.
+    let cands = [];
     for (const net of Object.values(this.world.nets)) {
       if (net.player || net.sec > level + 1) continue;
       for (const m of net.machines) {
         if (m.isRouter || !m.personId) continue;
         if (taken.some(j => j.ip === net.ip && j.lan === m.lan)) continue;
-        cands.push({ net, m });
+        cands.push({ net, m, org: net.orgId ? sim.orgs[net.orgId] : null });
       }
     }
-    for (const cand of r.shuffle(cands).slice(0, 60)) {
-      const { net, m } = cand;
-      if (!this.feasible(net, m)) continue;
-      const target = sim.people[m.personId];
-      // Client is someone who knows the target (or, failing that, anyone).
-      const client = target.contacts.length
-        ? sim.people[r.pick(target.contacts)]
-        : sim.people[r.pick(sim.order)];
-      if (client.id === target.id) continue;
-      const rel = W.relationLabel(sim, client.id, target.id);
-      const type = r.pick(['creds', 'delete', 'steal']);
-      const where = net.domain || net.ip;
-      const at = `"${m.host}" (${m.lan}) on ${where}`;
-      const reward = Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0)) / 50) * 50;
-      const motive = this.motive(rel, target, type);
-      const job = {
-        id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
-        client: client.full, clientEmail: client.email, clientId: client.id,
-        targetId: target.id, targetName: target.full, rel, reward, sec: net.sec, netType: net.type,
-      };
-      if (type === 'creds') {
-        job.user = target.login;
-        job.answer = m.pw[target.login];
-        job.title = `${target.full}'s password`;
-        job.desc = `${motive} I need the login password for "${target.login}" on ${at}. Crack it off the machine, then: submit ${job.id} <password>`;
+    cands = r.shuffle(cands).slice(0, 90).filter(c => this.feasible(c.net, c.m));
+    if (!cands.length) return null;
+
+    const lead = this.pickLead(r, cands, sim);
+    if (!lead) return null;
+
+    const { net, m, target, client, rel, source, motive } = lead;
+    const where = net.domain || net.ip;
+    const at = `"${m.host}" (${m.lan}) on ${where}`;
+    const type = lead.forceType || r.pick(['creds', 'delete', 'steal']);
+    const bonus = (source === 'espionage' || source === 'debt') ? 280 : 0;
+    const reward = Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0) + bonus) / 50) * 50;
+    const job = {
+      id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
+      client: client.full, clientEmail: client.email, clientId: client.id,
+      targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
+    };
+    if (type === 'creds') {
+      job.user = target.login;
+      job.answer = m.pw[target.login];
+      job.title = source === 'espionage' ? `Login into ${net.name}` : `${target.full}'s password`;
+      job.desc = `${motive} I need the login password for "${target.login}" on ${at}. Crack it off the machine, then: submit ${job.id} <password>`;
+    } else {
+      const pool = source === 'espionage' ? ['client_list', 'pricing', 'contracts', 'roadmap', 'accounts']
+        : source === 'debt' ? ['loan_record', 'ledger', 'statement', 'collateral']
+        : ['evidence', 'photos', 'messages', 'memo', 'records'];
+      const name = r.pick(pool) + '_' + r.hex(4) + r.pick(['.dat', '.txt', '.pdf']);
+      const owner = net.sec >= 3 ? 'root' : target.login;
+      const path = (owner === 'root' ? '/root/' : `/home/${target.login}/`) + name;
+      const token = `#${r.hex(12)}`;
+      put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'do not share', 'private'])}\nre: ${target.full}\nref ${token}\n${'x'.repeat(r.int(8, 24))}`, owner, false));
+      job.path = path; job.token = token;
+      if (type === 'delete') {
+        job.title = source === 'debt' ? `Erase a record at ${net.name}` : `Delete a file on ${m.host}`;
+        job.desc = `${motive} There's a file that needs to disappear: ${path} on ${at}. Delete it; I'll know when it's gone.`;
       } else {
-        const name = r.pick(['evidence', 'invoice', 'audit', 'photos', 'contract', 'memo', 'records']) + '_' + r.hex(4) + r.pick(['.dat', '.txt', '.pdf']);
-        const owner = net.sec >= 3 ? 'root' : target.login;
-        const path = (owner === 'root' ? '/root/' : `/home/${target.login}/`) + name;
-        const token = `#${r.hex(12)}`;
-        put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'do not share', 'private'])}\nre: ${target.full}\nref ${token}\n${'x'.repeat(r.int(8, 24))}`, owner, false));
-        job.path = path; job.token = token;
-        if (type === 'delete') {
-          job.title = `Delete a file on ${m.host}`;
-          job.desc = `${motive} There's a file that needs to disappear: ${path} on ${at}. Delete it; I'll know when it's gone.`;
-        } else {
-          job.title = `Retrieve a file from ${m.host}`;
-          job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
-        }
+        job.title = source === 'espionage' ? `Steal data from ${net.name}` : `Retrieve a file from ${m.host}`;
+        job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
       }
-      this.s.jobs.open.push(job);
-      return job;
+    }
+    this.s.jobs.open.push(job);
+    return job;
+  }
+
+  // Try each kind of motive in a shuffled order; the first the world supports wins.
+  pickLead(r, cands, sim) {
+    for (const kind of r.shuffle(['espionage', 'debt', 'personal', 'personal'])) {
+      const L = this['lead_' + kind](r, cands, sim);
+      if (L) return L;
+    }
+    for (const c of cands) { const L = this.personalFrom(r, c, sim); if (L) return L; }
+    return null;
+  }
+
+  personalFrom(r, cand, sim) {
+    const target = sim.people[cand.m.personId];
+    const client = target.contacts.length ? sim.people[r.pick(target.contacts)] : sim.people[r.pick(sim.order)];
+    if (!client || client.id === target.id) return null;
+    const rel = W.relationLabel(sim, client.id, target.id);
+    return { net: cand.net, m: cand.m, target, client, rel, source: 'personal', motive: this.motive(rel, target) };
+  }
+  lead_personal(r, cands, sim) { return this.personalFrom(r, r.pick(cands), sim); }
+
+  // Corporate espionage: a firm wants an edge on a competitor in the same trade.
+  lead_espionage(r, cands, sim) {
+    const orgCands = cands.filter(c => c.org && c.org.employees.length);
+    if (!orgCands.length) return null;
+    const byKind = {};
+    for (const o of Object.values(sim.orgs)) (byKind[o.kind] ??= []).push(o);
+    for (const c of r.shuffle(orgCands)) {
+      const B = c.org;
+      const rivals = (byKind[B.kind] || []).filter(o => o.id !== B.id && o.adminId);
+      if (!rivals.length) continue;
+      const client = sim.people[r.pick(rivals).adminId];
+      const target = sim.people[c.m.personId];
+      if (!client || client.id === target.id) continue;
+      const rivalOrg = sim.orgs[client.employer];
+      const motive = `${rivalOrg ? rivalOrg.name : 'We'} and ${B.name} chase the same contracts, and ${B.name} keeps winning.`;
+      return { net: c.net, m: c.m, target, client, rel: 'rival firm', source: 'espionage', motive, forceType: r.chance(0.6) ? 'steal' : 'creds' };
     }
     return null;
   }
 
-  motive(rel, target, type) {
+  // Debt: someone the bank has leverage over wants a record gone.
+  lead_debt(r, cands, sim) {
+    const bankCands = cands.filter(c => c.org && c.org.kind === 'bank');
+    if (!bankCands.length) return null;
+    for (const c of r.shuffle(bankCands)) {
+      const bank = c.org;
+      const debtors = sim.order.map(id => sim.people[id]).filter(p => p.bank === bank.id && p.employer !== bank.id);
+      if (!debtors.length) continue;
+      debtors.sort((a, b) => (a.balance || 0) - (b.balance || 0));
+      const client = debtors[r.int(0, Math.min(5, debtors.length - 1))];
+      const target = sim.people[c.m.personId];
+      if (!client || client.id === target.id) continue;
+      return { net: c.net, m: c.m, target, client, rel: 'in debt', source: 'debt', motive: `${bank.name} is about to call in my loan.`, forceType: 'delete' };
+    }
+    return null;
+  }
+
+  motive(rel, target) {
     const t = target.first[0].toUpperCase() + target.first.slice(1);
     if (rel === 'partner') return r_pick(`I think ${t} is seeing someone else.`, `${t} and I share everything. Supposedly.`);
     if (rel === 'family') return r_pick(`It's family business. ${t}.`, `${t} owes me, and won't admit it.`);

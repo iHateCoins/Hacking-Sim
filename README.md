@@ -42,7 +42,7 @@ A new game builds a town before it builds a single machine (`js/sim.js`):
 
 Only then does `js/netgen.js` build the internet *from* that model. A workstation belongs to an employee and holds that employee's files; the bank's server lists the accounts of people who actually bank there; a home PC's login password is that resident's real password. Because careless people reuse passwords, cracking someone's home PC can unlock their work login or email.
 
-Contracts are drawn from the graph: the client is a real person, and the target is someone in their life (a rival coworker, a suspicious partner), so the motive and the data line up. Everything is keyed by internal id (`p#`, `o#`, `h#`) and rebuilds identically from the seed, ready for later systems (a web browser, bank sites, an investigation when your heat climbs) to read the same data. World size lives in one table (`WORLD_SIZE` in `js/data.js`).
+Contracts emerge from the simulation's real structure — a corporate rivalry between two firms in the same trade, a resident in debt to a real bank, or a grudge between two people who actually know each other. The client is a real person, the target's machine holds the real data, and the motive matches; espionage and debt jobs pay more and point at the bigger systems. Everything is keyed by internal id (`p#`, `o#`, `h#`) and rebuilds identically from the seed, ready for later systems (a web browser, bank sites, an investigation when your heat climbs) to read the same data. World size lives in one table (`WORLD_SIZE` in `js/data.js`).
 
 ## A living world (in progress)
 

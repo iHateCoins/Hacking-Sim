@@ -157,7 +157,8 @@ export function makeApps(os) {
     card(j, active) {
       const c = el('div', 'card' + (active ? ' active' : ''));
       c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', '$' + j.reward)));
-      c.append(el('div', 'dim', `${j.where} · ${j.netType} · security ${j.sec}/5`));
+      const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal' }[j.source];
+      c.append(el('div', 'dim', `${srcLabel ? srcLabel + ' · ' : ''}${j.where} · ${j.netType} · security ${j.sec}/5`));
       c.append(el('div', 'desc', j.desc));
       const act = el('div', 'actions');
       if (active) {
