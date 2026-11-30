@@ -266,7 +266,7 @@ registerSite({
     }
     // Dashboard
     const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.type === 'savings' ? 'Savings' : 'Checking') + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
-    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div><p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
+    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div><p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host, bank = req.ctx.org;

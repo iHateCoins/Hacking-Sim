@@ -15,6 +15,19 @@ import { RNG, fakeHash } from './rng.js';
 import { makePassword } from './sim.js';
 
 const DAY = 1440;
+// Simplified fictional banking model. The local ledger represents customer cash
+// separately; an explicit outside-town funding/investment book avoids reusing it.
+export const BANKING = {
+  initialRate: 0.045, minRate: 0.02, maxRate: 0.08, reviewDays: 90,
+  discountSpread: 0.01, savingRateFactor: 0.35,
+  wholesaleSpread: 0.01, investmentSpread: 0.02,
+  portfolioPerHead: 300000, wholesaleFraction: 0.9,
+  capitalBase: 100000, capitalPerHead: 40000,
+  reserveFraction: 0.05, reserveBase: 15000,
+  servicePerHead: 230, regionalServiceBase: 100, regionalServicePerCustomer: 3,
+  loanSpreadMin: 0.035, loanSpreadMax: 0.12, collateralFraction: 0.6,
+  dividendRate: 0.025,
+};
 const HIST_CAP = { checking: 10, savings: 6, org: 12, player: 30, ext: 0 };
 
 export const financeMethods = {
@@ -36,6 +49,7 @@ export const financeMethods = {
     if (!this.s.player.bankPw) this.s.player.bankPw = makePassword(r, 3).pw;
     for (const id of sim.order) this._openPerson(sim.people[id], r);
     for (const org of Object.values(sim.orgs)) this._openOrgAccount(org, r);
+    this.initBanking();
     this._seedLoans(r);
     const bank = this.s.player.bank && sim.orgs[this.s.player.bank];
     if (bank) this.mail('Greyline Mutual', 'Your online banking', `Welcome. Your account is set up at ${bank.name} (${bank.domain}).\n\nSign in with:\n  username: ${this.s.player.user}\n  password: ${this.s.player.bankPw}\n\nYou can check your balance, move money between checking and savings, and more. Keep this to yourself.`);
@@ -50,6 +64,7 @@ export const financeMethods = {
     const sim = this.world.sim;
     for (const id of sim.order) if (!sim.people[id].accChk) this._openPerson(sim.people[id], new RNG('fin:' + this.s.seed + ':' + id));
     for (const org of Object.values(sim.orgs)) if (!org.accOp) this._openOrgAccount(org, new RNG('fin:' + this.s.seed + ':' + org.id));
+    this.initBanking();
   },
 
   _genNo(r) { let no; do { no = 'ACC' + r.int(100000, 999999); } while (this.s.fin.nos[no]); this.s.fin.nos[no] = 1; return no; },
@@ -181,6 +196,107 @@ export const financeMethods = {
     if (o.type === 'org') return this.world.sim.orgs[o.id] || null;
     return null;
   },
+  initBanking() {
+    const fin = this.s.fin;
+    if (!fin.central) {
+      const acct = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-CENTRAL', cap: 0 });
+      fin.central = { acct, rate: BANKING.initialRate, nextReview: this.s.econ.day + BANKING.reviewDays };
+    }
+    for (const bank of Object.values(this.world.sim.orgs)) if (bank.kind === 'bank') this._initBankBook(bank);
+  },
+  _initBankBook(bank) {
+    if (bank.banking) return;
+    const heads = Math.max(1, bank.employees.length);
+    const investments = heads * BANKING.portfolioPerHead;
+    const wholesale = Math.round(investments * BANKING.wholesaleFraction);
+    // Existing negative operating balances are absorbed by a one-time outside
+    // capital investment, not by changing customer deposits or forgiving loans.
+    const capital = BANKING.capitalBase + heads * BANKING.capitalPerHead + Math.max(0, -(bank.cash || 0));
+    bank.banking = { investments, wholesale, centralDebt: 0, capital, recapitalized: 0, incomeCarry: 0, costCarry: 0, centralCarry: 0 };
+    this.tx(this.s.fin.extWorld, bank.accOp, capital, 'Opening bank capital');
+    this.tx(this.s.fin.extWorld, bank.accOp, wholesale, 'Wholesale funding');
+    this.tx(bank.accOp, this.s.fin.extWorld, investments, 'Investment portfolio purchase');
+  },
+  bankRates() {
+    const base = this.s.fin.central.rate;
+    return { base, savings: base * BANKING.savingRateFactor, discount: base + BANKING.discountSpread };
+  },
+  _bankCustomers(bankId) {
+    const sim = this.world.sim;
+    const customers = sim.order.map(id => sim.people[id]).filter(p => p.bank === bankId);
+    if (this.p.bank === bankId) customers.push(this.p);
+    return customers;
+  },
+  _reserveTarget(bank) {
+    const deposits = this._bankCustomers(bank.id).reduce((s, p) => s + (p.balance ?? p.money ?? 0) + (p.savings || 0), 0);
+    return BANKING.reserveBase + Math.round(deposits * BANKING.reserveFraction);
+  },
+  _performingLoans(bankId) {
+    return Object.values(this.s.fin.loans).reduce((s, l) => s + (l.bank === bankId && l.status === 'active' ? l.balance : 0), 0);
+  },
+  _centralCreditLimit(bank) {
+    const b = bank.banking;
+    return Math.floor(BANKING.collateralFraction * (Math.max(0, b.investments - b.wholesale) + this._performingLoans(bank.id)));
+  },
+  _bankLiquidity(bank, target) {
+    const b = bank.banking;
+    const amount = Math.max(0, Math.min(Math.ceil(target - bank.cash), this._centralCreditLimit(bank) - b.centralDebt));
+    if (amount > 0) { this.tx(this.s.fin.central.acct, bank.accOp, amount, 'Central bank advance'); b.centralDebt += amount; }
+  },
+  bankingStep(days) {
+    this.initBanking();
+    const fin = this.s.fin, cb = fin.central, sim = this.world.sim;
+    if (this.s.econ.day + days >= cb.nextReview) {
+      const r = new RNG('central:' + this.s.seed + ':' + cb.nextReview), old = cb.rate;
+      cb.rate = Math.max(BANKING.minRate, Math.min(BANKING.maxRate, Math.round((old + (BANKING.initialRate - old) * 0.15 + (r.next() - 0.5) * 0.015) * 400) / 400));
+      cb.nextReview = this.s.econ.day + days + BANKING.reviewDays;
+      if (cb.rate !== old) this.recordEvent('finance', 1, `Central bank sets its benchmark rate at ${(cb.rate * 100).toFixed(2)}%.`, true);
+    }
+    const rates = this.bankRates();
+    const settle = (bank, field, amount, from, to, desc) => {
+      const b = bank.banking; b[field] = (b[field] || 0) + amount;
+      const whole = Math.floor(b[field]);
+      if (whole > 0) { this.tx(from, to, whole, desc); b[field] -= whole; }
+    };
+    for (const bank of Object.values(sim.orgs)) {
+      if (bank.kind !== 'bank') continue;
+      const b = bank.banking, ext = fin.extWorld, customers = this._bankCustomers(bank.id);
+      // Branches also serve regional commercial clients beyond the town.
+      // The customer count proxies market size, not a fee on local deposits.
+      this.tx(ext, bank.accOp, (BANKING.regionalServiceBase + BANKING.regionalServicePerCustomer * customers.filter(p => p !== this.p).length) * days, 'Regional payment and banking services');
+      settle(bank, 'incomeCarry', b.investments * (rates.base + BANKING.investmentSpread) * days / 365, ext, bank.accOp, 'Investment interest');
+      settle(bank, 'costCarry', b.wholesale * Math.max(0.005, rates.base - BANKING.wholesaleSpread) * days / 365, bank.accOp, ext, 'Wholesale funding interest');
+      settle(bank, 'centralCarry', b.centralDebt * rates.discount * days / 365, bank.accOp, cb.acct, 'Central bank interest');
+      for (const p of customers) {
+        const a = this.acct(p.accSav); if (!a) continue;
+        a.interestCarry = (a.interestCarry || 0) + Math.max(0, this.acctBalance(a.id)) * rates.savings * days / 365;
+        const amount = Math.floor(a.interestCarry);
+        if (amount > 0) { this.tx(bank.accOp, a.id, amount, 'Savings interest'); a.interestCarry -= amount; }
+      }
+      const target = this._reserveTarget(bank);
+      this._bankLiquidity(bank, target);
+      // Explicit last-resort recapitalization preserves essential banking.
+      // Its cumulative cost is tracked separately from income and borrowing.
+      if (bank.cash < 0) {
+        const amount = target - bank.cash;
+        this.tx(ext, bank.accOp, amount, 'Emergency bank recapitalization');
+        b.capital += amount; b.recapitalized += amount;
+        this.recordEvent('finance', 3, `${bank.name} received emergency capital after a liquidity crisis.`, true, { org: bank.id });
+      }
+      if (b.centralDebt > 0 && bank.cash > target) {
+        const amount = Math.min(b.centralDebt, bank.cash - target);
+        this.tx(bank.accOp, cb.acct, amount, 'Central bank principal repayment'); b.centralDebt -= amount;
+      }
+      const owner = sim.people[bank.ownerId];
+      if (owner && b.centralDebt === 0 && bank.cash > target * 2) {
+        const amount = Math.round((bank.cash - target * 2) * BANKING.dividendRate * days);
+        if (amount > 0) {
+          this.tx(bank.accOp, owner.accChk, amount, 'Bank dividend');
+          this.tx(owner.accChk, ext, Math.round(amount * 0.25), 'Tax on owner distribution');
+        }
+      }
+    }
+  },
   // Outstanding principal a bank currently has on its books.
   _bankExposure(bankId) { let s = 0; for (const l of Object.values(this.s.fin.loans)) if (l.bank === bankId && (l.status === 'active' || l.status === 'default')) s += l.balance; return s; },
   // Reasonable lending limits: a borrower's total debt stays within a multiple
@@ -193,9 +309,8 @@ export const financeMethods = {
     const income = person.salary || 12000;
     const debt = existing.reduce((s, l) => s + l.balance, 0);
     if (debt + principal > income * 1.5 + 4000) return false;
-    const cash = bank.cash || 0;
-    if (this._bankExposure(bank.id) + principal > Math.max(150000, cash * 6)) return false;
-    return true;
+    this._initBankBook(bank);
+    return bank.cash - principal >= this._reserveTarget(bank);
   },
 
   // ---- loans ----
@@ -216,7 +331,7 @@ export const financeMethods = {
     principal = Math.round(principal / 500) * 500;
     if (principal < 1000) return null;
     if (!this._canLend(bank, person, principal)) return null;
-    return this.grantLoan(personId, bankId, principal, 0.05 + r.next() * 0.13, r);
+    return this.grantLoan(personId, bankId, principal, this.bankRates().base + BANKING.loanSpreadMin + r.next() * (BANKING.loanSpreadMax - BANKING.loanSpreadMin), r);
   },
   grantLoan(personId, bankId, principal, rate, r) {
     const bank = this.world.sim.orgs[bankId];
@@ -240,6 +355,7 @@ export const financeMethods = {
     if (!sim.banks.length) return;
     for (const id of sim.order) {
       const p = sim.people[id];
+      if (p.age < 18 || !p.employer) continue;
       const strain = (p.balance || 0) < 8000 ? 0.35 : 0.08;
       if (r.chance(strain * (0.6 + (1 - (p.trait === 'paranoid' ? 0.8 : 0.3))))) {
         this.requestLoan(id, r.int(2, 24) * 1000, r);
@@ -261,7 +377,7 @@ export const financeMethods = {
     const borrower = sim.people[loan.borrower];
     if (!bank || !borrower) { loan.status = 'void'; return; }
     const interest = loan.balance * loan.rate * (loan.periodDays / 365);
-    const due = Math.min(loan.payment, loan.balance + interest);
+    const due = Math.min(loan.payment, Math.round(loan.balance + interest));
     if (this.acctBalance(borrower.accChk) >= due) {
       this.tx(borrower.accChk, bank.accOp, due, `Loan payment ${loan.no}`);
       loan.balance = Math.max(0, Math.round(loan.balance + interest - due));
@@ -269,7 +385,7 @@ export const financeMethods = {
       if (loan.balance <= 1) { loan.status = 'paid'; }
     } else {
       loan.missed++;
-      loan.balance = Math.round(loan.balance + interest + loan.payment * 0.08); // interest + late fee
+      loan.balance = Math.min(Math.max(loan.balance, Math.round(loan.principal * 1.5)), Math.round(loan.balance + interest + loan.payment * 0.08)); // interest + late fee
       this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
       // The bank writes to the borrower — a real, discoverable dunning notice.
       if (loan.missed <= 3 && borrower.email && this.sendEmail) {

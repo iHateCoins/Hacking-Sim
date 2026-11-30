@@ -4,6 +4,7 @@
 
 import { RNG } from './rng.js';
 import { getNode } from './fs.js';
+import { BANKING } from './finance.js';
 
 // Economy tuning. Daily, per-resident and per-employee amounts.
 export const ECON = {
@@ -173,15 +174,15 @@ export const economyMethods = {
     for (const org of orgs) {
       const heads = org.employees.length;
       const perHead = (org.kind === 'tech' || org.kind === 'law' || org.kind === 'news') ? ECON.exportPerHead : ECON.b2bPerHead;
-      const external = heads * perHead * (0.8 + r.next() * 0.5);
+      const external = heads * (org.kind === 'bank' ? BANKING.servicePerHead : perHead) * (0.8 + r.next() * 0.5);
       const consumer = (consumes(org) && consumerWeight) ? consumerPool * (((heads || 1) * (0.5 + org.commerce.reputation)) / consumerWeight) : 0;
       const overhead = heads * ECON.overheadPerHead + ECON.overheadRent;
-      if (external > 0) this.tx(ext, org.accOp, external * days, 'Revenue');
+      if (external > 0) this.tx(ext, org.accOp, external * days, org.kind === 'bank' ? 'External banking services' : 'Revenue');
       if (consumer > 0) { this.tx(ext, org.accOp, consumer * days, 'Sales'); this.recordAggregateSale(org, consumer * days); }
       if (overhead > 0) this.tx(org.accOp, ext, overhead * days, 'Overhead');
       // Owners draw surplus as personal income — caps runaway firm cash and makes
       // business owners the town's wealthy (and juicy targets).
-      if (org.cash > ECON.drawFloor) {
+      if (org.kind !== 'bank' && org.cash > ECON.drawFloor) {
         const draw = Math.round((org.cash - ECON.drawFloor) * ECON.drawRate * days);
         const owner = org.ownerId && sim.people[org.ownerId];
         if (owner && draw > 0) {
@@ -196,6 +197,7 @@ export const economyMethods = {
     }
     for (const id of sim.order) this._residentMajorExpense(sim.people[id], days, r);
     this.financeStep(days); // service loans and handle defaults
+    this.bankingStep(days); // portfolio income, savings interest and bank liquidity
     // Lifecycle: firms that stay meaningfully insolvent for a while fail for good.
     // Banks are treated as too-important-to-vanish, so banking never disappears.
     for (const org of Object.values(sim.orgs)) {
