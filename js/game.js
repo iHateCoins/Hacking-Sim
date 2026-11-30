@@ -14,6 +14,21 @@ const SAVE_KEY = 'greyline.save.v1';
 const SAVE_VER = 2; // bumped: saves are not kept compatible across builds yet
 const HEAT_MAX = 10;
 
+// Economy tuning. Daily, per-resident and per-employee amounts.
+const ECON = {
+  costBase: 20,          // fixed daily cost of living
+  benefit: 26,           // daily income for the unemployed (safety net / odd jobs)
+  localShare: 0.55,      // fraction of a resident's spend that stays in town
+  b2bPerHead: 170,       // per-employee external revenue, ordinary firms
+  exportPerHead: 240,    // per-employee external revenue, tech/law/news (exports)
+  overheadPerHead: 28,   // per-employee overhead
+  overheadRent: 70,      // flat overhead per firm
+  drawFloor: 15000,      // cash above this is drawn by the owner as personal income
+  drawRate: 0.08,        // how fast the owner skims the surplus
+  orgTarget: 33,         // town aims to keep roughly this many firms
+  consumer: new Set(['retail', 'clinic', 'bank', 'utility', 'logistics']),
+};
+
 // Passwords that aren't tied to a person (the player's own box).
 const EXTRA_PW = { [fakeHash('toor')]: { pw: 'toor', s: 0 } };
 const r_pick = (...a) => a[Math.floor(Math.random() * a.length)];
@@ -252,37 +267,92 @@ export class Game {
     if (this.s.events.length > 400) this.s.events.splice(0, this.s.events.length - 400);
   }
 
-  // One or more in-game days of money moving through the town.
+  // Write current balances into the simulated files, so a resident's home PC and
+  // a bank's ledger show real, live wealth when you break in — the economy is
+  // something you read by hacking, not a free UI readout.
+  refreshFinances(cap) {
+    const sim = this.world.sim;
+    for (const net of Object.values(this.world.nets)) {
+      if (net.player) continue;
+      const org = net.orgId ? sim.orgs[net.orgId] : null;
+      for (const m of net.machines) {
+        if (!m.personId) continue;
+        const p = sim.people[m.personId];
+        if (!p) continue;
+        const bt = getNode(m.fs, `/home/${p.login}/bank.txt`);
+        if (bt && p.bank && sim.orgs[p.bank]) bt.c = `${sim.orgs[p.bank].name}\n${p.acct}\nbalance: $${(p.balance || 0).toLocaleString()}`;
+        if (m.role === 'server' && org && org.ledger) {
+          const led = getNode(m.fs, '/srv/ledger/accounts.db');
+          if (led) {
+            const holders = Object.values(sim.people).filter(x => x.bank === org.id).slice(0, 16);
+            led.c = holders.map(x => `${x.acct}  ${cap(x.last)}  $${(x.balance || 0).toLocaleString()}`).join('\n') || '(no accounts)';
+          }
+        }
+      }
+    }
+  }
+
+  // One or more in-game days of money moving through the town. The loop:
+  // residents earn wages and spend on cost-of-living; a share of that spending
+  // is local business revenue; businesses also earn external/B2B income, pay
+  // wages and overhead, and net slightly positive on average (with variance, so
+  // weak firms still fail). Enough of it is a true sink (rent out of town, taxes)
+  // that nothing runs away.
   economicStep(days) {
     const sim = this.world.sim;
     const r = new RNG(`econ:${this.s.seed}:${this.s.econ.day}`);
-    let total = 0, n = 0;
+    const cap = s => s[0].toUpperCase() + s.slice(1);
+
+    // Pass 1: residents earn and spend; build the day's local-spending pool.
+    let consumerPool = 0, total = 0, n = 0;
     for (const id of sim.order) {
       const p = sim.people[id];
-      const payDaily = (p.salary || 0) / 365;
-      const costDaily = 18 + (p.salary || 20000) / 365 * (0.45 + r.next() * 0.35); // rent, food, life
-      p.balance = Math.max(0, Math.round((p.balance || 0) + (payDaily - costDaily) * days));
+      if (p.lifestyle == null) p.lifestyle = 0.52 + r.next() * 0.26; // stable spend ratio
+      const means = p.employer ? (p.salary || 0) / 365 : 95;
+      const income = p.employer ? means : ECON.benefit; // wage, or a small safety net
+      const cost = ECON.costBase + p.lifestyle * means;
+      p.balance = Math.max(0, Math.round((p.balance || 0) + (income - cost) * days));
+      consumerPool += cost * ECON.localShare; // per-day; spent at local businesses
       total += p.balance; n++;
     }
     this.s.econ.avgBalance = n ? Math.round(total / n) : 0;
-    // Business cash flow; crossing thresholds is real news.
-    for (const org of Object.values(sim.orgs)) {
-      if (org.cash == null) org.cash = 2000 + org.employees.length * 1500;
+
+    // Pass 2: route local spending to consumer firms and run every firm's books.
+    const orgs = Object.values(sim.orgs);
+    let consumerWeight = 0;
+    for (const o of orgs) if (ECON.consumer.has(o.kind)) consumerWeight += o.employees.length || 1;
+    for (const org of orgs) {
+      if (org.cash == null) org.cash = 3000 + org.employees.length * 1500;
+      const heads = org.employees.length;
       const payroll = org.employees.reduce((s, eid) => s + (sim.people[eid].salary || 0), 0) / 365;
-      const revenue = org.employees.length * (120 + r.next() * 160) * (org.customers ? 1.3 : 1);
+      const perHead = (org.kind === 'tech' || org.kind === 'law' || org.kind === 'news') ? ECON.exportPerHead : ECON.b2bPerHead;
+      const external = heads * perHead * (0.8 + r.next() * 0.5);
+      const consumer = (ECON.consumer.has(org.kind) && consumerWeight) ? consumerPool * ((heads || 1) / consumerWeight) : 0;
+      const overhead = heads * ECON.overheadPerHead + ECON.overheadRent;
       const before = org.cash;
-      org.cash = Math.round(org.cash + (revenue - payroll) * days);
+      org.cash = Math.round(org.cash + (external + consumer - payroll - overhead) * days);
+      // Owners draw surplus as personal income — caps runaway firm cash and makes
+      // business owners the town's wealthy (and juicy targets).
+      if (org.cash > ECON.drawFloor) {
+        const draw = (org.cash - ECON.drawFloor) * ECON.drawRate * days;
+        org.cash = Math.round(org.cash - draw);
+        const owner = org.adminId && sim.people[org.adminId];
+        if (owner) owner.balance = Math.round((owner.balance || 0) + draw);
+      }
       org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
-      else if (before < 12000 && org.cash >= 12000 && r.chance(0.5)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
+      else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
-    // Lifecycle: firms that stay deep in the red long enough fail for good.
+    this.refreshFinances(cap); // make the live wealth visible to anyone who hacks in
+    // Lifecycle: firms that stay meaningfully insolvent for a while fail for good.
+    // Banks are treated as too-important-to-vanish, so banking never disappears.
     for (const org of Object.values(sim.orgs)) {
-      if ((org.redDays || 0) >= 4 && r.chance(0.45)) this.bankruptOrg(org);
+      if (org.kind !== 'bank' && (org.redDays || 0) >= 5 && org.cash < -1500 && r.chance(0.35)) this.bankruptOrg(org);
     }
     this.socialStep(r); // the labour market and relationships move too
-    // And now and then a new business opens its doors.
-    if (Object.keys(sim.orgs).length < 48 && r.chance(0.18)) this.foundBusiness(r);
+    // Keep the town's firm count near target: found eagerly when short, rarely when full.
+    const orgCount = Object.keys(sim.orgs).length;
+    if (orgCount < 48 && r.chance(orgCount < ECON.orgTarget ? 0.45 : 0.07)) this.foundBusiness(r);
   }
 
   // A business fails: everyone is laid off, its network goes offline for good,
@@ -323,7 +393,7 @@ export class Game {
   foundBusiness(r) {
     const sim = this.world.sim;
     const pool = sim.order.map(id => sim.people[id]).filter(p => !p.employer && p.age >= 20 && p.age <= 60);
-    if (pool.length < 3) return;
+    if (pool.length < 2) return;
     const kind = r.pick(Object.keys(D.ORG_KINDS).filter(k => k !== 'bank')); // banks are rare; don't spawn them
     const org = buildOrg(sim, r, kind);
     const n = Math.min(pool.length, Math.max(2, Math.min(org.sizeTarget, r.int(2, 5))));
@@ -428,8 +498,9 @@ export class Game {
     for (const e of day.sort((a, b) => b.sev - a.sev).slice(0, 5)) {
       items.push({ h: headline(e), b: e.text });
     }
+    const orgN = Object.keys(sim.orgs).length;
     const market = this.s.econ.avgBalance
-      ? `The average resident holds about $${this.s.econ.avgBalance.toLocaleString()}. Payroll cleared across the town's employers overnight.`
+      ? `The average resident holds about $${this.s.econ.avgBalance.toLocaleString()}, with ${orgN} businesses trading across town. Payroll cleared overnight.`
       : `Markets quiet.`;
     items.push({ h: 'Town & Money', b: market });
     if (day.length === 0) items.unshift({ h: 'A quiet night in ' + sim.town, b: `No incidents reported to the ${sim.town} desk overnight.` });

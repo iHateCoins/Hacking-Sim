@@ -59,6 +59,8 @@ The town now runs on a clock and keeps turning while you play.
 
 - **Business lifecycle**: firms live and die. One that stays deep in the red for several days goes out of business — everyone is laid off (and may be hired elsewhere later), its network goes offline for good, contracts against it are cancelled, and the town reads about it. New firms are founded over time, hiring from the unemployed and coming online with their own network. And your own espionage/sabotage contracts drain a target firm's finances, so hitting the same company repeatedly can be what pushes it under — your actions permanently reshape the town.
 
+- **A coherent money economy**: residents earn wages and spend on cost of living; a share of that spending is local business revenue. Firms also earn external/B2B income, pay wages and overhead, and net slightly profitable on average — with enough variance that weak ones slip into the red and can fail. Owners draw the surplus as personal income (so business owners become the town's wealthy, and runaway firm cash is capped). Employed residents accumulate wealth slowly; the unemployed draw down savings. Balances are written live into the simulated bank ledgers and home `bank.txt` files, so the money is something you *read by hacking*, not a free readout — break into a mark's home PC to see their real worth, or a bank's server to see the whole town's accounts.
+
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
 ## Code map
