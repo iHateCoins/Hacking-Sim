@@ -318,3 +318,16 @@ textarea.note[readonly] { color: var(--ink); }
 .wartb { line-height: 1.55; margin-top: 2px; }
 .warch { margin-top: 20px; padding-top: 10px; border-top: 1px solid #252c35; font-size: 12px; color: var(--dim); }
 .wpad { padding: 24px; }
+.wform select { height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); }
+.wok { color: var(--green); }
+.wbal { font-size: 20px; color: var(--white); margin: 4px 0 12px; }
+.waccts { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.wacct { border: 1px solid #2a323c; border-radius: 10px; padding: 12px 14px; min-width: 190px; background: var(--glass); }
+.wacct .wbal { font-size: 18px; margin: 6px 0 0; }
+.wloan { border: 1px solid #2a323c; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 13px; line-height: 1.5; }
+.winline { display: flex; gap: 6px; margin-top: 6px; }
+.winline input { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); width: 120px; }
+.winline button { height: 30px; padding: 0 14px; border-radius: 6px; border: 1px solid #2f5a3b; background: #1f3a27; color: var(--green); cursor: pointer; font: 12px var(--font); }
+.wnum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wpos { color: var(--green); }
+.wneg { color: var(--red); }

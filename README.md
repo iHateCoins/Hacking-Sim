@@ -60,6 +60,7 @@ The town now runs on a clock and keeps turning while you play.
 - **Business lifecycle**: firms live and die. One that stays deep in the red for several days goes out of business — everyone is laid off (and may be hired elsewhere later), its network goes offline for good, contracts against it are cancelled, and the town reads about it. New firms are founded over time, hiring from the unemployed and coming online with their own network. And your own espionage/sabotage contracts drain a target firm's finances, so hitting the same company repeatedly can be what pushes it under — your actions permanently reshape the town.
 
 - **A coherent money economy**: residents earn wages and spend on cost of living; a share of that spending is local business revenue. Firms also earn external/B2B income, pay wages and overhead, and net slightly profitable on average — with enough variance that weak ones slip into the red and can fail. Owners draw the surplus as personal income (so business owners become the town's wealthy, and runaway firm cash is capped). Employed residents accumulate wealth slowly; the unemployed draw down savings. Balances are written live into the simulated bank ledgers and home `bank.txt` files, so the money is something you *read by hacking*, not a free readout — break into a mark's home PC to see their real worth, or a bank's server to see the whole town's accounts.
+- **Banking you can use and abuse**: every account is a real ledger account and every flow of money is a recorded transaction (see Money & banking, below). Each bank has an **online-banking site** — sign in to your own with your handle to check balances, read statements and move money between checking and savings; or crack a target's banking password, sign in as them, and drain their account (flagged as fraud). Banks also issue real **loans** that NPCs take out, repay, and sometimes default on — and a debt contract now erases an actual loan from the books.
 
 This is the foundation for the larger vision: contracts that emerge from simulated events, administrators that react to incidents, NPCs that change jobs and relationships, and businesses that open and fail — all reading and writing the same clock, event log and economy.
 
@@ -74,14 +75,15 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 | `js/netgen.js` | Builds networks and filesystems from the society. |
 | `js/world.js` | Assembles sim + networks; vulnerabilities; address lookups; player box. |
 | `js/game.js` | The simulation hub: state, save/load, clock, heat/trace, exploit knowledge, messaging. Subsystem methods are mixed onto `Game.prototype` from the modules below. |
-| `js/economy.js` | The money loop: wages, spending, business books, owner draws, live ledgers (`ECON` tuning). |
+| `js/economy.js` | The money loop: wages, spending, business books, owner draws, live ledgers (`ECON` tuning). All flows route through the ledger in `finance.js`. |
+| `js/finance.js` | The financial subsystem: uniquely-identified accounts, the central transaction ledger, and loans. One authoritative balance per entity, bounded history. |
 | `js/society.js` | Labour market + relationships, and keeping workstations/accounts/files in step with employment. |
 | `js/lifecycle.js` | Business lifecycle: bankruptcy (network teardown) and founding (new firms online). |
 | `js/security.js` | Reactive administrators: rotate, patch, close ports, lock down, alert. |
 | `js/contracts.js` | Feasibility, emergent lead generation, contract completion and board upkeep. |
 | `js/clock.js` | In-game time: 1 min/sec, day length, paper schedule. |
 | `js/news.js` | The town newspaper: compiles a daily edition from public events. |
-| `js/web.js` | The simulated internet: a modular site registry/router and the site handlers (search, directory, business, webmail, news). |
+| `js/web.js` | The simulated internet: a modular site registry/router and the site handlers (search, directory, business, **online banking**, webmail, news). |
 | `js/shell.js` | One terminal's connection chain and trace meter. |
 | `js/commands.js` | Every terminal command. Add one by adding an entry to `COMMANDS`. |
 | `js/terminal.js` | Terminal UI: history, tab completion, progress bars. |
@@ -104,10 +106,21 @@ Sites are a **modular registry**: each is a handler `{ id, match, render, submit
 - **Greple** (`greple.net`) — a search engine that indexes every site's `index()` entries (businesses, directory, webmail, news).
 - **GreyPages** (`greypages.net`) — a public directory of residents and businesses (public info only: names, occupation, a public email, business listings).
 - **Business sites** — generated from each organization's data (home / team / contact), resolved live by domain or IP.
+- **Online banking** (each bank's domain) — authenticated banking over the ledger (see below). Residents sign in with an account number and their banking password; you sign in to your own bank with your handle. Shows checking and savings balances, per-account statements, transfers, and loans with repayment. Everything is read live from the ledger, so it can never contradict the economy.
 - **Webmail** (the mail providers, e.g. `mailbox.net`) — a login page that authenticates against each resident's **real** credentials; the inbox is that NPC's persistent `mail`. Reading someone's mail is private — you need their email password, which you get in-game by cracking it. Wrong credentials are rejected.
 - **The Dispatch** (`<town>.news`) — a web edition of the existing newspaper.
 
 Public sites expose only public information; anything private sits behind simulated authentication that checks credentials the player must obtain in-game. All of it is fictional in-memory routing — no real network is touched. Adding a site type later: write a handler and `registerSite()` it.
+
+## Money & banking (`js/finance.js`)
+
+The economy runs on a real financial subsystem rather than loose balance numbers. Every person, organization and the player has **uniquely identified accounts** (checking, plus savings for people and the player), and all money moves through one **central transaction primitive**, `tx(src, dst, amount, desc)`, which records an identifiable transaction (source, destination, amount, timestamp, description) on each side.
+
+- **Single source of truth.** An account doesn't store a second copy of a balance — it points at the one authoritative field that already holds it (a person's `balance`, an org's `cash`, the player's `money`), so the ledger, the bank website, a hacked bank server's `accounts.db`, and a resident's `bank.txt` can never disagree.
+- **Everything is wired in.** Salaries flow from an employer's account to each employee (so payroll *is* the sum of wages), the unemployed draw a safety net, living expenses, business revenue, overhead and owner draws, contract payouts, purchases and sabotage losses all route through `tx`. Money that enters or leaves the town flows through an explicit **external account**, so the ledger is always balanced and there are real sources and sinks.
+- **Bounded history.** Each account keeps a small ring buffer of its most recent transactions (the player's is larger), so saves never grow without limit, while the bank website still shows a meaningful recent statement.
+- **Loans.** Banks issue persistent loans with a principal, interest rate, amortized payment schedule and outstanding balance. Strained residents borrow; payments are serviced automatically from checking; missed payments accrue interest and late fees and, after enough misses, **default** — both make the news. Debt contracts are generated from **actual** outstanding loans, and completing one erases that loan from the bank's books.
+- **You participate.** You have your own legitimate account (your handle plus a banking password mailed to you at the start). You can view balances, read statements, and move money between your accounts. And banking is a new way in: crack a target's banking password, sign in to their bank, and you can drain their account — a large transfer out of someone else's account is flagged as fraud (heat, and a reported incident).
 
 ## Timing
 
@@ -126,6 +139,6 @@ A pure-Node regression suite (no browser or network) covers the stabilization is
 node tests/regression.mjs      # or: tests/run.sh
 ```
 
-It asserts, across five seeds over 120 in-game days each (~81k checks): every workstation's occupant is a current employee with matching work IP, account and `/etc/passwd`; every home PC's occupant maps to its household; every contract on the board is actually completable (correct permission level) after administrator lockdowns and bankruptcies; no negative personal balances; domains resolve only to live networks; organization IDs are unique and never reused; owner draws are reflected in average wealth; and the town stays alive (firms, banking, contracts) throughout. Run it before committing.
+It asserts, across five seeds over 120 in-game days each (~80k checks): every workstation's occupant is a current employee with matching work IP, account and `/etc/passwd`; every home PC's occupant maps to its household; every contract on the board is actually completable (correct permission level) after administrator lockdowns and bankruptcies; no negative personal balances; domains resolve only to live networks; organization IDs are unique and never reused; owner draws are reflected in average wealth; and the town stays alive (firms, banking, contracts) throughout. Run it before committing.
 
 Open the game at `.../#dev` to start with cash and fast-forward time for manual testing.

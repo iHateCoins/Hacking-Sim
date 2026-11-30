@@ -13,9 +13,10 @@ import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
 import { societyMethods } from './society.js';
 import { contractsMethods } from './contracts.js';
+import { financeMethods } from './finance.js';
 
 const SAVE_KEY = 'greyline.save.v1';
-const SAVE_VER = 2; // bumped: saves are not kept compatible across builds yet
+const SAVE_VER = 3; // bumped: saves are not kept compatible across builds yet
 const HEAT_MAX = 10;
 const HEAT_DECAY_MIN = 300; // in-game minutes per heat point shed
 
@@ -36,6 +37,7 @@ export class Game {
       state.econ = { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 };
     }
     if (!state.admin) state.admin = []; // pending administrator responses
+    this.initFinance(); // build/repair the financial subsystem (idempotent)
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -43,7 +45,7 @@ export class Game {
     const home = W.setupPlayer(world, user);
     const state = {
       v: SAVE_VER, seed, world,
-      player: { user, ip: home.ip, money: 250, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [] },
+      player: { user, ip: home.ip, money: 250, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null },
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: C.START_MIN, busted: false,
       clock: { min: C.START_MIN },
@@ -88,7 +90,7 @@ export class Game {
     const next = ladder.tiers[this.p.hw[part] + 1];
     if (!next) return { err: `${ladder.label} is already maxed out.` };
     if (this.p.money < next.price) return { err: `Not enough money. ${next.name} costs $${next.price}.` };
-    this.p.money -= next.price;
+    this.spend(next.price, `Hardware: ${next.name}`);
     this.p.hw[part]++;
     return { ok: `Installed ${next.name}. Balance $${this.p.money}.`, next };
   }
@@ -234,6 +236,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods);
 
 export { parentOf };

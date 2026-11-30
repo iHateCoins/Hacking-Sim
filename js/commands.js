@@ -618,7 +618,7 @@ export const COMMANDS = {
         if (!it) return ctx.out('no such item', 'err');
         if (g.hasItem(id)) return ctx.out('You own that already.', 'dim');
         if (g.p.money < it.price) return ctx.out(`Not enough money. Need $${it.price}.`, 'err');
-        g.p.money -= it.price;
+        g.spend(it.price, `Tool: ${it.name}`);
         g.p.items.push(id);
         return ctx.out(`Installed ${it.name}. Balance $${g.p.money}.`, 'ok');
       }

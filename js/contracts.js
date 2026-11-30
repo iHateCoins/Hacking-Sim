@@ -124,6 +124,7 @@ export const contractsMethods = {
       targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
       targetOrg: net.orgId || null, clientOrg: client.employer || null,
     };
+    if (lead.loanId) job.loanId = lead.loanId; // debt contracts tie to a real loan
     if (type === 'creds') {
       job.user = target.login;
       job.answer = m.pw[target.login];
@@ -195,19 +196,25 @@ export const contractsMethods = {
   },
 
 
-  // Debt: someone the bank has leverage over wants a record gone.
+  // Debt: someone with a real outstanding loan at a bank wants the record gone.
+  // The lead is sourced from actual loans in the financial subsystem, and the
+  // job will erase that loan on completion.
   lead_debt(r, cands, sim) {
     const bankCands = cands.filter(c => c.org && c.org.kind === 'bank');
     if (!bankCands.length) return null;
     for (const c of r.shuffle(bankCands)) {
       const bank = c.org;
-      const debtors = sim.order.map(id => sim.people[id]).filter(p => p.bank === bank.id && p.employer !== bank.id);
-      if (!debtors.length) continue;
-      debtors.sort((a, b) => (a.balance || 0) - (b.balance || 0));
-      const client = debtors[r.int(0, Math.min(5, debtors.length - 1))];
+      const loans = Object.values(this.s.fin.loans).filter(l => l.bank === bank.id && (l.status === 'active' || l.status === 'default'));
+      if (!loans.length) continue;
+      const loan = r.pick(loans);
+      const client = sim.people[loan.borrower];
       const target = sim.people[c.m.personId];
-      if (!client || client.id === target.id) continue;
-      return { net: c.net, m: c.m, target, client, rel: 'in debt', source: 'debt', motive: `${bank.name} is about to call in my loan.`, forceType: 'delete' };
+      if (!client || !target || client.id === target.id || client.employer === bank.id) continue;
+      const amt = Math.round(loan.balance).toLocaleString();
+      const motive = loan.status === 'default'
+        ? `I defaulted on a $${amt} loan at ${bank.name} and they're coming after me.`
+        : `${bank.name} is about to call in my $${amt} loan.`;
+      return { net: c.net, m: c.m, target, client, rel: 'in debt', source: 'debt', motive, forceType: 'delete', loanId: loan.id };
     }
     return null;
   },
@@ -228,18 +235,25 @@ export const contractsMethods = {
   completeJob(job) {
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.s.jobs.done++;
-    this.p.money += job.reward;
+    this.earn(job.reward, `Contract: ${job.title}`); // the client pays from outside
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you $${job.reward}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +$${job.reward} (balance $${this.p.money})`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
+    // A debt contract wipes a real loan from the bank's books.
+    if (job.loanId && this.s.fin.loans[job.loanId]) {
+      this.eraseLoan(job.loanId);
+      this.recordEvent('finance', 1, `A loan record vanished from ${this.world.sim.orgs[this.s.fin.loans[job.loanId].bank] ? this.world.sim.orgs[this.s.fin.loans[job.loanId].bank].name : 'a bank'}'s systems.`, true);
+    }
     // Economic fallout: espionage/sabotage hurts the target firm (and helps the
     // client's). Enough hits can push a company into the red and under.
     const sim = this.world.sim;
+    const ext = this.s.fin.extWorld;
     const tOrg = job.targetOrg && sim.orgs[job.targetOrg];
     if (tOrg && (job.source === 'espionage' || job.type !== 'creds')) {
-      tOrg.cash = (tOrg.cash || 0) - (5000 + Math.floor(Math.random() * 7000));
+      const loss = 5000 + Math.floor(Math.random() * 7000);
+      if (tOrg.accOp) this.tx(tOrg.accOp, ext, loss, 'Breach losses'); else tOrg.cash = (tOrg.cash || 0) - loss;
       const cOrg = job.clientOrg && sim.orgs[job.clientOrg];
-      if (cOrg && job.source === 'espionage') cOrg.cash = (cOrg.cash || 0) + 3000;
+      if (cOrg && job.source === 'espionage') { if (cOrg.accOp) this.tx(ext, cOrg.accOp, 3000, 'Competitive gain'); else cOrg.cash = (cOrg.cash || 0) + 3000; }
       if (job.source === 'espionage') this.recordEvent('business', 1, `${tOrg.name} lost ground after a data breach.`, true, { org: tOrg.id });
     }
     while (this.s.jobs.open.length < 4) if (!this.genJob()) break;

@@ -368,8 +368,12 @@ export function makeApps(os) {
     },
     go(url, push) {
       if (!os.g) return;
-      const pg = web.resolve(os.g, url, this.sessions);
-      const landed = pg.url || web.hostOf(url);
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
       this.content.innerHTML = pg.body;
       this.content.scrollTop = 0;
@@ -387,7 +391,10 @@ export function makeApps(os) {
       const fields = {};
       if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name) fields[i.name] = i.value; });
       const host = web.hostOf(this.cur());
-      const res = web.submit(os.g, host, name, fields, this.sessions);
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
       if (res.setSession) this.sessions[res.setSession.host] = res.setSession.data;
       if (res.clearSession) delete this.sessions[res.clearSession];
       this.go(res.goto, true);

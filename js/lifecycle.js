@@ -24,6 +24,7 @@ export const lifecycleMethods = {
     };
     drop(this.s.jobs.open, false); drop(this.s.jobs.active, true);
     if (net) this.removeNet(net);
+    if (org.accOp) delete this.s.fin.accounts[org.accOp];
     delete sim.orgs[org.id];
     const bi = sim.banks.indexOf(org.id); if (bi >= 0) sim.banks.splice(bi, 1);
     this.recordEvent('business', 2, `${org.name} has gone out of business.`, true, { org: org.id });
@@ -63,6 +64,7 @@ export const lifecycleMethods = {
     }
     if (!org.adminId) org.adminId = org.employees[0];
     org.ownerId = org.employees[0]; // the founder owns it
+    this._openOrgAccount(org, r); // give the new firm a ledger account
     addOrgNetwork(this.world, sim, org, this.s.seed);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }

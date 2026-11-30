@@ -58,51 +58,68 @@ export const economyMethods = {
     const sim = this.world.sim;
     const r = new RNG(`econ:${this.s.seed}:${this.s.econ.day}`);
     const cap = s => s[0].toUpperCase() + s.slice(1);
+    const ext = this.s.fin.extWorld;
+
+    // Pre-pass: make sure every firm has cash and a ledger account, and snapshot
+    // the day's opening cash so struggling/thriving events compare fairly.
+    const orgs = Object.values(sim.orgs);
+    const cash0 = {};
+    for (const org of orgs) {
+      if (org.cash == null) org.cash = 3000 + org.employees.length * 1500;
+      if (!org.accOp) this._openOrgAccount(org, r);
+      cash0[org.id] = org.cash;
+    }
 
     // Pass 1: residents earn and spend; build the day's local-spending pool.
-    // A resident can only spend what they actually have, so the pool reflects
-    // real expenditure (no money conjured from an overdrawn account).
+    // Wages flow from the employer's account (so payroll IS the sum of wages),
+    // the unemployed draw a safety net from outside town, and spending leaves to
+    // landlords/out-of-town (the external account) — a real, bounded sink.
     let consumerPool = 0;
     for (const id of sim.order) {
       const p = sim.people[id];
       if (p.lifestyle == null) p.lifestyle = 0.52 + r.next() * 0.26; // stable spend ratio
       const means = p.employer ? (p.salary || 0) / 365 : 95;
       const income = p.employer ? means : ECON.benefit; // wage, or a small safety net
+      if (income > 0) {
+        const emp = p.employer && sim.orgs[p.employer];
+        const src = (emp && emp.accOp) ? emp.accOp : ext;
+        this.tx(src, p.accChk, income * days, emp ? `Salary — ${emp.name}` : 'Assistance');
+      }
       const wantCost = (ECON.costBase + p.lifestyle * means) * days;
-      const available = (p.balance || 0) + income * days;
-      const spend = Math.max(0, Math.min(wantCost, available)); // can't spend what you don't have
-      p.balance = Math.round(available - spend);
+      const spend = Math.max(0, Math.min(wantCost, p.balance || 0)); // can't spend what you don't have
+      if (spend > 0) this.tx(p.accChk, ext, spend, 'Living expenses');
       consumerPool += (spend / days) * ECON.localShare; // back to per-day for distribution
     }
 
     // Pass 2: route local spending to consumer firms and run every firm's books.
-    const orgs = Object.values(sim.orgs);
+    // Payroll already left via wages in pass 1, so here it's revenue in, overhead
+    // out, and the owner's draw.
     let consumerWeight = 0;
     for (const o of orgs) if (ECON.consumer.has(o.kind)) consumerWeight += o.employees.length || 1;
     for (const org of orgs) {
-      if (org.cash == null) org.cash = 3000 + org.employees.length * 1500;
       const heads = org.employees.length;
-      const payroll = org.employees.reduce((s, eid) => s + (sim.people[eid].salary || 0), 0) / 365;
       const perHead = (org.kind === 'tech' || org.kind === 'law' || org.kind === 'news') ? ECON.exportPerHead : ECON.b2bPerHead;
       const external = heads * perHead * (0.8 + r.next() * 0.5);
       const consumer = (ECON.consumer.has(org.kind) && consumerWeight) ? consumerPool * ((heads || 1) / consumerWeight) : 0;
       const overhead = heads * ECON.overheadPerHead + ECON.overheadRent;
-      const before = org.cash;
-      org.cash = Math.round(org.cash + (external + consumer - payroll - overhead) * days);
+      if (external > 0) this.tx(ext, org.accOp, external * days, 'Revenue');
+      if (consumer > 0) this.tx(ext, org.accOp, consumer * days, 'Sales');
+      if (overhead > 0) this.tx(org.accOp, ext, overhead * days, 'Overhead');
       // Owners draw surplus as personal income — caps runaway firm cash and makes
       // business owners the town's wealthy (and juicy targets).
       if (org.cash > ECON.drawFloor) {
-        const draw = (org.cash - ECON.drawFloor) * ECON.drawRate * days;
-        org.cash = Math.round(org.cash - draw);
-        // Surplus goes to the business owner, not the IT admin.
+        const draw = Math.round((org.cash - ECON.drawFloor) * ECON.drawRate * days);
         const owner = org.ownerId && sim.people[org.ownerId];
-        if (owner) owner.balance = Math.round((owner.balance || 0) + draw);
+        if (owner && draw > 0) this.tx(org.accOp, owner.accChk, draw, `Owner draw — ${org.name}`);
       }
+      const before = cash0[org.id];
       org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
       else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
     }
-    // Average wealth is measured AFTER owner draws, so it reflects the full day.
+    this.financeStep(days); // service loans, issue new borrowing, handle defaults
+    // Average wealth is measured AFTER owner draws and loan activity, so it
+    // reflects the full day.
     let total = 0, n = 0;
     for (const id of sim.order) { total += sim.people[id].balance || 0; n++; }
     this.s.econ.avgBalance = n ? Math.round(total / n) : 0;

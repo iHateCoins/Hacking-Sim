@@ -13,6 +13,7 @@
 // touches a real network — it is all fictional, in-memory routing.
 
 import * as D from './data.js';
+import * as C from './clock.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -38,8 +39,10 @@ function parseUrl(raw) {
   let host = s, path = '/';
   if (si >= 0) { host = s.slice(0, si); path = s.slice(si) || '/'; }
   host = host.toLowerCase();
-  if (qs) for (const kv of qs.split('&')) { const i = kv.indexOf('='); const k = i < 0 ? kv : kv.slice(0, i); query[decodeURIComponent(k)] = decodeURIComponent((i < 0 ? '' : kv.slice(i + 1)).replace(/\+/g, ' ')); }
-  return { host, path, query, url: host + (path === '/' ? '' : path) };
+  if (qs) for (const kv of qs.split('&')) { if (!kv) continue; const i = kv.indexOf('='); const k = i < 0 ? kv : kv.slice(0, i); try { query[decodeURIComponent(k)] = decodeURIComponent((i < 0 ? '' : kv.slice(i + 1)).replace(/\+/g, ' ')); } catch { query[k] = (i < 0 ? '' : kv.slice(i + 1)); } }
+  // The canonical url keeps the query string, so history/back-forward and
+  // bookmarks round-trip a search or any parameterised page correctly.
+  return { host, path, query, qs, url: host + (path === '/' ? '' : path) + (qs ? '?' + qs : '') };
 }
 
 // Which org (if any) answers on a host — by domain or by its public IP. Resolves
@@ -155,8 +158,8 @@ registerSite({
 // ===================== business websites =====================
 registerSite({
   id: 'business',
-  match: (game, host) => { const o = orgForHost(game, host); return o ? { org: o } : null; },
-  index: (game) => Object.values(game.world.sim.orgs).map(o => ({
+  match: (game, host) => { const o = orgForHost(game, host); return (o && o.kind !== 'bank') ? { org: o } : null; },
+  index: (game) => Object.values(game.world.sim.orgs).filter(o => o.kind !== 'bank').map(o => ({
     url: o.domain, title: o.name, snippet: `${o.label} in ${game.world.sim.town}.`,
     text: `${o.name} ${o.label} ${o.kind} business company`,
   })),
@@ -176,6 +179,106 @@ registerSite({
     }
     const blurb = aboutBlurb(o, sim.town);
     return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p><p>${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+  },
+});
+
+// ===================== online banking =====================
+// Authenticated banking over the real financial subsystem. A resident signs in
+// with their account number (or login) and banking password; the player signs
+// in to their own bank with their handle. Everything shown — balances, history,
+// loans — is read live from the ledger, so it can never contradict the economy.
+// Obtaining someone else's banking password (by cracking it) lets you into
+// their account; draining it is theft the bank will flag.
+function bankSession(req) { return req.sessions[req.host] || null; }
+function sessAccounts(game, sess) {
+  if (!sess) return [];
+  if (sess.player) return game.playerAccounts();
+  if (sess.personId != null) return game.accountsOfPerson(sess.personId);
+  return [];
+}
+function money(n) { return '$' + Math.round(n).toLocaleString(); }
+function acctLabel(game, id) { const a = game.acct(id); return a ? `${a.type === 'savings' ? 'Savings' : 'Checking'} ${a.no}` : '—'; }
+function bankLogin(req, brand, err) {
+  const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
+  return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">${esc(brand)}</div><p class="wdim">Online banking. Sign in to your account.</p>${msg}<form data-action="login" class="wform"><label>Account no. or login<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
+}
+registerSite({
+  id: 'bank',
+  match: (game, host) => { const o = orgForHost(game, host); return (o && o.kind === 'bank') ? { org: o } : null; },
+  index: (game) => Object.values(game.world.sim.orgs).filter(o => o.kind === 'bank').map(o => ({
+    url: o.domain, title: o.name, snippet: `Online banking — ${o.label} in ${game.world.sim.town}.`,
+    text: `${o.name} bank banking account savings loan login online ${o.label}`,
+  })),
+  render(game, req) {
+    const bank = req.ctx.org, brand = bank.name;
+    const sess = bankSession(req);
+    if (!sess) return bankLogin(req, brand, req.query.err ? 'Incorrect account or password.' : '');
+    const holder = sess.player ? game.p.user : (game.world.sim.people[sess.personId] || {}).full;
+    if (!holder) return bankLogin(req, brand, 'Session expired.');
+    const nav = link(bank.domain, 'Accounts') + ' · ' + link(bank.domain + '/transfer', 'Transfer') + ' · ' + link(bank.domain + '/loans', 'Loans') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    const accts = sessAccounts(game, sess);
+    // Single account statement
+    const am = req.path.match(/^\/acct\/(a\d+)/);
+    if (am) {
+      if (!accts.includes(am[1])) return page(req, brand, chrome(brand, `<p class="werr">Not authorised for that account.</p>`, nav), { bookmarkable: false });
+      const a = game.acct(am[1]);
+      const hist = a.history.slice().reverse();
+      const rows = hist.length ? hist.map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wdim">${esc(h.other)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}${money(Math.abs(h.amt))}</td></tr>`; }).join('') : `<tr><td colspan="4" class="wdim">No transactions yet.</td></tr>`;
+      return page(req, `${brand} — ${a.no}`, chrome(brand, `<h1>${a.type === 'savings' ? 'Savings' : 'Checking'} · ${esc(a.no)}</h1><p class="wbal">Balance ${money(game.acctBalance(a.id))}</p><table class="wtable"><tr><th>Date</th><th>Description</th><th>Counterparty</th><th>Amount</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+    }
+    // Transfer
+    if (req.path === '/transfer') {
+      const opts = accts.map(id => `<option value="${id}">${esc(acctLabel(game, id))} — ${money(game.acctBalance(id))}</option>`).join('');
+      const note = req.query.ok ? `<p class="wok">Transfer complete.</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      return page(req, brand + ' — Transfer', chrome(brand, `<h1>Move money</h1>${note}<form data-action="transfer" class="wform"><label>From<select name="from">${opts}</select></label><label>To account no.<input name="to" autocomplete="off" placeholder="ACC…"></label><label>Amount<input name="amount" autocomplete="off" inputmode="numeric"></label><label>Memo<input name="memo" autocomplete="off" placeholder="optional"></label><button type="submit">Send</button></form><p class="wdim">Transfers between accounts are immediate and final.</p>`, nav), { bookmarkable: false });
+    }
+    // Loans
+    if (req.path === '/loans') {
+      const loans = sess.personId != null ? game.loansOf(sess.personId) : [];
+      const chk = accts.find(id => game.acct(id).type === 'checking');
+      const note = req.query.paid ? `<p class="wok">Payment applied.</p>` : (req.query.lerr ? `<p class="werr">${esc(req.query.lerr)}</p>` : '');
+      const rows = loans.length ? loans.map(l => { const f = C.fmt(l.nextDue); return `<div class="wloan"><div><b>${esc(l.no)}</b> · ${esc(bank.name)}${l.status === 'default' ? ' · <span class="wneg">in default</span>' : ''}</div><div>Outstanding ${money(l.balance)} · ${(l.rate * 100).toFixed(1)}% APR · payment ${money(l.payment)} due ${esc(f.date)}</div><form data-action="payloan" class="winline"><input type="hidden" name="loan" value="${esc(l.id)}"><input name="amount" placeholder="${Math.round(l.payment)}" inputmode="numeric" autocomplete="off"><button type="submit">Pay</button></form></div>`; }).join('') : `<p class="wdim">No outstanding loans.</p>`;
+      return page(req, brand + ' — Loans', chrome(brand, `<h1>Loans</h1>${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${rows}`, nav), { bookmarkable: false });
+    }
+    // Dashboard
+    const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.type === 'savings' ? 'Savings' : 'Checking') + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
+    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div><p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
+  },
+  submit(game, req, action, f) {
+    const host = req.host, bank = req.ctx.org;
+    if (action === 'logout') return { clearSession: host, goto: host };
+    if (action === 'login') {
+      const user = (f.user || '').trim(), pass = f.pass || '';
+      // Player's own bank.
+      if (bank.id === game.p.bank && user.toLowerCase() === (game.p.user || '').toLowerCase() && pass === game.p.bankPw) {
+        return { setSession: { host, data: { player: true } }, goto: host };
+      }
+      // A resident who banks here, by account number, login or email.
+      const sim = game.world.sim;
+      const ul = user.toLowerCase();
+      const person = sim.order.map(id => sim.people[id]).find(p => p.bank === bank.id && p.bankPw === pass && (p.acct === user || p.login === ul || p.email === ul));
+      if (person) return { setSession: { host, data: { personId: person.id } }, goto: host };
+      return { goto: host + '/?err=1' };
+    }
+    const sess = req.sessions[host];
+    if (!sess) return { goto: host + '/?err=1' };
+    const accts = sessAccounts(game, sess);
+    if (action === 'transfer') {
+      if (!accts.includes(f.from)) return { goto: host + '/transfer?err=' + encodeURIComponent('Pick one of your accounts.') };
+      const amt = Math.round(parseFloat(f.amount));
+      const res = game.transfer(f.from, f.to, amt, (f.memo || '').slice(0, 40) || 'Transfer', !!sess.player);
+      if (res.error) return { goto: host + '/transfer?err=' + encodeURIComponent(res.error) };
+      return { goto: host + '/transfer?ok=1' };
+    }
+    if (action === 'payloan') {
+      const chk = accts.find(id => game.acct(id).type === 'checking');
+      const amt = Math.round(parseFloat(f.amount));
+      if (!chk) return { goto: host + '/loans?lerr=' + encodeURIComponent('No checking account.') };
+      const res = game.payLoanFrom(f.loan, chk, amt);
+      if (res.error) return { goto: host + '/loans?lerr=' + encodeURIComponent(res.error) };
+      return { goto: host + '/loans?paid=1' };
+    }
+    return { goto: host };
   },
 });
 
