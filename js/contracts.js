@@ -81,14 +81,16 @@ export const contractsMethods = {
     };
     kill(this.s.jobs.open, false);
     kill(this.s.jobs.active, true);
-    while (this.s.jobs.open.length < 4) if (!this.genJob()) break;
+    while (this.normalOpenCount() < 4) if (!this.genJob()) break;
   },
 
 
   // Contracts emerge from the simulation. A lead is a real motive that already
   // exists in the world — a business rivalry, a bank debt, a grudge between two
   // people who know each other — and the target's machine holds the real data.
-  genJob() {
+  normalOpenCount() { return this.s.jobs.open.filter(j => !j.sponsor).length; },
+
+  genJob(sponsor = null) {
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
@@ -107,7 +109,7 @@ export const contractsMethods = {
     cands = r.shuffle(cands).slice(0, 90).filter(c => this.feasible(c.net, c.m));
     if (!cands.length) return null;
 
-    const lead = this.pickLead(r, cands, sim);
+    const lead = sponsor==='switchboard' ? (this.lead_espionage(r,cands,sim)||this.lead_personal(r,cands,sim)) : this.pickLead(r, cands, sim);
     if (!lead) return null;
 
     const { net, m, target, client, rel, source, motive } = lead;
@@ -125,6 +127,7 @@ export const contractsMethods = {
       targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
       targetOrg: net.orgId || null, clientOrg: client.employer || null, currency: 'fiat',
     };
+    if(sponsor==='switchboard')job.sponsor=sponsor;
     // Some underground jobs pay in NullCoin. The crypto amount is fixed at
     // posting (not re-pegged to later price moves); its fiat value then floats.
     if (this.s.crypto && level >= 2 && (source === 'espionage' || source === 'debt' || net.sec >= 3) && r.chance(0.3)) {
@@ -259,8 +262,10 @@ export const contractsMethods = {
 
 
   completeJob(job) {
+    if(!this.s.jobs.active.includes(job))return;
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.s.jobs.done++;
+    this.factionContractComplete(job);
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in NUL to your exchange wallet
     else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     const paid = this.rewardText(job);
@@ -284,7 +289,7 @@ export const contractsMethods = {
       if (cOrg && job.source === 'espionage') { if (cOrg.accOp) this.tx(ext, cOrg.accOp, 3000, 'Competitive gain'); else cOrg.cash = (cOrg.cash || 0) + 3000; }
       if (job.source === 'espionage') this.recordEvent('business', 1, `${tOrg.name} lost ground after a data breach.`, true, { org: tOrg.id });
     }
-    while (this.s.jobs.open.length < 4) if (!this.genJob()) break;
+    while (this.normalOpenCount() < 4) if (!this.genJob()) break;
   },
 
 

@@ -20,6 +20,7 @@ import { cryptoMethods } from './crypto.js';
 import { undergroundMethods } from './underground.js';
 import { defenseMethods } from './defense.js';
 import { computeMethods } from './compute.js';
+import { factionMethods } from './factions.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -55,6 +56,7 @@ export class Game {
     this.initUnderground(); // migrate existing profiles without resetting them
     this.initDefense(); // local defensive tools
     this.initCompute(); // personal computing, opt-in workloads
+    this.initFactions(); // persistent resident-backed collectives
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -301,6 +303,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods);
 
 export { parentOf };

@@ -82,7 +82,7 @@ export const lifecycleMethods = {
     delete sim.orgs[org.id];
     const bi = sim.banks.indexOf(org.id); if (bi >= 0) sim.banks.splice(bi, 1);
     this.recordEvent('business', 2, `${org.name} has gone out of business.`, true, { org: org.id });
-    while (this.s.jobs.open.length < 4) if (!this.genJob()) break; // refill the board (issue 3)
+    while (this.normalOpenCount() < 4) if (!this.genJob()) break; // refill the board (issue 3)
   },
 
 

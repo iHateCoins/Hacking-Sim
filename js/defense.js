@@ -217,7 +217,7 @@ export const defenseMethods = {
     // Vulnerable player devices are salient but still compete with dozens
     // of alternate targets. Wealth cannot override capability preference.
     const value=0.7+Math.min(0.6,Math.max(0,this.p.money+this.p.savings)/50000);
-    return pref*value*(0.7+0.3*h.risk)*DEFENSE.exposedTargetWeight;
+    return pref*value*(0.7+0.3*h.risk)*DEFENSE.exposedTargetWeight*this.factionPlayerWeight(h);
   },
   defenseStartOperation(h,day,r){
     if(!this.defenseTargetScore(h,day))return false;
@@ -252,6 +252,7 @@ export const defenseMethods = {
     const u=this.s.underground;
     u.operations.unshift({day:op.day,actor:op.actor,target:this.p.ip,targetAlias:u.player.alias||null,success:outcome==='compromised',noticed:op.detected||outcome==='compromised'});
     if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;
+    this.factionIncident(outcome,op);
     if(outcome==='compromised')this.defenseAlert('critical',detail);
     else if(op.detected||d.monitor)this.defenseAlert('notice','Inbound operation stopped. '+detail);
   },

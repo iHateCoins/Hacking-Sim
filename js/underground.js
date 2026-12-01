@@ -141,10 +141,10 @@ export const undergroundMethods = {
   },
   undergroundCompete(h,day,r){
     const u=this.s.underground;
-    if(day-u.lastCompetition<UNDERGROUND.competitionDays||this.s.jobs.open.length<4)return false;
+    if(day-u.lastCompetition<UNDERGROUND.competitionDays||this.normalOpenCount()<4)return false;
     // Compete only for aged, unaccepted personal credential/data contracts;
     // do not touch accepted jobs, debt records or corporate sabotage.
-    const choices=this.s.jobs.open.filter(j=>day-(u.seenJobs[j.id]??day)>=UNDERGROUND.jobAgeDays&&j.source==='personal'&&['creds','steal'].includes(j.type)&&j.clientId!==h.personId&&j.targetId!==h.personId&&j.sec<=h.tier+1&&this.jobDoable(j));
+    const choices=this.s.jobs.open.filter(j=>!j.sponsor&&day-(u.seenJobs[j.id]??day)>=UNDERGROUND.jobAgeDays&&j.source==='personal'&&['creds','steal'].includes(j.type)&&j.clientId!==h.personId&&j.targetId!==h.personId&&j.sec<=h.tier+1&&this.jobDoable(j));
     if(!choices.length)return false;
     const j=r.pick(choices),p=this.world.sim.people[h.personId];
     if(!p?.accChk)return false;
@@ -161,7 +161,7 @@ export const undergroundMethods = {
     this.s.jobs.open=this.s.jobs.open.filter(x=>x!==j);u.lastCompetition=day;h.contracts++;h.reputation=Math.min(100,h.reputation+2);
     this.undergroundPost(h.alias,'Contracts','Completed an available private commission.');
     this.recordEvent('contract',0,'An independent contractor completed an open commission.');
-    while(this.s.jobs.open.length<4){if(!this.genJob())break;}
+    while(this.normalOpenCount()<4){if(!this.genJob())break;}
     return true;
   },
   undergroundTarget(h,r,includePlayer=false,day=Math.floor(this.s.clock.min/DAY)){
@@ -172,7 +172,7 @@ export const undergroundMethods = {
       const p=sim.people[other.personId];if(!p)continue;
       const net=Object.values(this.world.nets).find(n=>!n.player&&n.machines.some(m=>m.personId===p.id)&&n.type==='home');
       if(!net)continue;
-      targets.push({net,alias:other.alias,score:targetPreference(this.hackerCapability(h),this.hackerCapability(other))*(0.5+Math.min(1,(p.balance||0)/15000))});
+      targets.push({net,alias:other.alias,score:targetPreference(this.hackerCapability(h),this.hackerCapability(other))*(0.5+Math.min(1,(p.balance||0)/15000))*this.factionNpcWeight(h,other)});
     }
     for(const org of Object.values(sim.orgs)){
       const net=Object.values(this.world.nets).find(n=>n.orgId===org.id&&!n.player);
@@ -204,7 +204,7 @@ export const undergroundMethods = {
     }
     u.operations.unshift({day,actor:h.id,target:t.net.ip,targetAlias:t.alias,success,noticed});
     if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;
-    if(t.alias){const other=Object.values(u.actors).find(a=>a.alias===t.alias);if(other&&noticed)other.contacts[h.alias]=Math.max(-20,(other.contacts[h.alias]||0)-1);}
+    if(t.alias){const other=Object.values(u.actors).find(a=>a.alias===t.alias);if(other&&noticed){other.contacts[h.alias]=Math.max(-20,(other.contacts[h.alias]||0)-1);this.factionNpcDispute(h,other);}}
   },
   undergroundStep(days){
     const u=this.s.underground;if(!u)return;
