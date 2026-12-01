@@ -10,7 +10,8 @@ export const UNDERGROUND = {
   maxPlayerOperations: 1, playerAttacks: false,
   forumCap: 60, operationCap: 40, competitionDays: 7, jobAgeDays: 3,
   activity: [['research',25],['contracts',20],['trade',15],['forum',15],['upgrade',10],['recon',10],['operation',5]],
-  researchPerTier: 24, minUpgradeReserve: 1500
+  researchPerTier: [36,85,200], upgradeCost: [1800,6200,22000], minUpgradeReserve: 1500,
+  intelCap: 24, ownedIntelCap: 40, intelExpiry: 30
 };
 const ALIASES = ['moth','cinder','relay','silica','vesper','rook','sable','hush','drift','oxide','quill','ghostwire'];
 const SPECIALTIES = ['research','contracts','trade','research','contracts','recon'];
@@ -33,14 +34,19 @@ const activity = (r) => {
 const CATALOG = [{id:'scanpro',price:90},{id:'logwipe',price:120},{id:'proxy',price:250}];
 export const undergroundMethods = {
   initUnderground() {
-    if(this.s.underground) return;
+    if(this.s.underground) {
+      const u=this.s.underground;
+      if(!u.intel)u.intel=[];
+      if(!u.player.intel)u.player.intel=[];
+      return;
+    }
     const day=Math.floor(this.s.clock.min/DAY),r=new RNG('underground:'+this.s.seed);
     const sim=this.world.sim;
     // Select existing adults, favoring technical inclination but keep distinct
     // personalities. Their real ledger accounts and wallets remain authoritative.
     const people=r.shuffle(sim.order.map(id=>sim.people[id]).filter(p=>p.age>=20 && p.age<=67));
     people.sort((a,b)=>((b.persona?.risk||0)+(b.persona?.ambition||0)+(sim.orgs[b.employer]?.kind==='tech'?0.4:0))-((a.persona?.risk||0)+(a.persona?.ambition||0)+(sim.orgs[a.employer]?.kind==='tech'?0.4:0)));
-    const u=this.s.underground={actors:{},posts:[],operations:[],seq:1,lastDay:day,createdDay:day,lastCompetition:day,seenJobs:{},player:{invited:false,joined:false,alias:'',rep:0,lastPostDay:-1,lastTargetDay:null}};
+    const u=this.s.underground={actors:{},posts:[],operations:[],seq:1,lastDay:day,createdDay:day,lastCompetition:day,seenJobs:{},intel:[],player:{invited:false,joined:false,alias:'',rep:0,lastPostDay:-1,lastTargetDay:null,intel:[]}};
     const aliases=r.shuffle(ALIASES);
     for(let i=0;i<Math.min(UNDERGROUND.population,people.length);i++){
       const p=people[i],tier=UNDERGROUND.tiers[i],id='hacker'+(i+1);
@@ -53,6 +59,7 @@ export const undergroundMethods = {
     }
   },
   hackerCapability(h){return 1+h.tier*2+h.hardware*0.4+h.software.length*0.4;},
+  hackerResearchGoal(h){return UNDERGROUND.researchPerTier[h.tier]??UNDERGROUND.researchPerTier[2];},
   playerCapability(){return 1+Object.values(this.p.hw).reduce((a,b)=>a+b,0)*0.35+this.p.items.length*0.65+Math.min(2,this.s.jobs.done*0.12);},
   undergroundPost(alias,topic,body){
     const u=this.s.underground;
@@ -95,13 +102,41 @@ export const undergroundMethods = {
     const seller=u.actors[listing.seller],person=this.world.sim.people[seller.personId],to=this.wallet(person.cryptoWallet),from=this.wallet(walletId);
     if(!from||from.owner.type!=='player'||from.type==='cold')return {err:'Choose an owned online wallet.'};
     const amount=this._nits(listing.price);
-    if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(amount)||!Number.isSafeInteger(from.balance)||from.balance<amount)return {err:'Insufficient funds or unavailable seller.'};
+    if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(amount)||!Number.isSafeInteger(from.balance)||!Number.isSafeInteger(to.balance+amount)||from.balance<amount)return {err:'Insufficient funds or unavailable seller.'};
     // A specific merchant purchase, not a general fee-free transfer.
     this._debit(from,amount,'Relay software: '+listing.name,to.addr);
     this._credit(to,amount,'Relay software: '+listing.name,from.addr,from.prov);
     this.p.items.push(id);seller.reputation=Math.min(100,seller.reputation+1);
     seller.contacts[p.alias]=(seller.contacts[p.alias]||0)+1;
     p.rep=Math.min(100,p.rep+1);
+    return {ok:true};
+  },
+  undergroundRecordIntel(h,t,day){
+    const u=this.s.underground,net=t.net;
+    if(net.player || !Object.keys(net.fwd||{}).length)return;
+    if(u.intel.some(x=>x.target===net.ip&&day-x.day<5))return;
+    const org=net.orgId&&this.world.sim.orgs[net.orgId];
+    const report={id:'intel'+u.seq++,seller:h.id,target:net.ip,name:net.name,day,security:net.sec,ports:Object.keys(net.fwd).length,
+      note:org?'Organization network. Observed '+org.kind+' activity.':'Residential network. Observation only.',
+      price:3+net.sec*2};
+    u.intel.unshift(report);if(u.intel.length>UNDERGROUND.intelCap)u.intel.length=UNDERGROUND.intelCap;
+  },
+  undergroundIntelListings(){
+    const u=this.s.underground,day=Math.floor(this.s.clock.min/DAY);
+    return u.intel.filter(x=>day-x.day<=UNDERGROUND.intelExpiry&&this.world.nets[x.target]&&!u.player.intel.some(y=>y.id===x.id));
+  },
+  undergroundBuyIntel(id,walletId){
+    const u=this.s.underground,p=u.player;
+    if(!p.joined)return {err:'Join first.'};
+    const listing=this.undergroundIntelListings().find(x=>x.id===id);
+    if(!listing)return {err:'Report no longer available.'};
+    const seller=u.actors[listing.seller],person=seller&&this.world.sim.people[seller.personId],to=person&&this.wallet(person.cryptoWallet),from=this.wallet(walletId);
+    if(!from||from.owner.type!=='player'||from.type==='cold')return {err:'Choose an owned online wallet.'};
+    const amt=this._nits(listing.price);
+    if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(from.balance)||!Number.isSafeInteger(to.balance+amt)||from.balance<amt)return {err:'Insufficient funds or unavailable seller.'};
+    this._debit(from,amt,'Relay intelligence',to.addr);this._credit(to,amt,'Relay intelligence',from.addr,from.prov);
+    p.intel.unshift({...listing,alias:seller.alias});if(p.intel.length>UNDERGROUND.ownedIntelCap)p.intel.length=UNDERGROUND.ownedIntelCap;
+    seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);p.rep=Math.min(100,p.rep+1);
     return {ok:true};
   },
   undergroundCompete(h,day,r){
@@ -145,7 +180,7 @@ export const undergroundMethods = {
       targets.push({net,alias:null,score:targetPreference(this.hackerCapability(h),1+net.sec*1.6)*(0.5+Math.min(1,Math.max(0,org.cash||0)/60000))});
     }
     // Player is deliberately not in the candidate pool in this release.
-    const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2);
+    const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2).map(t=>({...t,score:t.score*(1-(1-h.risk)*0.09*t.net.sec)}));
     let x=r.next()*viable.reduce((s,t)=>s+t.score,0);
     for(const t of viable){x-=t.score;if(x<=0)return t;}
     return null;
@@ -159,7 +194,7 @@ export const undergroundMethods = {
     const machines=t.net.machines.filter(m=>!m.isRouter&&this.feasible(t.net,m));
     const m=machines.length?r.pick(machines):null;
     const success=!!m&&r.chance(clamp(0.30+(h.tier+1-t.net.sec)*0.12,0.05,0.65));
-    if(success){h.successes++;h.reputation=Math.min(100,h.reputation+1);}
+    if(success){h.successes++;h.reputation=Math.min(100,h.reputation+1);this.undergroundRecordIntel(h,t,day);}
     const noticed=!!m&&r.chance(0.35+t.net.sec*0.1);
     if(noticed){
       this.scheduleAdmin(t.net,m);
@@ -175,6 +210,7 @@ export const undergroundMethods = {
     const end=Math.floor(this.s.clock.min/DAY),start=Math.max(u.lastDay+1,end-Math.max(1,days)+1);
     for(let day=start;day<=end;day++){
       const r=new RNG('relay:'+this.s.seed+':'+day),sim=this.world.sim;
+      u.intel=u.intel.filter(x=>day-x.day<=UNDERGROUND.intelExpiry&&this.world.nets[x.target]);
       const activeIds=new Set(this.s.jobs.open.map(j=>String(j.id)));
       for(const id of Object.keys(u.seenJobs))if(!activeIds.has(id))delete u.seenJobs[id];
       for(const j of this.s.jobs.open)if(u.seenJobs[j.id]==null)u.seenJobs[j.id]=day;
@@ -182,11 +218,11 @@ export const undergroundMethods = {
         const p=sim.people[h.personId];if(!p)continue;
         const act=activity(r);h.lastActivity=act;
         if(act==='research'){
-          h.research=Math.min(UNDERGROUND.researchPerTier,h.research+1+(h.specialty==='research'?1:0));
+          h.research=Math.min(this.hackerResearchGoal(h),h.research+1+(h.specialty==='research'?1:0));
         }else if(act==='upgrade'){
           const reserve=Math.max(UNDERGROUND.minUpgradeReserve,this._monthlyNeed(p)*2);
-          const cost=900*(h.tier+1);
-          if(h.tier<3&&h.research>=UNDERGROUND.researchPerTier&&p.balance>=reserve+cost){
+          const cost=UNDERGROUND.upgradeCost[h.tier];
+          if(h.tier<3&&h.research>=this.hackerResearchGoal(h)&&p.balance>=reserve+cost&&r.chance(0.3+h.ambition*0.7)){
             this.tx(p.accChk,this.s.fin.extWorld,cost,'Specialist computing upgrade');h.tier++;h.hardware=h.tier;h.research=0;
             h.software=CATALOG.slice(0,h.tier).map(x=>x.id);this.undergroundPost(h.alias,'Research','Finished a new tool and workstation upgrade.');
           }
@@ -200,7 +236,7 @@ export const undergroundMethods = {
           const w=this.wallet(p.cryptoWallet),other=r.pick(Object.values(u.actors).filter(x=>x.id!==h.id));
           const ow=other&&this.wallet(sim.people[other.personId]?.cryptoWallet),amount=this._nits(1+h.tier);
           if(w&&ow&&w.balance>=amount&&other.software.length){
-            this._debit(w,amount,'Relay research notes',ow.addr);this._credit(ow,amount,'Relay research notes',w.addr,w.prov);h.research=Math.min(UNDERGROUND.researchPerTier,h.research+1);
+            this._debit(w,amount,'Relay research notes',ow.addr);this._credit(ow,amount,'Relay research notes',w.addr,w.prov);h.research=Math.min(this.hackerResearchGoal(h),h.research+1);
             h.contacts[other.alias]=Math.min(20,(h.contacts[other.alias]||0)+1);
           }
         }else if(act==='forum'){
@@ -210,7 +246,7 @@ export const undergroundMethods = {
           const body=topic==='Research'?'Working on a tool update.':topic==='Contracts'?'Watching for suitable commissions.':topic==='Security'?'Keeping my own workstation current.':'Checking prices and available tools.';
           this.undergroundPost(h.alias,topic,body);
         }else if(act==='recon'){
-          const t=this.undergroundTarget(h,r);if(t)h.lastRecon=t.net.ip;
+          const t=this.undergroundTarget(h,r);if(t){h.lastRecon=t.net.ip;if(r.chance(0.45))this.undergroundRecordIntel(h,t,day);}
         }else if(act==='operation'&&r.chance(0.4+h.aggression*0.6))this.undergroundOperation(h,day,r);
       }
       u.lastDay=day;

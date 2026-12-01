@@ -514,6 +514,15 @@ registerSite({
       for(const it of game.undergroundListings()){
         body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>Seller: '+esc(it.alias)+' · '+it.price+' NUL</p>'+(game.hasItem(it.id)?'<p class="wpos">Installed</p>':'<form class="wform" data-action="purchase"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy for '+it.price+' NUL</button></form>')+'</div>';
       }
+      body+='<h2>Intelligence reports</h2><p class="wdim">Reports are dated observations of simulated networks and may become outdated.</p>';
+      const reports=game.undergroundIntelListings();
+      if(!reports.length)body+='<p class="wdim">No current reports available.</p>';
+      for(const it of reports){
+        const h=u.actors[it.seller];
+        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(h.alias)+' · '+it.price+' NUL · '+esc(C.fmt(it.day*C.DAY).date)+'</p><form class="wform" data-action="intel"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy report</button></form></div>';
+      }
+      body+='<h2>Purchased reports</h2>';
+      for(const it of p.intel)body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p class="wdim">'+esc(it.alias)+' · '+esc(C.fmt(it.day*C.DAY).date)+'</p><p>'+esc(it.note)+'</p><p>Observed address: '+esc(it.target)+' · Security '+it.security+' · Exposed services '+it.ports+'</p></div>';
       body+='<p>'+link(CRYPTO.exHost,'Open NullX exchange')+'</p>';
     }else if(req.path==='/members'){
       body+='<h2>Known aliases</h2><table class="wtable"><tr><th>Alias</th><th>Specialty</th><th>Reputation</th></tr>'+Object.values(u.actors).map(h=>'<tr><td>'+esc(h.alias)+'</td><td>'+esc(h.specialty)+'</td><td>'+h.reputation+'</td></tr>').join('')+'</table><p class="wdim">Real identities and private capabilities are not public.</p>';
@@ -530,8 +539,9 @@ registerSite({
     if(action==='join')result=game.undergroundJoin(f.alias);
     else if(action==='post')result=game.undergroundPlayerPost(f.topic,f.body);
     else if(action==='purchase'){result=game.undergroundPurchase(f.item,f.wallet);path='/market';}
+    else if(action==='intel'){result=game.undergroundBuyIntel(f.item,f.wallet);path='/market';}
     else return {goto:host};
     if(result.ok)game.save();
-    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(action==='purchase'?'Licence installed.':action==='join'?'Welcome to Relay.':'Posted.'))};
+    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.'))};
   }
 });
