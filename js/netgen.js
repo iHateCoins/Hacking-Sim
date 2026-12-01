@@ -12,6 +12,7 @@ import { dir, file, put, mkdirp, getNode } from './fs.js';
 import { fakeHash, RNG } from './rng.js';
 import { makePassword, roleLabel } from './sim.js';
 import * as D from './data.js';
+import { ensureNpcEnvironment } from './npc-devices.js';
 
 export const BIN = ['ls','cd','cat','rm','mv','cp','mkdir','touch','pwd','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','get','arp'];
 
@@ -164,6 +165,7 @@ export function addOrgNetwork(world, sim, org, seed) {
   const used = new Set(Object.keys(world.nets));
   const r = new RNG(`found:${seed}:${org.id}`);
   const net = orgNet(sim, r, org, used);
+  for(const m of net.machines)ensureNpcEnvironment(seed,net,m,sim.people[m.personId]);
   world.nets[net.ip] = net;
   if (net.domain) world.domains[net.domain] = net.ip;
   return net;

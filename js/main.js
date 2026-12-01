@@ -3,7 +3,8 @@ import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
-import { makeApps, GLYPHS } from './apps.js';
+import { makeApps, makeExplorer, GLYPHS } from './apps.js';
+import { downloadSessionFile, sessionLive } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
 import { hashStr } from './rng.js';
 
@@ -39,7 +40,24 @@ const os = {
     g.checkJobs(); saveCurrent();
     return lines;
   },
-  openFile(path) { const win = wm.open('notepad'); win.app.load(path); },
+  openFile(path,s) { const win=wm.open('notepad');win.app.load(path,s); },
+  openExplorer(s){
+    if(!sessionLive(g,s))return;
+    if(s.local){wm.open('files');return;}
+    const existing=Object.values(wm.wins).find(w=>w.open&&w.app.resourceKind==='files'&&w.app.session===s);
+    if(existing){wm.open(existing.app.id);return;}
+    const id='explorer'+(++seq);wm.define(makeExplorer(os,id,s));wm.open(id);
+  },
+  async downloadFile(s,path){
+    const entry=terminals.find(t=>t.open&&t.shell?.sessions.includes(s));
+    if(!entry||entry.term.busy)return {err:'Originating terminal is unavailable or busy.'};
+    entry.term.setBusy(true);
+    try{
+      const r=await downloadSessionFile(g,s,path,(l,w,k)=>progressTask(entry,l,w,k));
+      if(r.ok){g.checkJobs();saveCurrent();}
+      return r;
+    }finally{entry.term.setBusy(false);refresh();}
+  },
   browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
 };
 for (const app of makeApps(os)) wm.register(app);
@@ -185,6 +203,9 @@ function status() {
   const caseWindow=wm.wins.justice;
   if(caseWindow?.open&&!caseWindow.min)caseWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
+  for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.id==='notepad')){
+    if(w.app.session&&!sessionLive(g,w.app.session)||w.app.doc&&!sessionLive(g,w.app.doc.s))w.app.refresh();
+  }
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
     t.term.setPrompt(t.shell.prompt());
@@ -204,6 +225,7 @@ function makeCtx(entry) {
     clear: () => entry.term.clear(),
     history: entry.term.history,
     openApp: id => wm.open(id),
+    openExplorer: s=>os.openExplorer(s),
     openTerminal: () => createTerminal(),
     browse: url => os.browse(url),
     restart: () => location.reload(),
@@ -307,7 +329,7 @@ async function saveCurrent() {
 }
 function enterDesktop(game, fresh) {
   g = game; mode = 'play';
-  g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.id.startsWith('term')?'terminal':w.app.id}));
+  g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
   const entry = createTerminal(); hook(entry);

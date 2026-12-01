@@ -5,6 +5,7 @@
 
 import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
+import { downloadSessionFile } from './file-access.js';
 import * as D from './data.js';
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -130,6 +131,8 @@ export const COMMANDS = {
       ctx.out('Ordinary contracts can be abandoned for free. Maximum heat disconnects sessions; documented incidents can lead to a recoverable Case Desk review.','dim');
     },
   },
+
+  explorer: {group:'files',usage:'explorer',file:true,help:'Open a File Explorer pinned to this virtual session.',run(ctx){if(!ctx.openExplorer)return ctx.out('File Explorer requires the desktop interface.','err');ctx.openExplorer(ctx.sh.sess);}},
 
   clear: { group: 'system', usage: 'clear', file: true, help: 'Clears the screen.', run(ctx) { ctx.clear(); } },
 
@@ -522,15 +525,8 @@ export const COMMANDS = {
       const r = readable(ctx, p);
       if (!r) return;
       if (r.n.t !== 'f') return ctx.out('only files can be downloaded', 'err');
-      if (!await ctx.progress('transferring', 1 + r.n.c.length / 400, 'net')) return;
-      const hm = g.homeNet.machines[1];
-      const dl = `/home/${g.p.user}/Downloads`;
-      if (!getNode(hm.fs, dl)) mkdirp(hm.fs, dl, g.p.user, false);
-      let name = parentOf(r.abs)[1], i = 1;
-      while (getNode(hm.fs, `${dl}/${name}`)) name = `${parentOf(r.abs)[1]}.${i++}`;
-      put(hm.fs, `${dl}/${name}`, mkfile(r.n.c, g.p.user, false));
-      g.log(ctx.sh.sess.m, `file transfer: ${r.abs} sent to ${g.p.ip}`);
-      ctx.out(`Saved to ~/Downloads/${name}`, 'ok');
+      const result=await downloadSessionFile(g,ctx.sh.sess,r.abs,ctx.progress);
+      ctx.out(result.err||result.message,result.err?'err':'ok');
     },
   },
 

@@ -26,6 +26,7 @@ import { justiceMethods } from './justice.js';
 import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
+import { initNpcEnvironments } from './npc-devices.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -68,6 +69,7 @@ export class Game {
     this.initLiving();
     this.initRig();
     this.initResources();
+    initNpcEnvironments(this.world,this.s.seed);
     this.syncHomeFirewall();
   }
 
