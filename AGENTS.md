@@ -1,0 +1,84 @@
+# AGENTS.md — Greyline development guide
+
+## Project and design direction
+
+Greyline is a single-player, browser-based, fictional hacking simulation inspired by Grey Hack, with emergent world simulation in the spirit of RimWorld. The player operates inside GreyOS, a simulated desktop and internet. The goal is a believable, interconnected world that supports many hours of play, not simply a sequence of hacking contracts or a number-go-up economy.
+
+- Make opportunities emerge from actual NPC circumstances, relationships, businesses, finances and events.
+- Long-term progression should expand capabilities, information, contacts and meaningful choices while increasing exposure, responsibilities and risks. Wealth should be useful and worth protecting, not the sole measure of progress.
+- Preserve economic diversity: struggling residents, ordinary earners, successful owners, business failures and occasional exceptional wealth. Prefer natural feedback loops and genuine expenses over hard wealth caps or arbitrary balance resets.
+- All hacking, credentials, networks, exploits, financial activity and underground services are fictional in-memory game mechanics. Never connect them to real targets, real financial systems, real cryptocurrency networks or actual attack tools. Development tools may access the local project and its Git repository.
+
+## Scope and working agreement
+
+The project owner sets priorities. Implement the requested task or milestone, not the entire roadmap.
+
+- Player-owned businesses are explicitly out of scope for now. NPC-owned businesses remain part of the simulation.
+- Expanded tutorial/onboarding is deferred until primary gameplay is mature.
+- Do not undertake major unrelated refactors, add dependencies, change frameworks or expand testing infrastructure without approval.
+- Keep the existing regression suite; run relevant checks where practical. Do not spend disproportionate time or tokens building new test systems. A targeted economic simulation is often more useful for economy changes.
+- Preserve existing saves whenever feasible. Do not bump the save version, silently erase worlds, or reset player/NPC balances merely to make implementation easier.
+- Avoid repeatedly reading or rewriting the entire repository. Start with the relevant modules and their callers; inspect adjacent systems when needed to preserve invariants.
+- Keep changes small, coherent and reviewable. If a design decision is not specified, choose a conservative implementation and report the assumption. Ask before expanding the task substantially.
+- GitHub is the shared source of truth. Inspect status and the current branch/head before editing, preserve unrelated local changes, and avoid destructive Git operations or force-pushing. Commit focused changes with descriptive messages; push only as authorized by the owner/workflow.
+
+## Architecture and conventions
+
+Vanilla JavaScript ES modules, HTML and CSS. No build step, runtime package dependencies or backend. Keep GitHub Pages deployment working. Serve locally with `python -m http.server 8000` (ES modules require HTTP); do not open index.html via file://.
+
+| Module | Responsibility |
+| --- | --- |
+| `js/data.js`, `rng.js` | World/configuration tables and seeded random generation |
+| `js/sim.js` | People, organizations, households, employment, relationships and bank allocation |
+| `js/world.js`, `netgen.js`, `fs.js` | World assembly, simulated networks, machines and virtual filesystems |
+| `js/game.js` | Authoritative game state, subsystem initialization, save/load, game clock integration |
+| `js/economy.js`, `finance.js` | Money flows, economic tuning, ledger, banking, loans and central bank |
+| `js/commerce.js`, `npc.js`, `society.js`, `lifecycle.js` | Commerce, NPC decisions/mail, employment and business lifecycle |
+| `js/crypto.js` | NullCoin market, wallets, exchange, transfers and crypto escrow |
+| `js/contracts.js`, `security.js` | Emergent contracts and reactive administrators |
+| `js/clock.js`, `news.js` | Simulated time and event-derived newspaper |
+| `js/web.js` | Fictional browser site registry and handlers |
+| `js/shell.js`, `commands.js`, `terminal.js` | Independent terminal sessions, simulated commands, terminal UI |
+| `js/apps.js`, `wm.js`, `map.js`, `main.js` | Desktop apps, window manager, map, login/start menu and UI wiring |
+| `index.html`, `css/style.css` | GreyOS presentation |
+
+Subsystem methods are mixed onto Game.prototype. Follow existing patterns instead of introducing competing state stores. Add web sites through the existing registerSite registry, commands through COMMANDS, and desktop apps through makeApps. Keep the dark, understated GreyOS desktop aesthetic and mobile layout usable.
+
+Use persistent IDs and seeded RNG for procedural world behavior. Keep histories and generated content bounded. Distinguish simulated time (normally 1 game minute per real second) from real-time terminal delays/trace. `#dev` accelerates world time and supplies testing cash; do not let developer conveniences leak into ordinary gameplay.
+
+## Simulation invariants
+
+- The society is generated before networks. NPC employment, organization membership, bank references, credentials, domains, simulated files and networks must remain coherent when the world changes.
+- Reuse employment and lifecycle helpers, maintain valid references and monotonic IDs. Cancel/refund contracts invalidated by disappearing targets and keep the board usable. Avoid dangling network/session references.
+- Financial balances have one authoritative backing field. Use the existing `tx()` ledger primitive for fiat flows and appropriate crypto methods for coin flows. Validate amounts, ownership/authorization, available funds and reserve constraints at transaction boundaries. Do not duplicate balances or count loan proceeds as profit.
+- Fund and refund escrow in the contract's actual currency. Rewards denominated in NUL are fixed at posting, not re-pegged to fiat.
+- Public sites should expose public information; private information requires simulated authorization. Do not expose private state through unrelated UI shortcuts.
+- Newspaper stories should describe actual simulated events. Distinguish median, mean and concentration; do not hide economic problems by changing reported statistics.
+
+## Current balancing decisions (preserve unless asked to retune)
+
+- NPC opening balance formula was corrected by a factor of ten; opening savings come from existing cash rather than newly created money. Expenses include fictional progressive income taxes, ordinary living costs and frugality-influenced major purchases. Discretionary purchases protect a six-month living expense buffer; future raises are bounded by occupational pay bands. Owner distributions are taxed.
+- Three 20-year economic runs showed median combined checking/savings leveling near $25k–$30k rather than compounding indefinitely. This is a useful baseline, not a hardcoded target or guarantee for every seed.
+- One bank per 300 NPCs or fraction thereof, minimum one at normal world sizes. Random additional banks are excluded; legacy excess banks consolidate on load, retaining the player's bank and preserving existing accounts and loans. Dynamic population growth/creation of additional banks is future work.
+- Banking has a fictional benchmark (initial 4.5%, range 2–8%, review every 90 game days), reserve-aware lending/dividends, investment and regional service income, savings interest and collateral-limited central bank borrowing. Borrowing and emergency recapitalization are separate from profit. See BANKING in finance.js for authoritative tuning.
+- Current NPC consumer loan demand is relatively low; purpose-driven loans for major purchases may be explored later. Do not introduce them without a requested task.
+- One fictional cryptocurrency: NullCoin (NUL), starting at $10. Exchange fees: 10% fiat-to-NUL and 10% NUL-to-fiat; wallet transfers: 2.5%. Direct merchant purchases should have no additional buyer fee when implemented as a separate purchase type, not a generic transfer loophole. Ordinary bank transfers have no fee.
+- NUL ordinary daily movement is approximately ±2%; occasional 5–15% swings and rare 25–60% crashes. No guaranteed appreciation, leverage or shorting. Keep liquidity/slippage and operational uses; do not turn day trading into the dominant income strategy. Use integer base units and existing wallet/escrow infrastructure. Future provenance and wallet defense are abstract simulated mechanics, not real-world evasion techniques.
+
+## Save and session handling
+
+The current save schema is version 3. The legacy localStorage key `greyline.save.v1` is a selectable profile; new profiles use independent `greyline.slot.*` keys. Do not treat the old README single-save description as current. Preserve per-profile save isolation, deletion confirmation and failure handling. The Start menu saves before logout, returns to the profile screen, and stops game-time advancement while logged out. The legacy terminal newgame command deletes only the current profile after confirmation. Never accidentally recreate a deleted profile through autosave or a pending command. Profiles are local to a browser, not cloud accounts.
+
+## Roadmap (direction, not authorization to implement)
+
+Completed foundations: core hacking, society, economy, modular architecture, Living Internet, banking, NPC decisions and correspondence, commerce/competition, cryptocurrency and local save profiles.
+
+Next planned milestone: **The Underground** — persistent fictional hacker identities, simulated forums, crypto-exclusive software/information markets, individual reputation, competing NPC contractors, contacts and invitations. Build on existing world, browser, wallet and contract modules. Scope the specific implementation with the owner.
+
+Later candidates: player network and defense; advanced computing and simulated mining; reputation and factions; advanced contracts; crime and consequences; world expansion; tutorial and polish last. These are proposed directions, not a mandate to implement them now.
+
+## Verification and handoff
+
+Use the smallest relevant verification for the task. The existing suite is `tests/regression.mjs` (see tests/run.sh and README for the supported invocation). For economic changes, use multiple fresh seeded worlds and compare distributions, cash/reserves, liabilities, loan activity, business counts and negative balances across short and long runs. Distinguish direct economic stepping from full clock/browser playtests. For save/UI changes, check both new and legacy profiles and isolated save/delete/logout behavior where possible.
+
+At the end, report what changed, key files, what was actually verified, remaining risks or limitations, and commit status. Never claim a test, push, deployment or browser check that did not happen. Update README when a task materially changes documented behavior. Source code and explicit owner instructions take precedence over stale descriptions in this guide or README.
