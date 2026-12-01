@@ -203,6 +203,7 @@ export class Game {
   tick(dt) {
     this.advanceClock(dt); // world time (scaled); runs the daily/scheduled sim
     if (this.s.busted) return;
+    this.defenseTick(dt); // active-play response windows, not accelerated world time
     for (const sh of this.shells) sh.tick(dt); // trace: real-time, unscaled
     const now = this.s.clock.min;
     for (const r of this.s.reviews.slice()) {

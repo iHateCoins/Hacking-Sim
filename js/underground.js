@@ -1,5 +1,5 @@
 // Fictional, in-memory NPC hacker community. No real networking.
-// Player-targeted operations intentionally disabled until player defense ships.
+// Player-directed operations use the staged defensive subsystem.
 import { RNG } from './rng.js';
 import * as D from './data.js';
 import { DAY } from './clock.js';
@@ -7,7 +7,7 @@ import { DAY } from './clock.js';
 export const UNDERGROUND = {
   host: 'relay.hidden', population: 6, tiers: [0,0,1,1,2,3],
   graceDays: 7, playerCooldown: [3,7], actorCooldown: [7,21],
-  maxPlayerOperations: 1, playerAttacks: false,
+  maxPlayerOperations: 1, playerAttacks: true,
   forumCap: 60, operationCap: 40, competitionDays: 7, jobAgeDays: 3,
   activity: [['research',25],['contracts',20],['trade',15],['forum',15],['upgrade',10],['recon',10],['operation',5]],
   researchPerTier: [36,85,200], upgradeCost: [1800,6200,22000], minUpgradeReserve: 1500,
@@ -164,7 +164,7 @@ export const undergroundMethods = {
     while(this.s.jobs.open.length<4){if(!this.genJob())break;}
     return true;
   },
-  undergroundTarget(h,r){
+  undergroundTarget(h,r,includePlayer=false,day=Math.floor(this.s.clock.min/DAY)){
     const u=this.s.underground,sim=this.world.sim;
     const targets=[];
     for(const other of Object.values(u.actors)){
@@ -179,15 +179,17 @@ export const undergroundMethods = {
       if(!net)continue;
       targets.push({net,alias:null,score:targetPreference(this.hackerCapability(h),1+net.sec*1.6)*(0.5+Math.min(1,Math.max(0,org.cash||0)/60000))});
     }
-    // Player is deliberately not in the candidate pool in this release.
     const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2).map(t=>({...t,score:t.score*(1-(1-h.risk)*0.09*t.net.sec)}));
+    const playerScore=includePlayer?this.defenseTargetScore(h,day):0;
+    if(playerScore>0)viable.push({net:this.homeNet,alias:u.player.alias||null,score:playerScore});
     let x=r.next()*viable.reduce((s,t)=>s+t.score,0);
     for(const t of viable){x-=t.score;if(x<=0)return t;}
     return null;
   },
   undergroundOperation(h,day,r){
     const u=this.s.underground;if(day<h.nextOperationDay)return;
-    const t=this.undergroundTarget(h,r);if(!t)return;
+    const t=this.undergroundTarget(h,r,true,day);if(!t)return;
+    if(t.net.player){this.defenseStartOperation(h,day,r);return;}
     h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
     // Abstract fictional probes: defensive security and an actually feasible
     // simulated service constrain outcomes. No player asset mutations.

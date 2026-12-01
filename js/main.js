@@ -158,6 +158,8 @@ function status() {
   const ud=g.defenseUnread(),di=document.querySelector('.icon[data-app="defense"]');
   if(di)di.dataset.badge=ud||'';
   wm.setBadge('defense',ud||'');
+  const securityWindow=wm.wins.defense;
+  if(securityWindow?.open&&!securityWindow.min)securityWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;

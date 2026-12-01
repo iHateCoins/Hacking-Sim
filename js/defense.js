@@ -5,9 +5,12 @@ import * as D from './data.js';
 import { baseFS } from './netgen.js';
 import { getNode, put, file, clone } from './fs.js';
 import { DAY } from './clock.js';
+import { reqMet } from './world.js';
+import { UNDERGROUND, targetPreference } from './underground.js';
 
 export const DEFENSE = {
   maxServers: 4, eventCap: 40, backupBytes: 64000,
+  reconSeconds: 120, intrusionSeconds: 120, incidentCap: 30,
   serverTypes: {
     mini: { name:'Home server', price:1200, capacity:1 },
     workstation: { name:'Compute server', price:3800, capacity:3 }
@@ -16,9 +19,16 @@ export const DEFENSE = {
 const latest = () => D.LIB_VERSIONS.at(-1);
 export const defenseMethods = {
   initDefense() {
-    if(this.s.defense)return;
+    if(this.s.defense){
+      const d=this.s.defense;
+      d.autoContain ??= false; d.operation ??= null; d.incidents ??= [];
+      d.nextTargetDay ??= Math.floor(this.s.clock.min/DAY)+UNDERGROUND.graceDays;
+      d.stats ??= {attempts:0,blocked:0,compromises:0};
+      this.syncHomeFirewall();
+      return;
+    }
     const now=this.s.clock.min;
-    const s=this.s.defense={firewall:true,monitor:true,autoPatch:false,isolated:false,devices:{},rules:{},events:[],seq:1,credentialSeq:0,backup:null,lastPatchDay:Math.floor(now/DAY),installedDay:Math.floor(now/DAY)};
+    const s=this.s.defense={firewall:true,monitor:true,autoPatch:false,isolated:false,devices:{},rules:{},events:[],seq:1,credentialSeq:0,backup:null,lastPatchDay:Math.floor(now/DAY),installedDay:Math.floor(now/DAY),autoContain:false,operation:null,incidents:[],nextTargetDay:Math.floor(now/DAY)+UNDERGROUND.graceDays,stats:{attempts:0,blocked:0,compromises:0}};
     for(const m of this.homeNet.machines){
       s.devices[m.lan]={kind:m.isRouter?'router':m.lan===this.homeNet.machines[1].lan?'desktop':'mini',added:now,weak:m.users.some(u=>m.pw[u]==='toor')};
       // Preserve existing service definitions but start with no public rules.
@@ -52,12 +62,13 @@ export const defenseMethods = {
   },
   defenseSet(key,value){
     const d=this.s.defense;
-    if(!['firewall','monitor','autoPatch','isolated'].includes(key)||typeof value!=='boolean')return {err:'Unknown setting.'};
+    if(!['firewall','monitor','autoPatch','isolated','autoContain'].includes(key)||typeof value!=='boolean')return {err:'Unknown setting.'};
     if(d[key]===value)return {ok:true};
     d[key]=value;
     if(key==='autoPatch'&&value)this.defensePatch();
     this.syncHomeFirewall();
-    this.defenseLog('info',({firewall:'Firewall',monitor:'Monitoring',autoPatch:'Automatic updates',isolated:'Inbound isolation'})[key]+(value?' enabled.':' disabled.'));
+    this.defenseLog('info',({firewall:'Firewall',monitor:'Monitoring',autoPatch:'Automatic updates',isolated:'Inbound isolation',autoContain:'Automatic containment'})[key]+(value?' enabled.':' disabled.'));
+    this.defenseRecheck();
     return {ok:true};
   },
   defenseService(lan,name,enabled){
@@ -73,6 +84,7 @@ export const defenseMethods = {
     }
     this.syncHomeFirewall();
     this.defenseLog('info',m.host+': '+name+(enabled?' started.':' stopped.'));
+    this.defenseRecheck();
     return {ok:true};
   },
   defenseRule(lan,port,enabled){
@@ -84,6 +96,7 @@ export const defenseMethods = {
     else if(d.rules[port]===lan)delete d.rules[port];
     this.syncHomeFirewall();
     this.defenseLog('info','Public rule '+port+(enabled?' opened for '+m.host+'.':' removed.'));
+    this.defenseRecheck();
     return {ok:true};
   },
   defensePatch(){
@@ -97,6 +110,7 @@ export const defenseMethods = {
     }
     this.s.defense.lastPatchDay=Math.floor(this.s.clock.min/DAY);
     this.defenseLog('info',count?count+' local libraries updated.':'All local libraries are current.');
+    this.defenseRecheck();
     return {ok:true,count};
   },
   defenseRotate(lan){
@@ -110,6 +124,7 @@ export const defenseMethods = {
     const n=getNode(m.fs,'/etc/passwd');if(n)n.c=m.users.map(u=>u+':'+fakeHash(m.pw[u])).join('\n');
     d.devices[lan].weak=false;
     this.defenseLog('info','Local credentials rotated for '+m.host+'.');
+    this.defenseRecheck();
     return {ok:true};
   },
   defenseBuyServer(kind){
@@ -172,6 +187,120 @@ export const defenseMethods = {
       merge(n,b.node);
     }
     this.defenseLog('info','Backup restore: '+count+' missing entries recovered.');return {ok:true,count};
+  },
+  // Rival operations are abstract game events, never real network activity.
+  // A known, reachable fictional weakness is required at every stage.
+  defenseWeaknesses(h){
+    const out=[];
+    for(const x of this.defenseAudit().exposed){
+      const m=this.homeDevice(x.lan),svc=m?.services.find(s=>s.port===x.port);
+      if(!m||!svc)continue;
+      if(svc.name==='ssh'&&x.weak)out.push({lan:x.lan,port:x.port,method:'credentials',version:svc.ver});
+      // Rivals know older simulated releases only; current versions block
+      // these known methods outright, regardless of rival tier.
+      if(svc.ver!==latest()&&D.LIB_VERSIONS.indexOf(svc.ver)>=0&&this.vulns(svc.lib,svc.ver).some(v=>v.level!=='guest'&&v.reqs.every(q=>reqMet(q,this.homeNet,m))))out.push({lan:x.lan,port:x.port,method:'software',version:svc.ver});
+    }
+    return out;
+  },
+  defenseTargetScore(h,day){
+    const d=this.s.defense,u=this.s.underground;
+    if(!UNDERGROUND.playerAttacks||!d||this.s.busted||d.operation||day<d.nextTargetDay||day<d.installedDay+UNDERGROUND.graceDays||day<u.createdDay+UNDERGROUND.graceDays||day<h.nextOperationDay)return 0;
+    const gaps=this.defenseWeaknesses(h);
+    if(!gaps.length)return 0;
+    const capability=this.playerCapability(),pref=targetPreference(this.hackerCapability(h),capability);
+    // Small player weight compared with dozens of alternative targets.
+    // Wealth is bounded in this score; it cannot overwhelm target preference.
+    const value=0.7+Math.min(0.6,Math.max(0,this.p.money+this.p.savings)/50000);
+    return pref*value*(0.7+0.3*h.risk);
+  },
+  defenseStartOperation(h,day,r){
+    if(!this.defenseTargetScore(h,day))return false;
+    const d=this.s.defense,weak=r.pick(this.defenseWeaknesses(h));
+    d.operation={id:d.seq++,actor:h.id,day,stage:'recon',remaining:DEFENSE.reconSeconds,detected:!!d.monitor,...weak};
+    d.stats.attempts++;
+    d.nextTargetDay=day+r.int(...UNDERGROUND.playerCooldown);
+    h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
+    if(d.monitor)this.defenseAlert('notice','Unusual inbound activity at '+this.homeDevice(weak.lan).host+'. Open Network & Security to investigate.');
+    this.defenseRecheck();
+    return true;
+  },
+  defenseAlert(level,message){
+    this.defenseLog(level,message);
+    this.mail('GreyOS Security',level==='critical'?'Security incident':'Network security alert',message);
+    this.onMessage('SECURITY: '+message,level==='critical'?'err':'warn');
+  },
+  defenseStillWeak(op){
+    const h=this.s.underground.actors[op.actor];
+    return !!h&&this.defenseWeaknesses(h).some(x=>x.lan===op.lan&&x.port===op.port&&x.method===op.method&&x.version===op.version);
+  },
+  defenseFinish(outcome,detail){
+    const d=this.s.defense,op=d.operation;if(!op)return;
+    const h=this.s.underground.actors[op.actor],day=Math.floor(this.s.clock.min/DAY);
+    const r=new RNG('contain-cooldown:'+this.s.seed+':'+op.id);
+    d.operation=null;
+    d.nextTargetDay=Math.max(d.nextTargetDay,day+r.int(...UNDERGROUND.playerCooldown));
+    if(outcome==='compromised'){d.stats.compromises++;if(h){h.successes++;h.reputation=Math.min(100,h.reputation+1);}}
+    else d.stats.blocked++;
+    d.incidents.unshift({id:op.id,t:this.s.clock.min,day:op.day,outcome,detail,detected:op.detected||outcome==='compromised'});
+    if(d.incidents.length>DEFENSE.incidentCap)d.incidents.length=DEFENSE.incidentCap;
+    const u=this.s.underground;
+    u.operations.unshift({day:op.day,actor:op.actor,target:this.p.ip,targetAlias:u.player.alias||null,success:outcome==='compromised',noticed:op.detected||outcome==='compromised'});
+    if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;
+    if(outcome==='compromised')this.defenseAlert('critical',detail);
+    else if(op.detected||d.monitor)this.defenseAlert('notice','Inbound operation stopped. '+detail);
+  },
+  defenseRecheck(){
+    const d=this.s.defense,op=d?.operation;if(!op)return;
+    if(!this.defenseStillWeak(op)){this.defenseFinish('blocked','The original weakness is no longer reachable.');return;}
+    if(d.monitor&&!op.detected){op.detected=true;this.defenseAlert('notice','Monitoring detected suspicious inbound activity.');}
+    if(d.monitor&&d.autoContain&&op.detected){
+      // Isolate only the affected service; leave other forwards and local
+      // sessions working. Stop the service if firewall is disabled as well.
+      const m=this.homeDevice(op.lan),svc=m.services.find(s=>s.port===op.port);
+      if(d.rules[op.port]===op.lan)delete d.rules[op.port];
+      if(!d.firewall)m.services=m.services.filter(s=>s!==svc);
+      this.syncHomeFirewall();
+      this.defenseFinish('blocked','Automatic containment closed the affected public service.');
+    }
+  },
+  defenseContain(){
+    const d=this.s.defense;
+    if(!d.operation||!d.operation.detected)return {err:'No detected operation to contain.'};
+    d.isolated=true;this.syncHomeFirewall();this.defenseRecheck();
+    return {ok:true,message:'Inbound access isolated; operation stopped.'};
+  },
+  defenseResolve(){
+    const d=this.s.defense,op=d.operation;if(!op)return;
+    if(!this.defenseStillWeak(op)){this.defenseFinish('blocked','The affected service is no longer vulnerable.');return;}
+    const h=this.s.underground.actors[op.actor],m=this.homeDevice(op.lan);
+    const r=new RNG('intrusion-outcome:'+this.s.seed+':'+op.id);
+    const gap=this.hackerCapability(h)-this.playerCapability();
+    // A weaker rival can succeed only through the identified weakness.
+    const chance=Math.max(.12,Math.min(.65,.35+gap*.035+(op.method==='credentials'?.12:0)));
+    if(!r.chance(chance)){this.defenseFinish('failed','The rival abandoned the attempt without compromise.');return;}
+    // Bounded, recoverable consequences tied to the compromised device.
+    // No arbitrary bank/wallet debit, no permanent hardware loss.
+    const service=m.services.find(s=>s.port===op.port);
+    const result=service.name.toUpperCase()+' on '+m.host+' was disrupted. The service has been stopped; restart it privately after hardening.';
+    m.services=m.services.filter(s=>s!==service);
+    if(d.rules[op.port]===op.lan)delete d.rules[op.port];
+    this.syncHomeFirewall();
+    d.devices[m.lan].lastIncident=this.s.clock.min;
+    this.defenseFinish('compromised',result);
+  },
+  defenseTick(dt){
+    const d=this.s.defense;if(!d?.operation||this.s.busted)return;
+    this.defenseRecheck();
+    const op=d.operation;if(!op)return;
+    // Real active-play seconds, independent of simulation acceleration.
+    // Cap suspended-tab catchup so a player gets a genuine response window.
+    op.remaining-=Math.max(0,Math.min(1,dt));
+    if(op.remaining>0)return;
+    if(op.stage==='recon'){
+      op.stage='intrusion';op.remaining=DEFENSE.intrusionSeconds;
+      if(d.monitor){op.detected=true;this.defenseAlert('notice','Attempted intrusion at '+this.homeDevice(op.lan).host+'. Contain the service or correct its weakness.');}
+      this.defenseRecheck();
+    }else this.defenseResolve();
   },
   defenseStep(){
     const d=this.s.defense,day=Math.floor(this.s.clock.min/DAY);

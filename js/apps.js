@@ -520,12 +520,18 @@ export function makeApps(os) {
       summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
       summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
       summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
-      summary.append(el('div','desc','Rival attacks are disabled in this build. Use the security exercise to practice.'));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
       const quick=el('div','actions');
       quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
       summary.append(quick);this.list.append(summary);
       const settings=el('div','card');settings.append(el('div','card-title','Protection'));
-      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Records security exercise notifications; live rival monitoring follows in the next release.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
         const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
       }
       settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
@@ -561,6 +567,13 @@ export function makeApps(os) {
       const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
       for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
       this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
     }
   };
 
