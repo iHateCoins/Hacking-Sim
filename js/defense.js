@@ -10,7 +10,7 @@ import { UNDERGROUND, targetPreference } from './underground.js';
 
 export const DEFENSE = {
   maxServers: 4, eventCap: 40, backupBytes: 64000,
-  reconSeconds: 120, intrusionSeconds: 120, incidentCap: 30,
+  reconSeconds: 120, intrusionSeconds: 120, incidentCap: 30, exposedTargetWeight: 6,
   serverTypes: {
     mini: { name:'Home server', price:1200, capacity:1 },
     workstation: { name:'Compute server', price:3800, capacity:3 }
@@ -24,11 +24,12 @@ export const defenseMethods = {
       d.autoContain ??= false; d.operation ??= null; d.incidents ??= [];
       d.nextTargetDay ??= Math.floor(this.s.clock.min/DAY)+UNDERGROUND.graceDays;
       d.stats ??= {attempts:0,blocked:0,compromises:0};
+      d.quarantine ??= {};
       this.syncHomeFirewall();
       return;
     }
     const now=this.s.clock.min;
-    const s=this.s.defense={firewall:true,monitor:true,autoPatch:false,isolated:false,devices:{},rules:{},events:[],seq:1,credentialSeq:0,backup:null,lastPatchDay:Math.floor(now/DAY),installedDay:Math.floor(now/DAY),autoContain:false,operation:null,incidents:[],nextTargetDay:Math.floor(now/DAY)+UNDERGROUND.graceDays,stats:{attempts:0,blocked:0,compromises:0}};
+    const s=this.s.defense={firewall:true,monitor:true,autoPatch:false,isolated:false,devices:{},rules:{},events:[],seq:1,credentialSeq:0,backup:null,lastPatchDay:Math.floor(now/DAY),installedDay:Math.floor(now/DAY),autoContain:false,operation:null,incidents:[],quarantine:{},nextTargetDay:Math.floor(now/DAY)+UNDERGROUND.graceDays,stats:{attempts:0,blocked:0,compromises:0}};
     for(const m of this.homeNet.machines){
       s.devices[m.lan]={kind:m.isRouter?'router':m.lan===this.homeNet.machines[1].lan?'desktop':'mini',added:now,weak:m.users.some(u=>m.pw[u]==='toor')};
       // Preserve existing service definitions but start with no public rules.
@@ -75,6 +76,8 @@ export const defenseMethods = {
     const m=this.homeDevice(lan),spec=D.SERVICES[name];
     if(!m||m.isRouter||!Object.prototype.hasOwnProperty.call(D.SERVICES,name)||typeof enabled!=='boolean')return {err:'Unknown device or service.'};
     const existing=m.services.find(s=>s.name===name);
+    const quarantine=this.s.defense.quarantine[lan+':'+spec.port];
+    if(enabled&&quarantine)return {err:quarantine.method==='credentials'?'Rotate this device’s credentials before restarting the quarantined service.':'Patch all devices before restarting the quarantined service.'};
     if(enabled&&!existing){
       const svc={name,port:spec.port,lib:spec.lib,ver:latest()};
       m.services.push(svc);put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver));
@@ -108,6 +111,7 @@ export const defenseMethods = {
         l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()));count++;
       }
     }
+    for(const [key,q] of Object.entries(this.s.defense.quarantine))if(q.method==='software')delete this.s.defense.quarantine[key];
     this.s.defense.lastPatchDay=Math.floor(this.s.clock.min/DAY);
     this.defenseLog('info',count?count+' local libraries updated.':'All local libraries are current.');
     this.defenseRecheck();
@@ -123,6 +127,7 @@ export const defenseMethods = {
     }
     const n=getNode(m.fs,'/etc/passwd');if(n)n.c=m.users.map(u=>u+':'+fakeHash(m.pw[u])).join('\n');
     d.devices[lan].weak=false;
+    for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan&&q.method==='credentials')delete d.quarantine[key];
     this.defenseLog('info','Local credentials rotated for '+m.host+'.');
     this.defenseRecheck();
     return {ok:true};
@@ -208,10 +213,10 @@ export const defenseMethods = {
     const gaps=this.defenseWeaknesses(h);
     if(!gaps.length)return 0;
     const capability=this.playerCapability(),pref=targetPreference(this.hackerCapability(h),capability);
-    // Small player weight compared with dozens of alternative targets.
-    // Wealth is bounded in this score; it cannot overwhelm target preference.
+    // Vulnerable player devices are salient but still compete with dozens
+    // of alternate targets. Wealth cannot override capability preference.
     const value=0.7+Math.min(0.6,Math.max(0,this.p.money+this.p.savings)/50000);
-    return pref*value*(0.7+0.3*h.risk);
+    return pref*value*(0.7+0.3*h.risk)*DEFENSE.exposedTargetWeight;
   },
   defenseStartOperation(h,day,r){
     if(!this.defenseTargetScore(h,day))return false;
@@ -281,7 +286,8 @@ export const defenseMethods = {
     // Bounded, recoverable consequences tied to the compromised device.
     // No arbitrary bank/wallet debit, no permanent hardware loss.
     const service=m.services.find(s=>s.port===op.port);
-    const result=service.name.toUpperCase()+' on '+m.host+' was disrupted. The service has been stopped; restart it privately after hardening.';
+    const result=service.name.toUpperCase()+' on '+m.host+' was disrupted and quarantined. '+(op.method==='credentials'?'Rotate device credentials':'Patch local libraries')+' before restarting it privately.';
+    d.quarantine[op.lan+':'+op.port]={lan:op.lan,port:op.port,method:op.method};
     m.services=m.services.filter(s=>s!==service);
     if(d.rules[op.port]===op.lan)delete d.rules[op.port];
     this.syncHomeFirewall();
