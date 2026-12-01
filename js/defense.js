@@ -52,7 +52,7 @@ export const defenseMethods = {
     // No external inbound access unless a specific public rule is configured.
     // Disabling the firewall exposes every active service (one per port).
     const forward={};
-    if(!d.isolated){
+    if(!d.isolated&&this.livingWired()){
       for(const [port,lan] of Object.entries(d.rules)){
         const m=this.homeDevice(lan);
         if(m?.active&&m.services.some(s=>s.port===Number(port)))forward[port]=lan;
@@ -135,7 +135,7 @@ export const defenseMethods = {
   defenseBuyServer(kind){
     const spec=Object.prototype.hasOwnProperty.call(DEFENSE.serverTypes,kind)?DEFENSE.serverTypes[kind]:null,d=this.s.defense,net=this.homeNet;
     if(!spec)return {err:'Unknown server.'};
-    if(net.machines.length-2>=DEFENSE.maxServers)return {err:'Personal network device limit reached.'};
+    if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,studio:0,apartment:2,house:4,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
     if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
     let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
     const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latest()}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};

@@ -68,7 +68,7 @@ export const undergroundMethods = {
   },
   undergroundInvite(){
     const p=this.s.underground.player;
-    if(!p.invited && this.s.jobs.done>=1){p.invited=true;this.mail('nyx','A quieter corner of the net','You have earned a little trust. Open '+UNDERGROUND.host+' in the Browser. Choose an alias and keep your real identity private.');}
+    if(this.s.living?.housing==='legacy'&&!p.invited && this.s.jobs.done>=1){p.invited=true;this.mail('nyx','A quieter corner of the net','You have earned a little trust. Open '+UNDERGROUND.host+' in the Browser. Choose an alias and keep your real identity private.');}
   },
   undergroundJoin(alias){
     const u=this.s.underground,p=u.player;

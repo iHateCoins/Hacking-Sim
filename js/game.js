@@ -23,6 +23,8 @@ import { computeMethods } from './compute.js';
 import { factionMethods } from './factions.js';
 import { operationMethods } from './operations.js';
 import { justiceMethods } from './justice.js';
+import { livingMethods, streetStart } from './living.js';
+import { rigMethods } from './rig.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -61,6 +63,9 @@ export class Game {
     this.initFactions(); // persistent resident-backed collectives
     this.initOperations();
     this.initJustice();
+    this.initLiving();
+    this.initRig();
+    this.syncHomeFirewall();
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -69,6 +74,7 @@ export class Game {
     const state = {
       v: SAVE_VER, seed, world,
       player: { user, ip: home.ip, money: 250, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
+      living: streetStart(),
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: C.START_MIN, busted: false,
       clock: { min: C.START_MIN },
@@ -76,7 +82,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
-    g.mail('nyx', 'you made it', `Good. You're online.\n\nI'll keep it short. People pay for access, and I find the people. Type "jobs" to see what's open. Pick something easy first: a home network, or anything with security 1-2.\n\nAlways look before you touch: nmap, then scan. And clean the logs before you leave a box. Admins read them.\n\nIf you get lost, type "tutorial".\n\n- nyx`);
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Open Living & Network to find a nearby fictional access point. Complete the link puzzle to establish internet access.',user,false));
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }
@@ -147,19 +153,11 @@ export class Game {
 
   // ---- hardware ----
   spec(part) { return D.HARDWARE[part].tiers[this.p.hw[part]]; }
-  cpuMult() { return this.spec('cpu').mult * this.computeDesktopPenalty('cpu'); }
-  gpuMult() { return this.spec('gpu').mult * this.computeDesktopPenalty('gpu'); }
-  netMult() { return this.spec('net').mult; }
-  maxTerminals() { return this.spec('ram').terms; }
-  upgrade(part) {
-    const ladder = D.HARDWARE[part];
-    const next = ladder.tiers[this.p.hw[part] + 1];
-    if (!next) return { err: `${ladder.label} is already maxed out.` };
-    if (this.p.money < next.price) return { err: `Not enough money. ${next.name} costs $${next.price}.` };
-    this.spend(next.price, `Hardware: ${next.name}`);
-    this.p.hw[part]++;
-    return { ok: `Installed ${next.name}. Balance $${this.p.money}.`, next };
-  }
+  cpuMult() { return this.spec('cpu').mult * this.rigFactor('cpu') * this.computeDesktopPenalty('cpu'); }
+  gpuMult() { return this.spec('gpu').mult * this.rigFactor('gpu') * this.computeDesktopPenalty('gpu'); }
+  netMult() { return this.livingWired()?this.spec('net').mult:this.s.living?.link==='shared'?0.75:0.45; }
+  maxTerminals() { return Math.max(1,Math.floor(this.spec('ram').terms*this.rigFactor('ram'))); }
+  upgrade(part) { return {err:part==='net'?'Choose a wired subscription in Living & Network.':'Purchase and assemble individual components in Hardware.'}; }
 
   // ---- shells (terminals) ----
   makeShell(id) { const s = new Shell(this, id); this.shells.add(s); return s; }
@@ -260,6 +258,8 @@ export class Game {
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
     this.operationExpire();
+    this.livingTick();
+    this.rigTick();
     this.computeAdvance();
   }
 
@@ -309,6 +309,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods);
 
 export { parentOf };

@@ -25,7 +25,7 @@ export const rigMethods={
     this.rigApply();
   },
   rigAdd(model,c){const r=this.s.rig,id='part'+r.seq++,p={id,model,condition:condition(c)};r.parts[id]=p;return p;},
-  rigPart(id){return this.s.rig.parts[id]||null;},
+  rigPart(id){return Object.hasOwn(this.s.rig.parts,id)?this.s.rig.parts[id]:null;},
   rigInstalled(slot){return this.rigPart(this.s.rig.installed[slot]);},
   rigCheck(selection){
     if(!selection||typeof selection!=='object')return {ok:false,errors:['Select all components.']};
@@ -43,6 +43,7 @@ export const rigMethods={
     const r=this.s.rig;r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
   },
   rigUseLaptop(force=false){if(this.rigBusy()&&!force)return {err:'Stop the primary workload first.'};this.s.rig.active='laptop';this.s.rig.revision++;this.rigApply();return {ok:true};},
+  rigDisassemble(){if(this.s.rig.active!=='laptop')return {err:'Switch to laptop first.'};this.s.rig.installed={};this.s.rig.revision++;return {ok:true,message:'Desktop parts returned to loose inventory.'};},
   rigApply(){const r=this.s.rig;for(const s of ['cpu','gpu','ram'])this.p.hw[s]=r.active==='desktop'?(PARTS[this.rigInstalled(s)?.model]?.tier||0):0;this.homeNet.machines[1].host=r.active==='desktop'?'greybox':'grey-laptop';if(this.s.compute?.devices[this.homeNet.machines[1].lan])this.s.compute.devices[this.homeNet.machines[1].lan].condition=Math.round(this.rigFactor()*RIG.full);},
   rigFactor(slot){
     const r=this.s.rig;if(!r)return 1;if(r.active==='laptop')return condition(r.laptop)/RIG.full;
@@ -65,7 +66,7 @@ export const rigMethods={
     const rng=new RNG('rebyte:'+this.s.seed+':'+day),people=this.world.sim.order.filter(id=>this.world.sim.people[id]?.accChk),models=rng.shuffle(Object.values(PARTS)),out=[];
     // Always offer a selection of every category; additional listings vary.
     const picks=[...SLOTS.flatMap(s=>models.filter(m=>m.slot===s).slice(0,3)),...models.slice(0,10)];
-    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;if(r.sold.includes(id))continue;const c=rng.int(20,98)*100,seller=rng.pick(people);if(!seller)continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
+    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;const c=rng.int(20,98)*100,seller=rng.pick(people);if(!seller||r.sold.includes(id))continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
     return out;
   },
   rigBuy(used,id){

@@ -156,10 +156,7 @@ export const commerceMethods = {
   storeListings(org) {
     const out = [];
     if (org.kind === 'tech') {
-      for (const part of ['cpu', 'gpu', 'ram', 'net']) {
-        const next = D.HARDWARE[part].tiers[(this.p.hw[part] || 0) + 1];
-        if (next) out.push({ id: 'hw:' + part, name: next.name, sub: D.HARDWARE[part].label + ' upgrade', price: next.price, kind: 'hw' });
-      }
+      // Components are now purchased through the dedicated hardware markets.
       for (const it of D.SHOP_ITEMS) if (!this.hasItem(it.id)) out.push({ id: 'tool:' + it.id, name: it.name, sub: it.desc, price: it.price, kind: 'tool' });
     }
     for (const prod of (org.products || [])) out.push({ id: 'pr:' + prod.id, name: prod.name, sub: prod.cat, price: this.priceOf(org, prod), quality: prod.quality, kind: 'info' });
@@ -171,11 +168,11 @@ export const commerceMethods = {
     const L = this.storeListings(org).find(x => x.id === listingId);
     if (!L) return { err: 'No such item.' };
     if (L.kind === 'info') return { err: 'That is sold in person, not online.' };
+    if(!this.livingWorkReady())return {err:'Join Relay to access specialist tools.'};
     if (this.p.money < L.price) return { err: `Not enough money. ${L.name} costs $${L.price}.` };
     this.tx(this.p.accChk, org.accOp, L.price, `${L.kind === 'hw' ? 'Hardware' : 'Tool'}: ${L.name}`);
     this._recordSale(org, L.price, 0.7, 0.4);
-    if (L.kind === 'hw') { const part = L.id.slice(3); this.p.hw[part] = (this.p.hw[part] || 0) + 1; }
-    else { this.p.items.push(L.id.slice(5)); }
+    this.p.items.push(L.id.slice(5));
     return { ok: `Bought ${L.name} from ${org.name}. Balance $${this.p.money}.` };
   },
 };

@@ -29,6 +29,7 @@ export const computeMethods={
   computeReconcile(){
     const c=this.s.compute;
     for(const m of this.homeNet.machines)if(!m.isRouter&&!c.devices[m.lan])c.devices[m.lan]={condition:COMPUTE.maxCondition,run:null,repeat:false,cycles:0};
+    for(const d of Object.values(c.devices))d.condition=Math.max(COMPUTE.minCondition,d.condition);
   },
   computeCapacity(lan){
     const kind=this.s.defense.devices[lan]?.kind;
@@ -42,7 +43,7 @@ export const computeMethods={
     const d=this.s.compute.devices[lan],capacity=this.computeCapacity(lan);
     if(!d||!capacity||!MODES.includes(mode))return null;
     const power=Math.ceil(capacity*COMPUTE.powerPerUnit),cost=power+COMPUTE.connectivity;
-    const efficiency=.65+.35*d.condition/COMPUTE.maxCondition;
+    const efficiency=Math.max(.2,d.condition/COMPUTE.maxCondition);
     const miningUnits=Math.max(0,this.computeMiningUsed()-(d.run?.mode==='mining'?d.run.capacity:0)+(mode==='mining'?capacity:0));
     const difficulty=clamp(this.s.compute.regional*(1+miningUnits*.025),.65,2);
     return {capacity,power,cost,difficulty,efficiency,nul:COMPUTE.miningPerUnit*capacity*efficiency/difficulty,
@@ -55,6 +56,7 @@ export const computeMethods={
   },
   computeStart(lan,mode,at=this.s.clock.min){
     const c=this.s.compute,d=c.devices[lan],m=this.homeDevice(lan),q=this.computeQuote(lan,mode);
+    if(!this.livingWired()||(m===this.homeNet.machines[1]&&this.s.rig?.active!=='desktop'))return {err:'Personal wired internet and an assembled desktop or server are required.'};
     if(this.s.busted||!m||!m.active||!q||!d||d.run)return {err:'Device or workload unavailable.'};
     if(this.computeQuarantined(lan))return {err:'Remediate the security quarantine first.'};
     if(d.condition<COMPUTE.minCondition)return {err:'Service the hardware before running a workload.'};
@@ -89,12 +91,14 @@ export const computeMethods={
   computeRepairQuote(lan){
     const d=this.s.compute.devices[lan],kind=this.s.defense.devices[lan]?.kind;
     if(!d)return 0;
+    if(kind==='desktop'&&this.s.rig)return this.rigServiceQuote();
     const value=kind==='desktop'?1000+(this.p.hw.gpu||0)*1500:(DEFENSE.serverTypes[kind]?.price||1200);
     return d.condition>=COMPUTE.maxCondition?0:Math.ceil(value*COMPUTE.repairFraction*(1-d.condition/COMPUTE.maxCondition));
   },
   computeRepair(lan){
     const d=this.s.compute.devices[lan],cost=this.computeRepairQuote(lan);
     if(!d||d.run||!cost)return {err:'Stop the workload before servicing worn hardware.'};
+    if(lan===this.homeNet.machines[1].lan&&this.s.rig){const result=this.rigService();if(result.ok){this.s.compute.totals.maintenance+=result.cost;this.computeLog(lan,'Workstation serviced for $'+result.cost+'.');}return result;}
     if(this.p.money<cost)return {err:'Insufficient checking funds.'};
     const shop=Object.values(this.world.sim.orgs).find(o=>o.kind==='tech'&&o.accOp&&this.acct(o.accOp));
     this.tx(this.p.accChk,shop?shop.accOp:this.s.fin.extWorld,cost,'Compute hardware service');
@@ -124,7 +128,9 @@ export const computeMethods={
     if(!this.homeDevice(lan)?.active||this.computeQuarantined(lan)){
       this.computeLog(lan,'Cycle interrupted; no payout.','warn');return;
     }
-    d.condition=Math.max(0,d.condition-COMPUTE.wear);d.cycles++;c.totals.cycles++;
+    if(lan===this.homeNet.machines[1].lan&&this.s.rig)this.rigWear(COMPUTE.wear);
+    else d.condition=Math.max(COMPUTE.minCondition,d.condition-COMPUTE.wear);
+    d.cycles++;c.totals.cycles++;
     if(run.mode==='mining'){
       const nits=this._nits(COMPUTE.miningPerUnit*run.capacity*run.efficiency/run.difficulty*(.8+r.next()*.4));
       const w=this.wallet(this.s.crypto.player.exWallet);
