@@ -24,12 +24,12 @@ export const trafficMethods={
       direction:'out',kind});
   },
   trafficDownload(s,n){
-    if(!s||s.local||!this.livingOnline())return;
+    if(!s||s.local||(!s.net.player&&!this.livingOnline()))return;
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
-      direction:'in',bytes:nodeMetadata(n).size,kind:'Completed download'});
+      direction:s.net.player?'local':'in',bytes:nodeMetadata(n).size,kind:'Completed download'});
   },
   trafficUpload(s,n){
-    if(!s||s.local||!this.livingOnline())return;
+    if(!s||s.local||(!s.net.player&&!this.livingOnline()))return;
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
       direction:s.net.player?'local':'out',bytes:nodeMetadata(n).size,kind:'Completed upload'});
   },

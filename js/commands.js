@@ -493,8 +493,9 @@ export const COMMANDS = {
       if (!await ctx.progress('injecting', 1.6, 'cpu')) return;
       const v = g.vulns(t.lib, t.ver).find(x => x.addr.toLowerCase() === addr.toLowerCase() && x.key === key);
       if (!v) return ctx.out('Exploit failed: nothing to overflow at that address.', 'err');
-      t.m.active = g.isActive(t.net, t.m);
-      const failed = v.reqs.filter(q => !W.reqMet(q, t.net, t.m));
+      // Active-user conditions are a snapshot, not a device power-state change.
+      const targetState={...t.m,active:g.isActive(t.net,t.m)};
+      const failed = v.reqs.filter(q => !W.reqMet(q, t.net, targetState));
       if (failed.length) {
         ctx.out('Exploit failed: target conditions not met.', 'err');
         if (g.hasItem('scanpro')) failed.forEach(q => ctx.out('  ' + W.reqText(q), 'dim'));

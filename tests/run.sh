@@ -2,4 +2,5 @@
 # Greyline regression runner. Requires Node 18+. No browser or network needed.
 set -e
 cd "$(dirname "$0")/.."
+node tests/m17.mjs
 node tests/regression.mjs

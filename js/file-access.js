@@ -65,9 +65,13 @@ export function deleteSessionNode(g,s,path,recursive=false,expected=null,record=
   const n=readSessionNode(g,s,path);
   if(!n||!canModifyNode(g,s,path)||(expected&&expected!==n))return deny();
   if(n.t==='d'&&!recursive)return {err:'Folder requires recursive deletion.'};
+  if(!treeWritable(n,s.user))return deny();
   const [d,name]=parentOf(path),parent=readSessionNode(g,s,d);
   if(!parent||parent.t!=='d'||parent.c[name]!==n)return deny();
   delete parent.c[name];markModified(parent,g.clock?.min);if(record)g.auditEvent?.(s,'mutation',path);return {ok:true};
+}
+function treeWritable(n,user){
+  return canRead(n,user)&&canWrite(n,user)&&(n.t!=='d'||Object.values(n.c).every(child=>treeWritable(child,user)));
 }
 function treeReadable(n,user){
   return canRead(n,user)&&(n.t!=='d'||Object.values(n.c).every(child=>treeReadable(child,user)));

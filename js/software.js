@@ -63,7 +63,7 @@ export const softwareMethods={
   const services=(m.services||[]).map(s=>({name:s.name+' service',kind:'service',purpose:'Version '+s.ver,active:m.active!==false}));
   if(!net.player){
    const running=new Set(this.npcSnapshot(net,m).rows.map(r=>r.name));
-   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services];
+   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services.map(p=>({...p,active:running.has(p.name)}))];
   }
   if(net!==this.homeNet)return [];
   if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'GreyRoute':'GreyOS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];
