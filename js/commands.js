@@ -539,21 +539,28 @@ export const COMMANDS = {
 
   // ---------------- work ----------------
   jobs: {
-    group: 'game', usage: 'jobs [n] | jobs accept <n> | jobs drop <n>', file: true, help: 'Contract board. Accept up to 3 at once.',
+    group: 'game', usage: 'jobs [n] | jobs accept/drop/negotiate/remediate <n>', file: true, help: 'Contract board. Accept up to 3 at once.',
     run(ctx, [a, b]) {
       const { g } = ctx;
       const J = g.s.jobs;
+      g.operationExpire();
+      if(a==='negotiate'||a==='remediate'){
+        const r=a==='negotiate'?g.operationNegotiate(parseInt(b,10)):g.operationRemediate(parseInt(b,10));
+        return ctx.out(r.err||r.message,r.err?'err':'ok');
+      }
       if (a === 'accept' || a === 'drop') {
         const id = parseInt(b, 10);
         if (a === 'accept') {
           const j = J.open.find(x => x.id === id);
           if (!j) return ctx.out(`no open contract #${b}`, 'err');
           if (J.active.length >= 3) return ctx.out('You already hold 3 contracts.', 'err');
+          if(!g.operationAccept(j))return ctx.out('This opportunity is no longer available.','err');
           J.open = J.open.filter(x => x !== j);
           J.active.push(j);
           g.mail(j.client, j.title, j.desc + `\n\nPayment: ${g.rewardText(j)}`);
           ctx.out(`Accepted #${j.id}. Details sent to your mail.`, 'ok');
           ctx.out(j.desc);
+          if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');
           while (g.normalOpenCount() < 4) if (!g.genJob()) break;
         } else {
           const j = J.active.find(x => x.id === id);
@@ -570,6 +577,7 @@ export const COMMANDS = {
         if (!j) return ctx.out(`no contract #${a}`, 'err');
         ctx.out(`#${j.id} ${j.title}  ${g.rewardText(j)}`, 'hi');
         ctx.out(j.desc);
+        if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');
         return;
       }
       const line = j => `${j.sponsor?'[Private referral] ':''}#${pad(j.id, 4)}${pad(j.currency === 'crypto' ? 'Ƞ' + g.fmtNul(j.rewardNul) : '$' + j.reward, 9)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
@@ -587,6 +595,9 @@ export const COMMANDS = {
       const { g } = ctx;
       const j = g.s.jobs.active.find(x => x.id === parseInt(id, 10));
       if (!j) return ctx.out('no active contract with that number', 'err');
+      if(g.advancedJob(j)){
+        const r=g.operationSubmit(j,ans);return ctx.out(r.err||r.message,r.err?'err':'ok');
+      }
       if (j.type !== 'creds') return ctx.out('That contract checks itself. Just do the work.', 'dim');
       if (ans === j.answer) g.completeJob(j);
       else ctx.out(`${j.client}: that password doesn't work.`, 'err');

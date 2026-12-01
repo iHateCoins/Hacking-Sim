@@ -55,6 +55,7 @@ export const contractsMethods = {
 
   // Can an existing contract still be completed? (used after the world changes)
   jobDoable(job) {
+    if(this.advancedJob(job))return this.operationDoable(job);
     const net = this.world.nets[job.ip];
     if (!net) return false;
     const m = net.machines.find(x => x.lan === job.lan);
@@ -95,11 +96,13 @@ export const contractsMethods = {
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
     const taken = this.s.jobs.open.concat(this.s.jobs.active);
+    const advanced=this.operationOffer(r,sponsor,level,taken);
+    if(advanced)return advanced;
 
     // Breachable targets: a real person's machine we could actually get into.
     let cands = [];
     for (const net of Object.values(this.world.nets)) {
-      if (net.player || net.sec > level + 1) continue;
+      if (net.player || net.sec > level + 1 || taken.some(j=>j.type==='audit'&&j.ip===net.ip)) continue;
       for (const m of net.machines) {
         if (m.isRouter || !m.personId) continue;
         if (taken.some(j => j.ip === net.ip && j.lan === m.lan)) continue;
@@ -258,17 +261,19 @@ export const contractsMethods = {
     return `$${(job.reward || 0).toLocaleString()}`;
   },
   // Return a contract's escrow to its client, in whichever currency it used.
-  refundJob(job) { if (job.currency === 'crypto') this.cryptoRefundContract(job); else this.refundContract(job); },
+  refundJob(job) { if (job.currency === 'crypto') this.cryptoRefundContract(job); else this.refundContract(job); if(this.advancedJob(job))this.operationHistory(job,'closed'); },
 
 
   completeJob(job) {
     if(!this.s.jobs.active.includes(job))return;
+    if(this.advancedJob(job)&&(this.s.clock.min>=job.deadline||job.stage<(job.type==='audit'?2:3)))return;
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.s.jobs.done++;
     this.factionContractComplete(job);
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in NUL to your exchange wallet
     else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     const paid = this.rewardText(job);
+    this.operationHistory(job,'completed');
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you ${paid}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your NullX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
@@ -282,7 +287,7 @@ export const contractsMethods = {
     const sim = this.world.sim;
     const ext = this.s.fin.extWorld;
     const tOrg = job.targetOrg && sim.orgs[job.targetOrg];
-    if (tOrg && (job.source === 'espionage' || job.type !== 'creds')) {
+    if (tOrg && job.type!=='audit' && (job.source === 'espionage' || job.type !== 'creds')) {
       const loss = 5000 + Math.floor(Math.random() * 7000);
       if (tOrg.accOp) this.tx(tOrg.accOp, ext, loss, 'Breach losses'); else tOrg.cash = (tOrg.cash || 0) - loss;
       const cOrg = job.clientOrg && sim.orgs[job.clientOrg];
@@ -295,6 +300,7 @@ export const contractsMethods = {
 
   checkJobs() {
     for (const job of this.s.jobs.active.slice()) {
+      if(this.advancedJob(job)){this.operationCheck(job);continue;}
       if (job.type === 'creds') continue;
       const net = this.world.nets[job.ip];
       const m = net.machines.find(x => x.lan === job.lan);
