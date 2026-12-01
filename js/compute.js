@@ -149,7 +149,10 @@ export const computeMethods={
     }
     if(repeat){
       const pause=message=>{this.computeLog(lan,'Workload paused: '+message,'warn');this.mail('GreyOS Compute','Workload paused',this.homeDevice(lan).host+': '+message);};
-      if(c.autoService&&d.condition<4000){
+      // Servers earn more over time when serviced proactively. Keep the
+      // workstation threshold lower: a full rig service can be costly.
+      const serviceThreshold=lan===this.homeNet.machines[1].lan?4000:7500;
+      if(c.autoService&&d.condition<serviceThreshold){
         const repair=this.computeRepair(lan);
         if(repair.err){pause(repair.err);return;}
       }

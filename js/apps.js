@@ -654,7 +654,7 @@ export function makeApps(os) {
       overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' NUL mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
       overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your NullX balance; no guaranteed profit.'));
-      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service devices below 40% condition before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
         overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
       }
       this.list.append(overview);

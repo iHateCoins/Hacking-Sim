@@ -83,7 +83,7 @@ Use the smallest relevant verification for the task. The existing suite is `test
 
 At the end, report what changed, key files, what was actually verified, remaining risks or limitations, and commit status. Never claim a test, push, deployment or browser check that did not happen. Update README when a task materially changes documented behavior. Source code and explicit owner instructions take precedence over stale descriptions in this guide or README.
 
-Compute automation: optional automatic maintenance below 40% condition and optional mining profitability guard, both off by default. The guard stops repeat mining on estimated operating loss, not a guaranteed profit forecast or automatic trading strategy. Only mining capacity contributes to mining difficulty.
+Compute automation: optional automatic maintenance below 75% condition for dedicated servers and 40% for the primary workstation and optional mining profitability guard, both off by default. The guard stops repeat mining on estimated operating loss, not a guaranteed profit forecast or automatic trading strategy. Only mining capacity contributes to mining difficulty.
 
 Reputation & Factions foundation: js/factions.js, Relay / Factions. Cipher Guild, Switchboard and Wardens each use two existing rivals. Independent bounded standing comes from verified contributions, completed contracts and distinct security milestones, never spam or time grind. Referrals are extra client-backed contracts with normal escrow and a separate cap/cooldown. All baseline contracts/defenses remain accessible, trust only reduces hostile preference; never bypass player weakness/grace/cooldown gates. Do not add new attackers or real-world services. Advanced Contracts is the next major milestone.
 
@@ -96,3 +96,5 @@ Milestone 16 initial implementation: js/living.js + js/rig.js, Living & Network 
 Milestone 16 balance: component servicing at 30% of new value times lost condition; distributed base yield 4.2/unit/cycle; scale firm founding probability with population without mass spawning. System tray is the primary network selector; Living & Network manages housing/subscriptions. Keep fictional Wi-Fi only, and the 20% performance floor.
 
 Long-term city balance: nonworking-age residents (outside ages 20–67) without employment receive assistance covering simulated daily costs plus a small $2 contingency; working-age jobseekers retain normal benefit. Preserve the distinction between persistent age-related lack of employment opportunity and temporary labor-market stress.
+
+Player progression balance: prefer proactive opt-in server maintenance (75% condition) over inflating compute payout rates. Primary workstation automatic servicing remains 40% because individual component service costs can be substantial. Baseline 20% floor unchanged. Keep housing and internet as real operating costs; a basic desktop is not intended to guarantee passive self-sufficiency.
