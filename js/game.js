@@ -44,6 +44,7 @@ export class Game {
     this.initNpc();      // personalities, circumstances and the email system
     this.initCommerce(); // products, prices, reputation and market metrics
     this.initCrypto();   // NullCoin market, wallets and the exchange
+    this.consolidateBanks(); // migrate excess banks in older saves
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {

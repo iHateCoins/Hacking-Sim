@@ -31,6 +31,10 @@ function orgName(r, kind) {
   return b ? `${r.pick(D.ORG_A)} ${r.pick(b)}` : `${r.pick(D.ORG_A)} Group`;
 }
 
+// One bank can serve up to 300 residents. Keep this independent of business density.
+export const RESIDENTS_PER_BANK = 300;
+export function bankLimit(population) { return Math.max(1, Math.ceil(population / RESIDENTS_PER_BANK)); }
+
 // Create an organization, register it, and return it. Used both at world
 // generation and at runtime when a new business is founded. IDs come from a
 // monotonic counter (S.orgSeq) so a bankrupt firm's id is never reused — past
@@ -89,9 +93,10 @@ export function generateSociety(seed, opts = {}) {
   let pid = 0, hid = 0;
 
   // ---- 1. organizations ----
-  const kinds = Object.keys(D.ORG_KINDS);
-  // Guarantee at least one bank and one school; fill the rest at random.
-  const plan = ['bank', 'school'];
+  const kinds = Object.keys(D.ORG_KINDS).filter(k => k !== 'bank');
+  // Reserve explicit bank slots; do not roll for extra banks.
+  const bankN = Math.min(bankLimit(peopleN), Math.max(1, orgsN - 1));
+  const plan = [...Array(bankN).fill('bank'), 'school'];
   while (plan.length < orgsN) plan.push(r.pick(kinds));
   for (const kind of r.shuffle(plan)) buildOrg(S, r, kind);
 

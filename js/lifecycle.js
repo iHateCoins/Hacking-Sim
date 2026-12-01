@@ -1,11 +1,64 @@
 // Business lifecycle: firms fail (network taken offline, contracts cancelled)
 // and new firms are founded and come online. Mixed onto Game.prototype.
 
-import { buildOrg, payFor } from './sim.js';
+import { buildOrg, payFor, bankLimit } from './sim.js';
 import { addOrgNetwork } from './netgen.js';
 import * as D from './data.js';
 
 export const lifecycleMethods = {
+
+  // Older worlds may have randomly generated excess banks. Consolidate once
+  // after all subsystems load; retain the player's bank and customer accounts.
+  consolidateBanks() {
+    const sim = this.world.sim;
+    const banks = sim.banks.map(id => sim.orgs[id]).filter(o => o && o.kind === 'bank');
+    const limit = bankLimit(sim.order.length);
+    if (banks.length <= limit) return;
+    const primary = banks.find(b => b.id === this.p.bank);
+    const keep = (primary ? [primary, ...banks.filter(b => b !== primary)] : banks).slice(0, limit);
+    const retained = new Set(keep.map(b => b.id));
+    for (const old of banks.filter(b => !retained.has(b.id))) {
+      const dest = keep.slice().sort((a, b) => this._bankCustomers(a.id).length - this._bankCustomers(b.id).length)[0];
+      const net = this.netOfOrg(old.id);
+      for (const id of sim.order) if (sim.people[id].bank === old.id) sim.people[id].bank = dest.id;
+      if (this.p.bank === old.id) this.p.bank = dest.id;
+      for (const loan of Object.values(this.s.fin.loans)) if (loan.bank === old.id) loan.bank = dest.id;
+      // Cancel only jobs whose target went offline; refund escrow in its native currency.
+      for (const arr of [this.s.jobs.open, this.s.jobs.active]) {
+        for (const job of arr.slice()) {
+          if (job.targetOrg === old.id || (net && job.ip === net.ip)) {
+            arr.splice(arr.indexOf(job), 1);
+            this.refundJob(job);
+            if (arr === this.s.jobs.active) this.mail(job.client, 're: ' + job.title, 'The bank merged and the target is offline. Contract cancelled.');
+          } else if (job.escrowSrc === old.accOp) job.escrowSrc = dest.accOp;
+        }
+      }
+      // Transfer the operating balance and funding/investment liabilities together.
+      if (old.cash > 0) this.tx(old.accOp, dest.accOp, old.cash, 'Bank merger');
+      else if (old.cash < 0) this.tx(dest.accOp, old.accOp, -old.cash, 'Bank merger — assumed deficit');
+      for (const key of ['investments', 'wholesale', 'centralDebt', 'capital', 'recapitalized', 'incomeCarry', 'costCarry', 'centralCarry']) {
+        dest.banking[key] = (dest.banking[key] || 0) + (old.banking[key] || 0);
+      }
+      // Preserve jobs where the surviving bank has room; release redundant staff.
+      for (const id of old.employees) {
+        const p = sim.people[id];
+        p.workIp = null;
+        if (dest.employees.length < dest.sizeTarget) { p.employer = dest.id; dest.employees.push(id); }
+        else { p.employer = null; p.role = null; p.salary = 0; }
+      }
+      this.reassignOrgAdmin(dest);
+      this.reconcileOrg(dest);
+      if (net) this.removeNet(net);
+      if (old.accOp) delete this.s.fin.accounts[old.accOp];
+      delete sim.orgs[old.id];
+      sim.banks = sim.banks.filter(id => id !== old.id);
+      this.recordEvent('finance', 1, `${old.name} merged into ${dest.name}; customer balances and loans transferred intact.`, true, { org: dest.id });
+    }
+    this.refreshFinances(s => s[0].toUpperCase() + s.slice(1));
+    this.mail('Banking notice', 'Local bank consolidation', 'Local banks have consolidated. Your existing bank login and account balances are unchanged. Closed bank networks are offline.');
+    // Refill cancelled contracts only after the old networks have been removed.
+    this.revalidateJobs();
+  },
 
   // A business fails: everyone is laid off, its network goes offline for good,
   // contracts against it are cancelled, and the town reads about it.
