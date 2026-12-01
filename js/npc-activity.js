@@ -3,20 +3,10 @@ import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
 import { DAY } from './clock.js';
+import { installedNpcPackages, npcProcessRow } from './software.js';
 const STEP=15, MAX_STEPS=96;
-const COST={
-  'GreyOS Desktop':[.8,.05,0], 'GreyOS Server':[1,.06,0],
-  'GreyRoute':[.25,.03,0], 'Service Console':[.5,.08,0],
-  'Files':[.15,.04,0], 'Notepad':[.12,.02,0], 'Browser':[.65,.12,0],
-  'Mail':[.25,.04,0], 'Office Suite':[.75,.10,0], 'Ledger Desk':[.45,.10,0],
-  'Developer Studio':[1.1,.28,0], 'Media Studio':[1.4,.30,.35],
-  'Security Monitor':[.35,.05,0]
-};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const make=(name,kind='application')=>{
-  const c=COST[name]||[.15,.04,0];
-  return {name,kind,ram:c[0],cpu:c[1],gpu:c[2]};
-};
+const make=npcProcessRow;
 const gateway=net=>net.machines.find(m=>m.isRouter);
 const owns=(m,p)=>!!p&&m.personId===p.id&&m.users.includes(p.login);
 export function npcDeviceSnapshot(seed,net,m,sim,minute){
@@ -31,17 +21,17 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const r=new RNG('npc-slot:'+seed+':'+day+':'+net.ip+':'+m.lan+':'+hour);
   const active=!!(staff&&workHours&&r.chance(.88)||homeHours&&r.chance(.72));
   const server=m.role==='server',router=m.isRouter;
-  const packages=m.environment?.packages||[];
+  const packages=installedNpcPackages(net,m);
   const rows=[make(router?'GreyRoute':server?'GreyOS Server':'GreyOS Desktop','system')];
   for(const svc of m.services||[])rows.push(make(svc.name+' service','service'));
   if(net.sec>=3)rows.push(make('Security Monitor','system'));
-  if(server&&packages.includes('Service Console'))rows.push(make('Service Console'));
+  if(server&&packages.some(p=>p.name==='Service Console'))rows.push(make('Service Console'));
   let app=null;
   if(active){
-    const pool=packages.filter(x=>['Files','Notepad','Browser','Mail','Office Suite','Ledger Desk','Developer Studio','Media Studio'].includes(x));
-    const preferred=staff?pool.filter(x=>['Office Suite','Ledger Desk','Developer Studio','Mail'].includes(x)):pool;
+    const pool=packages.filter(x=>x.interactive);
+    const preferred=staff?pool.filter(x=>x.work):pool;
     const choices=preferred.length?preferred:pool;
-    if(choices.length)app=r.pick(choices);
+    if(choices.length)app=r.pick(choices).name;
     if(app)rows.push(make(app));
   }
   const hardware=m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100};
@@ -77,7 +67,7 @@ export const npcActivityMethods={
     this.npcNetworkRecord?.(net,m.lan,server.lan,service.name,id,minute);
   },
   npcSaveDocument(net,m,snap,minute){
-    if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
+    if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio','Media Studio'].includes(snap.app))return;
     const sim=this.world.sim,p=sim.people[m.personId];
     if(!owns(m,p)||!m.environment)return;
     const day=Math.floor(minute/DAY);
@@ -95,6 +85,9 @@ export const npcActivityMethods={
     if(staff&&snap.app==='Ledger Desk'){
       name='Accounts checklist.txt';
       lines=[org.name+' — accounts checklist','Review outstanding paperwork before the next reconciliation.','Check whether any account records need clarification.',contactLine];
+    }else if(snap.app==='Media Studio'){
+      name='Creative project.txt';
+      lines=['Creative project outline','Concept: '+r.pick(['family photo album','neighborhood poster','personal portfolio']),'Select the layout and review the draft.',contactLine];
     }else if(snap.app==='Developer Studio'){
       name='Project notes.txt';
       lines=[staff?org.name+' — project notes':'Personal project notes','Review outstanding changes.','Prepare a list of issues to revisit before the next release.',contactLine];
@@ -121,6 +114,21 @@ export const npcActivityMethods={
     // The system log records that a save occurred, not the document contents.
     // The file's modification time supplies the link between the two.
     this.npcRoutineRecord(net,m,snap.app+' saved '+name,id,minute);
+  },
+  npcBrowserActivity(net,m,snap,minute){
+    if(net.player||!snap.active||snap.app!=='Browser')return;
+    const sim=this.world.sim,p=sim.people[m.personId];
+    if(!owns(m,p))return;
+    const r=new RNG('npc-browser:'+this.s.seed+':'+p.id+':'+minute);
+    if(!r.chance(.3))return;
+    const candidates=[p.employer,p.bank,...(p.contacts||[]).map(id=>sim.people[id]?.employer)];
+    const targets=[...new Set(candidates)].map(id=>sim.orgs[id]).filter(o=>o?.domain);
+    const existing=targets.map(o=>({o,net:this.world.nets[this.world.domains?.[o.domain]]})).filter(x=>x.net&&!x.net.player);
+    if(!existing.length)return;
+    const dest=r.pick(existing),id=this.npcEventId(minute,net.ip+':'+m.lan+':browser');
+    this.npcRoutineRecord(net,m,'Browser opened public page | '+dest.o.domain,id,minute);
+    this.npcNetworkRecord?.(net,m.lan,dest.o.domain,'Public web page',id,minute);
+    if(dest.net!==net)this.npcNetworkRecord?.(dest.net,net.ip,dest.o.domain,'Public web request',id,minute);
   },
   npcActivityStep(){
     const now=Math.floor(this.clock.min/STEP)*STEP,a=this.s.audit;
@@ -156,6 +164,7 @@ export const npcActivityMethods={
             }
             this.npcServiceActivity(net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
+            this.npcBrowserActivity(net,m,snap,minute);
           }
           m.environment.activity={owner,active:snap.active,app:snap.app};
         }

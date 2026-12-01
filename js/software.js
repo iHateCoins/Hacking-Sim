@@ -1,0 +1,76 @@
+// Fictional software catalog and existing ledger-backed tool licenses.
+import { SHOP_ITEMS } from './data.js';
+export const NPC_PACKAGES={
+ 'GreyOS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
+ 'GreyOS Server':{cost:[1,.06,0],purpose:'Server environment',kind:'system'},
+ 'GreyRoute':{cost:[.25,.03,0],purpose:'Gateway environment',kind:'system'},
+ 'Service Console':{cost:[.5,.08,0],purpose:'Service administration'},
+ 'Files':{cost:[.15,.04,0],purpose:'File navigation',interactive:true},
+ 'Notepad':{cost:[.12,.02,0],purpose:'Text notes',interactive:true},
+ 'Browser':{cost:[.65,.12,0],purpose:'Fictional web browsing',interactive:true},
+ 'Mail':{cost:[.25,.04,0],purpose:'Correspondence',interactive:true,work:true},
+ 'Office Suite':{cost:[.75,.10,0],purpose:'Work documents',interactive:true,work:true},
+ 'Ledger Desk':{cost:[.45,.10,0],purpose:'Accounting documents',interactive:true,work:true},
+ 'Developer Studio':{cost:[1.1,.28,0],purpose:'Project documents',interactive:true,work:true},
+ 'Media Studio':{cost:[1.4,.30,.35],purpose:'Creative projects',interactive:true},
+ 'Security Monitor':{cost:[.35,.05,0],purpose:'Simulated security monitoring',kind:'system'}
+};
+const builtin=[
+ ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
+ ['browser','Browser','Fictional websites'],['mail','Mail','Operator inbox'],['resources','Resource Monitor','Resource allocation'],
+ ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
+ ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
+ ['compute','Compute Manager','Simulated workloads'],['jobs','Contracts','Assignments'],['news','News','City news'],
+ ['shop','Shop','Software purchases'],['exploits','Exploit DB','Fictional reference'],['map','Network Map','City network map'],
+ ['wallet','Wallet','Fictional currency accounts'],['justice','Case Desk','Case status']
+];
+export function installedNpcPackages(net,m){
+ const names=new Set(m.environment?.packages||[]);
+ names.add(m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop');
+ if(net.sec>=3)names.add('Security Monitor');
+ return [...names].map(name=>({name,kind:'application',purpose:'Installed package',...NPC_PACKAGES[name]}));
+}
+export function reconcileNpcPackages(m,person){
+ if(!m.environment||m.isRouter||m.role==='server')return;
+ const names=['GreyOS Desktop','Files','Notepad','Browser','Mail'];
+ if(m.role==='staff')names.push('Office Suite');
+ if(m.role==='staff'&&/account|teller|loan|clerk|office/i.test(person?.role||''))names.push('Ledger Desk');
+ if(/admin|engineer|developer|design|technician|it manager/i.test(person?.role||''))names.push('Developer Studio');
+ if(m.role==='home'&&m.environment.hardware?.gpu==='Dedicated')names.push('Media Studio');
+ m.environment.packages=[...new Set([...(m.environment.packages||[]),...names])];
+}
+export function npcProcessRow(name,kind='application'){
+ const c=NPC_PACKAGES[name]?.cost||[.15,.04,0];
+ return {name,kind,ram:c[0],cpu:c[1],gpu:c[2]};
+}
+export const softwareMethods={
+ softwareCatalog(){
+  return SHOP_ITEMS.map(x=>({...x,installed:this.hasItem(x.id),app:x.id==='netscope'?'netscope':null}));
+ },
+ buySoftware(id){
+  const p=SHOP_ITEMS.find(x=>x.id===id);
+  if(!p)return {err:'No such software.'};
+  if(this.s.busted)return {err:'This profile has ended.'};
+  if(!this.livingWorkReady())return {err:'Connect and join Relay to access software purchases.'};
+  if(this.hasItem(id))return {err:'You own that already.'};
+  if(this.p.money<p.price)return {err:'Not enough money. Need $'+p.price+'.'};
+  if(!this.spend(p.price,'Tool: '+p.name))return {err:'Purchase could not be completed.'};
+  this.p.items.push(id);
+  return {ok:true,message:'Installed '+p.name+'. Balance $'+this.p.money+'.'};
+ },
+ softwareInventory(net=this.homeNet,m=this.homeNet.machines[1]){
+  if(!net||!m||!net.machines.includes(m))return [];
+  const services=(m.services||[]).map(s=>({name:s.name+' service',kind:'service',purpose:'Version '+s.ver,active:m.active!==false}));
+  if(!net.player){
+   const running=new Set(this.npcSnapshot(net,m).rows.map(r=>r.name));
+   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services];
+  }
+  if(net!==this.homeNet)return [];
+  if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'GreyRoute':'GreyOS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];
+  const windows=this.resourceWindows?.()||[];
+  const apps=builtin.map(([id,name,purpose])=>({id,name,purpose,kind:'application',app:id,active:windows.some(w=>w.kind===id)}));
+  const paid=this.softwareCatalog().filter(p=>p.installed).map(p=>({...p,kind:'licensed',purpose:p.desc,active:p.app?windows.some(w=>w.kind===p.app):null}));
+  for(const id of this.p.items)if(!SHOP_ITEMS.some(p=>p.id===id))paid.push({id,name:id,kind:'legacy license',purpose:'Existing entitlement',active:null});
+  return [{name:'GreyOS Desktop',kind:'system',purpose:'Primary environment',active:true},...apps,...paid,...services];
+ }
+};

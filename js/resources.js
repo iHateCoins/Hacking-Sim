@@ -1,7 +1,7 @@
 // GreyOS simulated hardware and runtime accounting. No host resource access.
 const RAM=[4,8,16,32,64], CPU=[2,4,8,32], GPU=[1,2.5,5,9];
 const NET=[25,100,500,1000], DISK={storage0:256,storage1:512};
-const APP_RAM={terminal:1.25,browser:.35,files:.08,notepad:.08,map:.25,resources:.06,netscope:.12};
+const APP_RAM={terminal:1.25,browser:.35,files:.08,notepad:.08,map:.25,resources:.06,netscope:.12,software:.10};
 const SYSTEM_RAM=1.0, TASK_RAM=.18;
 const round=n=>Math.round(n*100)/100;
 const pct=(used,total)=>total>0?Math.min(100,Math.round(used/total*100)):0;

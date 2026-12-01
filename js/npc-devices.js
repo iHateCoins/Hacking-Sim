@@ -1,8 +1,10 @@
 // Persistent fictional device identity. Independent RNG avoids changing existing
 // society, network, credential or contract generation. No real hardware access.
 import { RNG } from './rng.js';
+import { reconcileNpcPackages } from './software.js';
 export function ensureNpcEnvironment(seed, net, m, person) {
-  if(net.player || m.environment) return m.environment;
+  if(net.player)return m.environment;
+  if(m.environment){reconcileNpcPackages(m,person);return m.environment;}
   const r=new RNG('device:'+seed+':'+net.ip+':'+m.lan);
   const router=m.isRouter, server=m.role==='server', staff=m.role==='staff';
   const technical=/admin|engineer|developer|design|technician|it manager/i.test(person?.role||'');

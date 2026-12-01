@@ -30,6 +30,7 @@ import { initNpcEnvironments } from './npc-devices.js';
 import { auditMethods } from './audit.js';
 import { npcActivityMethods } from './npc-activity.js';
 import { trafficMethods } from './traffic.js';
+import { softwareMethods } from './software.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -304,6 +305,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods, trafficMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods, trafficMethods, softwareMethods);
 
 export { parentOf };

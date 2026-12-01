@@ -5,7 +5,7 @@
 
 import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import { sessionMetadata, downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
+import { sessionLive, sessionMetadata, downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 
@@ -182,6 +182,22 @@ export const COMMANDS = {
   },
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
+
+  software: {
+    group:'system',usage:'software [open]',help:'Lists installed packages on the current fictional machine. Open Software Center locally.',
+    run(ctx,[arg]){
+      const {g,sh}=ctx,s=sh.sess;
+      if(!needShell(ctx)||!sessionLive(g,s))return;
+      if(arg==='open'){
+        if(!s.local)return ctx.out('Software Center is available on your own desktop.','err');
+        if(ctx.openApp)ctx.openApp('software');
+        return;
+      }
+      if(arg)return ctx.out('usage: software [open]','err');
+      ctx.out('Installed software: '+s.m.host,'hi');
+      for(const p of g.softwareInventory(s.net,s.m))ctx.out(pad(p.name,24)+pad(p.kind,16)+(p.active?'Running':'Installed')+' | '+p.purpose);
+    }
+  },
 
   netscope: {
     group:'system',usage:'netscope',item:'netscope',help:'Opens your read-only NetScope network monitor.',
@@ -665,13 +681,8 @@ export const COMMANDS = {
     run(ctx, [a, id]) {
       const { g } = ctx;
       if (a === 'buy') {
-        const it = D.SHOP_ITEMS.find(x => x.id === id);
-        if (!it) return ctx.out('no such item', 'err');
-        if (g.hasItem(id)) return ctx.out('You own that already.', 'dim');
-        if (g.p.money < it.price) return ctx.out(`Not enough money. Need $${it.price}.`, 'err');
-        g.spend(it.price, `Tool: ${it.name}`);
-        g.p.items.push(id);
-        return ctx.out(`Installed ${it.name}. Balance $${g.p.money}.`, 'ok');
+        const r=g.buySoftware(id);
+        return ctx.out(r.err||r.message,r.err?'err':'ok');
       }
       ctx.out(`Balance $${g.p.money}`, 'ok');
       for (const it of D.SHOP_ITEMS) {
