@@ -125,7 +125,7 @@ export const economyMethods = {
     // need and preference; everyone else's local spending still feeds an aggregate
     // pool. A resident's local spend is counted once, either way (no double-count).
     const sc = this.s.commerce, N = sim.order.length;
-    const slice = Math.min(28, N), shoppers = new Set();
+    const slice = Math.min(Math.ceil(N*28/150), N), shoppers = new Set();
     for (let k = 0; k < slice; k++) shoppers.add(sim.order[(sc.cursor + k) % N]);
     sc.cursor = (sc.cursor + slice) % N;
 
@@ -207,7 +207,8 @@ export const economyMethods = {
     this.npcStep(days); // residents make their own decisions (incl. saving) and correspond
     // Keep the town's firm count near target: found eagerly when short, rarely when full.
     const orgCount = Object.keys(sim.orgs).length;
-    if (orgCount < 48 && r.chance(orgCount < ECON.orgTarget ? 0.45 : 0.07)) this.foundBusiness(r);
+    const scale=sim.order.length/150;
+    if (orgCount < Math.round(48*scale) && r.chance(orgCount < Math.round(ECON.orgTarget*scale) ? 0.45 : 0.07)) this.foundBusiness(r);
     this.undergroundStep(days); // small persistent fictional hacker community
     // Average checking wealth, measured at the very end so it reflects owner
     // draws, loan activity and NPC saving/spending decisions for the full day.

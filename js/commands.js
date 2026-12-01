@@ -182,9 +182,9 @@ export const COMMANDS = {
 
   newgame: {
     group: 'system', usage: 'newgame confirm', file: true, help: 'Deletes only the current profile and returns to the login screen.',
-    run(ctx, [c]) {
+    async run(ctx, [c]) {
       if (c !== 'confirm') return ctx.out('This deletes the current profile. Type: newgame confirm', 'warn');
-      if (!ctx.g.wipeSave()) return ctx.out('Could not delete the current profile.', 'err');
+      if (!await ctx.g.wipeSave()) return ctx.out('Could not delete the current profile.', 'err');
       ctx.restart();
     },
   },

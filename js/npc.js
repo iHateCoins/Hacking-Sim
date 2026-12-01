@@ -117,7 +117,7 @@ export const npcMethods = {
     const r = new RNG(`npc:${this.s.seed}:${this.s.econ.day}`);
     this._processReplies();
     const N = sim.order.length; if (!N) return;
-    const slice = Math.min(14, N);
+    const slice = Math.min(Math.ceil(N*14/150), N);
     for (let k = 0; k < slice; k++) {
       const p = sim.people[sim.order[(this.s.npc.cursor + k) % N]];
       if (!p) continue;

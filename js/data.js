@@ -71,7 +71,7 @@ export const LIB_VERSIONS = ['1.0.0','1.0.4','1.1.2','1.2.0','1.3.1','1.4.7','2.
 export const VULN_KEYS = ['auth_buffer','check_user','parse_header','strcpy_pass','alloc_chunk','session_init','read_packet','decode_utf','handle_login','map_shared','net_recv','cfg_loader','token_cmp','queue_push','free_slot'];
 
 // World size presets. Everything scales from here, so a bigger town is one number.
-export const WORLD_SIZE = { people: [120, 180], orgs: [25, 40] };
+export const WORLD_SIZE = { people: [400, 600], orgs: [72, 108] };
 
 // Shop: one-off software tools. Effects are read in game.js via hasItem().
 export const SHOP_ITEMS = [

@@ -25,11 +25,12 @@ import { operationMethods } from './operations.js';
 import { justiceMethods } from './justice.js';
 import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
+import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
 const validSlot = key => key === SAVE_KEY || (typeof key === 'string' && /^greyline\.slot\.[a-z0-9-]+$/.test(key));
-const SAVE_VER = 3; // bumped: saves are not kept compatible across builds yet
+const SAVE_VER = 4; // IndexedDB profiles; old localStorage saves remain untouched
 const HEAT_MAX = 10;
 const HEAT_DECAY_MIN = 300; // in-game minutes per heat point shed
 
@@ -87,61 +88,52 @@ export class Game {
     return g;
   }
 
-  // Each profile is an independent world. The original single-save key is
-  // listed as a normal slot, avoiding a copy or a risky migration.
-  static listSaves() {
-    const slots = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!validSlot(key)) continue;
-      try {
-        const st = JSON.parse(localStorage.getItem(key));
-        const user = st?.player?.user;
-        const valid = st?.v === SAVE_VER && typeof user === 'string' && !!st.world;
-        slots.push({ key, user: user || 'Unknown profile', valid,
-          savedAt: st?.savedAt || 0, town: st?.world?.sim?.town || '',
-          date: st?.clock ? C.fmt(st.clock.min).date : '',
-          done: st?.jobs?.done || 0, busted: !!st?.busted });
-      } catch { slots.push({ key, user: 'Unreadable save', valid: false, savedAt: 0 }); }
-    }
-    return slots.sort((a, b) => b.savedAt - a.savedAt || a.key.localeCompare(b.key));
+  // Profile operations resolve only when the IndexedDB transaction completes.
+  static async listSaves(){
+    return (await listProfiles()).filter(x=>validSlot(x.key)).map(x=>({...x,valid:x.version===SAVE_VER&&typeof x.user==='string'})).sort((a,b)=>b.savedAt-a.savedAt||a.key.localeCompare(b.key));
   }
-
-  static newSlotKey() {
-    let key;
-    do { key = SLOT_PREFIX + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
-    while (localStorage.getItem(key) !== null);
-    return key;
+  static newSlotKey(){
+    return SLOT_PREFIX+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12));
   }
-
-  static load(key = SAVE_KEY) {
-    if (!validSlot(key)) return null;
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return null;
-      const st = JSON.parse(raw);
-      if (st.v !== SAVE_VER) return null;
-      const game = new Game(st);
-      game.saveKey = key;
-      return game;
-    } catch { return null; }
+  static async load(key=SAVE_KEY){
+    if(!validSlot(key))return null;
+    try{
+      const raw=await readProfile(key);if(!raw)return null;
+      const st=JSON.parse(raw);if(st.v!==SAVE_VER)return null;
+      const g=new Game(st);g.saveKey=key;return g;
+    }catch{return null;}
   }
-
-  save() {
-    if (this.saveDisabled || !validSlot(this.saveKey)) return false;
-    try {
-      this.s.savedAt = Date.now();
-      localStorage.setItem(this.saveKey, JSON.stringify(this.s));
-      return true;
-    } catch { return false; }
+  save(){
+    if(this.saveDisabled||!validSlot(this.saveKey))return Promise.resolve(false);
+    const key=this.saveKey;
+    // Coalesce calls while a write is in flight, keeping the latest state
+    // and no more than one additional pending snapshot in memory.
+    this.saveRequested=true;
+    if(this.saveQueue)return this.saveQueue;
+    const drain=async()=>{
+      let ok=false;
+      while(this.saveRequested&&!this.saveDisabled){
+        this.saveRequested=false;
+        try{
+          const now=Date.now();this.s.savedAt=now;
+          const raw=JSON.stringify(this.s);
+          const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
+          await writeProfile(key,raw,meta);ok=true;
+        }catch{ok=false;}
+      }
+      return ok;
+    };
+    this.saveQueue=drain().finally(()=>{this.saveQueue=null;});
+    return this.saveQueue;
   }
-  static wipe(key = SAVE_KEY) {
-    if (!validSlot(key)) return false;
-    try { localStorage.removeItem(key); return true; } catch { return false; }
+  static async wipe(key=SAVE_KEY){
+    if(!validSlot(key))return false;
+    try{await removeProfile(key);return true;}catch{return false;}
   }
-  wipeSave() {
-    if (!Game.wipe(this.saveKey)) return false;
-    this.saveDisabled = true; // pending autosaves must not resurrect a deleted slot
+  async wipeSave(){
+    this.saveDisabled=true;this.saveRequested=false;
+    await this.saveQueue;
+    if(!await Game.wipe(this.saveKey)){this.saveDisabled=false;return false;}
     return true;
   }
 

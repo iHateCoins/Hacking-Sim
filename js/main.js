@@ -238,11 +238,11 @@ function hook(entry) {
 
 // ---- login screen / independent local save profiles ----
 function loginError(text = '') { $('login-error').textContent = text; }
-function renderLogin() {
+async function renderLogin() {
   const list = $('save-list'); list.textContent = '';
   let slots;
-  try { slots = Game.listSaves(); }
-  catch { loginError('Local storage is unavailable. Enable browser storage to play.'); return; }
+  try { slots = await Game.listSaves(); }
+  catch { loginError('Profile database is unavailable. Enable browser storage to play.'); return; }
   $('profile-count').textContent = slots.length + (slots.length === 1 ? ' profile' : ' profiles');
   if (!slots.length) {
     const empty = document.createElement('p'); empty.className = 'login-sub';
@@ -262,25 +262,31 @@ function renderLogin() {
     info.append(title, meta, saved); sign.append(avatar, info);
     sign.title = 'Sign in to ' + slot.user;
     sign.disabled = !slot.valid;
-    sign.addEventListener('click', () => {
+    sign.addEventListener('click', async () => {
       loginError();
-      const game = Game.load(slot.key);
+      if(mode!=='login')return;
+      sign.disabled=true;
+      const game = await Game.load(slot.key);
+      sign.disabled=!slot.valid;
+      if(mode!=='login')return;
       if (!game) return loginError('This profile could not be loaded. Its saved data has not been deleted.');
       enterDesktop(game, false);
     });
     const del = document.createElement('button'); del.className = 'profile-delete'; del.textContent = 'Delete';
     del.setAttribute('aria-label', 'Delete profile ' + slot.user);
-    del.addEventListener('click', () => {
+    del.addEventListener('click', async () => {
       if (!confirm('Permanently delete the saved world for ' + slot.user + '?')) return;
-      if (!Game.wipe(slot.key)) return loginError('Could not delete this profile.');
+      if (!await Game.wipe(slot.key)) return loginError('Could not delete this profile.');
       loginError(); renderLogin();
     });
     row.append(sign, del); list.append(row);
   }
 }
-function saveCurrent() {
+async function saveCurrent() {
   if (!g || mode !== 'play' || g.saveDisabled) return false;
-  const ok = g.save();
+  const game=g;
+  const ok = await game.save();
+  if(g!==game||mode!=='play')return ok;
   $('save-warning').hidden = ok;
   if (ok) $('start-saved').textContent = 'Saved ' + new Date(g.s.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return ok;
@@ -293,16 +299,18 @@ function enterDesktop(game, fresh) {
   saveCurrent(); welcome(entry, fresh);
   if(!g.livingOnline())wm.open('living');else entry.term.focus();
 }
-$('new-profile').addEventListener('submit', e => {
+$('new-profile').addEventListener('submit', async e => {
   e.preventDefault(); loginError();
   const h = $('profile-handle').value.trim().toLowerCase();
   if (!/^[a-z][a-z0-9_]{1,11}$/.test(h)) return loginError('Choose a valid 2–12 character handle.');
+  if(mode!=='login')return;
+  mode='creating';
   try {
     const game = Game.newGame(h);
     game.saveKey = Game.newSlotKey();
-    if (!game.save()) return loginError('Could not create a save. Browser storage may be full. Delete an unused profile or free storage first.');
+    if (!await game.save()) { mode='login'; return loginError('Could not create a save. Browser storage may be full.'); }
     enterDesktop(game, true);
-  } catch (err) { console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
+  } catch (err) { mode='login'; console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
 });
 function setStart(open) {
   $('start-menu').hidden = !open;
@@ -311,12 +319,14 @@ function setStart(open) {
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
-$('start-save').addEventListener('click', () => {
-  $('start-error').textContent = saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';
+$('start-save').addEventListener('click', async () => {
+  $('start-error').textContent = await saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';
 });
-$('start-logout').addEventListener('click', () => {
+$('start-logout').addEventListener('click', async () => {
+  if(mode!=='play')return;
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
-  if (!saveCurrent()) { $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
+  mode='logging-out'; // stop ticks before the final durable snapshot
+  if (!await g.save()) { mode='play'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
   mode = 'login';
   location.reload(); // discard all windows, sessions and pending UI state
 });

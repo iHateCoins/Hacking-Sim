@@ -132,7 +132,7 @@ export const commerceMethods = {
     // and shifting money between firms (zero-sum internally — pure competition).
     const suppliersByCat = {};
     for (const cat of B2B_SUPPLY) suppliersByCat[cat] = this._sellers(cat);
-    const buyers = r.shuffle(orgs.filter(o => o.accOp && o.employees.length)).slice(0, 6);
+    const buyers = r.shuffle(orgs.filter(o => o.accOp && o.employees.length)).slice(0, Math.max(6,Math.round(this.world.sim.order.length*6/150)));
     for (const buyer of buyers) {
       const cat = r.pick(B2B_SUPPLY);
       const pool = (suppliersByCat[cat] || []).filter(s => s.id !== buyer.id);
