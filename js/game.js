@@ -222,7 +222,7 @@ export class Game {
       if (!net || !m || net.player) continue;
       const logN = getNode(m.fs, '/var/system.log');
       // Not every admin reads every log. Better-run networks always do.
-      const careful = Math.random() < 0.35 + 0.13 * net.sec;
+      const careful = Math.random() < Math.min(.98,0.35 + 0.13 * net.sec + this.justiceScrutiny());
       if (logN && logN.c.includes(this.p.ip) && careful) {
         this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`,{kind:'log',target:net.ip,label:net.name});
         // A detected break-in is public knowledge: it can make the papers.

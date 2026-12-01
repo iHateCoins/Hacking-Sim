@@ -27,7 +27,7 @@ export const justiceMethods={
   justiceEvidence(detail){
     if(this.s.busted||!detail||!['trace','log','fraud'].includes(detail.kind))return;
     const j=this.s.justice,now=this.s.clock.min;
-    if(detail.kind!=='fraud'&&!detail.target)return;
+    if(detail.kind==='fraud'?!detail.txId:(!detail.target||detail.target===this.p.ip))return;
     // Trace and log review of the same fictional network incident are not
     // independent evidence. Heat can still rise, but a case counts it once.
     const key=detail.kind==='fraud'?'transaction:'+detail.txId:'network:'+detail.target;
@@ -123,8 +123,11 @@ export const justiceMethods={
     }
     this.justiceAssess();
   },
+  justiceScrutiny(){
+    return ['inquiry','review'].includes(this.s.justice.phase) ? 0.10 : 0;
+  },
   justiceStatus(){
     const j=this.s.justice,labels={clear:'No open case',inquiry:'Preliminary inquiry',review:'Formal review',restricted:'Temporary restrictions'};
-    return {label:labels[j.phase],points:this.justicePoints(),hours:j.due==null?null:Math.max(0,Math.ceil((j.due-this.s.clock.min)/60)),restricted:this.justiceRestricted()};
+    return {label:this.s.busted?'Legacy ended profile':labels[j.phase],points:this.justicePoints(),hours:j.due==null?null:Math.max(0,Math.ceil((j.due-this.s.clock.min)/60)),restricted:this.justiceRestricted()};
   }
 };

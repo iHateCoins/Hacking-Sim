@@ -81,8 +81,9 @@ export class Shell {
     this.trace += rate * dt;
     if (this.trace >= 100) {
       this.trace = 0;
-      const where = this.sess.net;
+      const where = this.sessions.filter(s=>!s.net.player).sort((a,b)=>b.net.sec-a.net.sec)[0]?.net;
       this.disconnectAll();
+      if(!where)return;
       this.onMessage(`\n!! TRACE COMPLETE. ${where.name} traced your connection. Kicked back home.`, 'err');
       this.g.addHeat(2, 'You were traced.',{kind:'trace',target:where.ip,label:where.name});
       this.onPromptChange();

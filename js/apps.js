@@ -24,6 +24,7 @@ export const GLYPHS = {
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
   compute: svg('<rect x="4" y="5" width="24" height="9" rx="2"/><rect x="4" y="18" width="24" height="9" rx="2"/><path d="M9 9h2m4 0h8M9 22h2m4 0h8"/>', '#79c0ff'),
+  justice: svg('<path d="M16 4v23M8 27h16M4 9h24M8 9l-5 10h10L8 9zM24 9l-5 10h10L24 9z"/>', '#e3b341'),
   defense: svg('<path d="M16 3l11 5v8c0 6-5 10-11 13-6-3-11-7-11-13V8z"/><path d="M10 16l4 4 8-9"/>', '#7ee787'),
   wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
@@ -661,7 +662,40 @@ export function makeApps(os) {
     }
   };
 
-  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute];
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new NullX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: existing simulated administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Administrator report',fraud:'Flagged bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

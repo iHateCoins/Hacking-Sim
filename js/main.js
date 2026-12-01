@@ -164,6 +164,13 @@ function status() {
   if(computeWindow?.open&&!computeWindow.min)computeWindow.app.liveUpdate();
   const jobsWindow=wm.wins.jobs;
   if(jobsWindow?.open&&!jobsWindow.min)jobsWindow.app.liveUpdate();
+  const caseStatus=g.justiceStatus(),caseBadge=g.s.justice.phase!=='clear'?'!':'';
+  const caseIcon=document.querySelector('.icon[data-app="justice"]');
+  if(caseIcon)caseIcon.dataset.badge=caseBadge;
+  wm.setBadge('justice',caseBadge);
+  $('heat').title=caseStatus.label+' · '+caseStatus.points+' unresolved evidence points';
+  const caseWindow=wm.wins.justice;
+  if(caseWindow?.open&&!caseWindow.min)caseWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
