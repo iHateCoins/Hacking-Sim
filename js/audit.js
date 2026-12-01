@@ -14,7 +14,7 @@ export const auditMethods={
   initAudit(){
     this.s.reviews??=[];
     if(!this.s.audit)this.s.audit={seq:1,day:-1};
-    this.npcAuditDay();
+    this.npcActivityStep();
   },
   auditMonitor(net){
     if(net.player||net.sec<3)return false;
@@ -69,53 +69,16 @@ export const auditMethods={
       }
     }
   },
-  npcAuditDay(){
-    if(!this.s.audit)return;
-    const day=Math.floor(this.clock.min/DAY);
-    if(this.s.audit.day>=day)return;
-    this.s.audit.day=day;
-    const sim=this.world.sim;
-    // One bounded daily pass, independent RNG: no change to world economics.
-    for(const net of Object.values(this.world.nets)){
-      if(net.player)continue;
-      const r=new RNG('npc-activity:'+this.s.seed+':'+day+':'+net.ip);
-      const gateway=net.machines.find(m=>m.isRouter);
-      for(const m of net.machines){
-        if(m.isRouter)continue;
-        const p=sim.people[m.personId],org=sim.orgs[m.orgId||p?.employer];
-        const user=p?.login||m.users.find(x=>x!=='root')||'system';
-        const activity=m.role==='server'?'Scheduled service maintenance':m.role==='staff'?'Routine office application activity':r.pick(['Desktop session','Personal application activity','Scheduled application update']);
-        this.log(m,'[routine] '+activity+' · '+user);
-        if(!p||!gateway)continue;
-        const linkedIp=m.role==='home'?p.workIp:p.homeIp,linked=this.world.nets[linkedIp];
-        if(linked&&!linked.player&&linked!==net&&r.chance(.45)){
-          const label=linked.domain||linked.name;
-          this.log(m,'[routine] Linked profile · '+label+' · '+linked.ip);
-          this.log(gateway,'[routine] Profile reference · '+m.host+' · '+label+' · '+linked.ip);
-        }else if(org&&m.role==='staff'){
-          this.log(m,'[routine] Organization directory · '+org.name);
-        }
-      }
-      if(gateway)this.log(gateway,'[routine] Network inventory refreshed · '+net.machines.length+' devices');
-    }
-  },
-  npcMailAudit(from,to){
-    if(!this.s.audit||!from||from.player||!from.personId||!to||to.player)return;
-    const sim=this.world.sim,p=sim.people[from.personId],recipient=sim.people[to.personId];
-    if(!p||!recipient)return;
-    const net=this.world.nets[p.homeIp]||this.world.nets[p.workIp];
-    const m=net?.machines.find(x=>x.personId===p.id&&!x.isRouter);
-    if(!m||net.player)return;
-    this.log(m,'[routine] Mail sent · '+recipient.email);
-  },
+  // Historical logs are retained; new ordinary activity comes from npc-activity.js.
   npcIncidentAudit(net,m,success,noticed,actor){
     if(!m||net.player||(!success&&!noticed))return;
     const r=new RNG('npc-incident:'+this.s.seed+':'+this.clock.min+':'+net.ip+':'+actor.id);
     // Retained anonymous traces are a simulated outcome; do not expose
     // rival aliases, civilian identity, or operational procedures.
     if(noticed||r.chance(.55)){
-      this.log(m,'[security] Unattributed '+(success?'unusual session':'activity alert'));
-      if(net.sec>=3)this.log(net.machines[0],'[security] Monitor report · '+m.host);
+      const id=this.npcEventId(this.clock.min,'anonymous:'+net.ip+':'+m.lan+':'+(this.s.audit.rivalSeq=(this.s.audit.rivalSeq||0)+1));
+      this.log(m,'[security] ['+id+'] Unattributed '+(success?'unusual session':'activity alert'));
+      if(net.sec>=3)this.log(net.machines[0],'[security] ['+id+'] Monitor report · '+m.host);
     }
   }
 };

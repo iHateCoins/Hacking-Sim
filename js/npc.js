@@ -75,7 +75,7 @@ export const npcMethods = {
     inbox.push(msg); this._trim(inbox, to.player ? 40 : 24);
     const from = this.personByEmail(fromAddr);
     if (from) { const sent = this._sentOf(from); if (sent) { sent.push({ ...msg, read: true }); this._trim(sent, from.player ? 20 : 12); } }
-    this.npcMailAudit?.(from,to);
+    this.npcMailAudit?.(from,to,msg);
     return { ok: true, msg };
   },
   // The player composes/replies from webmail; NPCs may answer after a short delay.

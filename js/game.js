@@ -28,6 +28,7 @@ import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
 import { initNpcEnvironments } from './npc-devices.js';
 import { auditMethods } from './audit.js';
+import { npcActivityMethods } from './npc-activity.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -163,7 +164,8 @@ export class Game {
 
   isActive(net, m) {
     if (net.player) return true;
-    return hashStr(net.ip + m.lan + Math.floor(Date.now() / 90000)) % 2 === 0;
+    if(m.isRouter||m.role==='server')return true;
+    return this.npcSnapshot(net,m).active;
   }
 
   // Which machine answers on a port of a network, given where we stand.
@@ -179,11 +181,12 @@ export class Game {
     return `${f.date} ${f.time}`;
   }
 
-  log(m,text) {
+  log(m,text,minute=this.s.clock.min) {
     if(!m?.fs)return;
     const parent=getNode(m.fs,'/var'),n=getNode(m.fs,'/var/system.log');
     if(parent&&parent.t!=='d'||n&&n.t!=='f')return;
-    const line='['+this.stamp()+'] '+String(text).replace(/[\r\n]/g,' ');
+    const stamp=C.fmt(minute);
+    const line='['+stamp.date+' '+stamp.time+'] '+String(text).replace(/[\r\n]/g,' ');
     const lines=(n?.c?n.c.split('\n'):[]).concat(line);
     const content=lines.slice(-120).join('\n');
     if(n)n.c=content;else put(m.fs,'/var/system.log',file(content,'root',true));
@@ -235,13 +238,13 @@ export class Game {
       this.economicStep(Math.min(3, dayNow - this.s.econ.day)); // cap catch-up after a pause
       this.s.econ.day = dayNow;
       this.defenseStep();
-      this.npcAuditDay();
     }
     const pIdx = C.paperIndex(c.min);
     if (pIdx > this.s.econ.paperIdx) {
       this.publishPaper(pIdx);
       this.s.econ.paperIdx = pIdx;
     }
+    this.npcActivityStep();
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
     this.operationExpire();
@@ -297,6 +300,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods);
 
 export { parentOf };
