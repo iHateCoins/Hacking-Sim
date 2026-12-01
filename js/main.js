@@ -373,12 +373,14 @@ function refreshNetworkTray(){
         panel.append(netEl('small','ok','Saved fictional link pass · ready to connect'));
         action('Connect',()=>g.livingConnect(a.id));
       }else if(lab?.id===a.id){
-        if(lab.stage==='match'){
-          panel.append(netEl('small','dim','Compare the six observed symbols with the available profiles. Select an exact match.'));
-          panel.append(netEl('div','link-pattern',lab.symbols.join('  ')));
-          for(const q of lab.profiles)action(q.id+' · '+q.symbols.join('  '),()=>g.linkSelect(a.id,q.id));
+        if(lab.stage==='ready'){
+          const q=lab.report;
+          if(q){
+            panel.append(netEl('div','link-diagnostics','Analysis complete\nLink revision: '+q.revision+'\nSignal quality: '+q.signal+'/4\nAnalyzer: '+q.engines.find(e=>e.id===q.engine).label+'\nProcessing estimate: '+q.estimated+' game min'));
+            action('Run analyzer',()=>g.linkSelect(a.id,'auto'));
+          }
         }else{
-          panel.append(netEl('small','dim',(lab.stage==='survey'?'Surveying fictional signal':'Resolving fictional link pass')+' · '+lab.percent+'%'));
+          panel.append(netEl('small','dim',(lab.stage==='survey'?'Analyzing network':'Processing link pass')+' · '+lab.percent+'%'));
           const bar=netEl('progress','link-progress');bar.max=100;bar.value=lab.percent;panel.append(bar);
         }
         action('Cancel',()=>g.linkCancel()).className='btn ghost';
@@ -386,8 +388,8 @@ function refreshNetworkTray(){
         panel.append(netEl('small','dim','LinkLab is working on another network.'));
         action('Cancel current session',()=>g.linkCancel()).className='btn ghost';
       }else{
-        panel.append(netEl('small','dim','Start a local signal survey. Stronger signals finish sooner; processing speed depends on your computer.'));
-        action('Survey signal',()=>g.linkStart(a.id));
+        panel.append(netEl('small','dim','Analyze the selected network. Signal quality and computer performance affect processing time.'));
+        action('Analyze network',()=>g.linkStart(a.id));
       }
       row.append(panel);
     }

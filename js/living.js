@@ -7,9 +7,9 @@ export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},studio:{
 export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'Fiber',monthly:100},{name:'Dedicated',monthly:250}];
 const BILL=30*DAY,GRACE=3*DAY;
 export const districtOf=n=>DISTRICTS[hashStr('district:'+n.ip)%DISTRICTS.length];
-// LinkLab is an invented GreyOS signal-matching protocol, not Wi-Fi security.
+// LinkLab is a local GreyOS compatibility/analysis simulation, not real wireless security.
 const LINK_CAP=32;
-const LINK_SYMBOLS=['◆','●','▲','■','✦','◈'];
+const LINK_ENGINES={legacy:{label:'Legacy analyzer',version:'1.4'},standard:{label:'Standard analyzer',version:'2.1'}};
 const linkClamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function streetStart(){return {housing:'street',district:0,link:'offline',wifi:null,wiredTier:0,paidUntil:null,netUntil:null,graceUntil:null,firstConnected:false,mentor:null,revision:0,linkLab:{work:null,passes:[]}};}
 export const livingMethods={
@@ -26,21 +26,11 @@ export const livingMethods={
     return !this.s.busted&&l.housing==='street'&&n&&!n.player&&n.sec<=2&&districtOf(n)===DISTRICTS[l.district]?n:null;
   },
   linkKnown(id){return this.s.living.linkLab.passes.includes(id)&&!!this.linkTarget(id);},
-  linkPattern(id){
-    if(!this.linkTarget(id))return null;
-    // Synthetic symbol profiles, all distinct and deterministically ordered.
-    const key=this.s.seed+':linklab:'+id;
-    const symbols=Array.from({length:6},(_,i)=>LINK_SYMBOLS[hashStr(key+':'+i)%LINK_SYMBOLS.length]);
-    const variants=[symbols.slice()];
-    for(let i=0;i<3;i++){
-      const v=symbols.slice(),pos=hashStr(key+':position:'+i)%v.length;
-      v[pos]=LINK_SYMBOLS[(LINK_SYMBOLS.indexOf(v[pos])+i+1)%LINK_SYMBOLS.length];
-      if(variants.some(x=>x.join('')===v.join('')))v[(pos+1)%v.length]=LINK_SYMBOLS[(LINK_SYMBOLS.indexOf(v[(pos+1)%v.length])+i+1)%LINK_SYMBOLS.length];
-      variants.push(v);
-    }
-    // Use stable identifiers so a save or UI refresh cannot move the answer.
-    const profiles=variants.map((v,i)=>({id:'P'+(i+1),symbols:v,rank:hashStr(key+':order:'+i)})).sort((a,b)=>a.rank-b.rank);
-    return {symbols,profiles:profiles.map((v,i)=>({id:'P'+(i+1),symbols:v.symbols}))};
+  linkReport(id){
+    const n=this.linkTarget(id);if(!n)return null;
+    const signal=2+hashStr(id)%3,engine=n.sec===1?'legacy':'standard';
+    const revision=engine==='legacy'?'GL-1.4':'GL-2.1';
+    return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/Math.max(.2,this.cpuMult())),4,60)};
   },
   linkStart(id){
     if(!this.linkTarget(id))return {err:'Choose an available low-security network in this neighborhood.'};
@@ -50,7 +40,7 @@ export const livingMethods={
     const n=this.world.nets[id],signal=2+hashStr(id)%3;
     const duration=6+n.sec*3+(4-signal)*3;
     lab.work={id,stage:'survey',start:this.s.clock.min,due:this.s.clock.min+duration};
-    l.revision++;return {ok:true,message:'LinkLab is surveying fictional signal symbols.'};
+    l.revision++;return {ok:true,message:'LinkLab: analysis started.'};
   },
   linkCancel(){
     const l=this.s.living;if(!l.linkLab.work)return {err:'No active LinkLab session.'};
@@ -60,24 +50,26 @@ export const livingMethods={
     const w=this.s.living.linkLab.work;
     if(!w)return null;
     const percent=w.due==null?100:linkClamp(Math.floor((this.s.clock.min-w.start)/Math.max(1,w.due-w.start)*100),0,100);
-    const q=w.stage==='match'?this.linkPattern(w.id):null;
-    return {id:w.id,stage:w.stage,percent,symbols:q?.symbols||[],profiles:q?.profiles||[]};
+    const report=['match','ready','decode'].includes(w.stage)?this.linkReport(w.id):null;
+    return {id:w.id,stage:w.stage==='match'?'ready':w.stage,percent,report};
   },
   linkSelect(id,profile){
     const l=this.s.living,w=l.linkLab.work;
-    if(!this.linkTarget(id)||!w||w.id!==id||w.stage!=='match')return {err:'Finish the LinkLab survey first.'};
-    const q=this.linkPattern(id),chosen=q.profiles.find(x=>x.id===profile);
-    if(!chosen||chosen.symbols.join('')!==q.symbols.join(''))return {err:'Profile does not match the observed symbol sequence. Compare all six symbols.'};
-    const duration=linkClamp(Math.ceil((8+this.world.nets[id].sec*4)/Math.max(.2,this.cpuMult())),4,60);
+    if(!this.linkTarget(id)||!w||w.id!==id||!['ready','match'].includes(w.stage))return {err:'Finish the LinkLab analysis first.'};
+    const q=this.linkReport(id);
+    // Auto mode is intentionally supported: the player operates the tool,
+    // rather than solving a detached matching game.
+    if(profile!=='auto'&&profile!==q.engine)return {err:'Analyzer incompatible with detected GreyOS link revision. Use the recommended engine or automatic selection.'};
+    const duration=q.estimated;
     Object.assign(w,{stage:'decode',start:this.s.clock.min,due:this.s.clock.min+duration});
-    l.revision++;return {ok:true,message:'LinkLab is resolving the fictional link pass.'};
+    l.revision++;return {ok:true,message:'LinkLab: local processing started.'};
   },
   linkTick(){
     const l=this.s.living,lab=l.linkLab,w=lab.work;
     if(!w)return;
     if(!this.linkTarget(w.id)){lab.work=null;l.revision++;return;}
     if(w.due==null||this.s.clock.min<w.due)return;
-    if(w.stage==='survey'){w.stage='match';w.due=null;}
+    if(w.stage==='survey'){w.stage='ready';w.due=null;}
     else if(w.stage==='decode'){
       lab.passes=lab.passes.filter(id=>id!==w.id&&this.world.nets[id]);
       lab.passes.push(w.id);if(lab.passes.length>LINK_CAP)lab.passes.shift();
