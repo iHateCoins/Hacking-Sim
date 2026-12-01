@@ -163,10 +163,12 @@ export function makeApps(os) {
     },
     say(lines) { const l = lines[0]; if (l) { this.foot.textContent = l.t; this.foot.className = 'foot ' + (l.c || 'dim'); } },
     card(j, active) {
+      const g=os.g;
       const c = el('div', 'card' + (active ? ' active' : ''));
       c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', g.rewardText(j))));
       const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal' }[j.source];
       c.append(el('div', 'dim', `${srcLabel ? srcLabel + ' · ' : ''}${j.where} · ${j.netType} · security ${j.sec}/5`));
+      if(j.sponsor)c.append(el('div','ok','Switchboard · private referral'));
       c.append(el('div', 'desc', j.desc));
       const act = el('div', 'actions');
       if (active) {

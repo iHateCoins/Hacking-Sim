@@ -16,6 +16,7 @@ import * as D from './data.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
+import { FACTIONS, standingLabel } from './factions.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -506,7 +507,7 @@ registerSite({
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
     if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
     if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
-    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members')].join(' · ');
+    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions')].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
     if(req.path==='/market'){
       const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' NUL</option>').join('');
@@ -524,8 +525,38 @@ registerSite({
       body+='<h2>Purchased reports</h2>';
       for(const it of p.intel)body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p class="wdim">'+esc(it.alias)+' · '+esc(C.fmt(it.day*C.DAY).date)+'</p><p>'+esc(it.note)+'</p><p>Observed address: '+esc(it.target)+' · Security '+it.security+' · Exposed services '+it.ports+'</p></div>';
       body+='<p>'+link(CRYPTO.exHost,'Open NullX exchange')+'</p>';
+    }else if(req.path==='/factions'){
+      const f=game.s.factions;
+      body+='<h2>Collectives &amp; standing</h2><p class="wdim">Independent relationships, not a universal score. No required membership or exclusive allegiance. Basic contracts and security remain available regardless of standing.</p>';
+      const form=(action,label,extra='')=>'<form class="wform" data-action="'+action+'">'+extra+'<button type="submit">'+label+'</button></form>';
+      for(const [id,spec] of Object.entries(FACTIONS)){
+        const score=game.factionStanding(id),members=Object.values(u.actors).filter(h=>game.factionOf(h)===id).map(h=>esc(h.alias)).join(', ');
+        body+='<div class="nulcard"><h3>'+esc(spec.name)+'</h3><p>'+esc(spec.focus)+' · '+esc(standingLabel(score))+' ('+score+'/100)</p><p class="wdim">'+esc(spec.description)+' Members: '+members+'</p>';
+        if(id==='cipher'){
+          const shareable=game.factionShareable();
+          if(shareable.length)body+=form('share-reference','Contribute reference','<label>Verified library reference<select name="key">'+shareable.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select></label>');
+          else body+='<p class="wdim">Discover a new library reference through gameplay or background research to contribute.</p>';
+          body+='<p class="wdim">Known (15): request an undiscovered reference every 14 days.</p>';
+          if(score>=15)body+=form('request-reference','Request research reference');
+        }else if(id==='switchboard'){
+          body+='<p class="wdim">Deliver commissions to gain standing. Known (15): one extra client-backed referral every seven days. Dropping an accepted referral damages trust.</p>';
+          if(score>=15)body+=form('request-referral','Request private referral');
+        }else{
+          body+='<p class="wdim">Earn standing for distinct hardened devices, backup and containment milestones, or stopping detected rival operations. Known (15): apply a convenient protective preset (all underlying controls are already free).</p>'+form('certify-security','Submit security review');
+          if(score>=15)body+=form('apply-hardening','Apply protection preset');
+        }
+        body+='</div>';
+      }
+      body+='<h2>Relations between collectives</h2><table class="wtable"><tr><th>Collectives</th><th>Relationship</th></tr>';
+      const ids=Object.keys(FACTIONS);
+      for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+        const a=ids[i],b=ids[j],n=game.factionRelation(a,b);
+        body+='<tr><td>'+esc(FACTIONS[a].name)+' / '+esc(FACTIONS[b].name)+'</td><td>'+(n< -5?'Strained':n<0?'Uneasy':'Neutral')+'</td></tr>';
+      }
+      body+='</table><h2>Recent standing changes</h2>';
+      for(const event of f.events.slice(0,12))body+='<p class="wdim">'+esc(FACTIONS[event.id].name)+' · '+(event.delta>0?'+':'')+event.delta+' · '+esc(event.reason)+'</p>';
     }else if(req.path==='/members'){
-      body+='<h2>Known aliases</h2><table class="wtable"><tr><th>Alias</th><th>Specialty</th><th>Reputation</th></tr>'+Object.values(u.actors).map(h=>'<tr><td>'+esc(h.alias)+'</td><td>'+esc(h.specialty)+'</td><td>'+h.reputation+'</td></tr>').join('')+'</table><p class="wdim">Real identities and private capabilities are not public.</p>';
+      body+='<h2>Known aliases</h2><table class="wtable"><tr><th>Alias</th><th>Specialty</th><th>Collective</th><th>Reputation</th></tr>'+Object.values(u.actors).map(h=>'<tr><td>'+esc(h.alias)+'</td><td>'+esc(h.specialty)+'</td><td>'+esc(FACTIONS[game.factionOf(h)]?.name||'Independent')+'</td><td>'+h.reputation+'</td></tr>').join('')+'</table><p class="wdim">Real identities and private capabilities are not public.</p>';
     }else{
       body+='<h2>Relay discussion</h2><form class="wform" data-action="post"><label>Topic<input name="topic" maxlength="60"></label><label>Message<textarea name="body" maxlength="300" rows="3"></textarea></label><button type="submit">Post</button></form>';
       body+=u.posts.map(x=>'<div class="wart"><div class="warth">'+esc(x.topic)+'</div><p class="wdim">'+esc(x.alias)+' · '+esc(C.fmt(x.day*C.DAY).date)+'</p><div class="wartb">'+esc(x.body)+'</div></div>').join('');
@@ -540,8 +571,13 @@ registerSite({
     else if(action==='post')result=game.undergroundPlayerPost(f.topic,f.body);
     else if(action==='purchase'){result=game.undergroundPurchase(f.item,f.wallet);path='/market';}
     else if(action==='intel'){result=game.undergroundBuyIntel(f.item,f.wallet);path='/market';}
+    else if(action==='share-reference'){result=game.factionShare(f.key);path='/factions';}
+    else if(action==='request-reference'){result=game.factionRequestReference();path='/factions';}
+    else if(action==='request-referral'){result=game.factionRequestReferral();path='/factions';}
+    else if(action==='certify-security'){result=game.factionCertify();path='/factions';}
+    else if(action==='apply-hardening'){result=game.factionHarden();path='/factions';}
     else return {goto:host};
     if(result.ok)game.save();
-    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.'))};
+    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.')))};
   }
 });
