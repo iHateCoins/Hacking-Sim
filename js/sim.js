@@ -156,7 +156,10 @@ export function generateSociety(seed, opts = {}) {
   // ---- 4. employment ----
   // Breadth-first: fill each org's first opening before anyone's second, so the
   // workforce spreads across organizations instead of starving the later ones.
-  const workers = r.shuffle(S.order.filter(id => S.people[id].age >= 20 && S.people[id].age <= 67));
+  const eligible = r.shuffle(S.order.filter(id => S.people[id].age >= 20 && S.people[id].age <= 67));
+  // A small pool is between jobs at world creation; no permanent unemployed class.
+  const workers = eligible.slice(0,Math.floor(eligible.length*.95));
+  for(const id of eligible.slice(workers.length))S.people[id].jobSearchUntil=r.int(5,21)*1440;
   let orgList = Object.values(S.orgs);
   const maxOpen = Math.max(0, ...orgList.map(o => o.openings.length));
   let wi = 0;

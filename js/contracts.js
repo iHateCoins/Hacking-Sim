@@ -95,6 +95,7 @@ export const contractsMethods = {
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
+    const starter=!sponsor&&this.s.jobs.done<3;
     const taken = this.s.jobs.open.concat(this.s.jobs.active);
     if(sponsor){const advanced=this.operationOffer(r,sponsor,level,taken);if(advanced)return advanced;}
 
@@ -111,7 +112,8 @@ export const contractsMethods = {
     cands = r.shuffle(cands).slice(0, 90).filter(c => this.feasible(c.net, c.m));
     if (!cands.length) return null;
 
-    const lead = sponsor==='switchboard' ? (this.lead_espionage(r,cands,sim)||this.lead_personal(r,cands,sim)) : this.pickLead(r, cands, sim);
+    const homes=cands.filter(c=>c.net.type==='home'&&c.net.sec<=2);
+    const lead = starter ? (this.lead_personal(r,homes.length?homes:cands,sim)||this.pickLead(r,cands,sim)) : sponsor==='switchboard' ? (this.lead_espionage(r,cands,sim)||this.lead_personal(r,cands,sim)) : this.pickLead(r, cands, sim);
     if (!lead) return null;
 
     const { net, m, target, client, rel, source, motive } = lead;
@@ -120,9 +122,10 @@ export const contractsMethods = {
     // Only offer a contract type the player can actually pull off on this box.
     const types = this.feasibleTypes(net, m);
     if (!types.length) return null;
-    const type = (lead.forceType && types.includes(lead.forceType)) ? lead.forceType : r.pick(types);
+    const simple=types.filter(t=>t==='creds'||t==='steal');
+    const type = starter&&simple.length?r.pick(simple):(lead.forceType && types.includes(lead.forceType)) ? lead.forceType : r.pick(types);
     const bonus = (source === 'espionage' || source === 'debt') ? 280 : 0;
-    const reward = Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0) + bonus) / 50) * 50;
+    const reward = starter?Math.round((150+net.sec*40+r.int(0,65))/10)*10:Math.round((220 + net.sec * 300 + r.int(0, 200) + (type === 'creds' ? 120 : 0) + bonus) / 50) * 50;
     const job = {
       id: this.s.nextId++, type, ip: net.ip, lan: m.lan, host: m.host, where,
       client: client.full, clientEmail: client.email, clientId: client.id,

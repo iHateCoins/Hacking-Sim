@@ -27,7 +27,7 @@ export const societyMethods = {
   },
   employPerson(person, org, r) {
     const role = r.pick(Object.keys(org.roles || { staff: 1 }));
-    person.employer = org.id; person.role = role;
+    person.employer = org.id; person.role = role;delete person.jobSearchUntil;
     person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
     if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
     if (!org.employees.includes(person.id)) org.employees.push(person.id);
@@ -42,12 +42,13 @@ export const societyMethods = {
   socialStep(r) {
     const sim = this.world.sim;
     const orgs = Object.values(sim.orgs);
-    const working = sim.order.map(id => sim.people[id]).filter(p => p.age >= 18 && p.age <= 67);
-    const unemployed = working.filter(p => !p.employer);
+    const working = sim.order.map(id => sim.people[id]).filter(p => p.age >= 20 && p.age <= 67);
+    const unemployed = working.filter(p => !p.employer&&(p.jobSearchUntil||0)<=this.s.clock.min);
     const employed = working.filter(p => p.employer);
 
     // Hiring: thriving/under-staffed firms pick up people looking for work.
-    for (let i = 0; i < r.int(0, 2) && unemployed.length; i++) {
+    const hires=r.int(0,Math.max(2,Math.round(2*working.length/120)));
+    for (let i = 0; i < hires && unemployed.length; i++) {
       const org = r.pick(orgs);
       if (org.employees.length >= org.sizeTarget * 1.5) continue;
       if ((org.cash || 0) < 0 && !r.chance(0.2)) continue; // broke firms rarely hire
@@ -69,14 +70,22 @@ export const societyMethods = {
     for (const org of orgs) {
       if ((org.cash || 0) >= 0 || org.employees.length <= 1 || !r.chance(0.3)) continue;
       const person = sim.people[r.pick(org.employees)];
-      this.unemployPerson(person);
+      this.unemployPerson(person);person.jobSearchUntil=this.s.clock.min+r.int(7,21)*1440;
       this.recordEvent('labor', 1, `${org.name} laid off ${person.full}.`, true, { org: org.id });
     }
+    // Occasional ordinary job transitions, with a temporary search interval.
+    // Preserve owners, admins and single-person firms.
+    for(const person of employed){
+      const org=sim.orgs[person.employer];
+      if(!org||org.employees.length<=1||org.ownerId===person.id||org.adminId===person.id||!r.chance(.003))continue;
+      this.unemployPerson(person);person.jobSearchUntil=this.s.clock.min+r.int(7,21)*1440;
+      if(r.chance(.2))this.recordEvent('labor',0,person.full+' is looking for a new position.',false,{org:org.id});
+    }
     // Raises: slow wage drift for the employed.
-    for (let i = 0; i < 3 && employed.length; i++) {
+    for (let i = 0; i < Math.max(3,Math.round(3*working.length/120)) && employed.length; i++) {
       const p = r.pick(employed);
       // Modest, occasional raises within the role's pay band, not endless compounding.
-      if (r.chance(0.05) && p.salary < payFor(p.role) * 1.25) {
+      if (p.employer&&r.chance(0.05) && p.salary < payFor(p.role) * 1.25) {
         p.salary = Math.min(Math.round(payFor(p.role) * 1.25 / 500) * 500, Math.round((p.salary * (1 + r.next() * 0.04)) / 500) * 500);
       }
     }

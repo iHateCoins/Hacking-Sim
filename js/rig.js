@@ -65,8 +65,10 @@ export const rigMethods={
     if(!used)return Object.values(PARTS).map(m=>({id:m.id,model:m.id,condition:RIG.full,price:m.price}));
     const rng=new RNG('rebyte:'+this.s.seed+':'+day),people=this.world.sim.order.filter(id=>this.world.sim.people[id]?.accChk),models=rng.shuffle(Object.values(PARTS)),out=[];
     // Always offer a selection of every category; additional listings vary.
-    const picks=[...SLOTS.flatMap(s=>models.filter(m=>m.slot===s).slice(0,3)),...models.slice(0,10)];
-    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;const c=rng.int(20,98)*100,seller=rng.pick(people);if(!seller||r.sold.includes(id))continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
+    // A guaranteed compatible low-end set, plus rotating higher-tier bargains.
+    const budget=['board0','cpu0','ram0DDR3','gpu0','psu0','storage0','case0'].map(id=>PARTS[id]);
+    const picks=[...budget,...SLOTS.flatMap(s=>models.filter(m=>m.slot===s).slice(0,3)),...models.slice(0,10)];
+    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;const c=(i<budget.length?rng.int(65,90):rng.int(20,98))*100,seller=rng.pick(people);if(!seller||r.sold.includes(id))continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
     return out;
   },
   rigBuy(used,id){

@@ -192,7 +192,7 @@ export const npcMethods = {
     if (per.sociability > 0.45 && p.contacts && p.contacts.length) add(per.sociability * 0.4 * (0.5 + r.next() * 0.5), () => {
       const t = r.pick(SMALL_TALK); this._emailContact(p, t.subj, t.body, r);
     });
-    const workingAge = p.age >= 18 && p.age <= 67;
+    const workingAge = p.age >= 20 && p.age <= 67;
     // Ambitious + unhappy employees look to move.
     if (workingAge && p.employer && p.satisfaction < 0.4 && per.ambition > 0.5) add(per.ambition * (1 - p.satisfaction) * 0.7, () => {
       const dest = this._hiringOrg(p, r);
@@ -205,7 +205,7 @@ export const npcMethods = {
       }
     });
     // Ambitious unemployed (of working age) look for work.
-    if (workingAge && !p.employer && per.ambition > 0.3) add(per.ambition * 0.6, () => {
+    if (workingAge && !p.employer && (p.jobSearchUntil||0)<=this.s.clock.min && per.ambition > 0.3) add(per.ambition * 0.6, () => {
       const dest = this._hiringOrg(p, r);
       if (dest) {
         this.employPerson(p, dest, r);

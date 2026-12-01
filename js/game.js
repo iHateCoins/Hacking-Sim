@@ -74,7 +74,7 @@ export class Game {
     const home = W.setupPlayer(world, user);
     const state = {
       v: SAVE_VER, seed, world,
-      player: { user, ip: home.ip, money: 250, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
+      player: { user, ip: home.ip, money: 120, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
       living: streetStart(),
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: C.START_MIN, busted: false,

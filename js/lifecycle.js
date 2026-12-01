@@ -102,7 +102,7 @@ export const lifecycleMethods = {
   // A new firm is founded: it hires from the unemployed and comes online.
   foundBusiness(r) {
     const sim = this.world.sim;
-    const pool = sim.order.map(id => sim.people[id]).filter(p => !p.employer && p.age >= 20 && p.age <= 60);
+    const pool = sim.order.map(id => sim.people[id]).filter(p => !p.employer && p.age >= 20 && p.age <= 60 && (p.jobSearchUntil||0)<=this.s.clock.min);
     if (pool.length < 2) return;
     const kind = r.pick(Object.keys(D.ORG_KINDS).filter(k => k !== 'bank')); // banks are rare; don't spawn them
     const org = buildOrg(sim, r, kind);
@@ -110,7 +110,7 @@ export const lifecycleMethods = {
     for (let i = 0; i < n; i++) {
       const p = pool.splice(r.int(0, pool.length - 1), 1)[0];
       const role = i === 0 ? org.adminRole : r.pick(Object.keys(org.roles));
-      p.employer = org.id; p.role = role;
+      p.employer = org.id; p.role = role;delete p.jobSearchUntil;
       p.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
       if (!p.workPw) { p.workPw = p.homePw; p.workPwS = p.homePwS; }
       org.employees.push(p.id);
