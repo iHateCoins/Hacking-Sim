@@ -326,12 +326,12 @@ let networkKey='',selectedAP=null;
 const netEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 function showNetwork(open){
   $('network-flyout').hidden=!open;$('network-tray').setAttribute('aria-expanded',String(open));
-  if(open){$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
+  if(open){$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=g.s.living.linkLab.work?.id||null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
 }
 function networkAction(fn){
   const r=fn();$('network-feedback').textContent=r.err||r.message||'Connection updated.';
   $('network-feedback').className=r.err?'err':'ok';
-  if(!r.err){selectedAP=null;networkKey='';saveCurrent();refresh();const w=wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}
+  if(!r.err){selectedAP=g.s.living.linkLab.work?.id||selectedAP;networkKey='';saveCurrent();refresh();const w=wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}
 }
 function refreshNetworkTray(){
   if(!g||mode!=='play')return;
@@ -342,7 +342,7 @@ function refreshNetworkTray(){
   const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Apartment Wi-Fi · Connected':'Wi-Fi · Not connected';
   tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
   if($('network-flyout').hidden)return;
-  const aps=g.livingAccessPoints(),key=[l.revision,l.link,l.wifi,l.district,selectedAP,...aps.map(a=>a.id+':'+a.security)].join('|');
+  const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[l.revision,l.link,l.wifi,l.district,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security)].join('|');
   if(key===networkKey)return;networkKey=key;
   const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
@@ -361,16 +361,35 @@ function refreshNetworkTray(){
   }
   for(const a of aps){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
-    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · unavailable':l.housing!=='street'?' · not needed':'')));
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · unavailable':l.housing!=='street'?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
     button.disabled=l.housing!=='street'||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};
     row.append(button);
     if(selectedAP===a.id&&!button.disabled){
-      const p=g.livingPuzzle(a.id),form=netEl('form','net-connect'),inp=netEl('input','field');inp.maxLength=3;inp.autocomplete='off';inp.placeholder='Reverse letters';inp.setAttribute('aria-label','Fictional link response');
-      const connect=netEl('button','btn','Connect');connect.type='submit';
-      form.append(netEl('small','dim','Fictional link puzzle: '+p.tiles.join(' ')+' · enter the letters right to left.'),inp,connect);
-      form.onsubmit=e=>{e.preventDefault();networkAction(()=>g.livingConnect(a.id,inp.value));};row.append(form);
+      const panel=netEl('div','net-connect linklab'),action=(label,fn)=>{const b=netEl('button','btn',label);b.onclick=()=>networkAction(fn);panel.append(b);return b;};
+      panel.append(netEl('strong','','LinkLab · offline utility'));
+      if(g.linkKnown(a.id)){
+        panel.append(netEl('small','ok','Saved fictional link pass · ready to connect'));
+        action('Connect',()=>g.livingConnect(a.id));
+      }else if(lab?.id===a.id){
+        if(lab.stage==='match'){
+          panel.append(netEl('small','dim','Compare the six observed symbols with the available profiles. Select an exact match.'));
+          panel.append(netEl('div','link-pattern',lab.symbols.join('  ')));
+          for(const q of lab.profiles)action(q.id+' · '+q.symbols.join('  '),()=>g.linkSelect(a.id,q.id));
+        }else{
+          panel.append(netEl('small','dim',(lab.stage==='survey'?'Surveying fictional signal':'Resolving fictional link pass')+' · '+lab.percent+'%'));
+          const bar=netEl('progress','link-progress');bar.max=100;bar.value=lab.percent;panel.append(bar);
+        }
+        action('Cancel',()=>g.linkCancel()).className='btn ghost';
+      }else if(lab){
+        panel.append(netEl('small','dim','LinkLab is working on another network.'));
+        action('Cancel current session',()=>g.linkCancel()).className='btn ghost';
+      }else{
+        panel.append(netEl('small','dim','Start a local signal survey. Stronger signals finish sooner; processing speed depends on your computer.'));
+        action('Survey signal',()=>g.linkStart(a.id));
+      }
+      row.append(panel);
     }
     list.append(row);
   }

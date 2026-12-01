@@ -81,12 +81,32 @@ export const COMMANDS = {
     },
   },
 
+  linklab: {
+    group:'system',usage:'linklab [list | survey <number> | status | select <profile> | connect <number> | cancel]',file:true,
+    help:'Offline GreyOS utility for fictional signal surveys and saved network passes.',
+    run(ctx,[action,arg]){
+      const g=ctx.g,aps=g.livingAccessPoints(),lab=g.linkStatus(),ap=aps[Number(arg)-1];
+      if(!action||action==='list'){
+        ctx.out('LINKLAB / NEARBY NETWORKS','accent');
+        aps.forEach((a,i)=>ctx.out((i+1)+'. '+a.name+' · signal '+a.signal+'/4 · '+(a.security>2?'unavailable':g.linkKnown(a.id)?'saved pass':'survey available')));
+        ctx.out('linklab survey <number> · linklab status · linklab select <profile> · linklab connect <number> · linklab cancel','dim');return;
+      }
+      if(action==='status'){
+        if(!lab)return ctx.out('No active survey. Saved passes appear in linklab list.','dim');
+        ctx.out((g.world.nets[lab.id]?.name||'Network')+' · '+lab.stage+' · '+lab.percent+'%','hi');
+        if(lab.stage==='match'){ctx.out('Observed: '+lab.symbols.join(' '));for(const q of lab.profiles)ctx.out(q.id+'  '+q.symbols.join(' '));ctx.out('Select the exact matching profile using linklab select <profile>.','dim');}
+        return;
+      }
+      const r=action==='survey'&&ap?g.linkStart(ap.id):action==='select'&&lab?g.linkSelect(lab.id,String(arg||'').toUpperCase()):action==='connect'&&ap?g.livingConnect(ap.id):action==='cancel'?g.linkCancel():{err:'Invalid selection. Type linklab list.'};
+      ctx.out(r.err||r.message,r.err?'err':'ok');
+    },
+  },
   tutorial: {
     group:'system',usage:'tutorial [contract number]',file:true,
     help:'Contextual help for the current fictional assignment and session.',
     run(ctx,[id]){
       const {g,sh}=ctx;
-      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar. Select a nearby low-security fictional Wi-Fi network and complete its symbol puzzle. Read the anonymous invitation in Mail after connecting.','accent');return;}
+      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar, select a nearby low-security fictional Wi-Fi network, and run its LinkLab survey. Match the observed symbol profile, wait for the link pass, then connect. Alternatively, type linklab. Read the anonymous invitation in Mail after connecting.','accent');return;}
       if(!g.livingWorkReady()){ctx.out('Open the numeric address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
       g.prepareStarterBoard();
       const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
