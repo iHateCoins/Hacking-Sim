@@ -106,5 +106,6 @@ export async function downloadSessionFile(g,s,path,progress){
   while(getNode(hm.fs,dl+'/'+name))name=base+'.'+i++;
   put(hm.fs,dl+'/'+name,file(n.c,g.p.user,false,!!n.x),g.clock?.min);
   g.auditEvent?.(s,'transfer',path);
+  g.trafficDownload?.(s,n);
   return {ok:true,message:'Saved to ~/Downloads/'+name};
 }

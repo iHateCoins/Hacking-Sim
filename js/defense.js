@@ -224,6 +224,7 @@ export const defenseMethods = {
     const d=this.s.defense,weak=r.pick(this.defenseWeaknesses(h));
     d.operation={id:d.seq++,actor:h.id,day,stage:'recon',remaining:DEFENSE.reconSeconds,detected:!!d.monitor,...weak};
     d.stats.attempts++;
+    if(d.monitor)this.trafficRecord?.({lan:weak.lan,app:'Network Security',peer:'Unknown simulated peer',direction:'in',kind:'Observed inbound activity'});
     d.nextTargetDay=day+r.int(...UNDERGROUND.playerCooldown);
     h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
     if(d.monitor)this.defenseAlert('notice','Unusual inbound activity at '+this.homeDevice(weak.lan).host+'. Open Network & Security to investigate.');
@@ -259,7 +260,7 @@ export const defenseMethods = {
   defenseRecheck(){
     const d=this.s.defense,op=d?.operation;if(!op)return;
     if(!this.defenseStillWeak(op)){this.defenseFinish('blocked','The original weakness is no longer reachable.');return;}
-    if(d.monitor&&!op.detected){op.detected=true;this.defenseAlert('notice','Monitoring detected suspicious inbound activity.');}
+    if(d.monitor&&!op.detected){op.detected=true;this.trafficRecord?.({lan:op.lan,app:'Network Security',peer:'Unknown simulated peer',direction:'in',kind:'Observed inbound activity'});this.defenseAlert('notice','Monitoring detected suspicious inbound activity.');}
     if(d.monitor&&d.autoContain&&op.detected){
       // Isolate only the affected service; leave other forwards and local
       // sessions working. Stop the service if firewall is disabled as well.

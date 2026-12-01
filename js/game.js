@@ -29,6 +29,7 @@ import { resourceMethods } from './resources.js';
 import { initNpcEnvironments } from './npc-devices.js';
 import { auditMethods } from './audit.js';
 import { npcActivityMethods } from './npc-activity.js';
+import { trafficMethods } from './traffic.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -71,6 +72,7 @@ export class Game {
     this.initLiving();
     this.initRig();
     this.initResources();
+    this.initTraffic();
     initNpcEnvironments(this.world,this.s.seed);
     this.initAudit();
     this.syncHomeFirewall();
@@ -218,6 +220,7 @@ export class Game {
     for (const sh of this.shells) sh.tick(dt); // trace: real-time, unscaled
     const now = this.s.clock.min;
     this.auditReview();
+    this.trafficSample();
     if (now - this.s.lastHeatDecay > HEAT_DECAY_MIN) {
       this.s.lastHeatDecay = now;
       if (this.p.heat > 0) this.p.heat--;
@@ -301,6 +304,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods, trafficMethods);
 
 export { parentOf };

@@ -1,4 +1,4 @@
-import { getNode, put, file, updateContent } from './fs.js';
+import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
@@ -74,7 +74,7 @@ export const npcActivityMethods={
     const id=this.npcEventId(minute,net.ip+':'+m.lan+':'+server.lan+':service');
     this.npcRoutineRecord(net,m,snap.app+' · directory request · '+server.host+' · '+server.lan,id,minute);
     this.npcRoutineRecord(net,server,'Service request · '+service.name+' · workstation '+m.host+' · '+m.lan,id,minute);
-    this.npcRoutineRecord(net,gateway(net),'Internal service activity · '+m.host+' / '+server.host,id,minute);
+    this.npcNetworkRecord?.(net,m.lan,server.lan,service.name,id,minute);
   },
   npcSaveDocument(net,m,snap,minute){
     if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
@@ -152,7 +152,7 @@ export const npcActivityMethods={
             if(owns(m,p)&&other&&!other.player&&other!==net&&other.machines.some(x=>owns(x,p))&&r.chance(.15)){
               const id=this.npcEventId(minute,net.ip+':'+m.lan+':profile');
               this.npcRoutineRecord(net,m,'Linked profile · '+(other.domain||other.name||other.ip)+' · '+other.ip,id,minute);
-              this.npcRoutineRecord(net,gateway(net),'Profile directory reference · '+m.host+' · '+other.ip,id,minute);
+              // A directory reference is not a network connection. It stays in the application log.
             }
             this.npcServiceActivity(net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
@@ -177,11 +177,11 @@ export const npcActivityMethods={
     const id=this.npcEventId(minute,'mail:'+seq);
     if(src){
       this.npcRoutineRecord(src.net,src.m,'Mail sent · '+q.email,id,minute);
-      this.npcRoutineRecord(src.net,gateway(src.net),'Mail delivery request · '+src.m.host+' · '+q.email.split('@').at(-1),id,minute);
+      this.npcNetworkRecord?.(src.net,src.m.lan,'Mail relay','Mail submission',id,minute,nodeMetadata({t:'f',c:msg?.body||''}).size);
     }
     if(dst){
       this.npcRoutineRecord(dst.net,dst.m,'Mail received · '+p.email,id,minute);
-      this.npcRoutineRecord(dst.net,gateway(dst.net),'Mail delivery accepted · '+dst.m.host,id,minute);
+      this.npcNetworkRecord?.(dst.net,'Mail relay',dst.m.lan,'Mail delivery',id,minute,nodeMetadata({t:'f',c:msg?.body||''}).size);
     }
   }
 };

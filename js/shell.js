@@ -44,12 +44,14 @@ export class Shell {
     const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net)};
     this.sessions.push(session);
     this.g.auditEvent(session,'connection');
+    this.g.trafficSession?.(session,'Session opened');
     if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
   }
 
   disconnect() {
     if (!this.remote) return false;
     const s = this.sessions.pop();
+    this.g.trafficSession?.(s,'Session closed');
     // Reviews are persisted when evidence occurs, rather than on disconnect.
     if (!this.remote) this.trace = 0;
     return s;

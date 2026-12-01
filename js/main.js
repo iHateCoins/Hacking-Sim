@@ -193,6 +193,8 @@ function status() {
   if(computeWindow?.open&&!computeWindow.min)computeWindow.app.liveUpdate();
   const resourceWindow=wm.wins.resources;
   if(resourceWindow?.open&&!resourceWindow.min)resourceWindow.app.liveUpdate();
+  const netWindow=wm.wins.netscope;
+  if(netWindow?.open&&!netWindow.min&&g.hasItem('netscope'))netWindow.app.liveUpdate();
   const jobsWindow=wm.wins.jobs;
   if(jobsWindow?.open&&!jobsWindow.min)jobsWindow.app.liveUpdate();
   const caseStatus=g.justiceStatus(),caseBadge=g.s.justice.phase!=='clear'?'!':'';

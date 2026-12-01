@@ -183,6 +183,11 @@ export const COMMANDS = {
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
+  netscope: {
+    group:'system',usage:'netscope',item:'netscope',help:'Opens your read-only NetScope network monitor.',
+    run(ctx){if(!ctx.g.hasItem('netscope'))return ctx.out('NetScope is not installed.','err');ctx.openApp('netscope');}
+  },
+
   processes: {
     group:'system',usage:'processes',help:'Read-only process overview for the current simulated NPC computer.',
     run(ctx){

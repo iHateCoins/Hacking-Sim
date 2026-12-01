@@ -16,6 +16,7 @@ import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
+  netscope: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M5 21l6-7 4 4 7-9 5 4"/>', '#60b68b'),
   resources: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M6 18h5l3-8 4 13 3-7h5"/>', '#79c0ff'),
   terminal: svg('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h8"/>', '#7ee787'),
   files: svg('<path d="M3 9a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', '#e3b341'),
@@ -329,6 +330,7 @@ export function makeApps(os) {
           os.refresh();
         });
         b.disabled = owned || g.p.money < it.price;
+        if(owned&&it.id==='netscope')c.append(btn('Open NetScope',()=>os.openApp('netscope')));
         c.append(row('actions', b));
         this.list.append(c);
       }
@@ -522,6 +524,7 @@ export function makeApps(os) {
       catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
       if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
       const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Simulated web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
       this.content.innerHTML = pg.body;
       this.content.scrollTop = 0;
@@ -848,7 +851,49 @@ export function makeApps(os) {
       work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
     }
   };
-  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources];
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+e.lan+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;
