@@ -1,0 +1,95 @@
+// Real browser, real Game, disposable save slot. Never touches existing profiles.
+import { Game } from '../js/game.js';
+import { makeApps, makeExplorer } from '../js/apps.js';
+import { localFileSession } from '../js/file-access.js';
+import { getNode, put, file } from '../js/fs.js';
+
+const output=document.getElementById('results'),fixture=document.getElementById('fixture');
+const lines=[];let key=null,g=null;
+function check(condition,name){
+ if(!condition)throw Error(name);
+ lines.push('PASS: '+name);output.textContent=lines.join('\n');
+}
+function mount(app){
+ const body=document.createElement('div');fixture.append(body);
+ app.mount(body);app.onOpen?.();app.refresh?.();return body;
+}
+function button(body,label){
+ const b=[...body.querySelectorAll('button')].find(b=>b.textContent===label);
+ if(!b)throw Error('Missing button: '+label);
+ return b;
+}
+try{
+ g=Game.newGame('m17test','m17-browser');
+ const existing=await Game.listSaves();
+ key=Game.newSlotKey();g.saveKey=key;
+ check(!existing.some(x=>x.key===key),'unique temporary save key');
+ check(g.homeNet.machines.length===2,'new profile primary computer and router');
+ check(g.s.jobs.open.length>0&&g.s.jobs.open.every(j=>g.jobDoable(j)),'starter contracts feasible');
+ const local=localFileSession(g),path=local.cwd+'/M17 smoke.txt';
+ put(local.m.fs,path,file('original',g.p.user,false),g.clock.min);
+ let opened=null;
+ const os={get g(){return g;},wm:{setTitle(){}},shell(){return null;},refresh(){},openFile(p,s){opened={p,s};},openApp(){},openTerminal(){}};
+ const apps=makeApps(os);
+ const explorer=apps.find(a=>a.id==='files'),body=mount(explorer);
+ check(body.textContent.includes('M17 smoke.txt'),'local Explorer lists actual file');
+ const address=body.querySelector('[aria-label="Virtual folder path"]');
+ address.value='/';button(body,'Go').click();
+ check(explorer.path==='/','direct virtual folder navigation');
+ button(body,'Back').click();check(explorer.path===local.cwd,'history back');
+ button(body,'Forward').click();check(explorer.path==='/','history forward');
+ button(body,'Home').click();
+ const filter=body.querySelector('[aria-label="Filter current folder"]');
+ filter.value='M17 smoke';filter.dispatchEvent(new Event('change'));
+ check(body.textContent.includes('M17 smoke.txt')&&!body.textContent.includes('README.txt'),'filename filtering');
+ const item=[...body.querySelectorAll('button')].find(b=>b.textContent.includes('M17 smoke.txt'));
+ item.click();check(opened?.p===path&&opened.s.local,'file opens in pinned local context');
+ const editor=apps.find(a=>a.id==='notepad');mount(editor);editor.load(path,local);
+ editor.text.value='changed';editor.text.dispatchEvent(new Event('input'));editor.write();
+ check(getNode(local.m.fs,path).c==='changed','Notepad save writes real virtual file');
+ editor.text.value='stale';editor.text.dispatchEvent(new Event('input'));
+ getNode(local.m.fs,path).c='another change';editor.write();
+ check(getNode(local.m.fs,path).c==='another change','Notepad rejects conflicting edit');
+ const remote=Object.values(g.world.nets).find(n=>!n.player&&n.machines.some(m=>!m.isRouter));
+ const m=remote.machines.find(m=>!m.isRouter);
+ const shell=g.makeShell('browser-test');
+ shell.connect(remote,m,'root','file','fixture');
+ const s=shell.sess,remoteApp=makeExplorer(os,'browser-remote',s),remoteBody=mount(remoteApp);
+ check(remoteBody.textContent.includes('read-only')&&!remoteBody.textContent.includes('New file'),'remote file-only GUI restricted');
+ shell.disconnect();remoteApp.refresh();
+ check(remoteBody.textContent.includes('live filesystem session'),'remote GUI revoked');
+ const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
+ check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
+ const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
+ check(netBody.textContent.includes('not installed'),'NetScope license gate');
+ // Fixture-only state: test purchase/ledger without requiring the tutorial.
+ g.s.living.housing='legacy';g.s.living.link='wired';
+ g.earn(1000,'Browser regression fixture');
+ const balance=g.p.money;check(g.buySoftware('netscope').ok&&g.p.money===balance-650,'actual ledger software purchase');
+ g.trafficSample();netscope.refresh();
+ check(netBody.textContent.includes('Shared internet'),'purchased NetScope renders');
+ // Exercise real full clock and all registered subsystems.
+ g.tick(1);g.timeScale=90;g.tick(1);g.timeScale=1;
+ check(g.s.audit.activityMinute<=g.clock.min,'NPC activity advanced');
+ check(await g.save(),'IndexedDB save succeeds');
+ const loaded=await Game.load(key);
+ check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
+ check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
+ // Simulate a v4 profile from before M17's additive fields.
+ const legacy=JSON.parse(JSON.stringify(loaded.s));delete legacy.audit;delete legacy.traffic;
+ for(const n of Object.values(legacy.world.nets))if(!n.player)for(const d of n.machines)delete d.environment;
+ const migrated=new Game(legacy);
+ check(migrated.hasItem('netscope')&&!!migrated.s.traffic&&!!migrated.s.audit,'legacy v4 migration retains entitlements');
+ check(getNode(migrated.homeNet.machines[1].fs,path).c==='another change','legacy migration retains content');
+ await g.saveQueue;
+ check(await Game.wipe(key),'temporary profile removed');key=null;
+ const remaining=await Game.listSaves();
+ check(existing.every(x=>remaining.some(y=>y.key===x.key)),'existing profile keys untouched');
+ document.body.dataset.result='pass';document.title='PASS: Greyline browser regression';
+ lines.push('ALL '+lines.length+' BROWSER CHECKS PASSED');
+}catch(e){
+ lines.push('FAIL: '+(e?.stack||e));document.body.dataset.result='fail';document.title='FAIL: Greyline browser regression';
+}finally{
+ if(key){try{await g?.saveQueue;await Game.wipe(key);}catch{}}
+ output.textContent=lines.join('\n');
+}

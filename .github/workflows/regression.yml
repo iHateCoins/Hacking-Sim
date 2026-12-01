@@ -1,0 +1,40 @@
+name: Greyline regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['js/**', 'tests/**', '.github/workflows/regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native JavaScript syntax and M17 integration
+        run: |
+          for f in js/*.js; do node --check "$f"; done
+          node tests/m17.mjs
+      - name: Full existing world regression
+        run: node tests/regression.mjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser smoke and disposable IndexedDB profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/greyline-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/tests/browser.html >/dev/null && break; sleep 1; done
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          "$browser" --headless --no-sandbox --disable-dev-shm-usage --user-data-dir="$(mktemp -d)" --virtual-time-budget=60000 --dump-dom http://127.0.0.1:8765/tests/browser.html >/tmp/greyline-browser.html
+          cat /tmp/greyline-browser.html
+          grep -q 'data-result="pass"' /tmp/greyline-browser.html
