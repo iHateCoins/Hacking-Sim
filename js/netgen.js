@@ -24,7 +24,7 @@ export function publicIP(r, used) {
     let a = r.int(11, 223);
     if (a === 127 || a === 192 || a === 172 || a === 100) a += 1;
     ip = `${a}.${r.int(0, 255)}.${r.int(0, 255)}.${r.int(1, 254)}`;
-  } while (used.has(ip));
+  } while (used.has(ip) || ip === '198.51.100.73'); // reserved fictional Relay address
   used.add(ip);
   return ip;
 }

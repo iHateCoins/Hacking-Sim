@@ -500,7 +500,7 @@ function aboutBlurb(o, town) {
 
 // ===================== Relay: private fictional underground =====================
 registerSite({
-  id:'relay', match:(game,host)=>host===UNDERGROUND.host?{}:null,
+  id:'relay', match:(game,host)=>(host===UNDERGROUND.host||host===UNDERGROUND.legacyHost)?{}:null,
   // Intentionally omitted from public search indexing.
   render(game,req){
     const u=game.s.underground,p=u.player,host=UNDERGROUND.host;
