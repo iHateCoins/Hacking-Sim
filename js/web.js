@@ -17,6 +17,7 @@ import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
+import { PARTS, SLOTS } from './rig.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -62,6 +63,7 @@ function orgForHost(game, host) {
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   req.sessions = sessions;
+  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Open Living &amp; Network to establish a fictional internet connection.</p>'),{bookmarkable:false});
   if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
@@ -71,6 +73,7 @@ export function resolve(game, url, sessions = {}) {
 }
 
 export function submit(game, host, action, fields, sessions = {}) {
+  if(!game.livingOnline())return {goto:host};
   for (const h of handlers) {
     const ctx = h.match(game, host);
     if (ctx && h.submit) return h.submit(game, { host, ctx, sessions }, action, fields) || { goto: host };
@@ -507,9 +510,12 @@ registerSite({
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
     if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
     if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
-    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions')].join(' · ');
+    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Work & tools')].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
-    if(req.path==='/market'){
+    if(req.path==='/work'){
+      body+='<h2>Contract exchange</h2><p>Open Contracts on your GreyOS desktop to accept jobs, or type jobs in the terminal. Start with low-security commissions. Open Shop for basic tools; advanced licences are in the Relay Market.</p>';
+      for(const j of game.s.jobs.open)body+='<div class="nulcard"><h3>'+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5</p></div>';
+    }else if(req.path==='/market'){
       const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' NUL</option>').join('');
       body+='<h2>Software market</h2><p class="wdim">Fixed NUL prices. No additional merchant payment fee. Licences are installed immediately.</p>';
       for(const it of game.undergroundListings()){
@@ -581,3 +587,36 @@ registerSite({
     return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.')))};
   }
 });
+
+
+// Fictional hardware marketplaces, using authoritative player inventory.
+for(const [host,used,name] of [['rebyte.market',true,'ReByte'],['circuitdirect.shop',false,'CircuitDirect']]){
+  registerSite({
+    id:host,match:(game,h)=>h===host?{}:null,
+    index:()=>[{url:host,title:name+' computer parts',text:used?'used discounted PC components buy sell':'new PC parts motherboard RAM CPU GPU power supply'}],
+    render(game,req){
+      let body='<h2>'+esc(name)+'</h2><p class="wdim">'+(used?'Daily resident listings. Actual condition shown. Uninstalled parts can be resold below.':'New components at 100% condition.')+' Assemble purchased parts in Hardware.</p>';
+      if(req.query.err)body+='<p class="werr">'+esc(req.query.err)+'</p>';
+      if(req.query.ok)body+='<p class="wpos">'+esc(req.query.ok)+'</p>';
+      body+='<p>Checking: $'+game.p.money.toLocaleString()+'</p>';
+      const listings=game.rigListings(used);
+      for(const slot of SLOTS){
+        body+='<h3>'+esc(slot.toUpperCase())+'</h3>';
+        for(const p of listings.filter(p=>PARTS[p.model].slot===slot)){
+          const m=PARTS[p.model],seller=p.seller&&game.world.sim.people[p.seller];
+          body+='<div class="nulcard"><h3>'+esc(m.name)+'</h3><p>Condition '+(p.condition/100).toFixed(1)+'% · '+(m.supply?m.supply+' W rated':m.watts+' W')+(seller?' · Seller: '+esc(seller.full):'')+'</p><form data-action="part-buy" class="wform"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Buy $'+p.price+'</button></form></div>';
+        }
+      }
+      if(used){
+        body+='<h2>Component buyback</h2>';
+        for(const p of Object.values(game.s.rig.parts).filter(p=>!Object.values(game.s.rig.installed).includes(p.id)))body+='<form data-action="part-sell" class="wform"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>'+esc(PARTS[p.model].name)+' · '+(p.condition/100).toFixed(1)+'%</label><button type="submit">Sell $'+game.rigResale(p.id)+'</button></form>';
+      }
+      return page(req,name,chrome(name,body,link(used?'circuitdirect.shop':'rebyte.market',used?'New parts':'Used parts')));
+    },
+    submit(game,req,action,f){
+      const result=action==='part-buy'?game.rigBuy(used,f.id):used&&action==='part-sell'?game.rigSell(f.id):{err:'Unknown action.'};
+      if(result.ok)game.save();
+      return {goto:host+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||'Completed.'))};
+    }
+  });
+}
