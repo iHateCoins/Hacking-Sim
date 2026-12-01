@@ -507,7 +507,7 @@ export const COMMANDS = {
       for (const [u, h] of items) {
         const c = g.crackSeconds(h.trim());
         if (!c) { ctx.out(`${u}: not a hash I can crack`, 'err'); continue; }
-        if (!await ctx.progress(`cracking ${u}`, c.t)) return;
+        if (!await ctx.progress(`cracking ${u}`, c.work, 'gpu')) return;
         ctx.out(`${pad(u, 10)}=> ${c.pw}`, 'ok');
       }
     },

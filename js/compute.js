@@ -60,6 +60,7 @@ export const computeMethods={
     if(this.s.busted||!m||!m.active||!q||!d||d.run)return {err:'Device or workload unavailable.'};
     if(this.computeQuarantined(lan))return {err:'Remediate the security quarantine first.'};
     if(d.condition<COMPUTE.minCondition)return {err:'Service the hardware before running a workload.'};
+    if(this.resourceCanCompute&&!this.resourceCanCompute(lan,q.capacity))return {err:'Insufficient available memory. Close applications or choose another device.'};
     if(this.computeUsed()+q.capacity>this.computeBandwidth())return {err:'Network capacity exceeded. Upgrade your connection or stop another workload.'};
     if(!Number.isFinite(this.p.money)||this.p.money<q.cost)return {err:'Insufficient checking funds for the next cycle.'};
     // Local utility receives power revenue when present; connectivity is an

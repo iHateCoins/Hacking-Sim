@@ -14,6 +14,7 @@ import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
+  resources: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M6 18h5l3-8 4 13 3-7h5"/>', '#79c0ff'),
   terminal: svg('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h8"/>', '#7ee787'),
   files: svg('<path d="M3 9a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', '#e3b341'),
   notepad: svg('<path d="M8 4h12l6 6v18H8z"/><path d="M20 4v6h6M12 16h10M12 20h10M12 24h6"/>', '#c9d1d9'),
@@ -734,7 +735,40 @@ export function makeApps(os) {
       this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
     }
   };
-  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice];
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows)work.append(row('card-head',el('span','desc',r.name),el('span','mono',r.ram.toFixed(2)+' GB')));
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

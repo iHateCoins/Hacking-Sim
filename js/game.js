@@ -25,6 +25,7 @@ import { operationMethods } from './operations.js';
 import { justiceMethods } from './justice.js';
 import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
+import { resourceMethods } from './resources.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -66,6 +67,7 @@ export class Game {
     this.initJustice();
     this.initLiving();
     this.initRig();
+    this.initResources();
     this.syncHomeFirewall();
   }
 
@@ -287,10 +289,10 @@ export class Game {
   crackSeconds(hash) {
     const reg = this.world.sim.pw[hash] || EXTRA_PW[hash];
     if (!reg) return null;
-    let t = (1.5 + reg.s * 1.15) / this.gpuMult();
-    if (this.hasItem('decipher2')) t /= 4; // legacy tool from older saves
-    if (this.hasItem('crackrig')) t /= 3;
-    return { pw: reg.pw, t: Math.max(0.4, t) };
+    let work = 1.5 + reg.s * 1.15;
+    if (this.hasItem('decipher2')) work /= 4; // legacy tool from older saves
+    if (this.hasItem('crackrig')) work /= 3;
+    return { pw: reg.pw, t: Math.max(0.4, work / this.gpuMult()), work };
   }
 
   // ---- mail ----
@@ -302,6 +304,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods);
 
 export { parentOf };

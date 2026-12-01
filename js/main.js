@@ -69,11 +69,11 @@ function buildTerminalDOM() {
 
 function createTerminal() {
   if (mode !== 'play' || !g) return null;
-  if (terminals.filter(t => t.open).length >= g.maxTerminals()) {
+  if (terminals.filter(t => t.open).length >= g.maxTerminals() || !g.resourceCanOpenTerminal()) {
     const t = activeTerm && activeTerm.term;
     if (t) {
       wm.open(activeTerm.id);
-      t.out(`Opened your existing terminal (RAM supports ${g.maxTerminals()} window(s)). One window is enough for contracts. Use exit to return from remote sessions.`, 'dim');
+      t.out(`Opened your existing terminal. Available memory limits additional windows. Check Resource Monitor. One window is enough for contracts.`, 'dim');
     }
     return null;
   }
@@ -112,7 +112,8 @@ function createTerminal() {
     },
     onClosed() {
       entry.open = false;
-      if (entry.shell) { g.dropShell(entry.shell); entry.shell = null; }
+      g.resourceEndTask(entry.id);
+      if (entry.shell) { entry.shell.disconnectAll(); g.dropShell(entry.shell); entry.shell = null; }
       const i = terminals.indexOf(entry); if (i >= 0) terminals.splice(i, 1);
       if (activeTerm === entry) activeTerm = terminals.find(t => t.open) || null;
     },
@@ -131,7 +132,12 @@ function attachShell(entry) {
 }
 
 // ---- status / refresh ----
-function speed(kind) { return kind === 'cpu' ? g.cpuMult() : kind === 'net' ? g.netMult() : 1; }
+// Foreground work is registered for the duration of each progress operation.
+async function progressTask(entry,label,work,kind){
+  if(!g.resourceStartTask(entry.id,label,kind)){entry.term.out('Insufficient memory for this operation. Close unused apps.','warn');return false;}
+  try{return await entry.term.progress(label,work,()=>Math.min(Math.max(.02,g.resourceTaskRate(entry.id,kind)),Math.max(.02,work/.4)));}
+  finally{g.resourceEndTask(entry.id);}
+}
 
 function status() {
   if (!g || mode !== 'play') return;
@@ -167,6 +173,8 @@ function status() {
   if(securityWindow?.open&&!securityWindow.min)securityWindow.app.liveUpdate();
   const computeWindow=wm.wins.compute;
   if(computeWindow?.open&&!computeWindow.min)computeWindow.app.liveUpdate();
+  const resourceWindow=wm.wins.resources;
+  if(resourceWindow?.open&&!resourceWindow.min)resourceWindow.app.liveUpdate();
   const jobsWindow=wm.wins.jobs;
   if(jobsWindow?.open&&!jobsWindow.min)jobsWindow.app.liveUpdate();
   const caseStatus=g.justiceStatus(),caseBadge=g.s.justice.phase!=='clear'?'!':'';
@@ -191,7 +199,7 @@ function makeCtx(entry) {
     g, sh: entry.shell,
     out: (t, c) => entry.term.out(t, c),
     wait: ms => entry.term.wait(ms),
-    progress: (l, s, kind) => entry.term.progress(l, s / speed(kind)),
+    progress: (l, s, kind) => progressTask(entry,l,s,kind),
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
     history: entry.term.history,
@@ -299,6 +307,7 @@ async function saveCurrent() {
 }
 function enterDesktop(game, fresh) {
   g = game; mode = 'play';
+  g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.id.startsWith('term')?'terminal':w.app.id}));
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
   const entry = createTerminal(); hook(entry);

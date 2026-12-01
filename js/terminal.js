@@ -118,14 +118,16 @@ export class Terminal {
     });
   }
 
-  async progress(label, secs) {
+  async progress(label, secs, rate = () => 1) {
     const d = this.line('dim prog');
     const total = secs * 1000;
-    const start = performance.now();
+    let last = performance.now(), completed = 0;
     const W = 16;
     while (true) {
       if (this.cancelled) { d.textContent += '  aborted'; return false; }
-      const f = Math.min(1, (performance.now() - start) / total);
+      const now=performance.now();
+      completed+=Math.min(250,Math.max(0,now-last))*Math.max(.001,rate());last=now;
+      const f = Math.min(1, completed / Math.max(1,total));
       const n = Math.round(f * W);
       d.textContent = `[${'#'.repeat(n)}${'.'.repeat(W - n)}] ${String(Math.round(f * 100)).padStart(3)}% ${label}`;
       this.scroll();
