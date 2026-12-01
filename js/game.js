@@ -19,6 +19,8 @@ import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
 
 const SAVE_KEY = 'greyline.save.v1';
+const SLOT_PREFIX = 'greyline.slot.';
+const validSlot = key => key === SAVE_KEY || (typeof key === 'string' && /^greyline\.slot\.[a-z0-9-]+$/.test(key));
 const SAVE_VER = 3; // bumped: saves are not kept compatible across builds yet
 const HEAT_MAX = 10;
 const HEAT_DECAY_MIN = 300; // in-game minutes per heat point shed
@@ -30,6 +32,8 @@ const EXTRA_PW = { [fakeHash('toor')]: { pw: 'toor', s: 0 } };
 export class Game {
   constructor(state) {
     this.s = state;
+    this.saveKey = SAVE_KEY; // legacy slot remains intact
+    this.saveDisabled = false;
     this.shells = new Set(); // runtime: one Shell per open terminal
     this.onMessage = () => {};
     this.timeScale = 1; // in-game minutes per real second; raised in developer mode
@@ -65,20 +69,63 @@ export class Game {
     return g;
   }
 
-  static load() {
+  // Each profile is an independent world. The original single-save key is
+  // listed as a normal slot, avoiding a copy or a risky migration.
+  static listSaves() {
+    const slots = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!validSlot(key)) continue;
+      try {
+        const st = JSON.parse(localStorage.getItem(key));
+        const user = st?.player?.user;
+        const valid = st?.v === SAVE_VER && typeof user === 'string' && !!st.world;
+        slots.push({ key, user: user || 'Unknown profile', valid,
+          savedAt: st?.savedAt || 0, town: st?.world?.sim?.town || '',
+          date: st?.clock ? C.fmt(st.clock.min).date : '',
+          done: st?.jobs?.done || 0, busted: !!st?.busted });
+      } catch { slots.push({ key, user: 'Unreadable save', valid: false, savedAt: 0 }); }
+    }
+    return slots.sort((a, b) => b.savedAt - a.savedAt || a.key.localeCompare(b.key));
+  }
+
+  static newSlotKey() {
+    let key;
+    do { key = SLOT_PREFIX + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+    while (localStorage.getItem(key) !== null);
+    return key;
+  }
+
+  static load(key = SAVE_KEY) {
+    if (!validSlot(key)) return null;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(key);
       if (!raw) return null;
       const st = JSON.parse(raw);
       if (st.v !== SAVE_VER) return null;
-      return new Game(st);
+      const game = new Game(st);
+      game.saveKey = key;
+      return game;
     } catch { return null; }
   }
 
   save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); return true; } catch { return false; }
+    if (this.saveDisabled || !validSlot(this.saveKey)) return false;
+    try {
+      this.s.savedAt = Date.now();
+      localStorage.setItem(this.saveKey, JSON.stringify(this.s));
+      return true;
+    } catch { return false; }
   }
-  static wipe() { try { localStorage.removeItem(SAVE_KEY); } catch {} }
+  static wipe(key = SAVE_KEY) {
+    if (!validSlot(key)) return false;
+    try { localStorage.removeItem(key); return true; } catch { return false; }
+  }
+  wipeSave() {
+    if (!Game.wipe(this.saveKey)) return false;
+    this.saveDisabled = true; // pending autosaves must not resurrect a deleted slot
+    return true;
+  }
 
   // ---- accessors ----
   get world() { return this.s.world; }

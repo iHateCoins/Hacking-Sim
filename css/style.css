@@ -348,3 +348,50 @@ textarea.note[readonly] { color: var(--ink); }
 .wal-hist { margin-top: 4px; }
 .wal-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid #1a2129; font-size: 12px; }
 .wal-row span:first-child { flex: 1; }
+
+
+/* ---------- GreyOS login and Start menu ---------- */
+#os[hidden], #login[hidden], #start-menu[hidden], #save-warning[hidden] { display: none; }
+#login {
+  min-height: 100dvh; height: 100dvh; overflow-y: auto; display: grid; place-items: center;
+  padding: 24px; background: radial-gradient(ellipse at 50% 15%, #354454 0%, var(--desk2) 65%);
+}
+.login-panel { width: min(100%, 560px); padding: 28px; background: rgba(14,17,22,.94); border: 1px solid #465363; border-radius: 12px; box-shadow: 0 24px 70px #0007; }
+.login-brand { display:flex; align-items:center; gap:12px; color:var(--white); font-size:24px; font-weight:600; }
+.login-brand small { font-size:12px; color:var(--dim); }
+.login-mark { display:grid; place-items:center; width:44px; height:44px; border:1px solid #456552; border-radius:9px; color:var(--green); background:#16251d; }
+#login h1 { font-size:18px; color:var(--white); margin:24px 0 5px; }
+.login-sub, .login-foot, #new-profile small { color:var(--dim); font-size:12px; }
+#save-list { display:grid; gap:8px; margin:18px 0 24px; }
+.profile-row { display:flex; gap:8px; align-items:stretch; }
+.profile-sign { display:flex; align-items:center; gap:12px; flex:1; text-align:left; background:var(--chrome); border:1px solid var(--line); border-radius:7px; padding:12px; cursor:pointer; }
+.profile-sign:not(:disabled):hover { border-color:var(--cyan); background:#27323e; }
+.profile-sign:disabled { opacity:.65; cursor:not-allowed; }
+.profile-avatar { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:6px; background:#344351; color:var(--cyan); font-size:19px; }
+.profile-info { display:grid; gap:3px; overflow-wrap:anywhere; }
+.profile-info strong { color:var(--white); }
+.profile-info small { color:#9da7b3; font-size:11px; }
+.profile-delete { background:transparent; color:var(--red); border:1px solid var(--line); border-radius:7px; padding:8px; cursor:pointer; }
+.profile-delete:hover { background:#482723; }
+#new-profile { display:grid; gap:8px; border-top:1px solid var(--line); padding-top:18px; }
+#new-profile label { color:var(--white); font-weight:600; }
+.login-form-row { display:flex; gap:8px; flex-wrap:wrap; }
+.login-form-row input { flex:1 1 150px; padding:10px; font:inherit; color:var(--white); background:var(--desk2); border:1px solid var(--line); border-radius:6px; }
+.login-primary { background:#23432d; color:var(--green); border:1px solid #426d50; border-radius:6px; padding:10px 13px; cursor:pointer; }
+.login-primary:hover { background:#31583c; }
+#login-error { color:var(--red); font-size:12px; overflow-wrap:anywhere; }
+.login-foot { margin-bottom:0; }
+#start-button { height:36px; padding:0 10px; flex:none; border:1px solid var(--line); border-radius:7px; background:var(--chrome); cursor:pointer; font-size:12px; }
+#start-button span { color:var(--green); font-weight:600; }
+#start-button[aria-expanded="true"] { border-color:var(--cyan); }
+#start-menu { position:absolute; left:8px; bottom:calc(100% + 6px); width:240px; background:var(--panel); border:1px solid #465363; border-radius:9px; padding:6px; box-shadow:0 12px 36px #0008; }
+.start-heading { padding:10px; display:grid; gap:4px; border-bottom:1px solid var(--line); margin-bottom:5px; }
+.start-heading strong { color:var(--white); }
+#start-user { color:var(--dim); font-size:12px; overflow-wrap:anywhere; }
+#start-menu button { display:block; width:100%; text-align:left; padding:10px; background:none; border:0; border-radius:5px; cursor:pointer; }
+#start-menu button:hover { background:var(--chrome); }
+#start-logout { color:var(--amber); }
+#start-error { margin:0; padding:0 10px; font-size:11px; color:var(--amber); }
+#start-error:not(:empty) { padding-bottom:8px; }
+#save-warning { color:var(--red); font-size:11px; flex:none; }
+@media (max-width:480px) { #login { padding:12px; } .login-panel { padding:18px; } #start-button { padding:0 7px; } }

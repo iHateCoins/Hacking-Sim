@@ -8,7 +8,7 @@ import { makeApps, GLYPHS } from './apps.js';
 const $ = id => document.getElementById(id);
 // Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
 const SPEED = location.hash === '#dev' ? 90 : 1;
-let g = null, mode = 'boot';
+let g = null, mode = 'login';
 const terminals = [];
 let activeTerm = null, seq = 0;
 
@@ -164,7 +164,7 @@ function makeCtx(entry) {
 
 async function run(entry, line) {
   const term = entry.term;
-  if (mode === 'handle') return chooseHandle(entry, line);
+  if (mode !== 'play' || !g || !entry.shell) return;
   const words = parse(line);
   if (!words.length) return;
   const [name, ...args] = words;
@@ -176,19 +176,7 @@ async function run(entry, line) {
   try { await cmd.run(makeCtx(entry), args); }
   catch (e) { term.out('error: ' + e.message, 'err'); console.error(e); }
   term.setBusy(false);
-  g.checkJobs(); g.save(); refresh();
-}
-
-function chooseHandle(entry, line) {
-  const h = line.trim().toLowerCase();
-  if (!/^[a-z][a-z0-9_]{1,11}$/.test(h)) return entry.term.out('2-12 characters: letters, numbers, underscore. Start with a letter.', 'err');
-  entry.term.out('Generating the internet ...', 'dim');
-  g = Game.newGame(h);
-  hook(entry);
-  attachShell(entry);
-  g.save(); mode = 'play';
-  welcome(entry, true);
-  wm.refresh();
+  if (mode === 'play' && g && !g.saveDisabled) { g.checkJobs(); saveCurrent(); refresh(); }
 }
 
 function welcome(entry, fresh) {
@@ -208,17 +196,89 @@ function hook(entry) {
   if (location.hash === '#dev') { g.p.money = Math.max(g.p.money, 100000); window.__greyline = g; }
 }
 
-async function boot(entry, reset) {
-  const t = entry.term;
-  const lines = ['GreyOS 4.2 (tty1)', 'mounting /dev/sda1 ... ok', 'loading kernel_module.so ... ok', 'starting network ... ok'];
-  for (const l of lines) { t.out(l, 'dim'); if (!reset) await new Promise(r => setTimeout(r, 120)); }
-  g = Game.load();
-  if (g) { hook(entry); attachShell(entry); mode = 'play'; welcome(entry, false); wm.restore([]); return; }
-  mode = 'handle';
-  t.out(''); t.out('No profile found.', 'warn'); t.out('Choose a handle:');
-  t.setPrompt({ user: 'new', host: 'greybox', cwd: '~', sym: '>', kind: 'shell' });
-  t.focus();
+// ---- login screen / independent local save profiles ----
+function loginError(text = '') { $('login-error').textContent = text; }
+function renderLogin() {
+  const list = $('save-list'); list.textContent = '';
+  let slots;
+  try { slots = Game.listSaves(); }
+  catch { loginError('Local storage is unavailable. Enable browser storage to play.'); return; }
+  if (!slots.length) {
+    const empty = document.createElement('p'); empty.className = 'login-sub';
+    empty.textContent = 'No saved profiles. Create one below.'; list.append(empty);
+  }
+  for (const slot of slots) {
+    const row = document.createElement('div'); row.className = 'profile-row';
+    const sign = document.createElement('button'); sign.className = 'profile-sign';
+    const avatar = document.createElement('span'); avatar.className = 'profile-avatar';
+    avatar.textContent = String(slot.user).slice(0, 1).toUpperCase();
+    const info = document.createElement('span'); info.className = 'profile-info';
+    const title = document.createElement('strong'); title.textContent = slot.user;
+    const meta = document.createElement('small');
+    meta.textContent = slot.valid ? [slot.town, slot.date, slot.done + ' contracts', slot.busted ? 'Arrested' : ''].filter(Boolean).join(' · ') : 'Incompatible or unreadable save';
+    info.append(title, meta); sign.append(avatar, info);
+    sign.disabled = !slot.valid;
+    sign.addEventListener('click', () => {
+      loginError();
+      const game = Game.load(slot.key);
+      if (!game) return loginError('This profile could not be loaded. Its saved data has not been deleted.');
+      enterDesktop(game, false);
+    });
+    const del = document.createElement('button'); del.className = 'profile-delete'; del.textContent = 'Delete';
+    del.setAttribute('aria-label', 'Delete profile ' + slot.user);
+    del.addEventListener('click', () => {
+      if (!confirm('Permanently delete the saved world for ' + slot.user + '?')) return;
+      if (!Game.wipe(slot.key)) return loginError('Could not delete this profile.');
+      loginError(); renderLogin();
+    });
+    row.append(sign, del); list.append(row);
+  }
 }
+function saveCurrent() {
+  if (!g || mode !== 'play' || g.saveDisabled) return false;
+  const ok = g.save();
+  $('save-warning').hidden = ok;
+  return ok;
+}
+function enterDesktop(game, fresh) {
+  g = game; mode = 'play';
+  $('login').hidden = true; $('os').hidden = false;
+  $('start-user').textContent = g.p.user;
+  const entry = createTerminal(); hook(entry);
+  saveCurrent(); welcome(entry, fresh); entry.term.focus();
+}
+$('new-profile').addEventListener('submit', e => {
+  e.preventDefault(); loginError();
+  const h = $('profile-handle').value.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_]{1,11}$/.test(h)) return loginError('Choose a valid 2–12 character handle.');
+  try {
+    const game = Game.newGame(h);
+    game.saveKey = Game.newSlotKey();
+    if (!game.save()) return loginError('Could not create a save. Browser storage may be full. Delete an unused profile or free storage first.');
+    enterDesktop(game, true);
+  } catch (err) { console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
+});
+function setStart(open) {
+  $('start-menu').hidden = !open;
+  $('start-button').setAttribute('aria-expanded', String(open));
+  if (open) $('start-error').textContent = '';
+}
+$('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
+$('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
+$('start-save').addEventListener('click', () => {
+  $('start-error').textContent = saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';
+});
+$('start-logout').addEventListener('click', () => {
+  if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
+  if (!saveCurrent()) { $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
+  mode = 'login';
+  location.reload(); // discard all windows, sessions and pending UI state
+});
+document.addEventListener('pointerdown', e => {
+  if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('start-menu').hidden) setStart(false); });
+window.addEventListener('pagehide', () => { if (mode === 'play' && g && !g.saveDisabled) g.save(); });
 
 let last = performance.now();
 setInterval(() => {
@@ -227,8 +287,6 @@ setInterval(() => {
   if (g && mode === 'play') { g.tick(dt); status(); $('clock').textContent = g.timeText().time; }
   else $('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
-setInterval(() => g && g.save(), 10000);
+setInterval(() => { if (mode === 'play' && g && !g.saveDisabled) saveCurrent(); }, 10000);
 
-const first = createTerminal();
-boot(first, false);
-first.term.focus();
+renderLogin();

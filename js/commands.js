@@ -6,7 +6,6 @@
 import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
-import { Game } from './game.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 
@@ -180,10 +179,10 @@ export const COMMANDS = {
   save: { group: 'system', usage: 'save', file: true, help: 'Saves now. The game also saves after every command.', run(ctx) { const ok = ctx.g.save(); ctx.out(ok ? 'Saved.' : 'Could not save in this browser.', ok ? 'ok' : 'err'); } },
 
   newgame: {
-    group: 'system', usage: 'newgame confirm', file: true, help: 'Wipes your save and builds a new world.',
+    group: 'system', usage: 'newgame confirm', file: true, help: 'Deletes only the current profile and returns to the login screen.',
     run(ctx, [c]) {
-      if (c !== 'confirm') return ctx.out('This erases everything. Type: newgame confirm', 'warn');
-      Game.wipe();
+      if (c !== 'confirm') return ctx.out('This deletes the current profile. Type: newgame confirm', 'warn');
+      if (!ctx.g.wipeSave()) return ctx.out('Could not delete the current profile.', 'err');
       ctx.restart();
     },
   },
