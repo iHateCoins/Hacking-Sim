@@ -89,15 +89,14 @@ export const contractsMethods = {
   // Contracts emerge from the simulation. A lead is a real motive that already
   // exists in the world — a business rivalry, a bank debt, a grudge between two
   // people who know each other — and the target's machine holds the real data.
-  normalOpenCount() { return this.s.jobs.open.filter(j => !j.sponsor).length; },
+  normalOpenCount() { return this.s.jobs.open.filter(j => !j.sponsor&&!this.advancedJob(j)).length; },
 
   genJob(sponsor = null) {
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
     const taken = this.s.jobs.open.concat(this.s.jobs.active);
-    const advanced=this.operationOffer(r,sponsor,level,taken);
-    if(advanced)return advanced;
+    if(sponsor){const advanced=this.operationOffer(r,sponsor,level,taken);if(advanced)return advanced;}
 
     // Breachable targets: a real person's machine we could actually get into.
     let cands = [];
@@ -295,6 +294,7 @@ export const contractsMethods = {
       if (job.source === 'espionage') this.recordEvent('business', 1, `${tOrg.name} lost ground after a data breach.`, true, { org: tOrg.id });
     }
     while (this.normalOpenCount() < 4) if (!this.genJob()) break;
+    this.refreshOperations();
   },
 
 

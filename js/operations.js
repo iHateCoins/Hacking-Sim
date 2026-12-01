@@ -1,9 +1,10 @@
 // Advanced contracts operate exclusively on Greyline's fictional world.
 import * as D from './data.js';
+import { RNG } from './rng.js';
 import { DAY } from './clock.js';
 import { getNode, put, file, walk } from './fs.js';
 
-export const OPERATIONS={unlock:4,publicChance:.28,offerDays:7,workDays:3,auditDays:2,historyCap:30};
+export const OPERATIONS={unlock:4,offerDays:7,workDays:3,auditDays:2,historyCap:30};
 const isAdvanced=j=>j.type==='operation'||j.type==='audit';
 export const operationMethods={
   initOperations(){this.s.jobs.history??=[];},
@@ -29,7 +30,7 @@ export const operationMethods={
   },
   operationOffer(r,sponsor,level,taken){
     if(this.s.jobs.done<OPERATIONS.unlock)return null;
-    if(!sponsor&&(taken.some(j=>!j.sponsor&&isAdvanced(j))||!r.chance(OPERATIONS.publicChance)))return null;
+    if(!sponsor&&taken.some(j=>!j.sponsor&&isAdvanced(j)))return null;
     const sim=this.world.sim,candidates=[];
     for(const net of Object.values(this.world.nets)){
       if(net.player||net.sec>level+1)continue;
@@ -81,6 +82,15 @@ export const operationMethods={
       }
     }
     return null;
+  },
+  refreshOperations(){
+    if(this.s.busted||this.s.jobs.done<OPERATIONS.unlock)return;
+    const J=this.s.jobs,day=Math.floor(this.s.clock.min/DAY);
+    if(J.lastAdvancedOfferDay===day||[...J.open,...J.active].some(j=>!j.sponsor&&isAdvanced(j)))return;
+    J.lastAdvancedOfferDay=day;
+    const level=Math.min(5,1+Math.floor(J.done/3));
+    const j=this.operationOffer(new RNG('operation:'+this.s.seed+':'+day+':'+J.done),null,level,[...J.open,...J.active]);
+    if(j)this.mail('nyx','Advanced contract available','A new '+(j.type==='audit'?'authorized security review':'evidence investigation')+' is available in Contracts. It has a deadline after acceptance and does not occupy an ordinary public slot.');
   },
   operationBrief(j){
     const prefix=j.type==='audit'?'Authorized review commissioned by the network owner. ':'Client requests two corroborating records. ';
@@ -179,6 +189,7 @@ export const operationMethods={
         this.mail(j.client,'Closed: '+j.title,timed?'Deadline passed. Escrow returned.':'The network changed; contract cancelled without penalty.');
       }
     }
-    if(changed)while(this.normalOpenCount()<4)if(!this.genJob())break;
+    if(changed||this.s.jobs.done>=OPERATIONS.unlock)while(this.normalOpenCount()<4)if(!this.genJob())break;
+    this.refreshOperations();
   }
 };

@@ -454,3 +454,9 @@ textarea.note[readonly] { color: var(--ink); }
 .defense-service > .desc,.defense-event > .desc { flex:1; min-width:100px; }
 .defense-service > .mono { min-width:75px; }
 .defense-app .btn { white-space:normal; }
+
+/* Advanced contract stages */
+.operation-stages { display:flex; align-items:center; gap:6px; margin:7px 0; }
+.operation-stages span { display:grid; place-items:center; min-width:32px; height:24px; padding:0 6px; border:1px solid var(--line); border-radius:5px; font:11px var(--font); color:var(--dim); }
+.operation-stages .done { color:var(--green); background:#1e382c; border-color:#4c795b; }
+.operation-stages .current { color:var(--cyan); background:#263d51; border-color:#6596bc; }
