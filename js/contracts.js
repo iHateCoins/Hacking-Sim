@@ -13,7 +13,8 @@ export const contractsMethods = {
 
   // ---- jobs & feasibility ----
   // What access the player could actually attain on a machine, by level:
-  //  root       — full control (needed to read /etc/passwd, touch root-owned files)
+  //  root       — root read access (including root file-only sessions)
+  //  rootShell  — root shell, required to change root-owned files
   //  ownerShell — a shell as the box's own user (read+write their files)
   //  ownerFile  — read-only file access as that user (read their files)
   caps(net, m) {
@@ -25,13 +26,14 @@ export const contractsMethods = {
     const pivot = W.getVulns(seed, D.ROUTER_LIB, router.routerVer).filter(ok(router)).some(v => v.result === 'shell')
       || net.machines.some(mm => !mm.isRouter && svcVulns(mm, fwd(mm)).some(v => v.result === 'shell'));
     const reach = [...svcVulns(m, fwd(m)), ...(pivot ? svcVulns(m, m.services) : [])];
-    const kernelRoot = W.getVulns(seed, D.KERNEL_LIB, m.kernelVer).filter(ok(m)).some(v => v.level === 'root');
+    const kernel = W.getVulns(seed, D.KERNEL_LIB, m.kernelVer).filter(ok(m));
     const anyShell = reach.some(v => v.result === 'shell');
-    const root = reach.some(v => v.level === 'root') || (anyShell && kernelRoot);
+    const rootShell = reach.some(v => v.level==='root'&&v.result==='shell') || (anyShell&&kernel.some(v=>v.level==='root'&&v.result==='shell'));
+    const root = rootShell||reach.some(v=>v.level==='root')||(anyShell&&kernel.some(v=>v.level==='root'));
     const user = m.users.find(u => u !== 'root');
-    const ownerShell = root || reach.some(v => v.result === 'shell' && W.landUser(m, v.level) === user);
-    const ownerFile = ownerShell || reach.some(v => v.result === 'file' && W.landUser(m, v.level) === user);
-    return { root, ownerShell, ownerFile };
+    const ownerShell = rootShell || reach.some(v => v.result === 'shell' && W.landUser(m, v.level) === user);
+    const ownerFile = root || ownerShell || reach.some(v => v.result === 'file' && W.landUser(m, v.level) === user);
+    return { root, rootShell, ownerShell, ownerFile };
   },
 
 
@@ -41,9 +43,9 @@ export const contractsMethods = {
     const c = this.caps(net, m);
     const t = [];
     if (c.root) t.push('creds');
-    if (net.sec >= 3) { if (c.root) t.push('delete', 'steal'); }
+    if (net.sec >= 3) { if(c.rootShell)t.push('delete');if(c.root)t.push('steal'); }
     else {
-      if (c.root || c.ownerShell) t.push('delete');
+      if (c.ownerShell) t.push('delete');
       if (c.root || c.ownerFile) t.push('steal');
     }
     return t;
@@ -98,7 +100,7 @@ export const contractsMethods = {
     const c = this.caps(net, m);
     if (job.type === 'creds') return c.root && m.users.includes(job.user);
     const rootOwned = job.path && job.path.startsWith('/root');
-    if (job.type === 'delete') return rootOwned ? c.root : (c.root || c.ownerShell);
+    if (job.type === 'delete') return rootOwned ? c.rootShell : c.ownerShell;
     if (job.type === 'steal') return rootOwned ? c.root : (c.root || c.ownerFile);
     return false;
   },
@@ -197,7 +199,7 @@ export const contractsMethods = {
         job.desc = `${motive} There's a file that needs to disappear: ${path} on ${at}. Delete it; I'll know when it's gone.`;
       } else {
         job.title = source === 'espionage' ? `Steal data from ${net.name}` : `Retrieve a file from ${m.host}`;
-        job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell on the target; I'll pay when it lands in your home folder.`;
+        job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell or file session on the target; I'll pay when it lands in your home folder.`;
       }
     }
     // The client escrows the reward from a real account/wallet.

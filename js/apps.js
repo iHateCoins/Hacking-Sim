@@ -3,7 +3,7 @@
 
 import { el } from './wm.js';
 import { getNode, canRead, canWrite, parentOf } from './fs.js';
-import { sessionLive, readSessionNode, writeSessionFile } from './file-access.js';
+import { explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode } from './file-access.js';
 import * as D from './data.js';
 import { MapView, buildWorldGraph } from './map.js';
 import * as web from './web.js';
@@ -58,9 +58,10 @@ export function makeExplorer(os,id='files',session=null){
     },
     refresh(){
       const g=os.g,s=this.session;
-      if(!sessionLive(g,s)){
+      const error=explorerError(g,s);
+      if(error){
         this.bar.textContent='';this.list.textContent='';
-        this.foot.textContent='Connection closed. Open a new explorer from a live session.';
+        this.foot.textContent=error;
         os.wm.setTitle(id,'Files - disconnected');return;
       }
       let node=readSessionNode(g,s,this.path);
@@ -70,12 +71,18 @@ export function makeExplorer(os,id='files',session=null){
       this.bar.append(btn('Up',()=>{this.path=parentOf(this.path)[0];this.refresh();}),
         btn('Home',()=>{this.path=s.user==='root'?'/root':'/home/'+s.user;this.refresh();}),
         el('span','path',this.path));
-      if(s.local&&os.shell()?.remote)this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
+      if(s.local&&os.shell()?.remote&&!explorerError(g,os.shell().sess))this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
+      if(canModifyNode(g,s,this.path))this.bar.append(btn('New folder',()=>{
+        const name=window.prompt('Folder name');if(!name)return;
+        if(name.includes('/')){this.foot.textContent='Enter one folder name.';return;}
+        const r=createSessionNode(g,s,(this.path==='/'?'':this.path)+'/'+name,'d');
+        if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
+      }));
       this.list.textContent='';
       const names=Object.keys(node.c).sort((a,b)=>(node.c[b].t==='d')-(node.c[a].t==='d')||a.localeCompare(b));
       if(!names.length)this.list.append(el('div','empty','Empty folder'));
       for(const name of names){
-        const c=node.c[name],p=(this.path==='/'?'':this.path)+'/'+name,ok=canRead(c,s.user);
+        const c=node.c[name],p=(this.path==='/'?'':this.path)+'/'+name,ok=!!readSessionNode(g,s,p);
         const it=el('button','item'+(ok?'':' locked'));
         it.innerHTML=c.t==='d'?GLYPHS.files:GLYPHS.notepad;
         it.append(el('span','name',name),el('span','meta',ok?c.o:'locked'));
@@ -94,11 +101,16 @@ export function makeExplorer(os,id='files',session=null){
           });
           line.append(download);
         }
+        if(canModifyNode(g,s,p))line.append(btn('Delete',()=>{
+          if(!window.confirm('Delete '+name+(c.t==='d'?' and its contents?':'?')))return;
+          const r=deleteSessionNode(g,s,p,c.t==='d',c);
+          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
+        }));
         this.list.append(line);
       }
       const env=s.m.environment;
       const detail=env&&s.kind==='shell'?' · '+env.hardware.cores+' cores · '+env.hardware.ram+' GB RAM':'';
-      this.foot.textContent=s.m.host+' · '+(s.local?'local':s.m.lan)+' · '+s.user+' · '+(s.kind==='file'?'File access (read-only in Explorer)':'Shell access')+detail;
+      this.foot.textContent=s.m.host+' · '+(s.local?'local':s.m.lan)+' · '+s.user+' · '+(s.kind==='file'?'File access (read-only)':'Shell access')+detail;
       os.wm.setTitle(id,'Files - '+s.m.host);
     },
   };
@@ -123,13 +135,14 @@ export function makeApps(os) {
       this.text.addEventListener('input', () => { this.dirty = true; this.foot.textContent = 'Unsaved changes'; });
     },
     load(path,s) {
+      if(explorerError(os.g,s))return;
       const n=readSessionNode(os.g,s,path);
       if(!n||n.t!=='f')return;
       if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
       this.doc={s,path,node:n};
       this.pathEl.textContent = `${s.m.host}:${path}`;
       this.text.value = n.x ? '(binary file)' : n.c;
-      const editable = !n.x && s.kind === 'shell' && canWrite(n, s.user);
+      const editable = canEditSessionFile(os.g,s,path);
       this.text.readOnly = !editable;
       this.save.disabled = !editable;
       this.dirty = false;
@@ -144,7 +157,7 @@ export function makeApps(os) {
         this.doc=null;this.text.value='';this.text.readOnly=true;this.save.disabled=true;this.dirty=false;
         this.foot.textContent='Connection closed or file unavailable.';return;
       }
-      const editable=!n.x&&d.s.kind==='shell'&&canWrite(n,d.s.user);
+      const editable=canEditSessionFile(os.g,d.s,d.path);
       this.text.readOnly=!editable;this.save.disabled=!editable;
     },
     write() {

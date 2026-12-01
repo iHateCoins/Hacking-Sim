@@ -5,7 +5,7 @@
 
 import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import { downloadSessionFile } from './file-access.js';
+import { downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -50,12 +50,9 @@ function needShell(ctx) {
 }
 
 function readable(ctx, path) {
-  const { g } = ctx;
-  const abs = ctx.res(path);
-  const n = getNode(ctx.sh.sess.m.fs, abs);
-  if (!n) { ctx.out(`${path}: no such file or directory`, 'err'); return null; }
-  if (!canRead(n, ctx.sh.sess.user)) { ctx.out(`${path}: permission denied`, 'err'); return null; }
-  return { abs, n };
+  const abs=ctx.res(path),n=readSessionNode(ctx.g,ctx.sh.sess,abs);
+  if(!n){ctx.out(path+': unavailable or permission denied','err');return null;}
+  return {abs,n};
 }
 
 export const COMMANDS = {
@@ -74,7 +71,7 @@ export const COMMANDS = {
       for (const [k, title] of Object.entries(groups)) {
         ctx.out(`\n${title}`, 'accent');
         for (const [name, cmd] of Object.entries(COMMANDS)) {
-          if (cmd.group !== k || (cmd.item && !ctx.g.hasItem(cmd.item))) continue;
+          if (cmd.group !== k || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
           ctx.out(`  ${pad(name, 10)}${cmd.help.split('.')[0]}`);
         }
       }
@@ -132,7 +129,7 @@ export const COMMANDS = {
     },
   },
 
-  explorer: {group:'files',usage:'explorer',file:true,help:'Open a File Explorer pinned to this virtual session.',run(ctx){if(!ctx.openExplorer)return ctx.out('File Explorer requires the desktop interface.','err');ctx.openExplorer(ctx.sh.sess);}},
+  explorer: {group:'files',usage:'explorer',file:true,help:'Open a File Explorer pinned to this virtual session.',run(ctx){const err=explorerError(ctx.g,ctx.sh.sess);if(err)return ctx.out(err,'err');if(!ctx.openExplorer)return ctx.out('File Explorer requires the desktop interface.','err');ctx.openExplorer(ctx.sh.sess);}},
 
   clear: { group: 'system', usage: 'clear', file: true, help: 'Clears the screen.', run(ctx) { ctx.clear(); } },
 
@@ -261,49 +258,33 @@ export const COMMANDS = {
   },
 
   rm: {
-    group: 'files', usage: 'rm [-r] <path>', file: true, help: 'Deletes a file (or folder with -r). Needs owner or root.',
-    run(ctx, args) {
-      const { g } = ctx;
-      const p = args.find(a => !a.startsWith('-'));
-      if (!p) return ctx.out('usage: rm [-r] <path>', 'err');
-      const abs = ctx.res(p);
-      const n = getNode(ctx.sh.sess.m.fs, abs);
-      if (!n) return ctx.out(`${p}: no such file`, 'err');
-      if (abs === '/') return ctx.out('nice try.', 'err');
-      if (n.t === 'd' && !args.includes('-r')) return ctx.out(`${p}: is a folder (use rm -r)`, 'err');
-      if (!canWrite(n, ctx.sh.sess.user)) return ctx.out(`${p}: permission denied`, 'err');
-      const [d, name] = parentOf(abs);
-      delete getNode(ctx.sh.sess.m.fs, d).c[name];
-      ctx.out(`removed ${abs}`, 'dim');
+    group:'files',usage:'rm [-r] <path>',help:'Deletes a permitted file or folder in a shell.',
+    run(ctx,args){
+      const p=args.find(a=>!a.startsWith('-'));
+      if(!p)return ctx.out('usage: rm [-r] <path>','err');
+      const abs=ctx.res(p),result=deleteSessionNode(ctx.g,ctx.sh.sess,abs,args.includes('-r'));
+      ctx.out(result.err||'removed '+abs,result.err?'err':'dim');
     },
   },
-
   mkdir: {
-    group: 'files', usage: 'mkdir <path>', help: 'Makes a folder.',
-    run(ctx, [p]) {
-      const { g } = ctx;
-      if (!p) return ctx.out('usage: mkdir <path>', 'err');
-      const abs = ctx.res(p);
-      const [d, name] = parentOf(abs);
-      const parent = getNode(ctx.sh.sess.m.fs, d);
-      if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-      if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
-      if (parent.c[name]) return ctx.out(`${p}: exists`, 'err');
-      parent.c[name] = dir(ctx.sh.sess.user, false);
+    group:'files',usage:'mkdir <path>',help:'Makes a folder in a writable directory.',
+    run(ctx,[p]){
+      if(!p)return ctx.out('usage: mkdir <path>','err');
+      const r=createSessionNode(ctx.g,ctx.sh.sess,ctx.res(p),'d');
+      if(r.err)ctx.out(r.err,'err');
     },
   },
-
   touch: {
-    group: 'files', usage: 'touch <file> [text...]', help: 'Makes a file, optionally with text in it.',
-    run(ctx, [p, ...text]) {
-      const { g } = ctx;
-      if (!p) return ctx.out('usage: touch <file> [text]', 'err');
-      const abs = ctx.res(p);
-      const [d, name] = parentOf(abs);
-      const parent = getNode(ctx.sh.sess.m.fs, d);
-      if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-      if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
-      parent.c[name] = mkfile(text.join(' '), ctx.sh.sess.user, false);
+    group:'files',usage:'touch <file> [text...]',help:'Creates or edits a permitted text file.',
+    run(ctx,[p,...text]){
+      if(!p)return ctx.out('usage: touch <file> [text]','err');
+      const {g,sh}=ctx,s=sh.sess,abs=ctx.res(p),n=readSessionNode(g,s,abs);
+      if(n){
+        if(!writeSessionFile(g,s,abs,n,text.join(' ')))ctx.out('Permission denied or not an editable text file.','err');
+      }else{
+        const r=createSessionNode(g,s,abs,'f',text.join(' '));
+        if(r.err)ctx.out(r.err,'err');
+      }
     },
   },
 
@@ -531,17 +512,18 @@ export const COMMANDS = {
   },
 
   wipelog: {
-    group: 'net', usage: 'wipelog', file: true, item: 'logwipe', help: 'LogWipe: removes your IP from this machine\'s log, at any access level.',
+    group: 'net', usage: 'wipelog', item: 'logwipe', help: 'LogWipe: removes your IP from a remote log with shell write permission.',
     async run(ctx) {
       const { g } = ctx;
       if (!g.hasItem('logwipe')) return ctx.out('command not found: wipelog (buy LogWipe in the shop)', 'err');
       if (!ctx.sh.remote) return ctx.out('Run this on a remote machine.', 'err');
-      const n = getNode(ctx.sh.sess.m.fs, '/var/system.log');
-      if (!n) return ctx.out('No log on this machine.', 'dim');
+      const s=ctx.sh.sess,path='/var/system.log',n=readSessionNode(g,s,path);
+      if(!n||!canModifyNode(g,s,path)||n.t!=='f'||n.x)return ctx.out('LogWipe requires shell write permission on the log.','err');
       if (!await ctx.progress('scrubbing', 1.5, 'cpu')) return;
+      if(readSessionNode(g,s,path)!==n||!canModifyNode(g,s,path))return ctx.out('Connection or log permissions changed.','err');
       const lines = n.c.split('\n');
       const keep = lines.filter(l => !l.includes(g.p.ip));
-      n.c = keep.join('\n');
+      if(!writeSessionFile(g,s,path,n,keep.join('\n')))return ctx.out('Log write denied.','err');
       ctx.out(`Removed ${lines.length - keep.length} lines.`, 'ok');
     },
   },
@@ -689,28 +671,10 @@ export const COMMANDS = {
   },
 };
 
-function copyMove(ctx, a, b, move) {
-  const { g } = ctx;
-  if (!a || !b) return ctx.out(`usage: ${move ? 'mv' : 'cp'} <from> <to>`, 'err');
-  const r = readable(ctx, a);
-  if (!r) return;
-  let dest = ctx.res(b);
-  const dn = getNode(ctx.sh.sess.m.fs, dest);
-  if (dn && dn.t === 'd') dest = dest + '/' + parentOf(r.abs)[1];
-  const [d, name] = parentOf(dest);
-  const parent = getNode(ctx.sh.sess.m.fs, d);
-  if (!parent || parent.t !== 'd') return ctx.out(`${d}: no such folder`, 'err');
-  if (!canWrite(parent, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
-  if (move) {
-    if (!canWrite(r.n, ctx.sh.sess.user)) return ctx.out('permission denied', 'err');
-    const [sd, sn] = parentOf(r.abs);
-    delete getNode(ctx.sh.sess.m.fs, sd).c[sn];
-    parent.c[name] = r.n;
-  } else {
-    const c = clone(r.n);
-    c.o = ctx.sh.sess.user;
-    parent.c[name] = c;
-  }
+function copyMove(ctx,a,b,move){
+  if(!a||!b)return ctx.out('usage: '+(move?'mv':'cp')+' <from> <to>','err');
+  const r=copySessionNode(ctx.g,ctx.sh.sess,ctx.res(a),ctx.res(b),move);
+  if(r.err)ctx.out(r.err,'err');
 }
 
 // Tab completion: commands for the first word, paths after.
@@ -718,7 +682,7 @@ export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
-  if (parts.length === 1) options = Object.keys(COMMANDS).filter(c => !COMMANDS[c].item || g.hasItem(COMMANDS[c].item));
+  if (parts.length === 1) options = Object.keys(COMMANDS).filter(c => (!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess)));
   else {
     const s = shell.sess;
     const slash = last.lastIndexOf('/');
@@ -726,7 +690,7 @@ export function complete(g, shell, line) {
     const base = dpart ? (dpart.startsWith('/') ? dpart : s.cwd + '/' + dpart) : s.cwd;
     const home = `/home/${s.user}`;
     const abs = base.replace(/^~/, home).replace(/\/+/g, '/');
-    const n = getNode(s.m.fs, abs.length > 1 ? abs.replace(/\/$/, '') : abs);
+    const n = readSessionNode(g,s,abs.length > 1 ? abs.replace(/\/$/, '') : abs);
     options = n && n.t === 'd' ? Object.entries(n.c).map(([k, v]) => dpart + k + (v.t === 'd' ? '/' : '')) : [];
   }
   const hits = options.filter(o => o.startsWith(last));

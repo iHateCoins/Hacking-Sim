@@ -4,7 +4,7 @@ import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
 import { makeApps, makeExplorer, GLYPHS } from './apps.js';
-import { downloadSessionFile, sessionLive } from './file-access.js';
+import { downloadSessionFile, sessionLive, explorerError } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
 import { hashStr } from './rng.js';
 
@@ -42,7 +42,7 @@ const os = {
   },
   openFile(path,s) { const win=wm.open('notepad');win.app.load(path,s); },
   openExplorer(s){
-    if(!sessionLive(g,s))return;
+    if(explorerError(g,s))return;
     if(s.local){wm.open('files');return;}
     const existing=Object.values(wm.wins).find(w=>w.open&&w.app.resourceKind==='files'&&w.app.session===s);
     if(existing){wm.open(existing.app.id);return;}

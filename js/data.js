@@ -76,7 +76,7 @@ export const WORLD_SIZE = { people: [400, 600], orgs: [72, 108] };
 // Shop: one-off software tools. Effects are read in game.js via hasItem().
 export const SHOP_ITEMS = [
   { id: 'scanpro',    name: 'ScanPro 2.0',        price: 900,  desc: 'scan shows each exploit\'s requirements before you fire it.' },
-  { id: 'logwipe',    name: 'LogWipe',            price: 1200, desc: 'Adds the "wipelog" command: clears your IP from a log with user access.' },
+  { id: 'logwipe',    name: 'LogWipe',            price: 1200, desc: 'Adds the "wipelog" command: clears your IP from a log with shell write permission.' },
   { id: 'proxy',      name: 'Bounce Proxy',       price: 2500, desc: 'Traces run 50% slower against you.' },
 ];
 

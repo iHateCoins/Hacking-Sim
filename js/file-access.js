@@ -1,21 +1,92 @@
 // Shared virtual file access for the terminal and graphical explorer.
 // A remote window holds the exact session object, not a host/user lookup.
-import { getNode, canRead, canWrite, mkdirp, put, file, parentOf } from './fs.js';
+import { getNode, canRead, canWrite, mkdirp, put, file, parentOf, dir, clone } from './fs.js';
 export function sessionLive(g,s){
   if(!g||!s||g.s.busted)return false;
   if(s.local)return s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&s.user===g.p.user&&s.kind==='shell';
   return g.world.nets[s.net.ip]===s.net&&s.net.machines.includes(s.m)&&
     [...g.shells].some(sh=>sh.sessions.includes(s));
 }
+// Access capability and path checks are authoritative for both interfaces.
+export function explorerError(g,s){
+  if(!sessionLive(g,s)||!['shell','file'].includes(s.kind))return 'A live filesystem session is required.';
+  if(s.m.isRouter)return 'File Explorer is unavailable on routers. Use the terminal.';
+  return null;
+}
+export function sessionCanModify(g,s){return sessionLive(g,s)&&s.kind==='shell';}
 export function readSessionNode(g,s,path){
-  if(!sessionLive(g,s))return null;
-  const n=getNode(s.m.fs,path);
-  return n&&canRead(n,s.user)?n:null;
+  if(!sessionLive(g,s)||!['shell','file'].includes(s.kind))return null;
+  let n=s.m.fs;
+  if(!n||!canRead(n,s.user))return null;
+  for(const part of path.split('/').filter(Boolean)){
+    if(n.t!=='d'||!Object.hasOwn(n.c,part))return null;
+    n=n.c[part];
+    if(!canRead(n,s.user))return null;
+  }
+  return n;
+}
+export function canModifyNode(g,s,path){
+  const n=readSessionNode(g,s,path);
+  return !!n&&sessionCanModify(g,s)&&canWrite(n,s.user);
+}
+export function canEditSessionFile(g,s,path){
+  const n=readSessionNode(g,s,path);
+  return !!n&&n.t==='f'&&!n.x&&canModifyNode(g,s,path);
 }
 export function writeSessionFile(g,s,path,expected,content){
   const n=readSessionNode(g,s,path);
-  if(!n||n!==expected||n.t!=='f'||n.x||s.kind!=='shell'||!canWrite(n,s.user))return false;
+  if(!n||n!==expected||!canEditSessionFile(g,s,path))return false;
   n.c=content;return true;
+}
+const deny=()=>({err:'Permission denied or session unavailable.'});
+const validName=name=>!!name&&!['.','..','__proto__','constructor','prototype'].includes(name)&&!name.includes('/');
+function writableParent(g,s,path){
+  const [d,name]=parentOf(path),parent=readSessionNode(g,s,d);
+  return validName(name)&&parent?.t==='d'&&canModifyNode(g,s,d)?{parent,name}:null;
+}
+export function createSessionNode(g,s,path,kind,content=''){
+  if(!sessionCanModify(g,s))return deny();
+  const dest=writableParent(g,s,path);
+  if(!dest)return deny();
+  if(Object.hasOwn(dest.parent.c,dest.name))return {err:'Destination already exists.'};
+  dest.parent.c[dest.name]=kind==='d'?dir(s.user,false):file(content,s.user,false);
+  return {ok:true};
+}
+export function deleteSessionNode(g,s,path,recursive=false,expected=null){
+  if(path==='/')return {err:'Cannot remove the filesystem root.'};
+  const n=readSessionNode(g,s,path);
+  if(!n||!canModifyNode(g,s,path)||(expected&&expected!==n))return deny();
+  if(n.t==='d'&&!recursive)return {err:'Folder requires recursive deletion.'};
+  const [d,name]=parentOf(path),parent=readSessionNode(g,s,d);
+  if(!parent||parent.t!=='d'||parent.c[name]!==n)return deny();
+  delete parent.c[name];return {ok:true};
+}
+function treeReadable(n,user){
+  return canRead(n,user)&&(n.t!=='d'||Object.values(n.c).every(child=>treeReadable(child,user)));
+}
+export function copySessionNode(g,s,source,destination,move=false){
+  if(!sessionCanModify(g,s)||source==='/')return deny();
+  const n=readSessionNode(g,s,source);
+  if(!n)return deny();
+  const destNode=readSessionNode(g,s,destination);
+  if(destNode?.t==='d')destination=(destination==='/'?'':destination)+'/'+parentOf(source)[1];
+  if(destination===source||destination.startsWith(source+'/'))return {err:'Cannot copy or move a node into itself.'};
+  const dest=writableParent(g,s,destination);
+  if(!dest)return deny();
+  if(Object.hasOwn(dest.parent.c,dest.name)){
+    const existing=dest.parent.c[dest.name];
+    if(existing.t==='d'||n.t==='d'||!canModifyNode(g,s,destination))return deny();
+  }
+  if(move){
+    const removed=deleteSessionNode(g,s,source,true,n);
+    if(!removed.ok)return removed;
+    dest.parent.c[dest.name]=n;
+  }else{
+    if(!treeReadable(n,s.user))return deny();
+    const copied=clone(n);copied.o=s.user;
+    dest.parent.c[dest.name]=copied;
+  }
+  return {ok:true};
 }
 export async function downloadSessionFile(g,s,path,progress){
   if(!sessionLive(g,s)||s.local)return {err:'A live remote session is required.'};
