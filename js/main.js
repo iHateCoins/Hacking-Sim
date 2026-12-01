@@ -5,6 +5,7 @@ import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
 import { makeApps, GLYPHS } from './apps.js';
 import { DISTRICTS, INTERNET } from './living.js';
+import { hashStr } from './rng.js';
 
 const $ = id => document.getElementById(id);
 // Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
@@ -335,7 +336,7 @@ function networkAction(fn){
 function refreshNetworkTray(){
   if(!g||mode!=='play')return;
   const l=g.s.living,tray=$('network-tray'),wired=g.livingWired(),ap=l.wifi&&g.world.nets[l.wifi];
-  const strength=l.link==='borrowed'?(g.livingAccessPoints().find(a=>a.id===l.wifi)?.signal||2):l.link==='shared'?3:0;
+  const strength=l.link==='borrowed'?(ap?2+hashStr(ap.ip)%3:0):l.link==='shared'?3:0;
   const iconKey=wired?'wired':String(strength);
   if(tray.dataset.icon!==iconKey){tray.dataset.icon=iconKey;tray.innerHTML=networkSvg(wired,strength);}
   const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Apartment Wi-Fi · Connected':'Wi-Fi · Not connected';
@@ -353,13 +354,14 @@ function refreshNetworkTray(){
     sel.value=l.district;sel.addEventListener('change',()=>networkAction(()=>g.livingMove(Number(sel.value))));area.append(sel);list.append(area);
   }
   if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
+  if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingMonthlyCost()+'/30 days'));
   if(l.link==='shared')list.append(netEl('p','dim','Apartment Wi-Fi is included with rent.'));
   if(l.housing==='street'&&l.link==='borrowed'){
     const disconnect=netEl('button','btn ghost','Disconnect');disconnect.onclick=()=>networkAction(()=>{g.livingDisconnect();return {ok:true};});cur.append(disconnect);
   }
   for(const a of aps){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
-    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · higher security':'')));
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · unavailable':l.housing!=='street'?' · not needed':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
     button.disabled=l.housing!=='street'||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};

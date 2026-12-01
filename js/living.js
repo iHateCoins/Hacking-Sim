@@ -13,6 +13,7 @@ export const livingMethods={
   livingOnline(){return this.s.living?.link!=='offline';},
   livingWired(){return !this.s.living||this.s.living.link==='wired';},
   livingWorkReady(){return this.livingOnline()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
+  livingMonthlyCost(){const l=this.s.living;return HOUSING[l.housing].rent+(l.link==='wired'&&l.netUntil!=null?INTERNET[l.wiredTier].monthly:0);},
   livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?INTERNET[l.wiredTier].name:l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':'Offline');},
   livingAccessPoints(){const l=this.s.living;return Object.values(this.world.nets).filter(n=>!n.player&&districtOf(n)===DISTRICTS[l.district]).sort((a,b)=>a.sec-b.sec||a.ip.localeCompare(b.ip)).map(n=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal:2+hashStr(n.ip)%3}));},
   livingMove(i){const l=this.s.living;if(this.s.busted||l.housing!=='street'||!Number.isInteger(i)||i<0||i>=DISTRICTS.length)return {err:'Neighborhood movement is available while roaming.'};this.livingDisconnect();l.district=i;l.revision++;return {ok:true};},

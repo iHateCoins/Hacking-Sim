@@ -52,7 +52,7 @@ export const rigMethods={
   },
   rigWear(amount){const r=this.s.rig;if(!r)return;if(r.active==='laptop')r.laptop=condition(r.laptop-amount);else for(const id of Object.values(r.installed)){const p=this.rigPart(id);if(p)p.condition=condition(p.condition-amount);}r.revision++;this.rigApply();},
   rigTick(){const r=this.s.rig,day=Math.floor(this.s.clock.min/DAY);if(day>r.lastWear){this.rigWear(Math.min(3,day-r.lastWear)*RIG.wear);r.lastWear=day;}},
-  rigServiceQuote(){const r=this.s.rig;if(r.active==='laptop')return Math.ceil(160*.75*(1-r.laptop/RIG.full));return Object.values(r.installed).reduce((sum,id)=>{const p=this.rigPart(id);return sum+Math.ceil(PARTS[p.model].price*.75*(1-p.condition/RIG.full));},0);},
+  rigServiceQuote(){const r=this.s.rig;if(r.active==='laptop')return Math.ceil(160*.30*(1-r.laptop/RIG.full));return Object.values(r.installed).reduce((sum,id)=>{const p=this.rigPart(id);return sum+Math.ceil(PARTS[p.model].price*.30*(1-p.condition/RIG.full));},0);},
   rigService(){
     if(this.rigBusy())return {err:'Stop the primary workload first.'};const cost=this.rigServiceQuote();
     if(!cost||this.p.money<cost||!this.spend(cost,'Workstation component servicing'))return {err:'No service needed or insufficient funds.'};

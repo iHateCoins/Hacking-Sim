@@ -8,7 +8,7 @@ import { DEFENSE } from './defense.js';
 export const COMPUTE = {
   cycle:360, maxCatchup:12, historyCap:40, minCondition:2000, maxCondition:10000,
   desktopCapacity:[0.5,1,2,4], bandwidth:[4,8,12,16],
-  miningPerUnit:0.4, distributedPerUnit:3.6, researchPerUnit:1, researchGoal:12,
+  miningPerUnit:0.4, distributedPerUnit:4.2, researchPerUnit:1, researchGoal:12,
   powerPerUnit:1, connectivity:1, wear:12, repairFraction:0.12
 };
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
