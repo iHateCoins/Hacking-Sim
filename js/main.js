@@ -33,7 +33,7 @@ const os = {
       clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
     COMMANDS[name].run(ctx, args);
-    g.checkJobs(); g.save();
+    g.checkJobs(); saveCurrent();
     return lines;
   },
   openFile(path) { const win = wm.open('notepad'); win.app.load(path); },
@@ -65,9 +65,13 @@ function buildTerminalDOM() {
 }
 
 function createTerminal() {
-  if (mode === 'play' && terminals.filter(t => t.open).length >= g.maxTerminals()) {
+  if (mode !== 'play' || !g) return null;
+  if (terminals.filter(t => t.open).length >= g.maxTerminals()) {
     const t = activeTerm && activeTerm.term;
-    if (t) { t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM: "rig buy ram".`, 'warn'); }
+    if (t) {
+      wm.open(activeTerm.id);
+      t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM: "rig buy ram".`, 'warn');
+    }
     return null;
   }
   const id = 'term' + (++seq);
@@ -91,10 +95,24 @@ function createTerminal() {
   }));
 
   wm.define({
-    id, title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460],
+    id, title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460], transient: true,
+    canClose() {
+      if (!term.busy) return true;
+      term.out('A command is still running. Press Ctrl+C to cancel before closing.', 'warn');
+      return false;
+    },
     mount(body) { body.classList.add('term-body'); body.append(dom.wrap); },
-    onFocus() { activeTerm = entry; if (entry.shell) refresh(); setTimeout(() => term.focus(), 0); },
-    onClosed() { entry.open = false; if (entry.shell) { g.dropShell(entry.shell); entry.shell = null; } if (activeTerm === entry) activeTerm = terminals.find(t => t.open) || null; },
+    onFocus(win, focusInput = true) {
+      activeTerm = entry;
+      if (entry.shell) refresh();
+      if (focusInput) setTimeout(() => { if (entry.open && wm.active === id) term.focus(); }, 0);
+    },
+    onClosed() {
+      entry.open = false;
+      if (entry.shell) { g.dropShell(entry.shell); entry.shell = null; }
+      const i = terminals.indexOf(entry); if (i >= 0) terminals.splice(i, 1);
+      if (activeTerm === entry) activeTerm = terminals.find(t => t.open) || null;
+    },
   });
   wm.open(id);
   activeTerm = entry;
@@ -115,7 +133,8 @@ function speed(kind) { return kind === 'cpu' ? g.cpuMult() : kind === 'net' ? g.
 function status() {
   if (!g || mode !== 'play') return;
   $('s-ip').textContent = g.p.ip;
-  $('s-money').textContent = '$' + g.p.money;
+  $('s-money').textContent = '$' + g.p.money.toLocaleString('en-US');
+  $('newterm').title = 'Terminals: ' + terminals.length + ' / ' + g.maxTerminals();
   $('s-heat').style.width = g.p.heat * 10 + '%';
   $('s-heat-n').textContent = g.p.heat;
   $('heat').classList.toggle('hot', g.p.heat >= 6);
@@ -129,13 +148,13 @@ function status() {
   $('mailstat').classList.toggle('new', u > 0);
   const mi = document.querySelector('.icon[data-app="mail"]');
   if (mi) mi.dataset.badge = u || '';
-  if (wm.wins.mail) wm.wins.mail.badge = u || '';
+  wm.setBadge('mail', u || '');
   const f = g.timeText();
   $('s-date').textContent = `${f.date} ${f.time}`;
   const un = g.unreadNews();
   const ni = document.querySelector('.icon[data-app="news"]');
   if (ni) ni.dataset.badge = un || '';
-  if (wm.wins.news) wm.wins.news.badge = un || '';
+  wm.setBadge('news', un || '');
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
@@ -170,7 +189,7 @@ async function run(entry, line) {
   const [name, ...args] = words;
   const cmd = COMMANDS[name];
   if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
-  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Type "newgame confirm".', 'err');
+  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: can't run programs from a file-access session.`, 'err');
   term.setBusy(true);
   try { await cmd.run(makeCtx(entry), args); }
@@ -184,6 +203,7 @@ function welcome(entry, fresh) {
   t.out('');
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
   t.out(`Public IP ${g.p.ip}. ${g.unread()} unread mail.`);
+  if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
   t.out(fresh ? 'Start with "mail 1", then "jobs". New window: the Terminal icon. Stuck? "tutorial".' : 'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
@@ -203,6 +223,7 @@ function renderLogin() {
   let slots;
   try { slots = Game.listSaves(); }
   catch { loginError('Local storage is unavailable. Enable browser storage to play.'); return; }
+  $('profile-count').textContent = slots.length + (slots.length === 1 ? ' profile' : ' profiles');
   if (!slots.length) {
     const empty = document.createElement('p'); empty.className = 'login-sub';
     empty.textContent = 'No saved profiles. Create one below.'; list.append(empty);
@@ -216,7 +237,10 @@ function renderLogin() {
     const title = document.createElement('strong'); title.textContent = slot.user;
     const meta = document.createElement('small');
     meta.textContent = slot.valid ? [slot.town, slot.date, slot.done + ' contracts', slot.busted ? 'Arrested' : ''].filter(Boolean).join(' · ') : 'Incompatible or unreadable save';
-    info.append(title, meta); sign.append(avatar, info);
+    const saved = document.createElement('small');
+    saved.textContent = slot.savedAt ? 'Last saved: ' + new Date(slot.savedAt).toLocaleString() : 'Original save';
+    info.append(title, meta, saved); sign.append(avatar, info);
+    sign.title = 'Sign in to ' + slot.user;
     sign.disabled = !slot.valid;
     sign.addEventListener('click', () => {
       loginError();
@@ -238,6 +262,7 @@ function saveCurrent() {
   if (!g || mode !== 'play' || g.saveDisabled) return false;
   const ok = g.save();
   $('save-warning').hidden = ok;
+  if (ok) $('start-saved').textContent = 'Saved ' + new Date(g.s.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return ok;
 }
 function enterDesktop(game, fresh) {
@@ -261,7 +286,7 @@ $('new-profile').addEventListener('submit', e => {
 function setStart(open) {
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
-  if (open) $('start-error').textContent = '';
+  if (open) { $('start-error').textContent = ''; $('start-save').focus({ preventScroll: true }); }
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
@@ -277,8 +302,16 @@ $('start-logout').addEventListener('click', () => {
 document.addEventListener('pointerdown', e => {
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('start-menu').hidden) setStart(false); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('start-menu').hidden) {
+    setStart(false); $('start-button').focus();
+  }
+});
 window.addEventListener('pagehide', () => { if (mode === 'play' && g && !g.saveDisabled) g.save(); });
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'play' && g && !g.saveDisabled) saveCurrent();
+});
 
 let last = performance.now();
 setInterval(() => {

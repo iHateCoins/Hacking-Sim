@@ -184,7 +184,7 @@ export class Game {
     if (this.p.heat >= HEAT_MAX && !this.s.busted) {
       this.s.busted = true;
       for (const sh of this.shells) sh.disconnectAll();
-      this.onMessage('\n*** KNOCK KNOCK ***\nYour door comes off its hinges. Too many logs, too many traces.\nGAME OVER. Type "newgame" to start again.', 'err');
+      this.onMessage('\n*** KNOCK KNOCK ***\nYour door comes off its hinges. Too many logs, too many traces.\nGAME OVER. Use Start > Log out to start another profile.', 'err');
     }
   }
 

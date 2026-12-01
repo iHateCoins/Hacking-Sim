@@ -20,6 +20,10 @@ export class WindowManager {
     this.z = 10;
     this.mobile = matchMedia('(max-width: 700px)');
     try { this.saved = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { this.saved = {}; }
+    window.addEventListener('resize', () => {
+      if (this.mobile.matches || !this.desk.clientWidth || !this.desk.clientHeight) return;
+      for (const win of Object.values(this.wins)) { this.clamp(win); this.place(win); }
+    });
     this.desk.addEventListener('pointerdown', e => {
       if (e.target === this.desk || e.target === this.iconsEl) this.selectIcon(null);
     });
@@ -37,11 +41,12 @@ export class WindowManager {
     ic.appendChild(el('span', 'icon-label', app.title));
     // Touch: single tap opens. Mouse: click selects, double-click opens.
     ic.addEventListener('click', e => {
-      if (e.pointerType === 'touch' || this.mobile.matches || e.detail === 0) launch();
-      else this.selectIcon(ic);
+      if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents || this.mobile.matches || e.detail === 0) {
+        if (e.detail <= 1) launch();
+      } else this.selectIcon(ic);
     });
-    ic.addEventListener('dblclick', launch);
-    ic.addEventListener('keydown', e => { if (e.key === 'Enter') launch(); });
+    // Native button keyboard activation already dispatches a click.
+    ic.addEventListener('dblclick', e => { if (!this.mobile.matches && !e.sourceCapabilities?.firesTouchEvents) launch(); });
     this.iconsEl.appendChild(ic);
   }
 
@@ -86,9 +91,12 @@ export class WindowManager {
     rect.y = st.y ?? Math.max(10, Math.min(D.height - rect.h - 10, 24 + n * 28));
     const win = { app, w, bar, body, title, rect, max: !!st.max, open: false, min: false };
     this.wins[app.id] = win;
+    if (!this.mobile.matches) this.clamp(win);
     this.place(win);
 
-    w.addEventListener('pointerdown', () => this.focus(app.id), true);
+    w.addEventListener('pointerdown', () => {
+      if (this.active !== app.id) this.focus(app.id, false);
+    }, true);
     bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) this.toggleMax(app.id); });
     this.dragger(win, bar, (r, dx, dy, s) => { r.x = s.x + dx; r.y = s.y + dy; });
     this.dragger(win, grip, (r, dx, dy, s) => { r.w = Math.max(280, s.w + dx); r.h = Math.max(180, s.h + dy); });
@@ -121,10 +129,10 @@ export class WindowManager {
   clamp(win) {
     const D = this.desk.getBoundingClientRect();
     const r = win.rect;
-    r.w = Math.min(r.w, D.width);
-    r.h = Math.min(r.h, D.height);
-    r.x = Math.max(-r.w + 80, Math.min(D.width - 80, r.x));
-    r.y = Math.max(0, Math.min(D.height - 32, r.y));
+    r.w = Math.min(D.width, Math.max(280, r.w));
+    r.h = Math.min(D.height, Math.max(180, r.h));
+    r.x = Math.max(0, Math.min(D.width - r.w, r.x));
+    r.y = Math.max(0, Math.min(D.height - r.h, r.y));
   }
 
   place(win) {
@@ -146,14 +154,14 @@ export class WindowManager {
     return win;
   }
 
-  focus(id) {
+  focus(id, focusInput = true) {
     const win = this.wins[id];
-    if (!win) return;
+    if (!win || !win.open || win.min) return;
     win.w.style.zIndex = ++this.z;
     for (const w of Object.values(this.wins)) w.w.classList.toggle('active', w === win);
     this.active = id;
     this.renderTasks();
-    win.app.onFocus && win.app.onFocus(win);
+    win.app.onFocus && win.app.onFocus(win, focusInput);
   }
 
   topOpen() {
@@ -170,10 +178,17 @@ export class WindowManager {
 
   close(id) {
     const win = this.wins[id];
+    if (!win || (win.app.canClose && !win.app.canClose())) return false;
     win.open = false;
     win.app.onClosed && win.app.onClosed();
     this.minimize(id);
+    if (win.app.transient) {
+      win.w.remove();
+      delete this.wins[id];
+      delete this.apps[id];
+    }
     this.persist();
+    return true;
   }
 
   toggleMax(id) {
@@ -193,10 +208,16 @@ export class WindowManager {
   }
 
   renderTasks() {
+    const scroll = this.tasksEl.scrollLeft;
+    const focused = document.activeElement?.dataset?.task;
     this.tasksEl.textContent = '';
     for (const win of Object.values(this.wins)) {
       if (!win.open) continue;
       const b = el('button', 'task' + (this.active === win.app.id && !win.min ? ' on' : ''));
+      b.dataset.task = win.app.id;
+      b.title = win.title.textContent;
+      b.setAttribute('aria-label', win.title.textContent);
+      b.setAttribute('aria-pressed', String(this.active === win.app.id && !win.min));
       b.innerHTML = win.app.glyph;
       b.appendChild(el('span', 'task-label', win.title.textContent));
       if (win.badge) b.appendChild(el('span', 'badge', win.badge));
@@ -205,7 +226,14 @@ export class WindowManager {
         else { win.min = false; win.w.hidden = false; this.focus(win.app.id); }
       });
       this.tasksEl.appendChild(b);
+      if (focused === win.app.id) b.focus({ preventScroll: true });
     }
+    this.tasksEl.scrollLeft = scroll;
+  }
+
+  setBadge(id, value) {
+    const win = this.wins[id];
+    if (win && win.badge !== value) { win.badge = value; this.renderTasks(); }
   }
 
   setTitle(id, text) {

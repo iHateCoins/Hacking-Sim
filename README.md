@@ -101,7 +101,13 @@ This is the foundation for the larger vision: contracts that emerge from simulat
 
 `game.js` is the simulation hub. Each subsystem lives in its own module (`economy`, `society`, `lifecycle`, `security`, `contracts`, `news`) that reads game state and owns none of its own; their methods are mixed onto `Game.prototype` via `Object.assign`, so they call one another as plain `this.` methods with no behaviour change. This keeps `game.js` small while letting each subsystem evolve independently.
 
-Save data lives in `localStorage` under `greyline.save.v1`. Save format is not kept compatible between builds yet (the stored version is bumped when the schema changes); an incompatible save is dropped and a new game starts.
+## Saves and profiles
+
+The GreyOS login screen lists independent local profiles. Select one to sign in, create a new world by entering a handle, or delete an unused profile after confirmation. Start > Save game saves immediately; Start > Log out saves and returns to profile selection. Simulation time stops when logged out. Autosaves run during play, including when the tab becomes hidden.
+
+Profiles use browser localStorage (`greyline.slot.*`); the original `greyline.save.v1` remains selectable. Save schema version 3 is retained; incompatible or unreadable profiles are listed rather than silently erased. Profiles are browser-local, not cloud-synced, and storage capacity varies. Clearing site data removes local saves. The terminal command `newgame confirm` deletes only the current profile; use logout to keep an existing world and create another.
+
+For coding agents, see [AGENTS.md](AGENTS.md) for the project direction and implementation conventions.
 
 ## The web (`js/web.js`)
 
@@ -129,7 +135,9 @@ The economy runs on a real financial subsystem rather than loose balance numbers
 - **Loans.** Banks issue persistent loans with a principal, interest rate, amortized payment schedule and outstanding balance. Strained residents borrow; payments are serviced automatically from checking; missed payments accrue interest and late fees and, after enough misses, **default** — both make the news. Debt contracts are generated from **actual** outstanding loans, and completing one erases that loan from the bank's books.
 - **You participate.** You have your own legitimate account (your handle plus a banking password mailed to you at the start). You can view balances, read statements, and move money between your accounts. And banking is a new way in: crack a target's banking password, sign in to their bank, and you can drain their account — a large transfer out of someone else's account is flagged as fraud (heat, and a reported incident).
 - **Contract escrow.** When a contract is posted, the client escrows the reward from a **real** account (the hiring firm's for corporate espionage, otherwise the client's own); you're paid from that escrow on completion, and it's refunded if the job falls through. So contract money is drawn from the town's accounts, not conjured.
-- **Lending limits.** A borrower's total debt stays within a multiple of their income, they hold at most a couple of loans at once, and a bank won't lend past a multiple of its own cash.
+- **Lending limits.** Borrowers have income-based debt limits and at most two outstanding loans; banks preserve an operating liquidity target when issuing loans.
+- **Banking system.** World generation allocates one bank per 300 residents or fraction thereof at ordinary world sizes, rather than rolling extra banks at random. Older worlds consolidate excess banks while retaining customer balances and loans. A fictional central bank reviews its benchmark rate every 90 game days; banks earn investment and regional service income, pay savings and funding interest, and can borrow against collateral. Bank dividends respect liquidity and central bank debt. Tuning is centralized in BANKING in finance.js.
+- **Resident wealth.** Opening checking and savings split the initial balance rather than duplicating it. Progressive fictional wage taxes, regular living costs and occasional major purchases keep wealth from compounding indefinitely. The newspaper reports median and mean liquid wealth and the top decile's share.
 
 ## Living NPCs (`js/npc.js`)
 
