@@ -287,8 +287,10 @@ export function makeApps(os) {
     onOpen() {
       if (!os.g) return;
       if (!this.view) this.view = new MapView(this.host);
-      if (this.seed !== os.g.s.seed) { this.graph = buildWorldGraph(os.g.world.sim); this.seed = os.g.s.seed; }
-      this.view.setGraph(this.graph);
+      // Rebuild on open or explicit refresh, so jobs/closures are not frozen
+      // at the first visit. Layout is cheap and does not alter the simulation.
+      this.view.onRefresh=()=>{if(os.g)this.view.setGraph(buildWorldGraph(os.g.world.sim));};
+      this.view.onRefresh();
     },
   };
 

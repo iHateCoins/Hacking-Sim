@@ -3,6 +3,7 @@
 // it shows exactly who is linked to whom right now.
 
 import { roleLabel } from './sim.js';
+import { DISTRICTS, districtOf } from './living.js';
 
 const COL = { bank: '#e3b341', school: '#d2a8ff', org: '#79c0ff', home: '#7ee787', person: '#8b949e' };
 const PON = '#c9d1d9';
@@ -11,18 +12,18 @@ const ELABEL = { home: 'lives with', work: 'works at', bank: 'banks at', friend:
 const TYPEL = { bank: 'Bank', school: 'School', org: 'Business', home: 'Household', person: 'Person' };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
-// Build nodes + edges from the society and bake a force layout (one-time cost).
+// Build the actual society graph; grouping affects presentation, never relationships.
 export function buildWorldGraph(sim) {
   const nodes = [], index = {};
   const add = (id, type, label, size, meta) => { index[id] = nodes.length; nodes.push({ id, type, label, size, x: 0, y: 0, vx: 0, vy: 0, ...meta }); };
   for (const o of Object.values(sim.orgs)) {
     const t = o.kind === 'bank' ? 'bank' : o.kind === 'school' ? 'school' : 'org';
-    add(o.id, t, o.name, 7 + Math.min(10, o.employees.length), { kind: o.label, sec: o.sec, dom: o.domain, emp: o.employees.length });
+    add(o.id, t, o.name, 7 + Math.min(10, o.employees.length), { kind: o.label || cap(o.kind), sector: o.kind, district: o.ip ? districtOf(o) : 'No network address', sec: o.sec, dom: o.domain, emp: o.employees.length });
   }
-  for (const h of Object.values(sim.households)) add(h.id, 'home', cap(h.surname) + ' home', 5 + h.members.length, { members: h.members.length });
+  for (const h of Object.values(sim.households)) add(h.id, 'home', cap(h.surname) + ' home', 5 + h.members.length, { members: h.members.length, district: h.ip ? districtOf(h) : 'No network address' });
   for (const id of sim.order) {
     const p = sim.people[id];
-    add(p.id, 'person', p.full, 3, { role: p.role ? roleLabel(p.role) : 'unemployed', age: p.age, trait: p.trait, employer: p.employer ? sim.orgs[p.employer].name : null, bank: p.bank && sim.orgs[p.bank] ? sim.orgs[p.bank].name : null, on: !!(p.homeIp || p.workIp) });
+    add(p.id, 'person', p.full, 3, { role: p.role ? roleLabel(p.role) : 'unemployed', age: p.age, trait: p.trait, householdId: p.household, employerId: p.employer, employer: sim.orgs[p.employer]?.name || null, district: sim.households[p.household]?.ip ? districtOf(sim.households[p.household]) : 'No network address', bank: p.bank && sim.orgs[p.bank] ? sim.orgs[p.bank].name : null, on: !!(p.homeIp || p.workIp) });
   }
   const edges = [];
   const E = (a, b, type) => { if (index[a] != null && index[b] != null) edges.push({ s: index[a], t: index[b], type }); };
@@ -35,7 +36,8 @@ export function buildWorldGraph(sim) {
   const seen = new Set();
   for (const id of sim.order) {
     const a = sim.people[id];
-    for (const c of a.contacts) {
+    for (const c of a.contacts || []) {
+      if(c===id||!sim.people[c])continue;
       const k = id < c ? id + '|' + c : c + '|' + id;
       if (seen.has(k)) continue; seen.add(k);
       const b = sim.people[c];
@@ -44,55 +46,102 @@ export function buildWorldGraph(sim) {
       E(id, c, 'friend');
     }
   }
-  layout(nodes, edges);
   const adj = nodes.map(() => []);
-  for (let e = 0; e < edges.length; e++) { adj[edges[e].s].push({ n: edges[e].t, type: edges[e].type }); adj[edges[e].t].push({ n: edges[e].s, type: edges[e].type }); }
-  let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
-  for (const n of nodes) { minx = Math.min(minx, n.x); miny = Math.min(miny, n.y); maxx = Math.max(maxx, n.x); maxy = Math.max(maxy, n.y); }
-  for (const n of nodes) { n.x -= minx; n.y -= miny; delete n.vx; delete n.vy; }
-  return { nodes, edges, adj, w: maxx - minx, h: maxy - miny };
+  for (const e of edges) { adj[e.s].push({ n:e.t,type:e.type }); adj[e.t].push({ n:e.s,type:e.type }); }
+  return layoutWorldGraph({nodes,edges,adj},'district');
 }
 
-// Deterministic-ish force layout; banking edges are display-only (they form hubs).
-function layout(nodes, edges) {
-  const N = nodes.length;
-  let rng = 12345; const rnd = () => { rng = (rng * 1103515245 + 12345) & 0x7fffffff; return rng / 0x7fffffff; };
-  for (const n of nodes) { n.x = (rnd() - 0.5) * 2600; n.y = (rnd() - 0.5) * 2600; }
-  const K = 120, iters = 500;
-  const sw = { home: 0.09, work: 0.06, bank: 0, friend: 0.006 };
-  for (let it = 0; it < iters; it++) {
-    const t = 1 - it / iters;
-    for (let i = 0; i < N; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < N; j++) {
-        const b = nodes[j];
-        let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
-        if (d2 < 0.01) { dx = rnd() - 0.5; dy = rnd() - 0.5; d2 = 0.01; }
-        const d = Math.sqrt(d2), f = (K * K) / d2;
-        a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
-      }
+// Pack real clusters instead of pulling everyone toward shared banks. Members
+// occupy concentric rings around the actual household or employer; the larger
+// district/sector panels have disjoint bounds. Complexity is roughly O(N log N)
+// rather than the former 500 all-pairs repulsion iterations.
+export function layoutWorldGraph(g,mode='district'){
+  const nodes=g.nodes,byId=new Map(nodes.map(n=>[n.id,n])),groups=new Map();
+  const loc=n=>n.district||'No network address';
+  const groupOf=n=>{
+    if(mode==='district')return loc(n);
+    if(n.type==='person'){
+      const org=byId.get(n.employerId);
+      return org&&org.type!=='person'&&org.type!=='home' ? 'Work · '+org.kind : 'Homes · '+loc(n);
     }
-    for (const e of edges) {
-      const a = nodes[e.s], b = nodes[e.t];
-      let dx = b.x - a.x, dy = b.y - a.y; const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const f = (d - K) * (sw[e.type] || 0.02);
-      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
-    }
-    for (const n of nodes) { n.vx -= n.x * 0.0018; n.vy -= n.y * 0.0018; }
-    const max = 40 * t + 4;
-    for (const n of nodes) {
-      n.vx *= 0.85; n.vy *= 0.85;
-      const sp = Math.hypot(n.vx, n.vy); if (sp > max) { n.vx *= max / sp; n.vy *= max / sp; }
-      n.x += n.vx; n.y += n.vy;
-    }
+    return n.type==='home'?'Homes · '+loc(n):'Work · '+n.kind;
+  };
+  const clusterOf=n=>{
+    if(n.type!=='person')return n.id;
+    const anchor=byId.get(mode==='work'?n.employerId:n.householdId);
+    if(anchor&&groupOf(anchor)===groupOf(n))return anchor.id;
+    const home=byId.get(n.householdId);
+    if(home&&groupOf(home)===groupOf(n))return home.id;
+    return 'independent:'+n.id;
+  };
+  for(const n of nodes){
+    n.group=groupOf(n);n.cluster=clusterOf(n);
+    if(!groups.has(n.group))groups.set(n.group,new Map());
+    const clusters=groups.get(n.group);
+    if(!clusters.has(n.cluster))clusters.set(n.cluster,[]);
+    clusters.get(n.cluster).push(n);
   }
+  const order=(a,b)=>a.localeCompare(b,'en',{numeric:true});
+  const panels=[];
+  for(const [name,clusters] of groups){
+    const cells=[];
+    for(const [id,members] of [...clusters].sort((a,b)=>order(a[0],b[0]))){
+      const anchor=members.find(n=>n.id===id),others=members.filter(n=>n!==anchor).sort((a,b)=>order(a.id,b.id));
+      const offsets=[];if(anchor)offsets.push({n:anchor,x:0,y:0});
+      let radius=18,i=0;
+      if(!anchor&&others.length===1){offsets.push({n:others[0],x:0,y:0});i=1;}
+      while(i<others.length){
+        radius+=14;
+        const capacity=Math.max(6,Math.floor(2*Math.PI*radius/24));
+        const count=Math.min(capacity,others.length-i);
+        for(let k=0;k<count;k++){
+          const a=-Math.PI/2+2*Math.PI*k/count;
+          offsets.push({n:others[i++],x:Math.cos(a)*radius,y:Math.sin(a)*radius});
+        }
+        radius+=14;
+      }
+      cells.push({offsets,radius:Math.max(24,radius)});
+    }
+    // Each cell reserves space for its outer ring and a generous margin.
+    const cols=Math.max(1,Math.min(7,Math.ceil(Math.sqrt(cells.length*1.25))));
+    let y=54,w=0;
+    for(let i=0;i<cells.length;i+=cols){
+      const row=cells.slice(i,i+cols),height=Math.max(...row.map(c=>c.radius*2+24));let x=18;
+      for(const c of row){
+        const width=c.radius*2+30;
+        for(const o of c.offsets){o.n.x=x+width/2+o.x;o.n.y=y+height/2+o.y;}
+        x+=width;
+      }
+      w=Math.max(w,x+18);y+=height;
+    }
+    panels.push({name,nodes:[...clusters.values()].flat(),count:[...clusters.values()].reduce((n,v)=>n+v.length,0),w:Math.max(180,w),h:y+18});
+  }
+  panels.sort((a,b)=>{
+    if(mode==='district'){
+      const rank=n=>DISTRICTS.includes(n)?DISTRICTS.indexOf(n):DISTRICTS.length;
+      return rank(a.name)-rank(b.name)||order(a.name,b.name);
+    }
+    return order(a.name,b.name);
+  });
+  const cols=mode==='district'?3:Math.max(2,Math.ceil(Math.sqrt(panels.length)));
+  const groupsOut=[];let y=0,w=0;
+  for(let i=0;i<panels.length;i+=cols){
+    const row=panels.slice(i,i+cols);let x=0;
+    for(const panel of row){
+      for(const n of panel.nodes){n.x+=x;n.y+=y;}
+      groupsOut.push({name:panel.name,count:panel.count,x,y,w:panel.w,h:panel.h});
+      x+=panel.w+36;
+    }
+    w=Math.max(w,x-36);y+=Math.max(...row.map(p=>p.h))+36;
+  }
+  return Object.assign(g,{mode,groups:groupsOut,w:Math.max(1,w),h:Math.max(1,y-36)});
 }
 
 export class MapView {
   constructor(host) {
     host.classList.add('map-host');
     host.innerHTML =
-      '<div class="map-meta"></div>' +
+      '<div class="map-toolbar"><select class="map-mode" aria-label="Group network map"><option value="district">Neighborhoods</option><option value="work">Workplaces</option></select><input class="map-search" placeholder="Find entity…" aria-label="Find entity by name"><button class="map-find">Find</button><button class="map-refresh">Refresh</button></div><div class="map-meta"></div>' +
       '<div class="map-stage"><canvas></canvas><button class="map-fit">fit</button>' +
       '<div class="map-card"><button class="map-x">&times;</button><h3></h3><div class="map-sub"></div><div class="map-links"></div></div></div>' +
       '<div class="map-legend"></div>';
@@ -102,10 +151,18 @@ export class MapView {
     this.ctx = this.cv.getContext('2d');
     this.card = host.querySelector('.map-card');
     this.legend = host.querySelector('.map-legend');
-    this.show = { home: true, work: true, bank: false, friend: true };
+    this.show = { home: true, work: true, bank: false, friend: false };
+    this.cross = false; this.mode = 'district';
     this.scale = 1; this.ox = 0; this.oy = 0; this.focus = null; this.pts = new Map();
     this.DPR = Math.min(devicePixelRatio || 1, 2);
     this.buildLegend();
+    this.modeSelect=host.querySelector('.map-mode');
+    this.modeSelect.onchange=()=>{this.mode=this.modeSelect.value;if(this.g){layoutWorldGraph(this.g,this.mode);this.closeCard();this.fit();}};
+    const input=host.querySelector('.map-search');
+    const find=()=>{if(!this.g)return;const q=input.value.trim().toLowerCase();if(!q)return;const i=this.g.nodes.findIndex(n=>n.label.toLowerCase()===q),j=i>=0?i:this.g.nodes.findIndex(n=>n.label.toLowerCase().includes(q));if(j<0){this.meta.textContent='No matching entity. Try another name.';return;}this.scale=Math.max(this.scale,.85);this.center(j);this.select(j);};
+    host.querySelector('.map-find').onclick=find;
+    input.addEventListener('keydown',e=>{if(e.key==='Enter')find();});
+    host.querySelector('.map-refresh').onclick=()=>this.onRefresh?.();
     host.querySelector('.map-fit').onclick = () => { this.closeCard(); this.fit(); };
     host.querySelector('.map-x').onclick = () => this.closeCard();
     this.bind();
@@ -114,8 +171,8 @@ export class MapView {
   }
 
   setGraph(g) {
-    this.g = g;
-    this.meta.textContent = `${g.nodes.filter(n => n.type === 'person').length} people · ${g.nodes.filter(n => n.type !== 'person' && n.type !== 'home').length} orgs · ${g.nodes.filter(n => n.type === 'home').length} homes · ${g.edges.length} links`;
+    this.g = layoutWorldGraph(g,this.mode);
+    this.meta.textContent = `${g.nodes.filter(n => n.type === 'person').length} people · ${g.nodes.filter(n => n.type !== 'person' && n.type !== 'home').length} orgs · ${g.nodes.filter(n => n.type === 'home').length} homes · ${g.edges.length} links · Select an entity to see all its direct relationships`;
     this.focus = null; this.closeCard();
     this.resize(); this.fit();
   }
@@ -129,6 +186,7 @@ export class MapView {
       b.onclick = () => { this.show[key] = !this.show[key]; b.classList.toggle('off', !this.show[key]); this.draw(); };
       this.legend.append(b);
     }
+    const cross=document.createElement('button');cross.className='map-tog off';cross.textContent='Cross-cluster links';cross.title='Show enabled relationships between clusters in the overview';cross.onclick=()=>{this.cross=!this.cross;cross.classList.toggle('off',!this.cross);this.draw();};this.legend.append(cross);
     for (const [t, l] of [['bank', 'Bank'], ['school', 'School'], ['org', 'Business'], ['home', 'Home'], ['person', 'Person']]) {
       const s = document.createElement('span'); s.className = 'map-tog static';
       s.innerHTML = `<i class="sq" style="background:${COL[t]}"></i>${l}`; this.legend.append(s);
@@ -144,7 +202,7 @@ export class MapView {
   fit() {
     if (!this.g) return;
     const pad = 36, sx = (this.Wd - pad * 2) / (this.g.w || 1), sy = (this.Hd - pad * 2) / (this.g.h || 1);
-    this.scale = Math.min(sx, sy) || 1;
+    this.scale = Math.max(0.01,Math.min(sx, sy)) || 1;
     this.ox = (this.Wd - this.g.w * this.scale) / 2; this.oy = (this.Hd - this.g.h * this.scale) / 2;
     this.draw();
   }
@@ -157,18 +215,26 @@ export class MapView {
     ctx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0);
     ctx.clearRect(0, 0, this.Wd, this.Hd);
     const near = this.focus != null ? new Set([this.focus, ...adj[this.focus].map(a => a.n)]) : null;
+    // Draw labeled region panels behind the graph, with no random placement.
+    for(const p of this.g.groups){
+      const x=this.SX(p.x),y=this.SY(p.y),w=p.w*this.scale,h=p.h*this.scale;
+      if(x+w<0||y+h<0||x>this.Wd||y>this.Hd)continue;
+      ctx.fillStyle='#121b24';ctx.fillRect(x,y,w,h);
+      ctx.strokeStyle='#324553';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
+      if(w>70){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.font='600 12px system-ui,sans-serif';ctx.textBaseline='top';ctx.fillStyle='#9ebed4';ctx.fillText(p.name,x+7,y+5);if(this.scale>.4){ctx.font='10px system-ui,sans-serif';ctx.fillStyle='#8b949e';ctx.fillText(p.count+' entities',x+7,y+20);}ctx.restore();}
+    }
     ctx.lineWidth = 1;
     for (const e of edges) {
-      if (!this.show[e.type]) continue;
-      if (this.focus != null && !(e.s === this.focus || e.t === this.focus)) continue;
       const a = nodes[e.s], b = nodes[e.t];
+      if(this.focus!=null){if(e.s!==this.focus&&e.t!==this.focus)continue;}
+      else if(!this.show[e.type]||(!this.cross&&a.cluster!==b.cluster))continue;
       ctx.strokeStyle = ECOL[e.type];
       ctx.globalAlpha = this.focus != null ? 0.9 : (e.type === 'friend' ? 0.28 : 0.5);
       ctx.beginPath(); ctx.moveTo(this.SX(a.x), this.SY(a.y)); ctx.lineTo(this.SX(b.x), this.SY(b.y)); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i], r = Math.max(2.2, n.size * this.scale * 0.5 + 1.5);
+      const n = nodes[i], r = Math.max(1.4, n.size * this.scale * 0.5 + 0.8);
       ctx.globalAlpha = near && !near.has(i) ? 0.12 : 1;
       ctx.beginPath(); ctx.arc(this.SX(n.x), this.SY(n.y), r, 0, 7);
       ctx.fillStyle = n.type === 'person' ? (n.on ? PON : COL.person) : COL[n.type];
@@ -177,14 +243,19 @@ export class MapView {
       if (i === this.focus) { ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
     }
     ctx.globalAlpha = 1; ctx.textBaseline = 'middle'; ctx.font = "11px 'JetBrains Mono',ui-monospace,monospace";
-    for (let i = 0; i < nodes.length; i++) {
+    const occupied=[];
+    const labelOrder=nodes.map((n,i)=>i).sort((a,b)=>(b===this.focus?1:0)-(a===this.focus?1:0)||(nodes[a].type==='person'?1:0)-(nodes[b].type==='person'?1:0));
+    for (const i of labelOrder) {
       const n = nodes[i], isNear = near && near.has(i);
-      const big = (n.type !== 'person' && this.scale > 0.22) || this.scale > 0.7;
+      const big = (n.type !== 'person' && this.scale > 0.45) || this.scale > 1.15;
       if (this.focus != null ? !isNear : !big) continue;
       if (n.type === 'person' && !isNear && this.scale < 0.9) continue;
       const r = Math.max(2.2, n.size * this.scale * 0.5 + 1.5);
       ctx.fillStyle = this.focus != null && !isNear ? 'rgba(201,209,217,.15)' : (n.type === 'person' ? '#9aa4af' : '#d7dee6');
-      ctx.fillText(n.label, this.SX(n.x) + r + 3, this.SY(n.y));
+      const x=this.SX(n.x)+r+3,y=this.SY(n.y),width=ctx.measureText(n.label).width;
+      if(x+width<0||y<0||x>this.Wd||y>this.Hd)continue;
+      if(i!==this.focus&&occupied.some(b=>x<b.x+b.w+4&&x+width+4>b.x&&Math.abs(y-b.y)<13))continue;
+      occupied.push({x,y,w:width});ctx.fillText(n.label,x,y);
     }
   }
 
@@ -238,7 +309,7 @@ export class MapView {
   showCard(i) {
     const n = this.g.nodes[i];
     this.card.querySelector('h3').textContent = n.label;
-    const sub = [TYPEL[n.type]];
+    const sub = [TYPEL[n.type],n.district];
     if (n.type === 'person') { sub.push(n.role, 'age ' + n.age, n.trait, n.on ? 'online' : 'offline'); }
     else { if (n.kind) sub.push(n.kind); if (n.sec) sub.push('security ' + n.sec + '/5'); if (n.dom) sub.push(n.dom); if (n.emp != null) sub.push(n.emp + ' staff'); if (n.members != null) sub.push(n.members + ' residents'); }
     this.card.querySelector('.map-sub').textContent = sub.filter(Boolean).join(' · ');
