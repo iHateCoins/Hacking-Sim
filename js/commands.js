@@ -86,6 +86,7 @@ export const COMMANDS = {
     help: 'Walks you through a first hack using one of your contracts.',
     run(ctx) {
       const { g } = ctx;
+      if(!g.livingOnline()){ctx.out('Open Living & Network. Choose a nearby fictional Wi-Fi network and enter its three displayed letters in reverse order. After connecting, read the anonymous invitation in Mail.','accent');return;}
       const j = g.s.jobs.active[0] || g.s.jobs.open[0];
       const ip = j ? j.ip : '<ip>';
       ctx.out(`HOW A HACK GOES`, 'accent');
@@ -661,7 +662,7 @@ export const COMMANDS = {
         ctx.out(`${pad(key, 5)}${pad(h.label, 9)}${cur.name}  (${stat})`, 'hi');
         ctx.out(`     ${h.affects}${next ? `  ->  next: ${next.name} $${next.price}` : '  (maxed)'}`, 'dim');
       }
-      ctx.out('"rig buy cpu" (or gpu/ram/net) to upgrade.', 'dim');
+      ctx.out('Use Hardware to assemble components; Living & Network for subscriptions.', 'dim');
     },
   },
 };

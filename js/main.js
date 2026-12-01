@@ -32,6 +32,7 @@ const os = {
       res: p => { const s = sh.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
       clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
+    if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return [{t:'Connect and join Relay to access work and tools.',c:'err'}];
     COMMANDS[name].run(ctx, args);
     g.checkJobs(); saveCurrent();
     return lines;
@@ -70,7 +71,7 @@ function createTerminal() {
     const t = activeTerm && activeTerm.term;
     if (t) {
       wm.open(activeTerm.id);
-      t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM: "rig buy ram".`, 'warn');
+      t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM in Hardware.`, 'warn');
     }
     return null;
   }
@@ -132,7 +133,8 @@ function speed(kind) { return kind === 'cpu' ? g.cpuMult() : kind === 'net' ? g.
 
 function status() {
   if (!g || mode !== 'play') return;
-  $('s-ip').textContent = g.p.ip;
+  $('s-ip').textContent = g.livingOnline()?g.p.ip:'OFFLINE';
+  $('s-ip').title=g.livingStatus();
   $('s-money').textContent = '$' + g.p.money.toLocaleString('en-US');
   $('newterm').title = 'Terminals: ' + terminals.length + ' / ' + g.maxTerminals();
   $('s-heat').style.width = g.p.heat * 10 + '%';
@@ -206,6 +208,8 @@ async function run(entry, line) {
   const cmd = COMMANDS[name];
   if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
+  if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Open Living & Network to connect.','err');
+  if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Relay using the address in your anonymous invitation.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: can't run programs from a file-access session.`, 'err');
   term.setBusy(true);
   try { await cmd.run(makeCtx(entry), args); }
@@ -218,9 +222,9 @@ function welcome(entry, fresh) {
   const t = entry.term;
   t.out('');
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
-  t.out(`Public IP ${g.p.ip}. ${g.unread()} unread mail.`);
+  t.out(g.livingOnline()?`Public IP ${g.p.ip}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
-  t.out(fresh ? 'Start with "mail 1", then "jobs". New window: the Terminal icon. Stuck? "tutorial".' : 'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
+  t.out(!g.livingOnline()?'Open Living & Network to find nearby simulated Wi-Fi. Type "tutorial" for help.':'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
 
@@ -286,7 +290,8 @@ function enterDesktop(game, fresh) {
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
   const entry = createTerminal(); hook(entry);
-  saveCurrent(); welcome(entry, fresh); entry.term.focus();
+  saveCurrent(); welcome(entry, fresh);
+  if(!g.livingOnline())wm.open('living');else entry.term.focus();
 }
 $('new-profile').addEventListener('submit', e => {
   e.preventDefault(); loginError();

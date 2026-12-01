@@ -9,6 +9,8 @@ import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
 import { COMPUTE } from './compute.js';
+import { DISTRICTS, HOUSING, INTERNET } from './living.js';
+import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -25,6 +27,7 @@ export const GLYPHS = {
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
   compute: svg('<rect x="4" y="5" width="24" height="9" rx="2"/><rect x="4" y="18" width="24" height="9" rx="2"/><path d="M9 9h2m4 0h8M9 22h2m4 0h8"/>', '#79c0ff'),
   justice: svg('<path d="M16 4v23M8 27h16M4 9h24M8 9l-5 10h10L8 9zM24 9l-5 10h10L24 9z"/>', '#e3b341'),
+  living: svg('<path d="M3 15l13-11 13 11M6 13v15h20V13M12 28V18h8v10"/>', '#79c0ff'),
   defense: svg('<path d="M16 3l11 5v8c0 6-5 10-11 13-6-3-11-7-11-13V8z"/><path d="M10 16l4 4 8-9"/>', '#7ee787'),
   wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
@@ -202,6 +205,7 @@ export function makeApps(os) {
       if (focusId) return; // don't wipe an answer being typed
       const scroll=this.list.scrollTop;this.timers={};
       this.list.textContent = '';
+      if(!os.g.livingWorkReady()){this.list.append(el('div','desc','Connect through Living & Network, then join Relay using the anonymous invitation.'));this.lastJobsKey=this.key();return;}
       this.list.append(el('div', 'section', `Active (${J.active.length}/3)`));
       if (!J.active.length) this.list.append(el('div', 'empty', 'No active contracts'));
       J.active.forEach(j => this.list.append(this.card(j, true)));
@@ -213,7 +217,7 @@ export function makeApps(os) {
       }
       this.lastJobsKey=this.key();this.list.scrollTop=scroll;
     },
-    key(){const J=os.g.s.jobs;return [J.done,J.history?.[0]?.id,...[...J.open,...J.active].map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated].join(':'))].join('|');},
+    key(){const J=os.g.s.jobs;return [os.g.livingWorkReady(),J.done,J.history?.[0]?.id,...[...J.open,...J.active].map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated].join(':'))].join('|');},
     liveUpdate(){
       if(!os.g||!this.list)return;
       if(this.key()!==this.lastJobsKey)this.refresh();
@@ -290,39 +294,78 @@ export function makeApps(os) {
 
   // ---------------- Hardware ----------------
   const hardware = {
-    id: 'hardware', title: 'Hardware', glyph: GLYPHS.hardware, size: [480, 440],
-    mount(body) {
-      body.classList.add('app');
-      this.list = el('div', 'list cards');
-      this.foot = el('div', 'foot dim');
-      body.append(this.list, this.foot);
-    },
-    refresh() {
-      const g = os.g;
-      this.list.textContent = '';
-      this.list.append(el('div', 'section', `Balance $${g.p.money} · ${g.maxTerminals()} terminal${g.maxTerminals() > 1 ? 's' : ''} max`));
-      for (const [key, h] of Object.entries(D.HARDWARE)) {
-        const cur = h.tiers[g.p.hw[key]];
-        const next = h.tiers[g.p.hw[key] + 1];
-        const stat = h.unit === 'win' ? `${cur.terms} terminals` : `${cur.mult}x`;
-        const c = el('div', 'card');
-        c.append(row('card-head', el('span', 'card-title', `${h.label} — ${cur.name}`), el('span', 'reward', stat)));
-        c.append(el('div', 'desc', h.affects));
-        const act = el('div', 'actions');
-        if (next) {
-          const b = btn(`${next.name} · $${next.price}`, () => {
-            const res = g.upgrade(key);
-            this.foot.textContent = res.err || res.ok;
-            this.foot.className = 'foot ' + (res.err ? 'err' : 'ok');
-            os.refresh();
-          });
-          b.disabled = g.p.money < next.price;
-          act.append(b);
-        } else act.append(el('span', 'dim', 'Maxed out'));
-        c.append(act);
-        this.list.append(c);
+    id:'hardware',title:'Hardware',glyph:GLYPHS.hardware,size:[700,570],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,r=g.s.rig,scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=fn=>{const x=fn();this.foot.textContent=x.err||x.message||'Saved.';this.foot.className='foot '+(x.err?'err':'ok');if(!x.err)g.save();os.refresh();};
+      const c=el('div','card');
+      c.append(el('div','card-title',r.active==='desktop'?'Desktop workstation':'Worn laptop'));
+      c.append(el('div','desc','CPU '+g.cpuMult().toFixed(2)+'× · GPU '+g.gpuMult().toFixed(2)+'× · '+g.maxTerminals()+' terminal(s) · '+Math.round(g.rigFactor()*100)+'% condition. Minimum 20%.'));
+      const actions=row('actions',btn('ReByte · used',()=>os.browse('rebyte.market')),btn('CircuitDirect · new',()=>os.browse('circuitdirect.shop')));
+      if(r.active==='desktop')actions.append(btn('Switch to laptop',()=>say(()=>g.rigUseLaptop()),'btn ghost'));
+      if(r.active==='laptop'&&Object.keys(r.installed).length)actions.append(btn('Disassemble stored desktop',()=>say(()=>g.rigDisassemble()),'btn ghost'));
+      const cost=g.rigServiceQuote(),repair=btn('Service · $'+cost,()=>say(()=>g.rigService()),'btn ghost');
+      repair.disabled=!cost||g.rigBusy()||g.p.money<cost;actions.append(repair);c.append(actions);this.list.append(c);
+      const build=el('div','card'),selects={};
+      build.append(el('div','card-title','Desktop assembly'),el('div','desc','CPU fits any board. Match RAM generation and rated PSU power. Housing and wired internet required.'));
+      for(const slot of SLOTS){
+        const sel=el('select','field'),empty=el('option','','Select '+slot);empty.value='';sel.append(empty);
+        for(const p of Object.values(r.parts).filter(p=>PARTS[p.model].slot===slot)){
+          const m=PARTS[p.model],o=el('option','',m.name+' · '+(p.condition/100).toFixed(1)+'% · '+(m.supply?m.supply+' W rated':m.watts+' W'));o.value=p.id;sel.append(o);
+        }
+        sel.value=this.selection?.[slot]||r.installed[slot]||'';selects[slot]=sel;build.append(row('defense-setting',el('span','card-title',slot.toUpperCase()),sel));
       }
-    },
+      const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))));
+      const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()||g.s.living.housing==='street'||g.rigBusy();};
+      for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble));this.list.append(build);
+      this.list.append(el('div','section','Component inventory'));
+      for(const p of Object.values(r.parts)){
+        const m=PARTS[p.model],installed=Object.values(r.installed).includes(p.id),item=el('div','card');
+        item.append(el('div','card-title',m.name+' · '+(p.condition/100).toFixed(1)+'%'));
+        item.append(el('div','desc',installed?'Installed / stored desktop':'Loose inventory'));
+        const sell=btn('Sell · $'+g.rigResale(p.id),()=>{if(confirm('Sell this component permanently?'))say(()=>g.rigSell(p.id));},'btn ghost');sell.disabled=installed||!g.livingOnline();item.append(row('actions',sell));this.list.append(item);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+  const living={
+    id:'living',title:'Living & Network',glyph:GLYPHS.living,size:[680,560],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,l=g.s.living,scroll=this.list.scrollTop;this.list.textContent='';
+      const say=fn=>{const x=fn();this.foot.textContent=x.err||x.message||'Saved.';this.foot.className='foot '+(x.err?'err':'ok');if(!x.err){g.save();const w=os.wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}os.refresh();};
+      const c=el('div','card');
+      c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]));
+      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Pick a nearby private access point. Enter its three fictional letters in reverse order. This is an invented game puzzle.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        this.list.append(districts);
+        const aps=g.livingAccessPoints();
+        for(const ap of aps){
+          const p=g.livingPuzzle(ap.id),card=el('div','card'),inp=el('input','field');inp.placeholder='Reversed letters';inp.maxLength=3;inp.autocomplete='off';
+          card.append(el('div','card-title',ap.name),el('div','desc','Signal '+ap.signal+'/4 · Security '+ap.security),el('div','desc mono','Link sequence: '+p.tiles.join('  ')));
+          card.append(row('actions',inp,btn(l.wifi===ap.id?'Connected':'Connect',()=>say(()=>g.livingConnect(ap.id,inp.value)))));this.list.append(card);
+        }
+        if(!aps.length)this.list.append(el('div','desc','No suitable nearby access point. Try another neighborhood.'));
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
   };
 
   // ---------------- Newspaper ----------------
@@ -695,7 +738,7 @@ export function makeApps(os) {
       this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
     }
   };
-  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice];
+  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;
