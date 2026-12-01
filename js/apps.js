@@ -8,6 +8,7 @@ import { MapView, buildWorldGraph } from './map.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
+import { COMPUTE } from './compute.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -22,6 +23,7 @@ export const GLYPHS = {
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
+  compute: svg('<rect x="4" y="5" width="24" height="9" rx="2"/><rect x="4" y="18" width="24" height="9" rx="2"/><path d="M9 9h2m4 0h8M9 22h2m4 0h8"/>', '#79c0ff'),
   defense: svg('<path d="M16 3l11 5v8c0 6-5 10-11 13-6-3-11-7-11-13V8z"/><path d="M10 16l4 4 8-9"/>', '#7ee787'),
   wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
@@ -539,7 +541,7 @@ export function makeApps(os) {
       for(const m of g.homeNet.machines){
         const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
         c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
-        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · future compute capacity '+spec.capacity:'Primary workstation'));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
         const actions=el('div','actions');
         actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
         c.append(actions);
@@ -556,7 +558,7 @@ export function makeApps(os) {
         }
         this.list.append(c);
       }
-      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own simulated filesystems. Compute workloads are planned for a later milestone.'));
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own simulated filesystems. Open Compute Manager to assign workloads.'));
       for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
         const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
       }
@@ -577,7 +579,62 @@ export function makeApps(os) {
     }
   };
 
-  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense];
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','NullCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' NUL mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your NullX balance; no guaranteed profit.'));
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine NUL'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' NUL/cycle · ~$'+(q.nul*g.nulPrice()*.9-q.cost).toFixed(2)+' net after estimated sale fee':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

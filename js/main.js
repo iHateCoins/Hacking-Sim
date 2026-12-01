@@ -160,6 +160,8 @@ function status() {
   wm.setBadge('defense',ud||'');
   const securityWindow=wm.wins.defense;
   if(securityWindow?.open&&!securityWindow.min)securityWindow.app.liveUpdate();
+  const computeWindow=wm.wins.compute;
+  if(computeWindow?.open&&!computeWindow.min)computeWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;

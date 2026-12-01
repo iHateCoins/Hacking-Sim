@@ -19,6 +19,7 @@ import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
 import { undergroundMethods } from './underground.js';
 import { defenseMethods } from './defense.js';
+import { computeMethods } from './compute.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -52,7 +53,8 @@ export class Game {
     this.initCrypto();   // NullCoin market, wallets and the exchange
     this.consolidateBanks(); // migrate excess banks in older saves
     this.initUnderground(); // migrate existing profiles without resetting them
-    this.initDefense(); // free local defensive tools, no hostile player targeting
+    this.initDefense(); // local defensive tools
+    this.initCompute(); // personal computing, opt-in workloads
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -139,8 +141,8 @@ export class Game {
 
   // ---- hardware ----
   spec(part) { return D.HARDWARE[part].tiers[this.p.hw[part]]; }
-  cpuMult() { return this.spec('cpu').mult; }
-  gpuMult() { return this.spec('gpu').mult; }
+  cpuMult() { return this.spec('cpu').mult * this.computeDesktopPenalty('cpu'); }
+  gpuMult() { return this.spec('gpu').mult * this.computeDesktopPenalty('gpu'); }
   netMult() { return this.spec('net').mult; }
   maxTerminals() { return this.spec('ram').terms; }
   upgrade(part) {
@@ -250,6 +252,7 @@ export class Game {
     }
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
+    this.computeAdvance();
   }
 
   recordEvent(kind, sev, text, pub = false, tags = null) {
@@ -298,6 +301,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods);
 
 export { parentOf };

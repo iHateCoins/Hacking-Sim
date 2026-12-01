@@ -143,6 +143,7 @@ export const defenseMethods = {
     this.spend(spec.price,'Personal infrastructure: '+spec.name);
     net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};
     this.defenseRotate(lan);this.syncHomeFirewall();
+    if(this.s.compute)this.computeReconcile();
     this.defenseLog('info',spec.name+' installed at '+lan+' (private LAN only).');
     return {ok:true,lan};
   },
@@ -292,6 +293,7 @@ export const defenseMethods = {
     if(d.rules[op.port]===op.lan)delete d.rules[op.port];
     this.syncHomeFirewall();
     d.devices[m.lan].lastIncident=this.s.clock.min;
+    this.computeInterrupt(op.lan);
     this.defenseFinish('compromised',result);
   },
   defenseTick(dt){
