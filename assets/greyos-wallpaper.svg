@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#101923"/><stop offset=".55" stop-color="#263747"/><stop offset="1" stop-color="#0b131c"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".68" cy=".35" r=".62">
+      <stop stop-color="#55778a" stop-opacity=".48"/><stop offset="1" stop-color="#172533" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#405a69"/><stop offset="1" stop-color="#162631"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#263e4b"/><stop offset="1" stop-color="#0e1a24"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2=".3">
+      <stop stop-color="#76a6aa" stop-opacity="0"/><stop offset=".56" stop-color="#76a6aa" stop-opacity=".43"/><stop offset="1" stop-color="#76a6aa" stop-opacity=".04"/>
+    </linearGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#b5c9d4" stroke-opacity=".035"/>
+    </pattern>
+    <radialGradient id="vignette" cx=".52" cy=".44" r=".72">
+      <stop offset=".42" stop-color="#071019" stop-opacity="0"/><stop offset="1" stop-color="#060b12" stop-opacity=".62"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#light)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <path d="M-120 1000 648 412 1035 640 1532 158 2040 442V1200H-120Z" fill="#152530" opacity=".65"/>
+  <path d="M-120 1140 750 594 1107 760 1555 300 2040 585V1200H-120Z" fill="url(#ridge)" opacity=".9"/>
+  <path d="M-120 1140 750 594 1107 760 1555 300 2040 585" stroke="url(#edge)" stroke-width="2" fill="none"/>
+  <path d="M-120 1200 834 760 1149 864 1625 455 2040 722V1200Z" fill="url(#front)"/>
+  <path d="M-120 1200 834 760 1149 864 1625 455 2040 722" stroke="url(#edge)" stroke-width="2" fill="none"/>
+  <path d="M-100 1080 900 927 1216 971 1710 688 2020 821V1200H-100Z" fill="#101d27"/>
+  <g fill="none" stroke="#9dc7cc" stroke-opacity=".12">
+    <path d="M1250 238h114l78-78h174m-242 124h129l70-70h200"/>
+    <path d="M240 900h180l90-90h155m-425 134h212l95-95h143"/>
+    <circle cx="1616" cy="160" r="3"/><circle cx="1773" cy="214" r="3"/><circle cx="665" cy="810" r="3"/>
+  </g>
+  <rect width="1920" height="1080" fill="url(#vignette)"/>
+</svg>
