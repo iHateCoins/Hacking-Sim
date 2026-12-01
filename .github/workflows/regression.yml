@@ -26,6 +26,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Browser smoke and disposable IndexedDB profile
         shell: bash
         run: |
@@ -35,6 +38,4 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..30}; do curl -fsS http://127.0.0.1:8765/tests/browser.html >/dev/null && break; sleep 1; done
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
-          "$browser" --headless --no-sandbox --disable-dev-shm-usage --user-data-dir="$(mktemp -d)" --virtual-time-budget=60000 --dump-dom http://127.0.0.1:8765/tests/browser.html >/tmp/greyline-browser.html
-          cat /tmp/greyline-browser.html
-          grep -q 'data-result="pass"' /tmp/greyline-browser.html
+          node tests/browser-runner.mjs "$browser"

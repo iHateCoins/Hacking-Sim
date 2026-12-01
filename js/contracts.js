@@ -119,6 +119,7 @@ export const contractsMethods = {
     };
     kill(this.s.jobs.open, false);
     kill(this.s.jobs.active, true);
+    this.reconcileReleasedDesks();
     while (this.normalOpenCount() < 4) if (!this.genJob()) break;
   },
 
@@ -129,6 +130,7 @@ export const contractsMethods = {
   normalOpenCount() { return this.s.jobs.open.filter(j => !j.sponsor&&!this.advancedJob(j)).length; },
 
   genJob(sponsor = null) {
+    this.reconcileReleasedDesks();
     const r = new RNG(`${this.s.seed}:job:${this.s.nextId}`);
     const sim = this.world.sim;
     const level = Math.min(5, 1 + Math.floor(this.s.jobs.done / 3));
@@ -312,6 +314,7 @@ export const contractsMethods = {
     if(!this.s.jobs.active.includes(job))return;
     if(this.advancedJob(job)&&(this.s.clock.min>=job.deadline||job.stage<(job.type==='audit'?2:3)))return;
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
+    this.reconcileReleasedDesks();
     this.s.jobs.done++;
     this.factionContractComplete(job);
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in NUL to your exchange wallet

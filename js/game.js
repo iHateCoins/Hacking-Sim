@@ -253,6 +253,8 @@ export class Game {
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
     this.operationExpire();
+    // Daily safety net also repairs unpinned desks in older v4 worlds.
+    if(this.lastDeskDay!==dayNow){this.lastDeskDay=dayNow;this.reconcileReleasedDesks();}
     this.livingTick();
     this.rigTick();
     this.computeAdvance();

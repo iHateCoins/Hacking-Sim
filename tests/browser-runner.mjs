@@ -1,0 +1,43 @@
+// Native Node 22 + installed Chromium; no third-party test dependency.
+// Use real wall time, not --virtual-time-budget (IndexedDB is asynchronous).
+import { spawn } from 'node:child_process';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
+const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=9222','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try{
+ let page;
+ for(let i=0;i<100;i++){
+  try{page=(await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(p=>p.type==='page');if(page)break;}catch{}
+  await sleep(200);
+ }
+ if(!page)throw Error('Chrome debugging page unavailable');
+ ws=new WebSocket(page.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+ let seq=0;const pending=new Map(),errors=[];
+ ws.addEventListener('message',event=>{
+  const msg=JSON.parse(event.data);
+  if(msg.id&&pending.has(msg.id)){const {resolve,reject}=pending.get(msg.id);pending.delete(msg.id);if(msg.error)reject(Error(msg.error.message));else resolve(msg.result);}
+  if(msg.method==='Runtime.exceptionThrown'){const d=msg.params.exceptionDetails;errors.push(d.exception?.description||d.text);}
+  if(msg.method==='Log.entryAdded'&&msg.params.entry.level==='error')errors.push(msg.params.entry.text);
+ });
+ const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+ await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
+ await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
+ let result=null;
+ for(let i=0;i<240;i++){
+  try{const r=await call('Runtime.evaluate',{expression:"({status:document.body?.dataset.result, text:document.getElementById('results')?.textContent})",returnByValue:true});result=r.result?.value;
+   if(result?.status==='pass'||result?.status==='fail')break;
+  }catch{}
+  if(errors.length&&result?.status==='running'&&i>10)break;
+  await sleep(250);
+ }
+ console.log(result?.text||'No browser results');
+ if(errors.length)console.log('Browser diagnostics:\n'+errors.join('\n'));
+ if(result?.status!=='pass')throw Error('Browser regression did not pass: '+result?.status);
+}finally{
+ ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+}

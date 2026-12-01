@@ -183,6 +183,25 @@ function invariants(g, label) {
   check('1: passwd consistent after reconcile', m.users.every(u => passwd.includes(u + ':')), m.host);
 }
 
+// M17.14: a former employee's desk remains while pinned, then is released.
+{
+  const g=Game.newGame('deskcheck','desk-release');
+  const net=Object.values(g.world.nets).find(n=>n.orgId&&n.machines.some(m=>!m.isRouter&&m.personId));
+  const m=net.machines.find(m=>!m.isRouter&&m.personId);
+  const person=g.world.sim.people[m.personId],org=g.world.sim.orgs[net.orgId];
+  const original=g.s.jobs.open.slice();
+  const pin={ip:net.ip,lan:m.lan};
+  g.s.jobs.open=[pin];g.s.jobs.active=[];
+  g.unemployPerson(person);
+  g.reconcileReleasedDesks();
+  check('M17: pinned former employee retained',m.personId===person.id&&m.users.includes(person.login));
+  g.s.jobs.open=[];
+  g.reconcileReleasedDesks();
+  check('M17: released desk no longer has departed employee',m.personId!==person.id&&!m.users.includes(person.login));
+  check('M17: released work pointer cleared',person.workIp!==net.ip);
+  check('M17: released account removed from passwd',!getNode(m.fs,'/etc/passwd').c.includes(person.login+':'));
+}
+
 // ---- long multi-seed consistency sweep ----
 for (const seed of ['cascade', 'alpha', 'bravo', 'delta', 'echo']) {
   const g = Game.newGame('sweep', seed);

@@ -148,6 +148,17 @@ export const societyMethods = {
   },
 
 
+  // A contract can deliberately pin a departed employee's account. Once
+  // the last contract ends, reconcile that desk before it is offered again.
+  reconcileReleasedDesks(){
+    const sim=this.world.sim;
+    const pins=new Set(this.s.jobs.open.concat(this.s.jobs.active).map(j=>j.ip+'|'+j.lan));
+    for(const net of Object.values(this.world.nets)){
+      const org=sim.orgs[net.orgId];if(!org||net.player)continue;
+      if(net.machines.some(m=>!m.isRouter&&m.personId!=null&&!org.employees.includes(m.personId)&&!pins.has(net.ip+'|'+m.lan)))this.reconcileOrg(org);
+    }
+  },
+
   reconcileOrg(org) {
     const net = this.netOfOrg(org.id);
     if (!net) return;
