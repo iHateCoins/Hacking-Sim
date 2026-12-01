@@ -137,7 +137,10 @@ export const economyMethods = {
     for (const id of sim.order) {
       const p = sim.people[id];
       if (p.lifestyle == null) p.lifestyle = 0.52 + r.next() * 0.26; // stable spend ratio
-      const income = p.employer ? (p.salary || 0) / 365 : ECON.benefit; // wage, or a small safety net
+      // Residents outside the employment age range cannot recover by finding a job.
+      // Cover their modest living costs plus a small contingency; working-age
+      // jobseekers retain the existing benefit and incentive to find employment.
+      const income = p.employer ? (p.salary || 0) / 365 : (p.age<20||p.age>67 ? Math.ceil(this._residentDailyCosts(p))+2 : ECON.benefit); // wage, or a small safety net
       if (income > 0) {
         const emp = p.employer && sim.orgs[p.employer];
         const src = (emp && emp.accOp) ? emp.accOp : ext;
