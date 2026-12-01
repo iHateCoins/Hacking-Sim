@@ -566,7 +566,7 @@ export const COMMANDS = {
           const j = J.active.find(x => x.id === id);
           if (!j) return ctx.out(`no active contract #${b}`, 'err');
           J.active = J.active.filter(x => x !== j);
-          g.refundJob(j); // return the client's escrowed reward
+          g.refundJob(j,'abandoned'); // return the client's escrowed reward
           g.factionContractDropped(j);
           ctx.out(`Dropped #${j.id}.`, 'dim');
         }

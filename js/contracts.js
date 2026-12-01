@@ -261,7 +261,7 @@ export const contractsMethods = {
     return `$${(job.reward || 0).toLocaleString()}`;
   },
   // Return a contract's escrow to its client, in whichever currency it used.
-  refundJob(job) { if (job.currency === 'crypto') this.cryptoRefundContract(job); else this.refundContract(job); if(this.advancedJob(job))this.operationHistory(job,'closed'); },
+  refundJob(job,status='cancelled') { if (job.currency === 'crypto') this.cryptoRefundContract(job); else this.refundContract(job); if(this.advancedJob(job))this.operationHistory(job,status); },
 
 
   completeJob(job) {

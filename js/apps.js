@@ -154,7 +154,7 @@ export function makeApps(os) {
 
   // ---------------- Jobs ----------------
   const jobs = {
-    id: 'jobs', title: 'Contracts', glyph: GLYPHS.jobs, size: [540, 440],
+    id: 'jobs', title: 'Contracts', glyph: GLYPHS.jobs, size: [630, 510],
     mount(body) {
       body.classList.add('app');
       this.list = el('div', 'list cards');
@@ -166,21 +166,31 @@ export function makeApps(os) {
       const g=os.g;
       const c = el('div', 'card' + (active ? ' active' : ''));
       c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', g.rewardText(j))));
-      const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal' }[j.source];
+      const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal', investigation:'investigation', defensive:'authorized defense' }[j.source];
       c.append(el('div', 'dim', `${srcLabel ? srcLabel + ' · ' : ''}${j.where} · ${j.netType} · security ${j.sec}/5`));
       if(j.sponsor)c.append(el('div','ok','Switchboard · private referral'));
+      if(g.advancedJob(j)){
+        const status=el('div','warn mono',g.operationTime(j));this.timers[j.id]=status;c.append(status);
+        if(active){
+          const count=j.type==='audit'?2:3,stages=el('div','operation-stages');
+          for(let i=0;i<count;i++)stages.append(el('span',i<j.stage?'done':i===j.stage?'current':'',i<j.stage?'✓ '+(i+1):String(i+1)));
+          c.append(stages);
+        }else c.append(el('div','desc','Time after acceptance: '+Math.round(j.duration/60)+' game hours'+(j.type==='operation'&&!j.sponsor?' · rivals may claim aged offers':'')));
+      }
       c.append(el('div', 'desc', j.desc));
       const act = el('div', 'actions');
       if (active) {
-        if (j.type === 'creds') {
+        if (j.type === 'creds' || (g.advancedJob(j)&&j.stage===0)) {
           const inp = el('input', 'field');
-          inp.placeholder = 'password';
+          inp.placeholder = j.type==='creds'?'password':'observed service version';
           inp.autocapitalize = 'off';
           act.append(inp, btn('Submit', () => { this.say(os.quiet('submit', [String(j.id), inp.value.trim()])); os.refresh(); }));
         }
-        act.append(btn('Drop', () => { this.say(os.quiet('jobs', ['drop', String(j.id)])); os.refresh(); }, 'btn ghost'));
+        if(j.type==='audit'&&j.stage===1)act.append(btn('Complete remediation',()=>{this.say(os.quiet('jobs',['remediate',String(j.id)]));os.refresh();}));
+        act.append(btn('Drop', () => { if(g.advancedJob(j)&&!confirm('Abandon this operation? Escrow returns to the client.'))return;this.say(os.quiet('jobs', ['drop', String(j.id)])); os.refresh(); }, 'btn ghost'));
       } else {
         act.append(btn('Accept', () => { this.say(os.quiet('jobs', ['accept', String(j.id)])); os.refresh(); }));
+        if(g.advancedJob(j)&&j.currency==='fiat'&&!j.negotiated)act.append(btn('Request +15%',()=>{this.say(os.quiet('jobs',['negotiate',String(j.id)]));os.refresh();},'btn ghost'));
       }
       c.append(act);
       return c;
@@ -188,14 +198,26 @@ export function makeApps(os) {
     refresh() {
       const J = os.g.s.jobs;
       const focusId = document.activeElement && this.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
-      if (focusId) return; // don't wipe a password being typed
+      if (focusId) return; // don't wipe an answer being typed
+      const scroll=this.list.scrollTop;this.timers={};
       this.list.textContent = '';
       this.list.append(el('div', 'section', `Active (${J.active.length}/3)`));
       if (!J.active.length) this.list.append(el('div', 'empty', 'No active contracts'));
       J.active.forEach(j => this.list.append(this.card(j, true)));
       this.list.append(el('div', 'section', 'Open'));
       J.open.forEach(j => this.list.append(this.card(j, false)));
+      if(J.history?.length){
+        this.list.append(el('div','section','Recent advanced operations'));
+        for(const h of J.history.slice(0,8))this.list.append(row('card',el('span','card-title',h.title),el('span',h.status==='completed'?'ok':'dim',h.status+(h.reward?' · '+h.reward:''))));
+      }
+      this.lastJobsKey=this.key();this.list.scrollTop=scroll;
     },
+    key(){const J=os.g.s.jobs;return [J.done,J.history?.[0]?.id,...[...J.open,...J.active].map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated].join(':'))].join('|');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastJobsKey)this.refresh();
+      for(const [id,timer] of Object.entries(this.timers||{})){const j=os.g.jobById(Number(id));if(j)timer.textContent=os.g.operationTime(j);}
+    }
   };
 
   // ---------------- Shop ----------------

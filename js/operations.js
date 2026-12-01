@@ -8,9 +8,9 @@ const isAdvanced=j=>j.type==='operation'||j.type==='audit';
 export const operationMethods={
   initOperations(){this.s.jobs.history??=[];},
   advancedJob(j){return isAdvanced(j);},
-  operationEvidence(j){
+  operationEvidence(j,index=j.stage-1){
     const base='/home/'+this.p.user,home=this.homeNet.machines[1].fs,dir=getNode(home,base);
-    return !!dir&&walk(dir,base).some(p=>{const n=getNode(home,p);return n?.t==='f'&&n.c.includes(j.proofs[j.stage-1]);});
+    return !!dir&&walk(dir,base).some(p=>{const n=getNode(home,p);return n?.t==='f'&&n.c.includes(j.proofs[index]);});
   },
   operationTarget(j){
     const net=this.world.nets[j.ip],m=net?.machines.find(x=>x.lan===j.lan);
@@ -131,7 +131,8 @@ export const operationMethods={
     return {ok:true,message:'Authorized service updated; contract paid.'};
   },
   operationCheck(j){
-    if(j.type!=='operation'||j.stage<1||!this.operationEvidence(j))return;
+    if(j.type!=='operation'||j.stage<1||j.stage>2||this.s.clock.min>=j.deadline||!this.operationEvidence(j))return;
+    if(j.stage===2&&!this.operationEvidence(j,0))return;
     if(j.stage===1){
       const {m}=this.operationTarget(j);if(!m)return;
       put(m.fs,j.secondPath,file('CASE '+j.id+' / corroborating record\nref '+j.proofs[1],j.owner,false));
@@ -153,19 +154,26 @@ export const operationMethods={
   },
   operationHistory(j,status){
     if(!isAdvanced(j))return;
+    this.s.jobs.history??=[];
     this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null});
     if(this.s.jobs.history.length>OPERATIONS.historyCap)this.s.jobs.history.length=OPERATIONS.historyCap;
     this.operationCleanup(j);
   },
   operationExpire(){
     const J=this.s.jobs,now=this.s.clock.min;
+    // Feasibility checks are expensive; existing administrator and lifecycle
+    // revalidation handles immediate network changes. Periodic validation
+    // catches other changes without rescanning every UI frame.
+    const minute=Math.floor(now);
+    if(this.lastOperationMinute===minute)return;
+    this.lastOperationMinute=minute;
     let changed=false;
     for(const arr of [J.open,J.active])for(const j of arr.slice()){
       if(!isAdvanced(j))continue;
       const active=arr===J.active;
       const timed=now>=(active?j.deadline:j.expires);
       if(!timed&&this.operationDoable(j))continue;
-      arr.splice(arr.indexOf(j),1);this.refundJob(j);changed=true;
+      arr.splice(arr.indexOf(j),1);this.refundJob(j,timed?(active?'deadline missed':'offer expired'):'network changed');changed=true;
       if(active){
         if(timed)this.factionContractDropped(j);
         this.mail(j.client,'Closed: '+j.title,timed?'Deadline passed. Escrow returned.':'The network changed; contract cancelled without penalty.');

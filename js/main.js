@@ -162,6 +162,8 @@ function status() {
   if(securityWindow?.open&&!securityWindow.min)securityWindow.app.liveUpdate();
   const computeWindow=wm.wins.compute;
   if(computeWindow?.open&&!computeWindow.min)computeWindow.app.liveUpdate();
+  const jobsWindow=wm.wins.jobs;
+  if(jobsWindow?.open&&!jobsWindow.min)jobsWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;

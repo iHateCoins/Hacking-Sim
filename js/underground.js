@@ -142,9 +142,9 @@ export const undergroundMethods = {
   undergroundCompete(h,day,r){
     const u=this.s.underground;
     if(day-u.lastCompetition<UNDERGROUND.competitionDays||this.normalOpenCount()<4)return false;
-    // Compete only for aged, unaccepted personal credential/data contracts;
-    // do not touch accepted jobs, debt records or corporate sabotage.
-    const choices=this.s.jobs.open.filter(j=>!j.sponsor&&day-(u.seenJobs[j.id]??day)>=UNDERGROUND.jobAgeDays&&j.source==='personal'&&['creds','steal'].includes(j.type)&&j.clientId!==h.personId&&j.targetId!==h.personId&&j.sec<=h.tier+1&&this.jobDoable(j));
+    // Advanced investigations may be claimed only after five game days.
+    // Never compete for an accepted job, private referral or authorized audit.
+    const choices=this.s.jobs.open.filter(j=>!j.sponsor&&day-(u.seenJobs[j.id]??day)>=(j.type==='operation'?5:UNDERGROUND.jobAgeDays)&&((j.source==='personal'&&['creds','steal'].includes(j.type))||(j.type==='operation'&&h.tier>=1&&this.s.clock.min<j.expires))&&j.clientId!==h.personId&&j.targetId!==h.personId&&j.sec<=h.tier+1&&this.jobDoable(j));
     if(!choices.length)return false;
     const j=r.pick(choices),p=this.world.sim.people[h.personId];
     if(!p?.accChk)return false;
@@ -158,7 +158,7 @@ export const undergroundMethods = {
       if(rest>0)this.tx(this.s.fin.extWorld,p.accChk,rest,'Contract: '+j.title);
       j.escrow=0;
     }
-    this.s.jobs.open=this.s.jobs.open.filter(x=>x!==j);u.lastCompetition=day;h.contracts++;h.reputation=Math.min(100,h.reputation+2);
+    this.s.jobs.open=this.s.jobs.open.filter(x=>x!==j);this.operationHistory(j,'claimed by rival');u.lastCompetition=day;h.contracts++;h.reputation=Math.min(100,h.reputation+2);
     this.undergroundPost(h.alias,'Contracts','Completed an available private commission.');
     this.recordEvent('contract',0,'An independent contractor completed an open commission.');
     while(this.normalOpenCount()<4){if(!this.genJob())break;}
