@@ -4,6 +4,7 @@ import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
 import { makeApps, GLYPHS } from './apps.js';
+import { DISTRICTS, INTERNET } from './living.js';
 
 const $ = id => document.getElementById(id);
 // Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
@@ -135,6 +136,7 @@ function status() {
   if (!g || mode !== 'play') return;
   $('s-ip').textContent = g.livingOnline()?g.p.ip:'OFFLINE';
   $('s-ip').title=g.livingStatus();
+  refreshNetworkTray();
   $('s-money').textContent = '$' + g.p.money.toLocaleString('en-US');
   $('newterm').title = 'Terminals: ' + terminals.length + ' / ' + g.maxTerminals();
   $('s-heat').style.width = g.p.heat * 10 + '%';
@@ -208,7 +210,7 @@ async function run(entry, line) {
   const cmd = COMMANDS[name];
   if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
-  if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Open Living & Network to connect.','err');
+  if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Relay using the address in your anonymous invitation.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: can't run programs from a file-access session.`, 'err');
   term.setBusy(true);
@@ -224,7 +226,7 @@ function welcome(entry, fresh) {
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
   t.out(g.livingOnline()?`Public IP ${g.p.ip}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
-  t.out(!g.livingOnline()?'Open Living & Network to find nearby simulated Wi-Fi. Type "tutorial" for help.':'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
+  t.out(!g.livingOnline()?'Click the wireless icon in the taskbar to find nearby simulated Wi-Fi. Type "tutorial" for help.':'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
 
@@ -300,7 +302,7 @@ function enterDesktop(game, fresh) {
   $('start-user').textContent = g.p.user;
   const entry = createTerminal(); hook(entry);
   saveCurrent(); welcome(entry, fresh);
-  if(!g.livingOnline())wm.open('living');else entry.term.focus();
+  if(!g.livingOnline())showNetwork(true);else entry.term.focus();
 }
 $('new-profile').addEventListener('submit', async e => {
   e.preventDefault(); loginError();
@@ -315,7 +317,69 @@ $('new-profile').addEventListener('submit', async e => {
     enterDesktop(game, true);
   } catch (err) { mode='login'; console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
 });
+// Network tray: only fictional Greyline links, no access to host Wi-Fi.
+const networkSvg=(wired,signal=0)=>wired
+  ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M7 21h10M7 8h10v5H7zM9 11v2m3-2v2m3-2v2"/></svg>'
+  : '<svg viewBox="0 0 24 24" aria-hidden="true"><path opacity="'+(signal>=3?1:.32)+'" d="M2 7a16 16 0 0 1 20 0"/><path opacity="'+(signal>=2?1:.32)+'" d="M5 11a11 11 0 0 1 14 0"/><path opacity="'+(signal>=1?1:.32)+'" d="M8 15a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>'+(signal===0?'<path d="M17 17l5 5m0-5-5 5"/>':'')+'</svg>';
+let networkKey='',selectedAP=null;
+const netEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+function showNetwork(open){
+  $('network-flyout').hidden=!open;$('network-tray').setAttribute('aria-expanded',String(open));
+  if(open){$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
+}
+function networkAction(fn){
+  const r=fn();$('network-feedback').textContent=r.err||r.message||'Connection updated.';
+  $('network-feedback').className=r.err?'err':'ok';
+  if(!r.err){selectedAP=null;networkKey='';saveCurrent();refresh();const w=wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}
+}
+function refreshNetworkTray(){
+  if(!g||mode!=='play')return;
+  const l=g.s.living,tray=$('network-tray'),wired=g.livingWired(),ap=l.wifi&&g.world.nets[l.wifi];
+  const strength=l.link==='borrowed'?(g.livingAccessPoints().find(a=>a.id===l.wifi)?.signal||2):l.link==='shared'?3:0;
+  const iconKey=wired?'wired':String(strength);
+  if(tray.dataset.icon!==iconKey){tray.dataset.icon=iconKey;tray.innerHTML=networkSvg(wired,strength);}
+  const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Apartment Wi-Fi · Connected':'Wi-Fi · Not connected';
+  tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
+  if($('network-flyout').hidden)return;
+  const aps=g.livingAccessPoints(),key=[l.revision,l.link,l.wifi,l.district,selectedAP,...aps.map(a=>a.id+':'+a.security)].join('|');
+  if(key===networkKey)return;networkKey=key;
+  const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
+  const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
+  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingOnline()?'Internet access':'No internet access'));
+  current.append(symbol,details);cur.append(current);
+  if(l.housing==='street'){
+    const area=netEl('label','net-area','Neighborhood'),sel=netEl('select','field');
+    for(const [i,name] of DISTRICTS.entries()){const opt=netEl('option','',name);opt.value=i;sel.append(opt);}
+    sel.value=l.district;sel.addEventListener('change',()=>networkAction(()=>g.livingMove(Number(sel.value))));area.append(sel);list.append(area);
+  }
+  if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
+  if(l.link==='shared')list.append(netEl('p','dim','Apartment Wi-Fi is included with rent.'));
+  if(l.housing==='street'&&l.link==='borrowed'){
+    const disconnect=netEl('button','btn ghost','Disconnect');disconnect.onclick=()=>networkAction(()=>{g.livingDisconnect();return {ok:true};});cur.append(disconnect);
+  }
+  for(const a of aps){
+    const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · higher security':'')));
+    button.append(sym,desc,netEl('span','net-lock','🔒'));
+    button.disabled=l.housing!=='street'||a.security>2||l.wifi===a.id;
+    button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};
+    row.append(button);
+    if(selectedAP===a.id&&!button.disabled){
+      const p=g.livingPuzzle(a.id),form=netEl('form','net-connect'),inp=netEl('input','field');inp.maxLength=3;inp.autocomplete='off';inp.placeholder='Reverse letters';inp.setAttribute('aria-label','Fictional link response');
+      const connect=netEl('button','btn','Connect');connect.type='submit';
+      form.append(netEl('small','dim','Fictional link puzzle: '+p.tiles.join(' ')+' · enter the letters right to left.'),inp,connect);
+      form.onsubmit=e=>{e.preventDefault();networkAction(()=>g.livingConnect(a.id,inp.value));};row.append(form);
+    }
+    list.append(row);
+  }
+  if(!aps.length)list.append(netEl('p','dim','No nearby networks found. Try another neighborhood.'));
+}
+$('network-tray').addEventListener('click',()=>showNetwork($('network-flyout').hidden));
+$('network-close').addEventListener('click',()=>{showNetwork(false);$('network-tray').focus();});
+$('network-settings').addEventListener('click',()=>{showNetwork(false);wm.open('living');});
+
 function setStart(open) {
+  if(open)showNetwork(false);
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
   if (open) { $('start-error').textContent = ''; $('start-save').focus({ preventScroll: true }); }
@@ -334,9 +398,11 @@ $('start-logout').addEventListener('click', async () => {
   location.reload(); // discard all windows, sessions and pending UI state
 });
 document.addEventListener('pointerdown', e => {
+  if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
 document.addEventListener('keydown', e => {
+  if(e.key==='Escape'&&!$('network-flyout').hidden){showNetwork(false);$('network-tray').focus();return;}
   if (e.key === 'Escape' && !$('start-menu').hidden) {
     setStart(false); $('start-button').focus();
   }

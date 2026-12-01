@@ -342,16 +342,9 @@ export function makeApps(os) {
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
       if(l.housing==='street'){
-        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Pick a nearby private access point. Enter its three fictional letters in reverse order. This is an invented game puzzle.'));
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and establish a fictional link.'));
         for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
         this.list.append(districts);
-        const aps=g.livingAccessPoints();
-        for(const ap of aps){
-          const p=g.livingPuzzle(ap.id),card=el('div','card'),inp=el('input','field');inp.placeholder='Reversed letters';inp.maxLength=3;inp.autocomplete='off';
-          card.append(el('div','card-title',ap.name),el('div','desc','Signal '+ap.signal+'/4 · Security '+ap.security),el('div','desc mono','Link sequence: '+p.tiles.join('  ')));
-          card.append(row('actions',inp,btn(l.wifi===ap.id?'Connected':'Connect',()=>say(()=>g.livingConnect(ap.id,inp.value)))));this.list.append(card);
-        }
-        if(!aps.length)this.list.append(el('div','desc','No suitable nearby access point. Try another neighborhood.'));
       }
       const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
       for(const [id,h] of Object.entries(HOUSING))if(h.rent){

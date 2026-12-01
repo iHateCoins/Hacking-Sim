@@ -83,7 +83,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Open Living & Network to find a nearby fictional access point. Complete the link puzzle to establish internet access.',user,false));
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby fictional access point. Complete the link puzzle to establish internet access.',user,false));
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }

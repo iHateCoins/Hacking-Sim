@@ -14,13 +14,14 @@ export const livingMethods={
   livingWired(){return !this.s.living||this.s.living.link==='wired';},
   livingWorkReady(){return this.livingOnline()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
   livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?INTERNET[l.wiredTier].name:l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':'Offline');},
-  livingAccessPoints(){const l=this.s.living;return Object.values(this.world.nets).filter(n=>!n.player&&n.sec<=2&&districtOf(n)===DISTRICTS[l.district]).sort((a,b)=>a.ip.localeCompare(b.ip)).slice(0,8).map(n=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal:2+hashStr(n.ip)%3}));},
+  livingAccessPoints(){const l=this.s.living;return Object.values(this.world.nets).filter(n=>!n.player&&districtOf(n)===DISTRICTS[l.district]).sort((a,b)=>a.sec-b.sec||a.ip.localeCompare(b.ip)).map(n=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal:2+hashStr(n.ip)%3}));},
   livingMove(i){const l=this.s.living;if(this.s.busted||l.housing!=='street'||!Number.isInteger(i)||i<0||i>=DISTRICTS.length)return {err:'Neighborhood movement is available while roaming.'};this.livingDisconnect();l.district=i;l.revision++;return {ok:true};},
-  livingPuzzle(id){if(!this.livingAccessPoints().some(x=>x.id===id))return null;const s=['A','B','C','D','E','F'],n=hashStr(this.s.seed+':link:'+id),tiles=[s[n%6],s[Math.floor(n/6)%6],s[Math.floor(n/36)%6]];return {tiles,answer:tiles.slice().reverse().join('')};},
+  livingPuzzle(id){if(!this.livingAccessPoints().some(x=>x.id===id&&x.security<=2))return null;const s=['A','B','C','D','E','F'],n=hashStr(this.s.seed+':link:'+id),tiles=[s[n%6],s[Math.floor(n/6)%6],s[Math.floor(n/36)%6]];return {tiles,answer:tiles.slice().reverse().join('')};},
   livingConnect(id,answer){
     const l=this.s.living,p=this.livingPuzzle(id);
     if(this.s.busted||l.housing!=='street'||!p)return {err:'That simulated access point is unavailable.'};
     if(String(answer||'').trim().toUpperCase()!==p.answer)return {err:'Read the three fictional symbols right to left.'};
+    if(l.wifi!==id&&l.link==='borrowed')this.livingDisconnect();
     l.link='borrowed';l.wifi=id;l.revision++;
     if(!l.firstConnected){
       l.firstConnected=true;const elite=Object.values(this.s.underground.actors).sort((a,b)=>b.tier-a.tier||b.id.localeCompare(a.id))[0];l.mentor=elite?.id||null;

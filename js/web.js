@@ -63,7 +63,7 @@ function orgForHost(game, host) {
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   req.sessions = sessions;
-  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Open Living &amp; Network to establish a fictional internet connection.</p>'),{bookmarkable:false});
+  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish a fictional internet connection.</p>'),{bookmarkable:false});
   if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
