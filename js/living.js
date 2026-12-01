@@ -9,7 +9,7 @@ const BILL=30*DAY,GRACE=3*DAY;
 export const districtOf=n=>DISTRICTS[hashStr('district:'+n.ip)%DISTRICTS.length];
 export function streetStart(){return {housing:'street',district:0,link:'offline',wifi:null,wiredTier:0,paidUntil:null,netUntil:null,graceUntil:null,firstConnected:false,mentor:null,revision:0};}
 export const livingMethods={
-  initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};},
+  initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;},
   livingOnline(){return this.s.living?.link!=='offline';},
   livingWired(){return !this.s.living||this.s.living.link==='wired';},
   livingWorkReady(){return this.livingOnline()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
@@ -25,9 +25,9 @@ export const livingMethods={
     if(l.wifi!==id&&l.link==='borrowed')this.livingDisconnect();
     l.link='borrowed';l.wifi=id;l.revision++;
     if(!l.firstConnected){
-      l.firstConnected=true;const elite=Object.values(this.s.underground.actors).sort((a,b)=>b.tier-a.tier||b.id.localeCompare(a.id))[0];l.mentor=elite?.id||null;
+      l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;
       this.s.underground.player.invited=true;
-      this.mail('Unknown','First steps','Not bad. You found a way onto the net. Visit '+UNDERGROUND.host+' in your Browser and choose an alias. Start with small jobs in Contracts and save for a studio. — Unknown');
+      this.mentorMail('First steps','Not bad. You found a way onto the net. Visit '+UNDERGROUND.host+' in your Browser and choose an alias. Start with small jobs in Contracts and save for a studio. — Unknown');
     }return {ok:true,message:'Simulated internet connection established.'};
   },
   livingDisconnect(){

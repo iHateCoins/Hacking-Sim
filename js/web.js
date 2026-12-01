@@ -510,9 +510,26 @@ registerSite({
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
     if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
     if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
-    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Work & tools')].join(' · ');
+    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Work & tools'),...(u.mentor?.invitation?[link(host+'/signal','Sealed signal')]:[])].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
-    if(req.path==='/work'){
+    if(req.path==='/signal'){
+      const m=u.mentor;
+      body+='<h2>Sealed communications exercise</h2><p class="wdim">Fictional Relay records only. Private, optional, independent of your contracts.</p>';
+      if(!m?.invitation)body+='<p class="wdim">No sealed signal available.</p>';
+      else if(m.revealed){
+        const h=game.mentorActor(),person=game.world.sim.people[h?.personId];
+        body+='<div class="nulcard"><h3>Verified identity</h3><p>'+esc(h?.alias||'')+' · '+esc(person?.full||'')+'</p><p class="wpos">Anonymous contact verified. This identity is known only to you.</p></div>';
+      }else if(!game.mentorAccess())body+='<p class="werr">Use your assembled desktop with personal wired internet to continue.</p>';
+      else {
+        const q=game.mentorPuzzle();
+        if(!q)body+='<p class="werr">Signal record unavailable.</p>';
+        else if(m.stage===0){
+          body+='<h3>1. Correlate the anonymous signal</h3><p>These three receipts arrived out of order. Put their two-symbol fragments in sequence 1, 2, 3, then find the matching relay seal in the directory.</p><table class="wtable"><tr><th>Receipt sequence</th><th>Fragment</th></tr>'+q.slips.map(s=>'<tr><td>'+s.order+'</td><td>'+esc(s.fragment)+'</td></tr>').join('')+'</table><table class="wtable"><tr><th>Relay alias</th><th>Seal</th></tr>'+q.routes.map(r=>'<tr><td>'+esc(r.alias)+'</td><td>'+esc(r.seal)+'</td></tr>').join('')+'</table><form class="wform" data-action="mentor-route"><label>Matching alias<select name="answer"><option value="">Select a route</option>'+q.routes.map(r=>'<option>'+esc(r.alias)+'</option>').join('')+'</select></label><button type="submit">Verify route</button></form>';
+        }else{
+          body+='<h3>2. Verify the sealed resident record</h3><p>Correlated alias: '+esc(q.route.alias)+'</p><p>Sealed response: <b>'+esc(q.encoded)+'</b></p><p>The invented seal codec alternates symbols from two halves. Read positions 1, 3, 5 followed by 2, 4, 6 to recover the original seal. Compare it with these local resident records.</p><table class="wtable"><tr><th>Resident</th><th>Record seal</th></tr>'+q.records.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.seal)+'</td></tr>').join('')+'</table><form class="wform" data-action="mentor-identity"><label>Reconstructed seal<input name="answer" maxlength="6" autocomplete="off"></label><button type="submit">Verify identity</button></form>';
+        }
+      }
+    }else if(req.path==='/work'){
       body+='<h2>Contract exchange</h2><p>Open Contracts on your GreyOS desktop to accept jobs, or type jobs in the terminal. Start with low-security commissions. Open Shop for basic tools; advanced licences are in the Relay Market.</p>';
       for(const j of game.s.jobs.open)body+='<div class="nulcard"><h3>'+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5</p></div>';
     }else if(req.path==='/market'){
@@ -582,6 +599,7 @@ registerSite({
     else if(action==='request-referral'){result=game.factionRequestReferral();path='/factions';}
     else if(action==='certify-security'){result=game.factionCertify();path='/factions';}
     else if(action==='apply-hardening'){result=game.factionHarden();path='/factions';}
+    else if(action==='mentor-route'||action==='mentor-identity'){result=game.mentorSubmit(action==='mentor-route'?0:1,f.answer);path='/signal';}
     else return {goto:host};
     if(result.ok)game.save();
     return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.')))};

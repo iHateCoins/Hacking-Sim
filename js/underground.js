@@ -38,6 +38,7 @@ export const undergroundMethods = {
       const u=this.s.underground;
       if(!u.intel)u.intel=[];
       if(!u.player.intel)u.player.intel=[];
+      this.initMentor();
       return;
     }
     const day=Math.floor(this.s.clock.min/DAY),r=new RNG('underground:'+this.s.seed);
@@ -57,6 +58,69 @@ export const undergroundMethods = {
         specialty:SPECIALTIES[i],reputation:tier*12+5,contracts:0,attempts:0,successes:0,lastOperationDay:day-r.int(0,7),nextOperationDay:day+r.int(2,7),lastActivity:'forum',contacts:{},earnings:0};
       this.undergroundPost(aliases[i],'Introductions',tier===0?'Getting set up. Looking for small contracts.':tier===3?'Selective work only. No interest in low-value targets.':'Available for research and selected contracts.');
     }
+    this.initMentor();
+  },
+  // Pin the initial elite; later rival upgrades never change the sender.
+  initMentor(){
+    const u=this.s.underground;
+    if(u.mentor)return;
+    const h=u.actors['hacker'+(UNDERGROUND.tiers.indexOf(3)+1)];
+    if(h)u.mentor={actorId:h.id,advice:false,invitation:false,stage:0,revealed:false};
+  },
+  mentorActor(){return this.s.underground.actors[this.s.underground.mentor?.actorId]||null;},
+  mentorMail(subject,body){
+    const h=this.mentorActor();if(!h)return;
+    this.mail(this.s.underground.mentor.revealed?h.alias:'Unknown',subject,body);
+  },
+  mentorTick(){
+    const u=this.s.underground,m=u.mentor;
+    if(!m||!this.s.living?.firstConnected||!this.livingOnline()||!u.player.joined||this.s.busted)return;
+    if(!m.advice&&this.s.jobs.done>=3){
+      m.advice=true;
+      this.mentorMail('A little advice','Good work. Save for independent equipment and a reliable connection. Research is worth your time, too. There are things a normal commission will never teach you. — Your anonymous contact');
+    }
+    if(!m.invitation&&this.s.jobs.done>=6&&this.s.rig?.active==='desktop'&&this.livingWired()&&(this.s.compute?.totals?.discoveries||0)>=1){
+      m.invitation=true;
+      this.mentorMail('A signal worth following','You have the equipment and experience for a different sort of problem. There is a sealed communications exercise at '+UNDERGROUND.host+'/signal. Compare the fictional relay receipts, then verify the identity seal. No contract, no payment, no obligation.');
+    }
+  },
+  mentorAccess(){
+    const u=this.s.underground,m=u.mentor;
+    return !!(!this.s.busted&&this.livingOnline()&&u.player.joined&&m?.invitation&&(m.revealed||(this.s.rig?.active==='desktop'&&this.livingWired())));
+  },
+  // Invented local signal receipts and identity seals, not real tracing.
+  mentorPuzzle(){
+    const h=this.mentorActor();if(!h)return null;
+    const rng=new RNG('mentor-signal:'+this.s.seed+':'+h.id);
+    const used=new Set(),unique=()=>{let v;do{v=rng.hex(6).toUpperCase();}while(used.has(v));used.add(v);return v;};
+    const actors=Object.values(this.s.underground.actors).sort((a,b)=>a.id.localeCompare(b.id));
+    const routes=rng.shuffle(actors.map(a=>({actorId:a.id,alias:a.alias,seal:unique()})));
+    const route=routes.find(a=>a.actorId===h.id);
+    const slips=rng.shuffle([0,1,2].map(i=>({order:i+1,fragment:route.seal.slice(i*2,i*2+2)})));
+    const people=this.world.sim.people;if(!people[h.personId])return null;
+    const others=rng.shuffle(this.world.sim.order.filter(id=>id!==h.personId&&people[id])).slice(0,5);
+    const records=rng.shuffle([h.personId,...others].map(id=>({id,name:people[id].full,seal:unique()})));
+    const identity=records.find(a=>a.id===h.personId),v=identity.seal;
+    const encoded=v[0]+v[3]+v[1]+v[4]+v[2]+v[5];
+    return {slips,routes,route,records,identity,encoded};
+  },
+  mentorSubmit(stage,answer){
+    const m=this.s.underground.mentor,h=this.mentorActor();
+    if(!this.mentorAccess()||!h)return {err:'The signal exercise requires your wired desktop and an invitation.'};
+    if(m.revealed)return {ok:true,message:'Identity already verified.'};
+    if(Number(stage)!==m.stage)return {err:'Complete the current exercise first.'};
+    const q=this.mentorPuzzle();if(!q)return {err:'Signal record unavailable.'};
+    const value=String(answer||'').trim();
+    if(m.stage===0){
+      if(value!==q.route.alias)return {err:'The receipt sequence does not match that route. Compare the fragments again.'};
+      m.stage=1;return {ok:true,message:'Relay alias correlated. A sealed resident record is now available.'};
+    }
+    if(m.stage!==1||value.toUpperCase()!==q.identity.seal)return {err:'Identity seal does not match. Reconstruct the six symbols in the stated order.'};
+    m.stage=2;m.revealed=true;
+    const person=this.world.sim.people[h.personId];
+    this.mentorMail('You found me','Yes. '+person.full+' is my name. '+h.alias+' is my Relay handle. I was the one who sent your first invitation. Keep what you learned between us.');
+    this.recordEvent('mentor',0,'Verified the identity of the anonymous mentor.');
+    return {ok:true,message:'Identity verified. Read your private mail.'};
   },
   hackerCapability(h){return 1+h.tier*2+h.hardware*0.4+h.software.length*0.4;},
   hackerResearchGoal(h){return UNDERGROUND.researchPerTier[h.tier]??UNDERGROUND.researchPerTier[2];},
@@ -68,7 +132,7 @@ export const undergroundMethods = {
   },
   undergroundInvite(){
     const p=this.s.underground.player;
-    if(this.s.living?.housing==='legacy'&&!p.invited && this.s.jobs.done>=1){p.invited=true;this.mail('nyx','A quieter corner of the net','You have earned a little trust. Open '+UNDERGROUND.host+' in the Browser. Choose an alias and keep your real identity private.');}
+    if(this.s.living?.housing==='legacy'&&!p.invited && this.s.jobs.done>=1){p.invited=true;this.s.living.mentor=this.mentorActor()?.id||null;this.mentorMail('A quieter corner of the net','You have earned a little trust. Open '+UNDERGROUND.host+' in the Browser. Choose an alias and keep your real identity private.');}
   },
   undergroundJoin(alias){
     const u=this.s.underground,p=u.player;

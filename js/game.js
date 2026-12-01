@@ -253,6 +253,7 @@ export class Game {
     this.livingTick();
     this.rigTick();
     this.computeAdvance();
+    this.mentorTick();
   }
 
   recordEvent(kind, sev, text, pub = false, tags = null) {
