@@ -16,7 +16,15 @@ const MODES=['mining','distributed','research'];
 export const computeMethods={
   initCompute(){
     if(!this.s.compute)this.s.compute={devices:{},difficulty:1,regional:1,lastDay:Math.floor(this.s.clock.min/DAY),seq:1,revision:0,research:0,history:[],totals:{cost:0,fiat:0,nits:0,maintenance:0,cycles:0,discoveries:0}};
+    this.s.compute.autoService ??= false;
+    this.s.compute.profitGuard ??= false;
     this.computeReconcile();
+  },
+  computeSet(key,value){
+    if(!['autoService','profitGuard'].includes(key)||typeof value!=='boolean')return {err:'Unknown setting.'};
+    this.s.compute[key]=value;
+    this.computeLog('manager',(key==='autoService'?'Automatic maintenance':'Mining profitability guard')+(value?' enabled.':' disabled.'));
+    return {ok:true};
   },
   computeReconcile(){
     const c=this.s.compute;
@@ -28,13 +36,15 @@ export const computeMethods={
   },
   computeBandwidth(){return COMPUTE.bandwidth[this.p.hw.net]||4;},
   computeUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.capacity||0),0);},
+  computeMiningUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.mode==='mining'?d.run.capacity:0),0);},
   computeQuarantined(lan){return Object.values(this.s.defense.quarantine).some(q=>q.lan===lan);},
   computeQuote(lan,mode){
     const d=this.s.compute.devices[lan],capacity=this.computeCapacity(lan);
     if(!d||!capacity||!MODES.includes(mode))return null;
     const power=Math.ceil(capacity*COMPUTE.powerPerUnit),cost=power+COMPUTE.connectivity;
     const efficiency=.65+.35*d.condition/COMPUTE.maxCondition;
-    const difficulty=clamp(this.s.compute.regional*(1+Math.max(0,this.computeUsed()-(d.run?.capacity||0)+capacity)*.025),.65,2);
+    const miningUnits=Math.max(0,this.computeMiningUsed()-(d.run?.mode==='mining'?d.run.capacity:0)+(mode==='mining'?capacity:0));
+    const difficulty=clamp(this.s.compute.regional*(1+miningUnits*.025),.65,2);
     return {capacity,power,cost,difficulty,efficiency,nul:COMPUTE.miningPerUnit*capacity*efficiency/difficulty,
       fiat:Math.round(COMPUTE.distributedPerUnit*capacity*efficiency*.85),research:capacity*COMPUTE.researchPerUnit*efficiency};
   },
@@ -132,8 +142,19 @@ export const computeMethods={
       this.computeLog(lan,'Research cycle complete.','ok');
     }
     if(repeat){
+      const pause=message=>{this.computeLog(lan,'Workload paused: '+message,'warn');this.mail('GreyOS Compute','Workload paused',this.homeDevice(lan).host+': '+message);};
+      if(c.autoService&&d.condition<4000){
+        const repair=this.computeRepair(lan);
+        if(repair.err){pause(repair.err);return;}
+      }
+      if(c.profitGuard&&run.mode==='mining'){
+        const q=this.computeQuote(lan,'mining');
+        // Estimate realized fiat proceeds after existing exchange fee/slippage.
+        // Maintenance is an additional expense, not part of this simple guard.
+        if(this.quoteSell(this._nits(q.nul)).net<=q.cost){pause('Estimated mining proceeds no longer cover power and connectivity.');return;}
+      }
       const result=this.computeStart(lan,run.mode,at);
-      if(result.err){this.computeLog(lan,'Workload paused: '+result.err,'warn');this.mail('GreyOS Compute','Workload paused',this.homeDevice(lan).host+': '+result.err);}
+      if(result.err)pause(result.err);
     }
   },
   computeAdvance(){
@@ -152,7 +173,7 @@ export const computeMethods={
       this.computeFinish(due[0],due[1].run.due);
     }
     for(const [lan,d] of Object.entries(c.devices))if(d.run&&d.run.due<=now){d.run.started=now;d.run.due=now+COMPUTE.cycle;this.computeLog(lan,'Catch-up capped; cycle rescheduled.','warn');}
-    c.difficulty=clamp(c.regional*(1+this.computeUsed()*.025),.65,2);
+    c.difficulty=clamp(c.regional*(1+this.computeMiningUsed()*.025),.65,2);
   },
   computeDesktopPenalty(part){
     const mode=this.s.compute?.devices[this.homeNet.machines[1].lan]?.run?.mode;

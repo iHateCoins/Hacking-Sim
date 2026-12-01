@@ -589,10 +589,13 @@ export function makeApps(os) {
       const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
       const overview=el('div','card');
       overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
-      overview.append(el('div','desc','NullCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'×'));
+      overview.append(el('div','desc','NullCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
       overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' NUL mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
       overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your NullX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service devices below 40% condition before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
       this.list.append(overview);
       for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
         const d=c.devices[m.lan];if(!d)continue;
@@ -609,7 +612,7 @@ export function makeApps(os) {
         }else{
           for(const [mode,label] of [['mining','Mine NUL'],['distributed','Distributed computing'],['research','Background research']]){
             const q=g.computeQuote(m.lan,mode);if(!q)continue;
-            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' NUL/cycle · ~$'+(q.nul*g.nulPrice()*.9-q.cost).toFixed(2)+' net after estimated sale fee':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' NUL/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
             const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
             b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
             card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
