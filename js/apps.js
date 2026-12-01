@@ -764,7 +764,10 @@ export function makeApps(os) {
       card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
       this.list.append(card);
       const work=el('div','card');work.append(el('div','card-title','Current resource users'));
-      for(const r of q.rows)work.append(row('card-head',el('span','desc',r.name),el('span','mono',r.ram.toFixed(2)+' GB')));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
       work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
     }
   };

@@ -491,3 +491,6 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .linklab .btn { text-align:left; white-space:normal; }
 .link-diagnostics { padding:8px; border:1px solid var(--line); border-radius:5px; font:11px ui-monospace,monospace; line-height:1.6; white-space:pre-wrap; color:var(--ink); background:#10151b; }
 .link-progress { width:100%; height:8px; accent-color:#79c0ff; }
+
+.resource-line { display:flex; flex-direction:column; gap:4px; margin:9px 0; }
+.resource-meter { width:100%; height:9px; accent-color:#79c0ff; }

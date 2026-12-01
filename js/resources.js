@@ -1,7 +1,4 @@
 // GreyOS simulated hardware and runtime accounting. No host resource access.
-import * as D from './data.js';
-import { PARTS } from './rig.js';
-
 const RAM=[4,8,16,32,64], CPU=[2,4,8,32], GPU=[1,2.5,5,9];
 const NET=[25,100,500,1000], DISK={storage0:256,storage1:512};
 const APP_RAM={terminal:1.25,browser:.35,files:.08,notepad:.08,map:.25,resources:.06};
@@ -61,13 +58,21 @@ export const resourceMethods={
     const h=this.resourceHardware(lan);if(!h)return null;
     const rows=this.resourceRows(lan),ram=rows.reduce((n,r)=>n+r.ram,0);
     const allocation=(kind,rs)=>{
-      const reserved=Math.min(1,rs.filter(r=>!r.foreground).reduce((n,r)=>n+r[kind],0));
+      const background=rs.filter(r=>!r.foreground).reduce((n,r)=>n+r[kind],0);
       const foreground=rs.filter(r=>r.foreground).reduce((n,r)=>n+r[kind],0);
-      return {used:Math.min(1,reserved+foreground),share:foreground?Math.min(1,Math.max(.1,1-reserved)/foreground):1,reserved};
+      // Keep a small interactive share even when background traffic is fully
+      // booked. Short bursts do not alter the existing paid compute cycles.
+      const reserved=Math.min(foreground?.9:1,background);
+      const share=foreground?Math.min(1,(1-reserved)/foreground):1;
+      return {used:reserved+foreground*share,share,reserved,backgroundShare:background?reserved/background:1};
     };
     const cpu=allocation('cpu',rows),gpu=allocation('gpu',rows),net=allocation('net',this.resourceNetworkRows());
     const capacity=this.resourceNetworkCapacity(),disk=includeStorage?bytes(this.homeDevice(lan).fs)/1e9:0;
-    return {hardware:h,rows,ram:round(ram),cpu:pct(cpu.used,1),gpu:pct(gpu.used,1),cpuShare:cpu.share,gpuShare:gpu.share,
+    const allocated=rows.map(r=>({...r,
+      cpuPct:pct(r.cpu*(r.foreground?cpu.share:cpu.backgroundShare),1),
+      gpuPct:pct(r.gpu*(r.foreground?gpu.share:gpu.backgroundShare),1),
+      mbps:round(capacity*r.net*(r.foreground?net.share:net.backgroundShare))}));
+    return {hardware:h,rows:allocated,ram:round(ram),cpu:pct(cpu.used,1),gpu:pct(gpu.used,1),cpuShare:cpu.share,gpuShare:gpu.share,
       net:capacity?round(capacity*net.used):0,netCapacity:capacity,netShare:net.share,disk,storage:h.storage,
       bottlenecks:[...(ram>=h.ram*.85?['Memory']:[]),...(cpu.used>=.95?['CPU']:[]),...(gpu.used>=.95?['GPU']:[]),...(capacity&&net.used>=.95?['Network']:[])]};
   },

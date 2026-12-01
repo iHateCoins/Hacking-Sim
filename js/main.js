@@ -74,7 +74,7 @@ function createTerminal() {
     if (t) {
       wm.open(activeTerm.id);
       t.out(`Opened your existing terminal. Available memory limits additional windows. Check Resource Monitor. One window is enough for contracts.`, 'dim');
-    }
+    }else window.alert('Not enough available memory to open a terminal. Close an unused application and try again.');
     return null;
   }
   const id = 'term' + (++seq);
