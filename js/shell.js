@@ -84,7 +84,7 @@ export class Shell {
       const where = this.sess.net;
       this.disconnectAll();
       this.onMessage(`\n!! TRACE COMPLETE. ${where.name} traced your connection. Kicked back home.`, 'err');
-      this.g.addHeat(2, 'You were traced.');
+      this.g.addHeat(2, 'You were traced.',{kind:'trace',target:where.ip,label:where.name});
       this.onPromptChange();
     }
   }

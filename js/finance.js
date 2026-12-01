@@ -170,18 +170,21 @@ export const financeMethods = {
   // ---- transfers (used by the bank website) ----
   transfer(fromId, toNo, amount, desc, byPlayerOwnAccount) {
     amount = Math.round(amount);
-    if (!(amount > 0)) return { error: 'Enter an amount greater than zero.' };
+    if (!Number.isSafeInteger(amount)||!(amount > 0)) return { error: 'Enter a valid amount greater than zero.' };
     const from = this.s.fin.accounts[fromId];
     if (!from) return { error: 'Unknown source account.' };
     const toId = this.acctByNo((toNo || '').trim());
     if (!toId) return { error: 'No account with that number.' };
     if (toId === fromId) return { error: 'Choose a different destination.' };
+    const to=this.acct(toId);
+    if(from.owner.type==='player'&&to.owner.type!=='player'&&this.justiceRestricted())return {error:'Temporary civic restriction: third-party bank transfers unavailable. See Case Desk.'};
     if (this.acctBalance(fromId) < amount) return { error: 'Insufficient funds.' };
-    this.tx(fromId, toId, amount, desc || 'Transfer');
+    const posted=this.tx(fromId, toId, amount, desc || 'Transfer');
+    if(!posted)return {error:'Transfer unavailable.'};
     // Moving money out of someone else's account is theft — the bank notices.
     if (!byPlayerOwnAccount && from.owner.type === 'person') {
       const bank = this._bankOfAccount(from);
-      this.addHeat(2, `A fraudulent transfer was flagged${bank ? ' at ' + bank.name : ''}.`);
+      this.addHeat(2, `A fraudulent transfer was flagged${bank ? ' at ' + bank.name : ''}.`,{kind:'fraud',txId:posted.id,label:bank?.name||'Bank',victim:to.owner.type==='player'?fromId:null,amount});
       this.recordEvent('incident', 2, `${bank ? bank.name : 'A bank'} reported a fraudulent transfer from a customer account.`, true);
     }
     return { ok: true };

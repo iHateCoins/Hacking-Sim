@@ -22,6 +22,7 @@ import { defenseMethods } from './defense.js';
 import { computeMethods } from './compute.js';
 import { factionMethods } from './factions.js';
 import { operationMethods } from './operations.js';
+import { justiceMethods } from './justice.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -59,6 +60,7 @@ export class Game {
     this.initCompute(); // personal computing, opt-in workloads
     this.initFactions(); // persistent resident-backed collectives
     this.initOperations();
+    this.initJustice();
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -188,14 +190,14 @@ export class Game {
     else put(m.fs, '/var/system.log', file(line, 'root', true));
   }
 
-  addHeat(n, why) {
+  addHeat(n, why, evidence=null) {
+    if(this.s.busted)return;
     this.p.heat = Math.min(HEAT_MAX, this.p.heat + n);
-    this.onMessage(`!! ${why} Heat +${n} (${this.p.heat}/${HEAT_MAX})`, 'err');
-    if (this.p.heat >= HEAT_MAX && !this.s.busted) {
-      this.s.busted = true;
+    if(evidence)this.justiceEvidence(evidence);
+    if (this.p.heat >= HEAT_MAX) {
       for (const sh of this.shells) sh.disconnectAll();
-      this.onMessage('\n*** KNOCK KNOCK ***\nYour door comes off its hinges. Too many logs, too many traces.\nGAME OVER. Use Start > Log out to start another profile.', 'err');
     }
+    this.onMessage(`!! ${why} Heat +${n} (${this.p.heat}/${HEAT_MAX})`, 'err');
   }
 
   // Timing rules (see README > Timing):
@@ -222,7 +224,7 @@ export class Game {
       // Not every admin reads every log. Better-run networks always do.
       const careful = Math.random() < 0.35 + 0.13 * net.sec;
       if (logN && logN.c.includes(this.p.ip) && careful) {
-        this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`);
+        this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`,{kind:'log',target:net.ip,label:net.name});
         // A detected break-in is public knowledge: it can make the papers.
         this.recordEvent('incident', 2, `Break-in reported at ${net.name} after intruder traced to ${m.host}.`, true);
         this.scheduleAdmin(net, m);
@@ -232,6 +234,7 @@ export class Game {
       this.s.lastHeatDecay = now;
       if (this.p.heat > 0) this.p.heat--;
     }
+    this.justiceTick();
     this.checkJobs();
     this.undergroundInvite();
   }
@@ -306,6 +309,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods);
 
 export { parentOf };

@@ -140,6 +140,7 @@ export const cryptoMethods = {
     return { fiat, fee, net, execPrice, nulOut };
   },
   buyCrypto(fiat) {
+    if(this.justiceRestricted())return {err:'Temporary civic restriction: new exchange purchases unavailable. See Case Desk.'};
     const q = this.quoteBuy(fiat);
     if (!Number.isSafeInteger(q.fiat) || q.fiat <= 0 || !Number.isSafeInteger(q.nulOut) || q.nulOut <= 0) return { err: 'Enter a valid amount.' };
     if (this.acctBalance(this.s.player.accChk) < q.fiat) return { err: 'Insufficient bank funds.' };
