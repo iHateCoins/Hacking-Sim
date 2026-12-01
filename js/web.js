@@ -15,6 +15,7 @@
 import * as D from './data.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
+import { UNDERGROUND } from './underground.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -494,3 +495,43 @@ function aboutBlurb(o, town) {
   }[o.kind] || 'doing business in';
   return `${o.name} is a ${o.label.toLowerCase()} ${by} ${town}.`;
 }
+
+
+// ===================== Relay: private fictional underground =====================
+registerSite({
+  id:'relay', match:(game,host)=>host===UNDERGROUND.host?{}:null,
+  // Intentionally omitted from public search indexing.
+  render(game,req){
+    const u=game.s.underground,p=u.player,host=UNDERGROUND.host;
+    const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
+    if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
+    if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
+    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members')].join(' · ');
+    let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
+    if(req.path==='/market'){
+      const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' NUL</option>').join('');
+      body+='<h2>Software market</h2><p class="wdim">Fixed NUL prices. No additional merchant payment fee. Licences are installed immediately.</p>';
+      for(const it of game.undergroundListings()){
+        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>Seller: '+esc(it.alias)+' · '+it.price+' NUL</p>'+(game.hasItem(it.id)?'<p class="wpos">Installed</p>':'<form class="wform" data-action="purchase"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy for '+it.price+' NUL</button></form>')+'</div>';
+      }
+      body+='<p>'+link(CRYPTO.exHost,'Open NullX exchange')+'</p>';
+    }else if(req.path==='/members'){
+      body+='<h2>Known aliases</h2><table class="wtable"><tr><th>Alias</th><th>Specialty</th><th>Reputation</th></tr>'+Object.values(u.actors).map(h=>'<tr><td>'+esc(h.alias)+'</td><td>'+esc(h.specialty)+'</td><td>'+h.reputation+'</td></tr>').join('')+'</table><p class="wdim">Real identities and private capabilities are not public.</p>';
+    }else{
+      body+='<h2>Relay discussion</h2><form class="wform" data-action="post"><label>Topic<input name="topic" maxlength="60"></label><label>Message<textarea name="body" maxlength="300" rows="3"></textarea></label><button type="submit">Post</button></form>';
+      body+=u.posts.map(x=>'<div class="wart"><div class="warth">'+esc(x.topic)+'</div><p class="wdim">'+esc(x.alias)+' · '+esc(C.fmt(x.day*C.DAY).date)+'</p><div class="wartb">'+esc(x.body)+'</div></div>').join('');
+    }
+    return page(req,'Relay',chrome('RELAY / PRIVATE',body,nav));
+  },
+  submit(game,req,action,f){
+    const host=UNDERGROUND.host;
+    if(game.s.busted)return {goto:host+'/?err='+encodeURIComponent('This profile has ended.')};
+    let result,path='/';
+    if(action==='join')result=game.undergroundJoin(f.alias);
+    else if(action==='post')result=game.undergroundPlayerPost(f.topic,f.body);
+    else if(action==='purchase'){result=game.undergroundPurchase(f.item,f.wallet);path='/market';}
+    else return {goto:host};
+    if(result.ok)game.save();
+    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(action==='purchase'?'Licence installed.':action==='join'?'Welcome to Relay.':'Posted.'))};
+  }
+});

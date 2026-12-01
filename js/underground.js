@@ -1,0 +1,219 @@
+// Fictional, in-memory NPC hacker community. No real networking.
+// Player-targeted operations intentionally disabled until player defense ships.
+import { RNG } from './rng.js';
+import * as D from './data.js';
+import { DAY } from './clock.js';
+
+export const UNDERGROUND = {
+  host: 'relay.hidden', population: 6, tiers: [0,0,1,1,2,3],
+  graceDays: 7, playerCooldown: [3,7], actorCooldown: [7,21],
+  maxPlayerOperations: 1, playerAttacks: false,
+  forumCap: 60, operationCap: 40, competitionDays: 7, jobAgeDays: 3,
+  activity: [['research',25],['contracts',20],['trade',15],['forum',15],['upgrade',10],['recon',10],['operation',5]],
+  researchPerTier: 24, minUpgradeReserve: 1500
+};
+const ALIASES = ['moth','cinder','relay','silica','vesper','rook','sable','hush','drift','oxide','quill','ghostwire'];
+const SPECIALTIES = ['research','contracts','trade','research','contracts','recon'];
+const clamp = (n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+export function targetPreference(attacker, target) {
+  // Capability is not vulnerability. A slightly stronger mark is appealing;
+  // a vastly stronger one is too risky, while punching down pays poorly.
+  const gap = target - attacker;
+  if (gap >= 4) return 0.35;
+  if (gap >= 1.25) return 0.90;
+  if (gap >= -1.25) return 0.75;
+  if (gap >= -4) return 0.25;
+  return 0.05;
+}
+const activity = (r) => {
+  let x=r.next()*100;
+  for(const [name,w] of UNDERGROUND.activity){x-=w;if(x<0)return name;}
+  return 'forum';
+};
+const CATALOG = [{id:'scanpro',price:90},{id:'logwipe',price:120},{id:'proxy',price:250}];
+export const undergroundMethods = {
+  initUnderground() {
+    if(this.s.underground) return;
+    const day=Math.floor(this.s.clock.min/DAY),r=new RNG('underground:'+this.s.seed);
+    const sim=this.world.sim;
+    // Select existing adults, favoring technical inclination but keep distinct
+    // personalities. Their real ledger accounts and wallets remain authoritative.
+    const people=r.shuffle(sim.order.map(id=>sim.people[id]).filter(p=>p.age>=20 && p.age<=67));
+    people.sort((a,b)=>((b.persona?.risk||0)+(b.persona?.ambition||0)+(sim.orgs[b.employer]?.kind==='tech'?0.4:0))-((a.persona?.risk||0)+(a.persona?.ambition||0)+(sim.orgs[a.employer]?.kind==='tech'?0.4:0)));
+    const u=this.s.underground={actors:{},posts:[],operations:[],seq:1,lastDay:day,createdDay:day,lastCompetition:day,seenJobs:{},player:{invited:false,joined:false,alias:'',rep:0,lastPostDay:-1,lastTargetDay:null}};
+    const aliases=r.shuffle(ALIASES);
+    for(let i=0;i<Math.min(UNDERGROUND.population,people.length);i++){
+      const p=people[i],tier=UNDERGROUND.tiers[i],id='hacker'+(i+1);
+      const w=this.wallet(p.cryptoWallet);
+      if(!w || w.owner.type!=='person' || w.owner.id!==p.id) p.cryptoWallet=this._newWallet({type:'software',owner:{type:'person',id:p.id},label:'Personal wallet'},r).id;
+      u.actors[id]={id,personId:p.id,alias:aliases[i],tier,hardware:tier,software:CATALOG.slice(0,tier).map(x=>x.id),research:0,
+        risk:clamp(p.persona?.risk??0.5,0,1),ambition:p.persona?.ambition??0.5,patience:r.next(),aggression:r.next()*0.65,
+        specialty:SPECIALTIES[i],reputation:tier*12+5,contracts:0,attempts:0,successes:0,lastOperationDay:day-r.int(0,7),nextOperationDay:day+r.int(2,7),lastActivity:'forum',contacts:{},earnings:0};
+      this.undergroundPost(aliases[i],'Introductions',tier===0?'Getting set up. Looking for small contracts.':tier===3?'Selective work only. No interest in low-value targets.':'Available for research and selected contracts.');
+    }
+  },
+  hackerCapability(h){return 1+h.tier*2+h.hardware*0.4+h.software.length*0.4;},
+  playerCapability(){return 1+Object.values(this.p.hw).reduce((a,b)=>a+b,0)*0.35+this.p.items.length*0.65+Math.min(2,this.s.jobs.done*0.12);},
+  undergroundPost(alias,topic,body){
+    const u=this.s.underground;
+    u.posts.unshift({id:u.seq++,alias,topic,body,day:Math.floor(this.s.clock.min/DAY)});
+    if(u.posts.length>UNDERGROUND.forumCap)u.posts.length=UNDERGROUND.forumCap;
+  },
+  undergroundInvite(){
+    const p=this.s.underground.player;
+    if(!p.invited && this.s.jobs.done>=1){p.invited=true;this.mail('nyx','A quieter corner of the net','You have earned a little trust. Open relay.hidden in the Browser. Choose an alias and keep your real identity private.');}
+  },
+  undergroundJoin(alias){
+    const u=this.s.underground,p=u.player;
+    if(!p.invited)return {err:'An invitation is required.'};
+    if(p.joined)return {err:'Alias already registered.'};
+    alias=String(alias||'').trim().toLowerCase();
+    if(!/^[a-z][a-z0-9_]{1,15}$/.test(alias)||Object.values(u.actors).some(h=>h.alias===alias)||alias==='nyx')return {err:'Choose a unique alias, 2–16 characters.'};
+    p.alias=alias;p.joined=true;this.undergroundPost(alias,'Introductions','New member joined Relay.');return {ok:true};
+  },
+  undergroundPlayerPost(topic,body){
+    const u=this.s.underground,p=u.player,day=Math.floor(this.s.clock.min/DAY);
+    if(!p.joined)return {err:'Join first.'};
+    if(p.lastPostDay===day)return {err:'One post per game day.'};
+    topic=String(topic||'').trim().slice(0,60);body=String(body||'').trim().slice(0,300);
+    if(!topic||!body)return {err:'Enter a topic and message.'};
+    p.lastPostDay=day;this.undergroundPost(p.alias,topic,body);return {ok:true};
+  },
+  undergroundListings(){
+    const u=this.s.underground;
+    return CATALOG.flatMap(item=>{
+      const sellers=Object.values(u.actors).filter(h=>h.software.includes(item.id));
+      const seller=sellers.sort((a,b)=>b.reputation-a.reputation||a.id.localeCompare(b.id))[0];
+      return seller?[{...item,seller:seller.id,alias:seller.alias,name:D.SHOP_ITEMS.find(x=>x.id===item.id)?.name||item.id}]:[];
+    });
+  },
+  undergroundPurchase(id,walletId){
+    const u=this.s.underground,p=u.player;
+    if(!p.joined)return {err:'Join first.'};
+    const listing=this.undergroundListings().find(x=>x.id===id);
+    if(!listing||this.hasItem(id))return {err:'Unavailable or already owned.'};
+    const seller=u.actors[listing.seller],person=this.world.sim.people[seller.personId],to=this.wallet(person.cryptoWallet),from=this.wallet(walletId);
+    if(!from||from.owner.type!=='player'||from.type==='cold')return {err:'Choose an owned online wallet.'};
+    const amount=this._nits(listing.price);
+    if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(amount)||!Number.isSafeInteger(from.balance)||from.balance<amount)return {err:'Insufficient funds or unavailable seller.'};
+    // A specific merchant purchase, not a general fee-free transfer.
+    this._debit(from,amount,'Relay software: '+listing.name,to.addr);
+    this._credit(to,amount,'Relay software: '+listing.name,from.addr,from.prov);
+    this.p.items.push(id);seller.reputation=Math.min(100,seller.reputation+1);
+    seller.contacts[p.alias]=(seller.contacts[p.alias]||0)+1;
+    p.rep=Math.min(100,p.rep+1);
+    return {ok:true};
+  },
+  undergroundCompete(h,day,r){
+    const u=this.s.underground;
+    if(day-u.lastCompetition<UNDERGROUND.competitionDays||this.s.jobs.open.length<4)return false;
+    // Compete only for aged, unaccepted personal credential/data contracts;
+    // do not touch accepted jobs, debt records or corporate sabotage.
+    const choices=this.s.jobs.open.filter(j=>day-(u.seenJobs[j.id]??day)>=UNDERGROUND.jobAgeDays&&j.source==='personal'&&['creds','steal'].includes(j.type)&&j.clientId!==h.personId&&j.targetId!==h.personId&&j.sec<=h.tier+1&&this.jobDoable(j));
+    if(!choices.length)return false;
+    const j=r.pick(choices),p=this.world.sim.people[h.personId];
+    if(!p?.accChk)return false;
+    if(j.currency==='crypto'){
+      const w=this.wallet(p.cryptoWallet),esc=this.wallet(this.s.crypto.escrow),amt=j.escrowNul||0;
+      if(!w||!esc||amt!==j.rewardNul||esc.balance<amt)return false;
+      this._debit(esc,amt,'Relay commission',w.addr);this._credit(w,amt,'Contract: '+j.title,'escrow','unverified');j.escrowNul=0;
+    }else{
+      const amt=j.escrow||0,rest=j.reward-amt;
+      if(amt>0)this.tx(this.s.fin.escrow,p.accChk,amt,'Contract: '+j.title);
+      if(rest>0)this.tx(this.s.fin.extWorld,p.accChk,rest,'Contract: '+j.title);
+      j.escrow=0;
+    }
+    this.s.jobs.open=this.s.jobs.open.filter(x=>x!==j);u.lastCompetition=day;h.contracts++;h.reputation=Math.min(100,h.reputation+2);
+    this.undergroundPost(h.alias,'Contracts','Completed an available private commission.');
+    this.recordEvent('contract',0,'An independent contractor completed an open commission.');
+    while(this.s.jobs.open.length<4){if(!this.genJob())break;}
+    return true;
+  },
+  undergroundTarget(h,r){
+    const u=this.s.underground,sim=this.world.sim;
+    const targets=[];
+    for(const other of Object.values(u.actors)){
+      if(other.id===h.id)continue;
+      const p=sim.people[other.personId];if(!p)continue;
+      const net=Object.values(this.world.nets).find(n=>!n.player&&n.machines.some(m=>m.personId===p.id)&&n.type==='home');
+      if(!net)continue;
+      targets.push({net,alias:other.alias,score:targetPreference(this.hackerCapability(h),this.hackerCapability(other))*(0.5+Math.min(1,(p.balance||0)/15000))});
+    }
+    for(const org of Object.values(sim.orgs)){
+      const net=Object.values(this.world.nets).find(n=>n.orgId===org.id&&!n.player);
+      if(!net)continue;
+      targets.push({net,alias:null,score:targetPreference(this.hackerCapability(h),1+net.sec*1.6)*(0.5+Math.min(1,Math.max(0,org.cash||0)/60000))});
+    }
+    // Player is deliberately not in the candidate pool in this release.
+    const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2);
+    let x=r.next()*viable.reduce((s,t)=>s+t.score,0);
+    for(const t of viable){x-=t.score;if(x<=0)return t;}
+    return null;
+  },
+  undergroundOperation(h,day,r){
+    const u=this.s.underground;if(day<h.nextOperationDay)return;
+    const t=this.undergroundTarget(h,r);if(!t)return;
+    h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
+    // Abstract fictional probes: defensive security and an actually feasible
+    // simulated service constrain outcomes. No player asset mutations.
+    const machines=t.net.machines.filter(m=>!m.isRouter&&this.feasible(t.net,m));
+    const m=machines.length?r.pick(machines):null;
+    const success=!!m&&r.chance(clamp(0.30+(h.tier+1-t.net.sec)*0.12,0.05,0.65));
+    if(success){h.successes++;h.reputation=Math.min(100,h.reputation+1);}
+    const noticed=!!m&&r.chance(0.35+t.net.sec*0.1);
+    if(noticed){
+      this.scheduleAdmin(t.net,m);
+      this.recordEvent('incident',1,'Suspicious network activity reported at '+t.net.name+'.',true);
+    }
+    u.operations.unshift({day,actor:h.id,target:t.net.ip,targetAlias:t.alias,success,noticed});
+    if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;
+    if(t.alias){const other=Object.values(u.actors).find(a=>a.alias===t.alias);if(other&&noticed)other.contacts[h.alias]=Math.max(-20,(other.contacts[h.alias]||0)-1);}
+  },
+  undergroundStep(days){
+    const u=this.s.underground;if(!u)return;
+    this.undergroundInvite();
+    const end=Math.floor(this.s.clock.min/DAY),start=Math.max(u.lastDay+1,end-Math.max(1,days)+1);
+    for(let day=start;day<=end;day++){
+      const r=new RNG('relay:'+this.s.seed+':'+day),sim=this.world.sim;
+      const activeIds=new Set(this.s.jobs.open.map(j=>String(j.id)));
+      for(const id of Object.keys(u.seenJobs))if(!activeIds.has(id))delete u.seenJobs[id];
+      for(const j of this.s.jobs.open)if(u.seenJobs[j.id]==null)u.seenJobs[j.id]=day;
+      for(const h of r.shuffle(Object.values(u.actors))){
+        const p=sim.people[h.personId];if(!p)continue;
+        const act=activity(r);h.lastActivity=act;
+        if(act==='research'){
+          h.research=Math.min(UNDERGROUND.researchPerTier,h.research+1+(h.specialty==='research'?1:0));
+        }else if(act==='upgrade'){
+          const reserve=Math.max(UNDERGROUND.minUpgradeReserve,this._monthlyNeed(p)*2);
+          const cost=900*(h.tier+1);
+          if(h.tier<3&&h.research>=UNDERGROUND.researchPerTier&&p.balance>=reserve+cost){
+            this.tx(p.accChk,this.s.fin.extWorld,cost,'Specialist computing upgrade');h.tier++;h.hardware=h.tier;h.research=0;
+            h.software=CATALOG.slice(0,h.tier).map(x=>x.id);this.undergroundPost(h.alias,'Research','Finished a new tool and workstation upgrade.');
+          }
+        }else if(act==='contracts'){
+          if(!this.undergroundCompete(h,day,r)&&r.chance(0.35)){
+            // External regional contract work is an explicit source, limited
+            // to a modest side income instead of invented personal balances.
+            const amt=r.int(40,110)*(h.tier+1);this.tx(this.s.fin.extWorld,p.accChk,amt,'Regional specialist contract');h.earnings+=amt;h.contracts++;h.reputation=Math.min(100,h.reputation+1);
+          }
+        }else if(act==='trade'){
+          const w=this.wallet(p.cryptoWallet),other=r.pick(Object.values(u.actors).filter(x=>x.id!==h.id));
+          const ow=other&&this.wallet(sim.people[other.personId]?.cryptoWallet),amount=this._nits(1+h.tier);
+          if(w&&ow&&w.balance>=amount&&other.software.length){
+            this._debit(w,amount,'Relay research notes',ow.addr);this._credit(ow,amount,'Relay research notes',w.addr,w.prov);h.research=Math.min(UNDERGROUND.researchPerTier,h.research+1);
+            h.contacts[other.alias]=Math.min(20,(h.contacts[other.alias]||0)+1);
+          }
+        }else if(act==='forum'){
+          const recent=u.posts.find(x=>x.alias!==h.alias&&day-x.day<=2);
+          if(recent)h.contacts[recent.alias]=Math.min(20,(h.contacts[recent.alias]||0)+1);
+          const topic=r.pick(['Research','Contracts','Security','Market']);
+          const body=topic==='Research'?'Working on a tool update.':topic==='Contracts'?'Watching for suitable commissions.':topic==='Security'?'Keeping my own workstation current.':'Checking prices and available tools.';
+          this.undergroundPost(h.alias,topic,body);
+        }else if(act==='recon'){
+          const t=this.undergroundTarget(h,r);if(t)h.lastRecon=t.net.ip;
+        }else if(act==='operation'&&r.chance(0.4+h.aggression*0.6))this.undergroundOperation(h,day,r);
+      }
+      u.lastDay=day;
+    }
+  }
+};

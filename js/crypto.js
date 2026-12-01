@@ -109,12 +109,12 @@ export const cryptoMethods = {
   quoteTransfer(amtNits) { const fee = Math.round(amtNits * CRYPTO.transferFee); return { fee, recv: amtNits - fee }; },
   cryptoTransfer(fromId, toAddr, amtNits) {
     const from = this.wallet(fromId);
-    if (!from) return { err: 'Unknown source wallet.' };
+    if (!from || from.owner.type !== 'player') return { err: 'Unknown or unauthorized source wallet.' };
     const to = this.walletByAddr(toAddr);
     if (!to) return { err: 'No wallet with that address.' };
     if (to.id === from.id) return { err: 'Choose a different destination.' };
     amtNits = Math.round(amtNits);
-    if (!(amtNits > 0)) return { err: 'Enter an amount greater than zero.' };
+    if (!Number.isSafeInteger(amtNits) || !(amtNits > 0)) return { err: 'Enter a valid amount greater than zero.' };
     if (from.balance < amtNits) return { err: 'Insufficient balance.' };
     const { fee, recv } = this.quoteTransfer(amtNits);
     this._debit(from, amtNits, 'Transfer out', to.addr);
@@ -141,7 +141,7 @@ export const cryptoMethods = {
   },
   buyCrypto(fiat) {
     const q = this.quoteBuy(fiat);
-    if (q.fiat <= 0) return { err: 'Enter an amount.' };
+    if (!Number.isSafeInteger(q.fiat) || q.fiat <= 0 || !Number.isSafeInteger(q.nulOut) || q.nulOut <= 0) return { err: 'Enter a valid amount.' };
     if (this.acctBalance(this.s.player.accChk) < q.fiat) return { err: 'Insufficient bank funds.' };
     if (this.s.crypto.exchange.nulReserve < q.nulOut) return { err: 'The exchange is low on NUL — try a smaller order.' };
     this.tx(this.s.player.accChk, this.s.crypto.fiatAcct, q.fiat, 'Buy NUL');

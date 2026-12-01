@@ -208,6 +208,7 @@ export const economyMethods = {
     // Keep the town's firm count near target: found eagerly when short, rarely when full.
     const orgCount = Object.keys(sim.orgs).length;
     if (orgCount < 48 && r.chance(orgCount < ECON.orgTarget ? 0.45 : 0.07)) this.foundBusiness(r);
+    this.undergroundStep(days); // small persistent fictional hacker community
     // Average checking wealth, measured at the very end so it reflects owner
     // draws, loan activity and NPC saving/spending decisions for the full day.
     let total = 0, n = 0;

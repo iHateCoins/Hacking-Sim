@@ -202,3 +202,10 @@ node tests/regression.mjs      # or: tests/run.sh
 It asserts, across five seeds over 120 in-game days each (~80k checks): every workstation's occupant is a current employee with matching work IP, account and `/etc/passwd`; every home PC's occupant maps to its household; every contract on the board is actually completable (correct permission level) after administrator lockdowns and bankruptcies; no negative personal balances; domains resolve only to live networks; organization IDs are unique and never reused; owner draws are reflected in average wealth; and the town stays alive (firms, banking, contracts) throughout. Run it before committing.
 
 Open the game at `.../#dev` to start with cash and fast-forward time for manual testing.
+
+
+## The Underground (initial release)
+
+Relay (relay.hidden) is an invitation-only fictional forum and software marketplace. Complete a contract to receive an invitation; choose a persistent alias. Six existing adult residents become specialist hackers with different capability, software, personality and reputation. They research, upgrade through their own bank accounts, trade research notes, post, perform regional commissions and occasionally compete for aged unaccepted personal contracts. No accepted player job is taken. The market sells existing software licences for fixed NUL amounts, paid to actual NPC wallets without an additional merchant fee.
+
+Rivals occasionally conduct abstract simulated operations against other NPC networks, subject to relative capability, target value, security, and individual cooldowns. Player targeting is deliberately **disabled** until the defense milestone is implemented. The seven-day grace period, global cooldown and single-operation cap are planned configuration, not active attack mechanics. No real network is contacted. Existing saves gain the new community without changing save version. Forum and operation histories are bounded. Advanced intelligence listings, deeper relationship mechanics and player defensive gameplay remain future work.

@@ -17,6 +17,7 @@ import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
 import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
+import { undergroundMethods } from './underground.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -49,6 +50,7 @@ export class Game {
     this.initCommerce(); // products, prices, reputation and market metrics
     this.initCrypto();   // NullCoin market, wallets and the exchange
     this.consolidateBanks(); // migrate excess banks in older saves
+    this.initUnderground(); // migrate existing profiles without resetting them
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -222,6 +224,7 @@ export class Game {
       if (this.p.heat > 0) this.p.heat--;
     }
     this.checkJobs();
+    this.undergroundInvite();
   }
 
   // ---- in-game time, economy and news ----
@@ -291,6 +294,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods);
 
 export { parentOf };
