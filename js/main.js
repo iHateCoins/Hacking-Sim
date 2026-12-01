@@ -73,7 +73,7 @@ function createTerminal() {
     const t = activeTerm && activeTerm.term;
     if (t) {
       wm.open(activeTerm.id);
-      t.out(`Not enough RAM for another terminal (max ${g.maxTerminals()}). Upgrade RAM in Hardware.`, 'warn');
+      t.out(`Opened your existing terminal (RAM supports ${g.maxTerminals()} window(s)). One window is enough for contracts. Use exit to return from remote sessions.`, 'dim');
     }
     return null;
   }
@@ -213,7 +213,7 @@ async function run(entry, line) {
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Relay using the address in your anonymous invitation.','err');
-  if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: can't run programs from a file-access session.`, 'err');
+  if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: unavailable in file-access mode. Use exit to return to your previous session; no second terminal needed. Type tutorial for contract help.`, 'err');
   term.setBusy(true);
   try { await cmd.run(makeCtx(entry), args); }
   catch (e) { term.out('error: ' + e.message, 'err'); console.error(e); }

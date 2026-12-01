@@ -172,6 +172,7 @@ export function makeApps(os) {
       c.append(row('card-head', el('span', 'card-title', j.title), el('span', 'reward', g.rewardText(j))));
       const srcLabel = { espionage: 'corporate espionage', debt: 'debt', personal: 'personal', investigation:'investigation', defensive:'authorized defense' }[j.source];
       c.append(el('div', 'dim', `${srcLabel ? srcLabel + ' · ' : ''}${j.where} · ${j.netType} · security ${j.sec}/5`));
+      if(g.beginnerContract(j))c.append(el('div','ok','Beginner · direct route · starter tools'));
       if(j.sponsor)c.append(el('div','ok','Switchboard · private referral'));
       if(g.advancedJob(j)){
         const status=el('div','warn mono',g.operationTime(j));this.timers[j.id]=status;c.append(status);

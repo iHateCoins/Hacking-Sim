@@ -82,31 +82,32 @@ export const COMMANDS = {
   },
 
   tutorial: {
-    group: 'system', usage: 'tutorial', file: true,
-    help: 'Walks you through a first hack using one of your contracts.',
-    run(ctx) {
-      const { g } = ctx;
-      if(!g.livingOnline()){ctx.out('Open Living & Network. Choose a nearby fictional Wi-Fi network and enter its three displayed letters in reverse order. After connecting, read the anonymous invitation in Mail.','accent');return;}
-      const j = g.s.jobs.active[0] || g.s.jobs.open[0];
-      const ip = j ? j.ip : '<ip>';
-      ctx.out(`HOW A HACK GOES`, 'accent');
-      const steps = [
-        ['Take a contract', 'jobs accept <n>'],
-        ['Find the target', `whois ${j ? j.where : '<domain>'}`],
-        ['See its open ports', `nmap ${ip}`, 'Each port forwards to a LAN machine.'],
-        ['Find holes in a port', `scan ${ip} <port>`, `"scan ${ip}" alone hits the router.`],
-        ['Fire one', `exploit ${ip} <port> <addr> <key>`, 'You land as root, a user, a guest, or get read-only file access. Some holes need conditions on the target, so one can fail now and work later.'],
-        ['Move around inside', 'arp', 'Lists the LAN. From a shell you can nmap, scan and exploit LAN IPs. "scan local" finds holes in this box\'s own libraries to climb to root.'],
-        ['Crack passwords', 'cat /etc/passwd', 'Needs root. Then: decipher /etc/passwd'],
-        ['Clean up', 'rm /var/system.log', 'Needs root. Admins may read logs about a minute after you leave. Your IP in a log means heat.'],
-        ['Leave', 'exit', 'One shell at a time.'],
-      ];
-      steps.forEach(([t, c, note], i) => {
-        ctx.out(`${i + 1}. ${t}`, 'hi');
-        ctx.out(`   ${c}`, 'ok');
-        if (note) ctx.out(`   ${note}`, 'dim');
-      });
-      ctx.out('\nHeat 10/10 is game over. Security 3+ networks trace you while connected.', 'warn');
+    group:'system',usage:'tutorial [contract number]',file:true,
+    help:'Contextual help for the current fictional assignment and session.',
+    run(ctx,[id]){
+      const {g,sh}=ctx;
+      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar. Select a nearby low-security fictional Wi-Fi network and complete its symbol puzzle. Read the anonymous invitation in Mail after connecting.','accent');return;}
+      if(!g.livingWorkReady()){ctx.out('Open the numeric address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
+      g.prepareStarterBoard();
+      const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
+      ctx.out('CONTRACT HELP','accent');
+      if(id&&!j)return ctx.out('That contract is no longer available. Open Contracts to choose another.','warn');
+      if(!j)return ctx.out('No suitable assignments right now. Check Contracts again later.','dim');
+      ctx.out('#'+j.id+' · '+j.title+' · '+g.rewardText(j),'hi');
+      const active=g.s.jobs.active.includes(j);
+      ctx.out(j.desc);
+      if(!active){ctx.out('Accept this assignment from Contracts or the jobs menu first.','dim');return;}
+      if(!g.jobDoable(j)){ctx.out('This target changed and the original objective is no longer feasible. The contract can be cancelled without a penalty.','warn');return;}
+      const easy=g.beginnerContract(j);
+      ctx.out(easy?'Beginner route: the objective is reachable directly using your starter tools. No extra terminal or paid tool is needed.':'This assignment may require more advanced exploration. You can drop ordinary contracts without a reputation penalty.','dim');
+      if(sh?.remote){
+        const s=sh.sess;
+        if(s.net.ip!==j.ip||s.m.lan!==j.lan)ctx.out('You are on a different machine from your objective ('+j.host+'). This session is not the destination. Use exit to return to your previous session; one terminal is enough.','warn');
+        else if(s.kind==='file')ctx.out(j.type==='creds'&&s.user!=='root'?'File-only access as this user is insufficient for the credential objective. Return to the previous session and reconsider the available game options.':'File access allows reading permitted files and downloading the requested virtual record, but cannot run remote programs.','warn');
+        else ctx.out('You are on the requested machine. Review the contract objective and your current permissions.','ok');
+      }else ctx.out('Start from the local terminal. The network owner shown by the registry may be a different member of the target household; match the machine name and LAN address in the assignment.','dim');
+      ctx.out('If a game vulnerability fails its requirements, it is not necessarily a usable route. File access and shell access are different. Use the contract details and in-game help to choose another approach.','dim');
+      ctx.out('Ordinary contracts can be abandoned for free. Maximum heat disconnects sessions; documented incidents can lead to a recoverable Case Desk review.','dim');
     },
   },
 
@@ -178,7 +179,7 @@ export const COMMANDS = {
     },
   },
 
-  save: { group: 'system', usage: 'save', file: true, help: 'Saves now. The game also saves after every command.', run(ctx) { const ok = ctx.g.save(); ctx.out(ok ? 'Saved.' : 'Could not save in this browser.', ok ? 'ok' : 'err'); } },
+  save: { group: 'system', usage: 'save', file: true, help: 'Saves now. The game also saves after every command.', async run(ctx) { const ok = await ctx.g.save(); ctx.out(ok ? 'Saved.' : 'Could not save in this browser.', ok ? 'ok' : 'err'); } },
 
   newgame: {
     group: 'system', usage: 'newgame confirm', file: true, help: 'Deletes only the current profile and returns to the login screen.',
@@ -444,14 +445,14 @@ export const COMMANDS = {
       if (failed.length) {
         ctx.out('Exploit failed: target conditions not met.', 'err');
         if (g.hasItem('scanpro')) failed.forEach(q => ctx.out('  ' + W.reqText(q), 'dim'));
-        else ctx.out('  (ScanPro would tell you which.)', 'dim');
+        else ctx.out('  This fictional route is unavailable under the current conditions. Try a different discovered option; ScanPro can explain requirements. For contract help, type "tutorial".', 'dim');
         return;
       }
       const user = W.landUser(t.m, v.level);
       g.learnResult(t.lib, t.ver, v.addr, `${v.result} as ${v.level}`);
       ctx.sh.connect(t.net, t.m, user, v.result, t.lib);
       if (v.result === 'shell') ctx.out(`Success. Shell opened on ${t.m.host} as ${user}.`, 'ok');
-      else ctx.out(`Success. File access on ${t.m.host} as ${user}.\nYou can browse and read, not run programs.`, 'ok');
+      else ctx.out(`Success. File access on ${t.m.host} as ${user}.\nYou can browse and read permitted files, not run programs. Use exit to return to your previous session; you do not need another terminal.`, 'ok');
       if (t.net.sec >= 3) ctx.out(`Security ${t.net.sec}/5: a trace has started.`, 'warn');
     },
   },
@@ -546,6 +547,7 @@ export const COMMANDS = {
       const { g } = ctx;
       const J = g.s.jobs;
       g.operationExpire();
+      g.prepareStarterBoard();
       if(a==='negotiate'||a==='remediate'){
         const r=a==='negotiate'?g.operationNegotiate(parseInt(b,10)):g.operationRemediate(parseInt(b,10));
         return ctx.out(r.err||r.message,r.err?'err':'ok');
@@ -562,6 +564,7 @@ export const COMMANDS = {
           g.mail(j.client, j.title, j.desc + `\n\nPayment: ${g.rewardText(j)}`);
           ctx.out(`Accepted #${j.id}. Details sent to your mail.`, 'ok');
           ctx.out(j.desc);
+          if(g.beginnerContract(j))ctx.out('Beginner assignment: direct route, starter tools, one terminal. Type "tutorial '+j.id+'" for contextual help.','dim');
           if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');
           while (g.normalOpenCount() < 4) if (!g.genJob()) break;
         } else {
@@ -570,7 +573,9 @@ export const COMMANDS = {
           J.active = J.active.filter(x => x !== j);
           g.refundJob(j,'abandoned'); // return the client's escrowed reward
           g.factionContractDropped(j);
-          ctx.out(`Dropped #${j.id}.`, 'dim');
+          ctx.out(`Dropped #${j.id}.`+(j.sponsor?' Private referral trust reduced.':' No reputation penalty.'), 'dim');
+          g.prepareStarterBoard();
+          while(g.normalOpenCount()<4)if(!g.genJob())break;
         }
         return;
       }
@@ -579,15 +584,16 @@ export const COMMANDS = {
         if (!j) return ctx.out(`no contract #${a}`, 'err');
         ctx.out(`#${j.id} ${j.title}  ${g.rewardText(j)}`, 'hi');
         ctx.out(j.desc);
+        ctx.out(g.beginnerContract(j)?'Difficulty: Beginner · one terminal, starter tools.':'Security rating is not a guarantee of difficulty. Type "tutorial '+j.id+'" for help.','dim');
         if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');
         return;
       }
-      const line = j => `${j.sponsor?'[Private referral] ':''}#${pad(j.id, 4)}${pad(j.currency === 'crypto' ? 'Ƞ' + g.fmtNul(j.rewardNul) : '$' + j.reward, 9)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
+      const line = j => `${g.beginnerContract(j)?'[Beginner] ':''}${j.sponsor?'[Private referral] ':''}#${pad(j.id, 4)}${pad(j.currency === 'crypto' ? 'Ƞ' + g.fmtNul(j.rewardNul) : '$' + j.reward, 9)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
       if (J.active.length) { ctx.out('ACTIVE', 'accent'); J.active.forEach(j => ctx.out(line(j), 'ok')); }
       ctx.out('OPEN', 'accent');
       if (!J.open.length) ctx.out('  (nothing right now)', 'dim');
       J.open.forEach(j => ctx.out(line(j)));
-      ctx.out('"jobs <n>" for details, "jobs accept <n>" to take one.', 'dim');
+      ctx.out('Stars indicate network security, not route difficulty. "jobs <n>" for details; "tutorial <n>" for help; "jobs drop <n>" to abandon an ordinary job without penalty.', 'dim');
     },
   },
 

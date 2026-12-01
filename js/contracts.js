@@ -52,6 +52,40 @@ export const contractsMethods = {
 
   feasible(net, m) { return this.feasibleTypes(net, m).length > 0; },
 
+  // Starter jobs must have a direct, permanently available route on the
+  // actual objective machine. Do not count router access, pivots, temporary
+  // active-user conditions, or privileges on a different LAN device.
+  starterTypes(net,m){
+    if(net.player||net.sec>2||m.isRouter||!m.personId)return [];
+    const owner=this.world.sim.people[m.personId]?.login;
+    if(!owner||!m.users.includes(owner))return [];
+    const direct=m.services.filter(s=>net.fwd[s.port]===m.lan)
+      .flatMap(s=>this.vulns(s.lib,s.ver))
+      .filter(v=>v.reqs.every(q=>q.k!=='active'&&W.reqMet(q,net,m)));
+    const root=direct.some(v=>v.level==='root');
+    const readable=root||direct.some(v=>W.landUser(m,v.level)===owner);
+    return [...(root?['creds']:[]),...(readable?['steal']:[])];
+  },
+
+  beginnerContract(job){
+    if(this.advancedJob(job)||!['creds','steal'].includes(job.type))return false;
+    const net=this.world.nets[job.ip],m=net?.machines.find(x=>x.lan===job.lan);
+    return !!m&&this.starterTypes(net,m).includes(job.type)&&
+      (job.type!=='steal'||!job.path.startsWith('/root/')||this.starterTypes(net,m).includes('creds'));
+  },
+
+  prepareStarterBoard(){
+    const J=this.s.jobs;
+    if(J.done>=3||this.s.busted)return;
+    // Existing accepted work is never removed here. Replace only unsuitable
+    // public offers on old profiles; normal refunds keep escrow reconciled.
+    for(const j of J.open.slice()){
+      if(j.sponsor||this.advancedJob(j)||this.beginnerContract(j))continue;
+      J.open.splice(J.open.indexOf(j),1);this.refundJob(j);
+    }
+    while(this.normalOpenCount()<4)if(!this.genJob())break;
+  },
+
 
   // Can an existing contract still be completed? (used after the world changes)
   jobDoable(job) {
@@ -60,6 +94,7 @@ export const contractsMethods = {
     if (!net) return false;
     const m = net.machines.find(x => x.lan === job.lan);
     if (!m) return false;
+    if(job.starter&&!this.beginnerContract(job))return false;
     const c = this.caps(net, m);
     if (job.type === 'creds') return c.root && m.users.includes(job.user);
     const rootOwned = job.path && job.path.startsWith('/root');
@@ -109,18 +144,19 @@ export const contractsMethods = {
         cands.push({ net, m, org: net.orgId ? sim.orgs[net.orgId] : null });
       }
     }
-    cands = r.shuffle(cands).slice(0, 90).filter(c => this.feasible(c.net, c.m));
+    cands = r.shuffle(cands);
+    cands = starter ? cands.filter(c=>this.starterTypes(c.net,c.m).length) : cands.slice(0,90).filter(c=>this.feasible(c.net,c.m));
     if (!cands.length) return null;
 
     const homes=cands.filter(c=>c.net.type==='home'&&c.net.sec<=2);
-    const lead = starter ? (this.lead_personal(r,homes.length?homes:cands,sim)||this.pickLead(r,cands,sim)) : sponsor==='switchboard' ? (this.lead_espionage(r,cands,sim)||this.lead_personal(r,cands,sim)) : this.pickLead(r, cands, sim);
+    const lead = starter ? (this.lead_personal(r,homes,sim)||this.lead_personal(r,cands,sim)) : sponsor==='switchboard' ? (this.lead_espionage(r,cands,sim)||this.lead_personal(r,cands,sim)) : this.pickLead(r, cands, sim);
     if (!lead) return null;
 
     const { net, m, target, client, rel, source, motive } = lead;
     const where = net.domain || net.ip;
     const at = `"${m.host}" (${m.lan}) on ${where}`;
     // Only offer a contract type the player can actually pull off on this box.
-    const types = this.feasibleTypes(net, m);
+    const types = starter?this.starterTypes(net,m):this.feasibleTypes(net, m);
     if (!types.length) return null;
     const simple=types.filter(t=>t==='creds'||t==='steal');
     const type = starter&&simple.length?r.pick(simple):(lead.forceType && types.includes(lead.forceType)) ? lead.forceType : r.pick(types);
@@ -132,6 +168,7 @@ export const contractsMethods = {
       targetId: target.id, targetName: target.full, rel, source, reward, sec: net.sec, netType: net.type,
       targetOrg: net.orgId || null, clientOrg: client.employer || null, currency: 'fiat',
     };
+    if(starter)job.starter=true;
     if(sponsor==='switchboard')job.sponsor=sponsor;
     // Some underground jobs pay in NullCoin. The crypto amount is fixed at
     // posting (not re-pegged to later price moves); its fiat value then floats.
@@ -190,7 +227,10 @@ export const contractsMethods = {
     return { net: cand.net, m: cand.m, target, client, rel, source: 'personal', motive: this.motive(rel, target) };
   },
 
-  lead_personal(r, cands, sim) { return this.personalFrom(r, r.pick(cands), sim); },
+  lead_personal(r, cands, sim) {
+    for(const c of r.shuffle(cands)){const lead=this.personalFrom(r,c,sim);if(lead)return lead;}
+    return null;
+  },
 
 
   // Corporate espionage: a firm losing ground wants an edge on the competitor
