@@ -1,3 +1,4 @@
+import { stampTree } from './fs.js';
 // Business lifecycle: firms fail (network taken offline, contracts cancelled)
 // and new firms are founded and come online. Mixed onto Game.prototype.
 
@@ -120,7 +121,8 @@ export const lifecycleMethods = {
     org.ownerId = org.employees[0]; // the founder owns it
     this._openOrgAccount(org, r); // give the new firm a ledger account
     this._openCommerce(org, r);   // products, prices and market metrics
-    addOrgNetwork(this.world, sim, org, this.s.seed);
+    const createdNet=addOrgNetwork(this.world,sim,org,this.s.seed);
+    for(const m of createdNet.machines)stampTree(m.fs,this.clock.min);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }
 };

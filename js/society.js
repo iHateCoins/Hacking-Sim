@@ -3,7 +3,7 @@
 // and files in step with who actually works there. Mixed onto Game.prototype.
 
 import { fakeHash } from './rng.js';
-import { getNode, put, file, mkdirp } from './fs.js';
+import { getNode, put, file, mkdirp, updateContent, markModified } from './fs.js';
 import { payFor, roleLabel } from './sim.js';
 
 export const societyMethods = {
@@ -119,12 +119,12 @@ export const societyMethods = {
       m.users = m.users.filter(u => u !== p.login);
       delete m.pw[p.login];
       const home = getNode(m.fs, '/home');
-      if (home && home.c[p.login]) delete home.c[p.login];
+      if(home&&home.c[p.login]){delete home.c[p.login];markModified(home,this.clock.min);}
       if (p.workIp === net.ip) p.workIp = null;
     }
     m.personId = null;
     const pw = getNode(m.fs, '/etc/passwd');
-    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+    if(pw)updateContent(pw,m.users.map(u=>`${u}:${fakeHash(m.pw[u])}`).join('\n'),this.clock.min);
   },
 
 
@@ -136,13 +136,13 @@ export const societyMethods = {
     m.pw[login] = person.workPw;
     sim.pw[fakeHash(person.workPw)] = { pw: person.workPw, s: person.workPwS ?? 2 };
     const base = `/home/${login}`;
-    if (!getNode(m.fs, base)) mkdirp(m.fs, base + '/Desktop', login, false);
+    if (!getNode(m.fs, base)) mkdirp(m.fs,base+'/Desktop',login,false,this.clock.min);
     const org = net.orgId ? sim.orgs[net.orgId] : null;
-    put(m.fs, `${base}/Desktop/notes.txt`, file(`${person.full}\n${org ? org.name : ''} - ${roleLabel(person.role || 'staff')}`, login, false));
+    put(m.fs, `${base}/Desktop/notes.txt`, file(`${person.full}\n${org ? org.name : ''} - ${roleLabel(person.role || 'staff')}`, login, false),this.clock.min);
     m.personId = person.id;
     person.workIp = net.ip;
     const pw = getNode(m.fs, '/etc/passwd');
-    if (pw) pw.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+    if(pw)updateContent(pw,m.users.map(u=>`${u}:${fakeHash(m.pw[u])}`).join('\n'),this.clock.min);
   },
 
 

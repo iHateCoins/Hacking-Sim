@@ -2,7 +2,7 @@
 import * as D from './data.js';
 import { RNG } from './rng.js';
 import { DAY } from './clock.js';
-import { getNode, put, file, walk } from './fs.js';
+import { getNode, put, file, walk, updateContent, markModified } from './fs.js';
 
 export const OPERATIONS={unlock:4,offerDays:7,workDays:3,auditDays:2,historyCap:30};
 const isAdvanced=j=>j.type==='operation'||j.type==='audit';
@@ -71,7 +71,7 @@ export const operationMethods={
           j.proofs=['#'+r.hex(16),'#'+r.hex(16)];
           // Evidence exists in the virtual filesystem; only the first
           // artifact is created now. The second is released after stage one.
-          put(m.fs,j.path,file('CASE '+id+' / first record\nref '+j.proofs[0],owner,false));
+          put(m.fs,j.path,file('CASE '+id+' / first record\nref '+j.proofs[0],owner,false),this.clock.min);
           j.owner=owner;
           if(level>=2&&r.chance(.3)){j.currency='crypto';j.rewardNul=this._nits(j.reward/this.nulPrice());}
         }
@@ -132,8 +132,8 @@ export const operationMethods={
     if(!j||j.stage!==1||this.s.busted||this.s.clock.min>=j.deadline||!this.operationDoable(j))return {err:'No current authorized remediation.'};
     const {net,m,svc}=this.operationTarget(j);
     svc.ver=D.LIB_VERSIONS.at(-1);
-    const node=getNode(m.fs,'/lib/'+svc.lib);if(node)node.c='library '+svc.lib+'\nversion '+svc.ver;
-    else put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver));
+    const node=getNode(m.fs,'/lib/'+svc.lib);if(node)updateContent(node,'library '+svc.lib+'\nversion '+svc.ver,this.clock.min);
+    else put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver),this.clock.min);
     j.stage=2;
     this.completeJob(j);
     this.recordEvent('admin',0,net.name+' completed an authorized security update.');
@@ -145,7 +145,7 @@ export const operationMethods={
     if(j.stage===2&&!this.operationEvidence(j,0))return;
     if(j.stage===1){
       const {m}=this.operationTarget(j);if(!m)return;
-      put(m.fs,j.secondPath,file('CASE '+j.id+' / corroborating record\nref '+j.proofs[1],j.owner,false));
+      put(m.fs,j.secondPath,file('CASE '+j.id+' / corroborating record\nref '+j.proofs[1],j.owner,false),this.clock.min);
       j.stage=2;j.desc=this.operationBrief(j);this.mail(j.client,'Second objective: '+j.title,j.desc);
     }else if(j.stage===2){
       j.stage=3;this.completeJob(j);
@@ -158,7 +158,7 @@ export const operationMethods={
       const n=getNode(m.fs,path);
       if(n?.t==='f'&&n.c.includes(j.proofs[i])){
         const parent=getNode(m.fs,path.slice(0,path.lastIndexOf('/'))||'/');
-        if(parent?.t==='d')delete parent.c[path.slice(path.lastIndexOf('/')+1)];
+        if(parent?.t==='d'){delete parent.c[path.slice(path.lastIndexOf('/')+1)];markModified(parent,this.clock.min);}
       }
     }
   },

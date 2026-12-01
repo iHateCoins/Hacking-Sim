@@ -3,7 +3,7 @@
 // down and going on alert. Methods are mixed onto Game.prototype.
 
 import { RNG, fakeHash } from './rng.js';
-import { getNode } from './fs.js';
+import { getNode, updateContent } from './fs.js';
 import { makePassword } from './sim.js';
 import * as W from './world.js';
 import * as D from './data.js';
@@ -66,7 +66,7 @@ export const securityMethods = {
       changed = true;
     }
     const pwNode = getNode(m.fs, '/etc/passwd');
-    if (pwNode) pwNode.c = m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n');
+    if(pwNode)updateContent(pwNode,m.users.map(u=>`${u}:${fakeHash(m.pw[u])}`).join('\n'),this.clock.min);
     return changed;
   },
 
@@ -79,7 +79,7 @@ export const securityMethods = {
     const idx = D.LIB_VERSIONS.indexOf(s.ver);
     s.ver = D.LIB_VERSIONS[Math.min(D.LIB_VERSIONS.length - 1, idx + r.int(2, 4))];
     const libN = getNode(m.fs, '/lib/' + s.lib);
-    if (libN) libN.c = `library ${s.lib}\nversion ${s.ver}`;
+    if(libN)updateContent(libN,`library ${s.lib}\nversion ${s.ver}`,this.clock.min);
     return true;
   },
 

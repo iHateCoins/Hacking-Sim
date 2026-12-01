@@ -3,7 +3,7 @@
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
 import { baseFS } from './netgen.js';
-import { getNode, put, file, clone } from './fs.js';
+import { getNode, put, file, clone, stampTree, updateContent, markModified } from './fs.js';
 import { DAY } from './clock.js';
 import { reqMet } from './world.js';
 import { UNDERGROUND, targetPreference } from './underground.js';
@@ -80,7 +80,7 @@ export const defenseMethods = {
     if(enabled&&quarantine)return {err:quarantine.method==='credentials'?'Rotate this device’s credentials before restarting the quarantined service.':'Patch all devices before restarting the quarantined service.'};
     if(enabled&&!existing){
       const svc={name,port:spec.port,lib:spec.lib,ver:latest()};
-      m.services.push(svc);put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver));
+      m.services.push(svc);put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver),this.clock.min);
     }else if(!enabled&&existing){
       m.services=m.services.filter(s=>s!==existing);
       if(this.s.defense.rules[spec.port]===lan)delete this.s.defense.rules[spec.port];
@@ -108,7 +108,7 @@ export const defenseMethods = {
       const libs=m.services.map(s=>({lib:s.lib,obj:s,key:'ver'}));
       libs.push({lib:m.isRouter?D.ROUTER_LIB:D.KERNEL_LIB,obj:m,key:m.isRouter?'routerVer':'kernelVer'});
       for(const l of libs)if(l.obj[l.key]!==latest()){
-        l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()));count++;
+        l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()),this.clock.min);count++;
       }
     }
     for(const [key,q] of Object.entries(this.s.defense.quarantine))if(q.method==='software')delete this.s.defense.quarantine[key];
@@ -125,7 +125,7 @@ export const defenseMethods = {
       const pw='grey-'+r.hex(16);
       m.pw[user]=pw;this.world.sim.pw[fakeHash(pw)]={pw,s:8};
     }
-    const n=getNode(m.fs,'/etc/passwd');if(n)n.c=m.users.map(u=>u+':'+fakeHash(m.pw[u])).join('\n');
+    const n=getNode(m.fs,'/etc/passwd');if(n)updateContent(n,m.users.map(u=>u+':'+fakeHash(m.pw[u])).join('\n'),this.clock.min);
     d.devices[lan].weak=false;
     for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan&&q.method==='credentials')delete d.quarantine[key];
     this.defenseLog('info','Local credentials rotated for '+m.host+'.');
@@ -139,7 +139,7 @@ export const defenseMethods = {
     if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
     let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
     const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latest()}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
-    m.fs=baseFS(m);
+    m.fs=stampTree(baseFS(m),this.clock.min);
     this.spend(spec.price,'Personal infrastructure: '+spec.name);
     net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};
     this.defenseRotate(lan);this.syncHomeFirewall();
@@ -180,14 +180,14 @@ export const defenseMethods = {
     const b=this.s.defense.backup,home=this.homeNet.machines[1],path='/home/'+this.p.user;
     if(!b)return {err:'No backup available.'};
     let n=getNode(home.fs,path),count=0;
-    if(!n){put(home.fs,path,clone(b.node));count=1;}
+    if(!n){put(home.fs,path,clone(b.node),this.clock.min);count=1;}
     else if(n.t!=='d')return {err:'Home path is not a directory.'};
     else{
       // Restore missing data only. Never overwrite current files or roll back
       // wallets, finances, progression, credentials or world state.
       const merge=(dst,old)=>{for(const [k,v] of Object.entries(old.c)){
         if(['__proto__','constructor','prototype'].includes(k))continue;
-        if(!Object.prototype.hasOwnProperty.call(dst.c,k)){dst.c[k]=clone(v);count++;}
+        if(!Object.prototype.hasOwnProperty.call(dst.c,k)){dst.c[k]=clone(v);markModified(dst,this.clock.min);count++;}
         else if(dst.c[k].t==='d'&&v.t==='d')merge(dst.c[k],v);
       }};
       merge(n,b.node);

@@ -1,7 +1,8 @@
+import { getNode, put, file, updateContent } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
-import { DAY } from './clock.js';
+import { DAY, fmt } from './clock.js';
 const STEP=15, MAX_STEPS=96;
 const COST={
   'GreyOS Desktop':[.8,.05,0], 'GreyOS Server':[1,.06,0],
@@ -75,6 +76,21 @@ export const npcActivityMethods={
     this.npcRoutineRecord(net,server,'Service request · '+service.name+' · workstation '+m.host+' · '+m.lan,id,minute);
     this.npcRoutineRecord(net,gateway(net),'Internal service activity · '+m.host+' / '+server.host,id,minute);
   },
+  npcSaveDocument(net,m,snap,minute){
+    if(!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
+    const p=this.world.sim.people[m.personId];if(!owns(m,p))return;
+    const day=Math.floor(minute/DAY);if(m.environment.documentDay===day)return;
+    const folder='/home/'+p.login+'/Desktop',parent=getNode(m.fs,folder);
+    if(parent?.t!=='d'||parent.o!==p.login)return;
+    const path=folder+'/Activity journal.txt',old=getNode(m.fs,path);
+    if(old&&(old.t!=='f'||old.x||old.o!==p.login))return;
+    const id=this.npcEventId(minute,net.ip+':'+m.lan+':document'),stamp=fmt(minute);
+    const text='['+stamp.date+' '+stamp.time+'] ['+id+'] '+snap.app+' · '+(m.role==='staff'?'Work session summary':'Personal session summary');
+    const content=((old?.c?old.c.split('\n'):[]).concat(text)).slice(-30).join('\n');
+    if(old)updateContent(old,content,Math.max(old.modified??minute,minute));else put(m.fs,path,file(content,p.login,false),minute);
+    m.environment.documentDay=day;
+    this.npcRoutineRecord(net,m,snap.app+' saved Activity journal.txt',id,minute);
+  },
   npcActivityStep(){
     const now=Math.floor(this.clock.min/STEP)*STEP,a=this.s.audit;
     if(!a)return;
@@ -108,6 +124,7 @@ export const npcActivityMethods={
               this.npcRoutineRecord(net,gateway(net),'Profile directory reference · '+m.host+' · '+other.ip,id,minute);
             }
             this.npcServiceActivity(net,m,snap,minute);
+            this.npcSaveDocument(net,m,snap,minute);
           }
           m.environment.activity={owner,active:snap.active,app:snap.app};
         }

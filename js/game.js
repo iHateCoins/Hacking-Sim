@@ -2,7 +2,7 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
-import { getNode, put, file, parentOf } from './fs.js';
+import { getNode, put, file, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
@@ -79,6 +79,7 @@ export class Game {
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
     const world = W.generateWorld(seed);
     const home = W.setupPlayer(world, user);
+    for(const net of Object.values(world.nets))for(const m of net.machines)stampTree(m.fs,C.START_MIN);
     const state = {
       v: SAVE_VER, seed, world,
       player: { user, ip: home.ip, money: 120, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
@@ -90,7 +91,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby fictional access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false));
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby fictional access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }
@@ -189,7 +190,7 @@ export class Game {
     const line='['+stamp.date+' '+stamp.time+'] '+String(text).replace(/[\r\n]/g,' ');
     const lines=(n?.c?n.c.split('\n'):[]).concat(line);
     const content=lines.slice(-120).join('\n');
-    if(n)n.c=content;else put(m.fs,'/var/system.log',file(content,'root',true));
+    if(n)updateContent(n,content,Math.max(n.modified??minute,minute));else put(m.fs,'/var/system.log',file(content,'root',true),minute);
   }
 
   addHeat(n, why, evidence=null) {

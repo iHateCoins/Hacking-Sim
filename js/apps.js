@@ -2,9 +2,10 @@
 // `os` (from main.js) gives: g (current Game), term, wm, quiet(cmd, args) -> lines, refresh()
 
 import { el } from './wm.js';
-import { getNode, canRead, canWrite, parentOf } from './fs.js';
-import { explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode } from './file-access.js';
+import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
+import { explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
 import * as D from './data.js';
+import { fmt } from './clock.js';
 import { MapView, buildWorldGraph } from './map.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
@@ -45,7 +46,8 @@ export function makeExplorer(os,id='files',session=null){
     mount(body){
       body.classList.add('app');
       this.bar=el('div','toolbar');this.list=el('div','list files-list');this.foot=el('div','foot dim');
-      body.append(this.bar,this.list,this.foot);
+      this.details=el('div','foot dim');
+      body.append(this.bar,this.list,this.details,this.foot);
     },
     onOpen(){
       if(!this.session){
@@ -60,7 +62,7 @@ export function makeExplorer(os,id='files',session=null){
       const g=os.g,s=this.session;
       const error=explorerError(g,s);
       if(error){
-        this.bar.textContent='';this.list.textContent='';
+        this.bar.textContent='';this.list.textContent='';this.details.textContent='';
         this.foot.textContent=error;
         os.wm.setTitle(id,'Files - disconnected');return;
       }
@@ -68,6 +70,7 @@ export function makeExplorer(os,id='files',session=null){
       if(!node||node.t!=='d'){this.path='/';node=readSessionNode(g,s,'/');}
       if(!node){this.list.textContent='';this.foot.textContent='Folder access denied.';return;}
       this.bar.textContent='';
+      this.details.textContent='';
       this.bar.append(btn('Up',()=>{this.path=parentOf(this.path)[0];this.refresh();}),
         btn('Home',()=>{this.path=s.user==='root'?'/root':'/home/'+s.user;this.refresh();}),
         el('span','path',this.path));
@@ -78,20 +81,51 @@ export function makeExplorer(os,id='files',session=null){
         const r=createSessionNode(g,s,(this.path==='/'?'':this.path)+'/'+name,'d');
         if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
       }));
+      const sort=el('select','field');sort.setAttribute('aria-label','Sort files');
+      for(const [key,label] of [['name','Name'],['modified','Newest modified'],['created','Newest created']]){const opt=el('option','',label);opt.value=key;sort.append(opt);}
+      sort.value=this.sort||'name';sort.addEventListener('change',()=>{this.sort=sort.value;this.refresh();});this.bar.append(sort);
+      if(canModifyNode(g,s,this.path))this.bar.append(btn('New file',()=>{
+        const name=window.prompt('New text file name');if(!name)return;
+        if(name.includes('/')){this.foot.textContent='Enter one file name.';return;}
+        const path=(this.path==='/'?'':this.path)+'/'+name,r=createSessionNode(g,s,path,'f');
+        if(r.ok){g.checkJobs();g.save();os.refresh();os.openFile(path,s);}else this.foot.textContent=r.err;
+      }));
       this.list.textContent='';
-      const names=Object.keys(node.c).sort((a,b)=>(node.c[b].t==='d')-(node.c[a].t==='d')||a.localeCompare(b));
+      const info=k=>sessionMetadata(g,s,(this.path==='/'?'':this.path)+'/'+k);
+      const names=Object.keys(node.c).sort((a,b)=>{const folder=(node.c[b].t==='d')-(node.c[a].t==='d');if(folder)return folder;
+        if(this.sort&&this.sort!=='name'){const av=info(a)?.[this.sort]??-Infinity,bv=info(b)?.[this.sort]??-Infinity;if(av!==bv)return bv>av?1:-1;}
+        return a.localeCompare(b);});
       if(!names.length)this.list.append(el('div','empty','Empty folder'));
       for(const name of names){
         const c=node.c[name],p=(this.path==='/'?'':this.path)+'/'+name,ok=!!readSessionNode(g,s,p);
         const it=el('button','item'+(ok?'':' locked'));
         it.innerHTML=c.t==='d'?GLYPHS.files:GLYPHS.notepad;
-        it.append(el('span','name',name),el('span','meta',ok?c.o:'locked'));
+        const meta=ok?sessionMetadata(g,s,p):null;
+        it.append(el('span','name',name),el('span','meta',meta?meta.owner+(meta.size==null?'':' · '+meta.size+' B'):'locked'));
         it.addEventListener('click',()=>{
           const current=readSessionNode(os.g,s,p);
           if(!current||current!==c){this.foot.textContent='File unavailable or permission denied.';return;}
           if(current.t==='d'){this.path=p;this.refresh();}else os.openFile(p,s);
         });
         const line=row('card-head',it);
+        if(meta)line.append(btn('Properties',()=>{
+          const m=sessionMetadata(os.g,s,p);if(!m){this.details.textContent='File unavailable.';return;}
+          const date=v=>v==null?'Unknown (legacy)':fmt(v).long+' '+fmt(v).time;
+          this.details.textContent=name+' · '+m.type+' · '+m.owner+' · '+(m.public?'Public read':'Private')+(m.size==null?'':' · '+m.size+' B')+' | Created: '+date(m.created)+' | Modified: '+date(m.modified);
+        }));
+        if(meta&&s.kind==='shell')line.append(btn('Copy',()=>{
+          const target=window.prompt('Copy to folder or new path',p+'.copy');if(!target)return;
+          const r=copySessionNode(g,s,p,normalize(target,this.path,s.user==='root'?'/root':'/home/'+s.user),false,c,false);
+          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
+        }));
+        if(canModifyNode(g,s,p))line.append(btn('Rename',()=>{
+          const name2=window.prompt('New name',name);if(!name2||name2===name)return;
+          if(name2.includes('/')||name2==='.'||name2==='..'){this.foot.textContent='Enter one new name.';return;}
+          const dest=(this.path==='/'?'':this.path)+'/'+name2;
+          if(Object.hasOwn(node.c,name2)){this.foot.textContent='Destination already exists.';return;}
+          const r=copySessionNode(g,s,p,dest,true,c,false);
+          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
+        }));
         if(ok&&c.t==='f'&&!s.local){
           const download=btn('Download',async()=>{
             download.disabled=true;

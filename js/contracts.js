@@ -192,7 +192,7 @@ export const contractsMethods = {
       const owner = net.sec >= 3 ? 'root' : target.login;
       const path = (owner === 'root' ? '/root/' : `/home/${target.login}/`) + name;
       const token = `#${r.hex(12)}`;
-      put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'do not share', 'private'])}\nre: ${target.full}\nref ${token}\n${'x'.repeat(r.int(8, 24))}`, owner, false));
+      put(m.fs, path, file(`${r.pick(['CONFIDENTIAL', 'do not share', 'private'])}\nre: ${target.full}\nref ${token}\n${'x'.repeat(r.int(8, 24))}`, owner, false),this.clock.min);
       job.path = path; job.token = token;
       if (type === 'delete') {
         job.title = source === 'debt' ? `Erase a record at ${net.name}` : `Delete a file on ${m.host}`;

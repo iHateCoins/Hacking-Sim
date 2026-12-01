@@ -5,8 +5,9 @@
 
 import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import { downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
+import { sessionMetadata, downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
+import { fmt } from './clock.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 
@@ -227,6 +228,17 @@ export const COMMANDS = {
   // ---------------- files ----------------
   pwd: { group: 'files', usage: 'pwd', file: true, help: 'Prints the current folder.', run(ctx) { ctx.out(ctx.sh.sess.cwd); } },
 
+  stat: {
+    group:'files',usage:'stat <path>',file:true,help:'Shows permitted file properties and game-time timestamps.',
+    run(ctx,[p]){
+      const path=ctx.res(p||'.'),m=sessionMetadata(ctx.g,ctx.sh.sess,path);
+      if(!m)return ctx.out('File unavailable or permission denied.','err');
+      const date=v=>v==null?'Unknown (legacy)':fmt(v).long+' '+fmt(v).time;
+      ctx.out(path,'hi');ctx.out(m.type+' · owner '+m.owner+' · '+(m.public?'Public read':'Private')+(m.size==null?'':' · '+m.size+' bytes'));
+      ctx.out('Created: '+date(m.created));ctx.out('Modified: '+date(m.modified));
+    }
+  },
+
   ls: {
     group: 'files', usage: 'ls [-l] [path]', file: true, help: 'Lists a folder. -l shows owner and access.',
     run(ctx, args) {
@@ -241,7 +253,9 @@ export const COMMANDS = {
         for (const k of names) {
           const n = r.n.c[k];
           const perm = (n.t === 'd' ? 'd' : '-') + (n.p ? 'r--' : '---') + (n.x ? 'x' : '-');
-          ctx.out(`${perm}  ${pad(n.o, 9)}${k}${n.t === 'd' ? '/' : ''}`, n.t === 'd' ? 'accent' : '');
+          const path=(r.abs==='/'?'':r.abs)+'/'+k,meta=sessionMetadata(ctx.g,ctx.sh.sess,path);
+          const stamp=meta?.modified==null?'—':fmt(meta.modified).date+' '+fmt(meta.modified).time;
+          ctx.out(`${perm}  ${pad(n.o,9)}${pad(meta?.size??'—',7)}${pad(stamp,19)}${k}${n.t==='d'?'/':''}`,n.t==='d'?'accent':'');
         }
       } else {
         ctx.out(names.map(k => r.n.c[k].t === 'd' ? k + '/' : k).join('  '));

@@ -10,6 +10,33 @@ export function file(content, owner = 'root', pub = true, exec = false) {
   return n;
 }
 
+// Game-minute metadata. Missing legacy times are unknown, not invented.
+export function markModified(n,minute){
+  if(n&&Number.isFinite(minute))n.modified=minute;
+  return n;
+}
+export function stampTree(n,minute,reset=false){
+  if(!n||!Number.isFinite(minute))return n;
+  if(reset||!Number.isFinite(n.created))n.created=minute;
+  if(reset||!Number.isFinite(n.modified))n.modified=minute;
+  if(n.t==='d')for(const child of Object.values(n.c))stampTree(child,minute,reset);
+  return n;
+}
+export function updateContent(n,content,minute){
+  if(!n||n.t!=='f')return false;
+  if(n.c!==content){n.c=content;markModified(n,minute);}
+  return true;
+}
+function utf8Size(text){
+  let bytes=0;
+  for(const ch of String(text)){const cp=ch.codePointAt(0);bytes+=cp<=127?1:cp<=2047?2:cp<=65535?3:4;}
+  return bytes;
+}
+export function nodeMetadata(n){
+  return {type:n.t==='d'?'Folder':n.x?'Executable':'File',owner:n.o,public:!!n.p,
+    size:n.t==='f'?utf8Size(n.c):null,created:Number.isFinite(n.created)?n.created:null,
+    modified:Number.isFinite(n.modified)?n.modified:null};
+}
 export function normalize(path, cwd = '/', home = '/') {
   if (!path || path === '~') path = home;
   else if (path.startsWith('~/')) path = home + path.slice(1);
@@ -38,19 +65,19 @@ export function parentOf(abs) {
 }
 
 // mkdir -p, returns final dir
-export function mkdirp(root, abs, owner = 'root', pub = true) {
+export function mkdirp(root, abs, owner = 'root', pub = true, minute = null) {
   let n = root;
   for (const p of abs.split('/').filter(Boolean)) {
-    if (!n.c[p]) n.c[p] = dir(owner, pub);
+    if (!n.c[p]) {n.c[p]=stampTree(dir(owner,pub),minute);markModified(n,minute);}
     n = n.c[p];
   }
   return n;
 }
 
-export function put(root, abs, node) {
+export function put(root, abs, node, minute = null) {
   const [d, name] = parentOf(abs);
-  const parent = getNode(root, d) || mkdirp(root, d);
-  parent.c[name] = node;
+  const parent=getNode(root,d)||mkdirp(root,d,'root',true,minute);
+  parent.c[name]=stampTree(node,minute);markModified(parent,minute);
   return node;
 }
 
