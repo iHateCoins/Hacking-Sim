@@ -384,7 +384,7 @@ export const COMMANDS = {
       ctx.out(`Connecting to ${host}:${port} ...`, 'dim');
       if (!await ctx.wait(900)) return;
       if (!m.pw[user] || m.pw[user] !== pw) {
-        g.log(m, `ssh: failed login for ${user} from ${g.p.ip}`);
+        g.auditEvent({net:loc.net,m,user},'failed');
         return ctx.out('Access denied.', 'err');
       }
       ctx.sh.connect(loc.net, m, user, 'shell', 'ssh');
@@ -457,7 +457,7 @@ export const COMMANDS = {
       ctx.sh.connect(t.net, t.m, user, v.result, t.lib);
       if (v.result === 'shell') ctx.out(`Success. Shell opened on ${t.m.host} as ${user}.`, 'ok');
       else ctx.out(`Success. File access on ${t.m.host} as ${user}.\nYou can browse and read permitted files, not run programs. Use exit to return to your previous session; you do not need another terminal.`, 'ok');
-      if (t.net.sec >= 3) ctx.out(`Security ${t.net.sec}/5: a trace has started.`, 'warn');
+      if (ctx.sh.traceRate()>0) ctx.out('Security monitoring has detected an unusual session.', 'warn');
     },
   },
 

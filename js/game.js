@@ -27,6 +27,7 @@ import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
 import { initNpcEnvironments } from './npc-devices.js';
+import { auditMethods } from './audit.js';
 import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
 
 const SAVE_KEY = 'greyline.save.v1';
@@ -70,6 +71,7 @@ export class Game {
     this.initRig();
     this.initResources();
     initNpcEnvironments(this.world,this.s.seed);
+    this.initAudit();
     this.syncHomeFirewall();
   }
 
@@ -177,11 +179,14 @@ export class Game {
     return `${f.date} ${f.time}`;
   }
 
-  log(m, text) {
-    const n = getNode(m.fs, '/var/system.log');
-    const line = `[${this.stamp()}] ${text}`;
-    if (n) n.c = (n.c ? n.c + '\n' : '') + line;
-    else put(m.fs, '/var/system.log', file(line, 'root', true));
+  log(m,text) {
+    if(!m?.fs)return;
+    const parent=getNode(m.fs,'/var'),n=getNode(m.fs,'/var/system.log');
+    if(parent&&parent.t!=='d'||n&&n.t!=='f')return;
+    const line='['+this.stamp()+'] '+String(text).replace(/[\r\n]/g,' ');
+    const lines=(n?.c?n.c.split('\n'):[]).concat(line);
+    const content=lines.slice(-120).join('\n');
+    if(n)n.c=content;else put(m.fs,'/var/system.log',file(content,'root',true));
   }
 
   addHeat(n, why, evidence=null) {
@@ -208,22 +213,7 @@ export class Game {
     this.defenseTick(dt); // active-play response windows, not accelerated world time
     for (const sh of this.shells) sh.tick(dt); // trace: real-time, unscaled
     const now = this.s.clock.min;
-    for (const r of this.s.reviews.slice()) {
-      if (now < r.at) continue;
-      this.s.reviews.splice(this.s.reviews.indexOf(r), 1);
-      const net = this.world.nets[r.ip];
-      const m = net && net.machines.find(x => x.lan === r.lan);
-      if (!net || !m || net.player) continue;
-      const logN = getNode(m.fs, '/var/system.log');
-      // Not every admin reads every log. Better-run networks always do.
-      const careful = Math.random() < Math.min(.98,0.35 + 0.13 * net.sec + this.justiceScrutiny());
-      if (logN && logN.c.includes(this.p.ip) && careful) {
-        this.addHeat(1, `The admin of ${net.name} found your IP in ${m.host}'s logs.`,{kind:'log',target:net.ip,label:net.name});
-        // A detected break-in is public knowledge: it can make the papers.
-        this.recordEvent('incident', 2, `Break-in reported at ${net.name} after intruder traced to ${m.host}.`, true);
-        this.scheduleAdmin(net, m);
-      }
-    }
+    this.auditReview();
     if (now - this.s.lastHeatDecay > HEAT_DECAY_MIN) {
       this.s.lastHeatDecay = now;
       if (this.p.heat > 0) this.p.heat--;
@@ -245,6 +235,7 @@ export class Game {
       this.economicStep(Math.min(3, dayNow - this.s.econ.day)); // cap catch-up after a pause
       this.s.econ.day = dayNow;
       this.defenseStep();
+      this.npcAuditDay();
     }
     const pIdx = C.paperIndex(c.min);
     if (pIdx > this.s.econ.paperIdx) {
@@ -306,6 +297,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods);
 
 export { parentOf };

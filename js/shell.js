@@ -40,21 +40,17 @@ export class Shell {
   }
 
   connect(net, m, user, kind, how) {
-    this.g.log(m, `${how}: connection from ${this.g.p.ip} as ${user}`);
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
-    this.sessions.push({ net, m, user, kind, cwd: getNode(m.fs, cwd) ? cwd : '/' });
+    const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net)};
+    this.sessions.push(session);
+    this.g.auditEvent(session,'connection');
     if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
   }
 
   disconnect() {
     if (!this.remote) return false;
     const s = this.sessions.pop();
-    const logN = getNode(s.m.fs, '/var/system.log');
-    if (!s.net.player && logN && logN.c.includes(this.g.p.ip) && !this.g.s.reviews.some(r => r.ip === s.net.ip && r.lan === s.m.lan)) {
-      // Scheduled in in-game minutes: the admin reviews logs a while after you
-      // leave, sooner on better-run networks.
-      this.g.s.reviews.push({ ip: s.net.ip, lan: s.m.lan, at: this.g.clock.min + Math.max(20, 75 - s.net.sec * 8) });
-    }
+    // Reviews are persisted when evidence occurs, rather than on disconnect.
     if (!this.remote) this.trace = 0;
     return s;
   }
@@ -64,7 +60,7 @@ export class Shell {
   traceRate() {
     let sec = 0, alert = false;
     const now = this.g.clock.min;
-    for (const s of this.sessions) if (!s.local) {
+    for (const s of this.sessions) if (!s.local && !s.net.player && (s.monitor||s.net.alertUntil>now&&s.net.sec>=3)) {
       sec = Math.max(sec, s.net.sec);
       if (s.net.alertUntil && s.net.alertUntil > now) alert = true;
     }
@@ -81,9 +77,10 @@ export class Shell {
     this.trace += rate * dt;
     if (this.trace >= 100) {
       this.trace = 0;
-      const where = this.sessions.filter(s=>!s.net.player).sort((a,b)=>b.net.sec-a.net.sec)[0]?.net;
+      const session=this.sessions.filter(s=>!s.local&&!s.net.player&&(s.monitor||s.net.alertUntil>this.g.clock.min&&s.net.sec>=3)).sort((a,b)=>b.net.sec-a.net.sec)[0];
+      if(session)this.g.auditTrace(session.net,session.m);
       this.disconnectAll();
-      if(!where)return;
+      const where=session?.net;if(!where)return;
       this.onMessage(`\n!! TRACE COMPLETE. ${where.name} traced your connection. Kicked back home.`, 'err');
       this.g.addHeat(2, 'You were traced.',{kind:'trace',target:where.ip,label:where.name});
       this.onPromptChange();

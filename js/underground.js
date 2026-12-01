@@ -262,6 +262,7 @@ export const undergroundMethods = {
     const success=!!m&&r.chance(clamp(0.30+(h.tier+1-t.net.sec)*0.12,0.05,0.65));
     if(success){h.successes++;h.reputation=Math.min(100,h.reputation+1);this.undergroundRecordIntel(h,t,day);}
     const noticed=!!m&&r.chance(0.35+t.net.sec*0.1);
+    this.npcIncidentAudit?.(t.net,m,success,noticed,h);
     if(noticed){
       this.scheduleAdmin(t.net,m);
       this.recordEvent('incident',1,'Suspicious network activity reported at '+t.net.name+'.',true);
