@@ -2,7 +2,7 @@ import { getNode, put, file, updateContent } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
-import { DAY, fmt } from './clock.js';
+import { DAY } from './clock.js';
 const STEP=15, MAX_STEPS=96;
 const COST={
   'GreyOS Desktop':[.8,.05,0], 'GreyOS Server':[1,.06,0],
@@ -77,19 +77,50 @@ export const npcActivityMethods={
     this.npcRoutineRecord(net,gateway(net),'Internal service activity · '+m.host+' / '+server.host,id,minute);
   },
   npcSaveDocument(net,m,snap,minute){
-    if(!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
-    const p=this.world.sim.people[m.personId];if(!owns(m,p))return;
-    const day=Math.floor(minute/DAY);if(m.environment.documentDay===day)return;
+    if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
+    const sim=this.world.sim,p=sim.people[m.personId];
+    if(!owns(m,p)||!m.environment)return;
+    const day=Math.floor(minute/DAY);
+    if(m.environment.documentDay===day)return;
     const folder='/home/'+p.login+'/Desktop',parent=getNode(m.fs,folder);
     if(parent?.t!=='d'||parent.o!==p.login)return;
-    const path=folder+'/Activity journal.txt',old=getNode(m.fs,path);
-    if(old&&(old.t!=='f'||old.x||old.o!==p.login))return;
-    const id=this.npcEventId(minute,net.ip+':'+m.lan+':document'),stamp=fmt(minute);
-    const text='['+stamp.date+' '+stamp.time+'] ['+id+'] '+snap.app+' · '+(m.role==='staff'?'Work session summary':'Personal session summary');
-    const content=((old?.c?old.c.split('\n'):[]).concat(text)).slice(-30).join('\n');
-    if(old)updateContent(old,content,Math.max(old.modified??minute,minute));else put(m.fs,path,file(content,p.login,false),minute);
+    const staff=m.role==='staff',org=sim.orgs[p.employer];
+    if(staff&&(!org||org.id!==net.orgId))return;
+    const r=new RNG('npc-document:'+this.s.seed+':'+day+':'+p.id+':'+snap.app);
+    const people=ids=>(ids||[]).map(id=>sim.people[id]).filter(q=>q&&q.id!==p.id&&q.email);
+    const contacts=staff?people(org.employees):people(p.contacts);
+    const contact=contacts.length?r.pick(contacts):null;
+    const contactLine=contact?(staff?'Follow up with ':'Get in touch with ')+(contact.full||contact.login||contact.email)+' ('+contact.email+').':'';
+    let name,lines;
+    if(staff&&snap.app==='Ledger Desk'){
+      name='Accounts checklist.txt';
+      lines=[org.name+' — accounts checklist','Review outstanding paperwork before the next reconciliation.','Check whether any account records need clarification.',contactLine];
+    }else if(snap.app==='Developer Studio'){
+      name='Project notes.txt';
+      lines=[staff?org.name+' — project notes':'Personal project notes','Review outstanding changes.','Prepare a list of issues to revisit before the next release.',contactLine];
+    }else if(staff){
+      name='Work notes.txt';
+      lines=[org.name+' — '+(p.role||'staff'),'Priorities: review pending requests and prepare for the next team discussion.',contactLine];
+    }else{
+      name='Personal plans.txt';
+      const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
+      lines=['Things to do',goal||'Review upcoming expenses and plans for the week.',contactLine];
+      if(org)lines.push('Work: '+org.name+' — '+(p.role||'staff'));
+    }
+    const path=folder+'/'+name,old=getNode(m.fs,path);
+    const content=lines.filter(Boolean).join('\n');
+    // Only update our own unmodified generated documents. Never replace a
+    // resident/player-authored file with the same name or a contract record.
+    if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.npcDocument?.owner!==p.id||old.npcDocument.hash!==hashStr(old.c)))return;
+    if(old?.c===content)return;
+    const node=old||put(m.fs,path,file(content,p.login,false),minute);
+    if(old)updateContent(node,content,Math.max(node.modified??minute,minute));
+    node.npcDocument={owner:p.id,hash:hashStr(content)};
     m.environment.documentDay=day;
-    this.npcRoutineRecord(net,m,snap.app+' saved Activity journal.txt',id,minute);
+    const id=this.npcEventId(minute,net.ip+':'+m.lan+':document');
+    // The system log records that a save occurred, not the document contents.
+    // The file's modification time supplies the link between the two.
+    this.npcRoutineRecord(net,m,snap.app+' saved '+name,id,minute);
   },
   npcActivityStep(){
     const now=Math.floor(this.clock.min/STEP)*STEP,a=this.s.audit;
