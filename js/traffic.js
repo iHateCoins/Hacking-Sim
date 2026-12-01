@@ -28,6 +28,11 @@ export const trafficMethods={
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
       direction:'in',bytes:nodeMetadata(n).size,kind:'Completed download'});
   },
+  trafficUpload(s,n){
+    if(!s||s.local||!this.livingOnline())return;
+    this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
+      direction:s.net.player?'local':'out',bytes:nodeMetadata(n).size,kind:'Completed upload'});
+  },
   trafficLive(){
     const devices=this.homeNet.machines.filter(m=>!m.isRouter);
     const rows=[];

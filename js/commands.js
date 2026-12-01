@@ -3,9 +3,9 @@
 // ctx gives: g (Game), out(text, cls), wait(ms) -> false if cancelled, progress(label, secs) -> bool,
 //            res(path) -> absolute path, clear(), history
 
-import { getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
+import { normalize, getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import { sessionLive, sessionMetadata, downloadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
+import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 
@@ -544,6 +544,16 @@ export const COMMANDS = {
         ctx.out(`${pad(u, 10)}=> ${c.pw}`, 'ok');
       }
     },
+  },
+
+  upload: {
+    group:'net',usage:'upload <local-file> [remote-folder]',help:'Copies an existing virtual file from your primary computer into a permitted remote folder.',
+    async run(ctx,[source,folder]){
+      if(!source)return ctx.out('usage: upload <local-file> [remote-folder]','err');
+      const g=ctx.g,home='/home/'+g.p.user;
+      const r=await uploadSessionFile(g,ctx.sh.sess,normalize(source,home,home),ctx.res(folder||'.'),ctx.progress);
+      ctx.out(r.err||r.message,r.err?'err':'ok');
+    }
   },
 
   get: {

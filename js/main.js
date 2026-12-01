@@ -4,7 +4,7 @@ import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
 import { makeApps, makeExplorer, GLYPHS } from './apps.js';
-import { downloadSessionFile, sessionLive, explorerError } from './file-access.js';
+import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
 import { hashStr } from './rng.js';
 
@@ -48,15 +48,18 @@ const os = {
     if(existing){wm.open(existing.app.id);return;}
     const id='explorer'+(++seq);wm.define(makeExplorer(os,id,s));wm.open(id);
   },
-  async downloadFile(s,path){
+  async downloadFile(s,path){return os.fileTransfer(s,(game,progress)=>downloadSessionFile(game,s,path,progress));},
+  async uploadFile(s,source,folder){return os.fileTransfer(s,(game,progress)=>uploadSessionFile(game,s,source,folder,progress));},
+  async fileTransfer(s,transfer){
     const entry=terminals.find(t=>t.open&&t.shell?.sessions.includes(s));
     if(!entry||entry.term.busy)return {err:'Originating terminal is unavailable or busy.'};
     entry.term.setBusy(true);
     try{
-      const r=await downloadSessionFile(g,s,path,(l,w,k)=>progressTask(entry,l,w,k));
+      const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k));
       if(r.ok){g.checkJobs();saveCurrent();}
       return r;
-    }finally{entry.term.setBusy(false);refresh();}
+    }catch(e){return {err:'Virtual transfer could not complete: '+e.message};}
+    finally{entry.term.setBusy(false);refresh();}
   },
   browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
 };

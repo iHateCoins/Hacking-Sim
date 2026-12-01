@@ -4,7 +4,7 @@
 import { el } from './wm.js';
 import { makeSoftwareApp } from './software-app.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
-import { explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
+import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { MapView, buildWorldGraph } from './map.js';
@@ -56,9 +56,20 @@ export function makeExplorer(os,id='files',session=null){
         const g=os.g;
         if(!g)return;
         this.session=session||{net:g.homeNet,m:g.homeNet.machines[1],user:g.p.user,kind:'shell',cwd:'/home/'+g.p.user,local:true};
-        this.path=this.session.cwd;
+        this.path=this.session.cwd;this.history=[this.path];this.historyIndex=0;
       }
       this.refresh();
+    },
+    navigate(path,record=true){
+      const n=readSessionNode(os.g,this.session,path);
+      if(!n||n.t!=='d'){this.foot.textContent='Folder unavailable or permission denied.';return false;}
+      if(path!==this.path){this.path=path;this.filter='';this.propertyPath=null;
+        if(record){this.history=this.history.slice(0,this.historyIndex+1);this.history.push(path);this.historyIndex=this.history.length-1;}}
+      this.refresh();return true;
+    },
+    historyMove(delta){
+      const i=this.historyIndex+delta;if(i<0||i>=this.history.length)return;
+      if(this.navigate(this.history[i],false)){this.historyIndex=i;this.refresh();}
     },
     refresh(){
       const g=os.g,s=this.session;
@@ -69,13 +80,17 @@ export function makeExplorer(os,id='files',session=null){
         os.wm.setTitle(id,'Files - disconnected');return;
       }
       let node=readSessionNode(g,s,this.path);
-      if(!node||node.t!=='d'){this.path='/';node=readSessionNode(g,s,'/');}
+      if(!node||node.t!=='d'){this.path='/';node=readSessionNode(g,s,'/');this.history=['/'];this.historyIndex=0;this.propertyPath=null;}
       if(!node){this.list.textContent='';this.foot.textContent='Folder access denied.';return;}
       this.bar.textContent='';
       this.details.textContent='';
-      this.bar.append(btn('Up',()=>{this.path=parentOf(this.path)[0];this.refresh();}),
-        btn('Home',()=>{this.path=s.user==='root'?'/root':'/home/'+s.user;this.refresh();}),
-        el('span','path',this.path));
+      const home=s.user==='root'?'/root':'/home/'+s.user;
+      const back=btn('Back',()=>this.historyMove(-1)),forward=btn('Forward',()=>this.historyMove(1));
+      back.disabled=this.historyIndex<=0;forward.disabled=this.historyIndex>=this.history.length-1;
+      const address=el('input','field');address.value=this.path;address.setAttribute('aria-label','Virtual folder path');
+      const go=()=>this.navigate(normalize(address.value,this.path,home));
+      address.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+      this.bar.append(back,forward,btn('Up',()=>this.navigate(parentOf(this.path)[0])),btn('Home',()=>this.navigate(home)),address,btn('Go',go));
       if(s.local&&os.shell()?.remote&&!explorerError(g,os.shell().sess))this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
       if(canModifyNode(g,s,this.path))this.bar.append(btn('New folder',()=>{
         const name=window.prompt('Folder name');if(!name)return;
@@ -84,7 +99,7 @@ export function makeExplorer(os,id='files',session=null){
         if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
       }));
       const sort=el('select','field');sort.setAttribute('aria-label','Sort files');
-      for(const [key,label] of [['name','Name'],['modified','Newest modified'],['created','Newest created']]){const opt=el('option','',label);opt.value=key;sort.append(opt);}
+      for(const [key,label] of [['name','Name'],['modified','Newest modified'],['created','Newest created'],['size','Largest file']]){const opt=el('option','',label);opt.value=key;sort.append(opt);}
       sort.value=this.sort||'name';sort.addEventListener('change',()=>{this.sort=sort.value;this.refresh();});this.bar.append(sort);
       if(canModifyNode(g,s,this.path))this.bar.append(btn('New file',()=>{
         const name=window.prompt('New text file name');if(!name)return;
@@ -92,12 +107,19 @@ export function makeExplorer(os,id='files',session=null){
         const path=(this.path==='/'?'':this.path)+'/'+name,r=createSessionNode(g,s,path,'f');
         if(r.ok){g.checkJobs();g.save();os.refresh();os.openFile(path,s);}else this.foot.textContent=r.err;
       }));
+      const filter=el('input','field');filter.placeholder='Filter names';filter.value=this.filter||'';filter.setAttribute('aria-label','Filter current folder');
+      const applyFilter=()=>{this.filter=filter.value;this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
+      this.bar.append(filter,btn('Refresh',()=>this.refresh()));
+      if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
+        const folder=this.path,source=window.prompt('Existing virtual file on your own computer (not a real device file)','~/Downloads/');if(!source)return;
+        const local=localFileSession(g),r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder);this.refresh();this.foot.textContent=r.err||r.message;
+      }));
       this.list.textContent='';
       const info=k=>sessionMetadata(g,s,(this.path==='/'?'':this.path)+'/'+k);
-      const names=Object.keys(node.c).sort((a,b)=>{const folder=(node.c[b].t==='d')-(node.c[a].t==='d');if(folder)return folder;
+      const names=Object.keys(node.c).filter(k=>!this.filter||k.toLowerCase().includes(this.filter.toLowerCase())).sort((a,b)=>{const folder=(node.c[b].t==='d')-(node.c[a].t==='d');if(folder)return folder;
         if(this.sort&&this.sort!=='name'){const av=info(a)?.[this.sort]??-Infinity,bv=info(b)?.[this.sort]??-Infinity;if(av!==bv)return bv>av?1:-1;}
         return a.localeCompare(b);});
-      if(!names.length)this.list.append(el('div','empty','Empty folder'));
+      if(!names.length)this.list.append(el('div','empty',this.filter?'No matching files':'Empty folder'));
       for(const name of names){
         const c=node.c[name],p=(this.path==='/'?'':this.path)+'/'+name,ok=!!readSessionNode(g,s,p);
         const it=el('button','item'+(ok?'':' locked'));
@@ -107,14 +129,16 @@ export function makeExplorer(os,id='files',session=null){
         it.addEventListener('click',()=>{
           const current=readSessionNode(os.g,s,p);
           if(!current||current!==c){this.foot.textContent='File unavailable or permission denied.';return;}
-          if(current.t==='d'){this.path=p;this.refresh();}else os.openFile(p,s);
+          if(current.t==='d')this.navigate(p);else os.openFile(p,s);
         });
         const line=row('card-head',it);
-        if(meta)line.append(btn('Properties',()=>{
+        const showProperties=()=>{
           const m=sessionMetadata(os.g,s,p);if(!m){this.details.textContent='File unavailable.';return;}
           const date=v=>v==null?'Unknown (legacy)':fmt(v).long+' '+fmt(v).time;
           this.details.textContent=name+' · '+m.type+' · '+m.owner+' · '+(m.public?'Public read':'Private')+(m.size==null?'':' · '+m.size+' B')+' | Created: '+date(m.created)+' | Modified: '+date(m.modified);
-        }));
+        };
+        if(meta&&this.propertyPath===p)showProperties();
+        if(meta)line.append(btn('Properties',()=>{this.propertyPath=p;showProperties();}));
         if(meta&&s.kind==='shell')line.append(btn('Copy',()=>{
           const target=window.prompt('Copy to folder or new path',p+'.copy');if(!target)return;
           const r=copySessionNode(g,s,p,normalize(target,this.path,s.user==='root'?'/root':'/home/'+s.user),false,c,false);
@@ -126,6 +150,11 @@ export function makeExplorer(os,id='files',session=null){
           const dest=(this.path==='/'?'':this.path)+'/'+name2;
           if(Object.hasOwn(node.c,name2)){this.foot.textContent='Destination already exists.';return;}
           const r=copySessionNode(g,s,p,dest,true,c,false);
+          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
+        }));
+        if(canModifyNode(g,s,p))line.append(btn('Move',()=>{
+          const target=window.prompt('Move to folder or new path',this.path);if(!target)return;
+          const r=copySessionNode(g,s,p,normalize(target,this.path,home),true,c,false);
           if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
         }));
         if(ok&&c.t==='f'&&!s.local){
@@ -175,7 +204,7 @@ export function makeApps(os) {
       const n=readSessionNode(os.g,s,path);
       if(!n||n.t!=='f')return;
       if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
-      this.doc={s,path,node:n};
+      this.doc={s,path,node:n,original:n.c};
       this.pathEl.textContent = `${s.m.host}:${path}`;
       this.text.value = n.x ? '(binary file)' : n.c;
       const editable = canEditSessionFile(os.g,s,path);
@@ -195,14 +224,18 @@ export function makeApps(os) {
       }
       const editable=canEditSessionFile(os.g,d.s,d.path);
       this.text.readOnly=!editable;this.save.disabled=!editable;
+      if(!this.dirty&&n.c!==d.original){d.original=n.c;this.text.value=n.x?'(binary file)':n.c;}
+      else if(this.dirty&&n.c!==d.original)this.foot.textContent='File changed since opening. Reopen before saving.';
     },
     write() {
       const d=this.doc;
       if(!d)return;
       const g=os.g;
+      if(d.node.c!==d.original){this.foot.textContent='File changed since opening. Reopen before saving.';return;}
       if(!writeSessionFile(g,d.s,d.path,d.node,this.text.value)){
         this.refresh();this.foot.textContent='Save denied: connection, file or permissions changed.';return;
       }
+      d.original=d.node.c;
       this.dirty = false;
       this.foot.textContent = 'Saved';
       g.checkJobs();g.save();

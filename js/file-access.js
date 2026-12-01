@@ -14,6 +14,12 @@ export function explorerError(g,s){
   return null;
 }
 export function sessionCanModify(g,s){return sessionLive(g,s)&&s.kind==='shell';}
+export function localFileSession(g){
+  return {net:g.homeNet,m:g.homeNet.machines[1],user:g.p.user,kind:'shell',cwd:'/home/'+g.p.user,local:true};
+}
+function transferAvailable(g,s){
+  return sessionLive(g,s)&&!s.local&&(s.net.player||!g.livingOnline||g.livingOnline());
+}
 export function readSessionNode(g,s,path){
   if(!sessionLive(g,s)||!['shell','file'].includes(s.kind))return null;
   let n=s.m.fs;
@@ -93,19 +99,47 @@ export function copySessionNode(g,s,source,destination,move=false,expected=null,
   g.auditEvent?.(s,'mutation',destination);return {ok:true};
 }
 export async function downloadSessionFile(g,s,path,progress){
-  if(!sessionLive(g,s)||s.local)return {err:'A live remote session is required.'};
+  if(!transferAvailable(g,s))return {err:'A live connected remote session is required.'};
   const n=readSessionNode(g,s,path);
   if(!n||n.t!=='f')return {err:'File unavailable or permission denied.'};
-  if(!await progress('transferring',1+n.c.length/400,'net'))return {err:'Transfer cancelled.'};
-  if(readSessionNode(g,s,path)!==n)return {err:'Connection or file changed during transfer.'};
-  const hm=g.homeNet.machines[1],dl='/home/'+g.p.user+'/Downloads',base=parentOf(path)[1];
-  if(!getNode(hm.fs,dl))mkdirp(hm.fs,dl,g.p.user,false,g.clock?.min);
-  const folder=getNode(hm.fs,dl);
-  if(folder?.t!=='d'||!canWrite(folder,g.p.user))return {err:'Downloads folder unavailable.'};
+  const content=n.c,exec=!!n.x,modified=n.modified;
+  if(!await progress('transferring',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
+  if(!transferAvailable(g,s)||readSessionNode(g,s,path)!==n||n.c!==content||!!n.x!==exec||n.modified!==modified)return {err:'Connection or file changed during transfer.'};
+  const local=localFileSession(g),hm=local.m,dl=local.cwd+'/Downloads',base=parentOf(path)[1];
+  if(!validName(base))return {err:'Invalid file name.'};
+  if(!readSessionNode(g,local,dl)){
+    const r=createSessionNode(g,local,dl,'d');if(!r.ok)return {err:'Downloads folder unavailable.'};
+  }
+  const folder=readSessionNode(g,local,dl);
+  if(folder?.t!=='d'||!canModifyNode(g,local,dl))return {err:'Downloads folder unavailable.'};
   let name=base,i=1;
   while(getNode(hm.fs,dl+'/'+name))name=base+'.'+i++;
-  put(hm.fs,dl+'/'+name,file(n.c,g.p.user,false,!!n.x),g.clock?.min);
+  put(hm.fs,dl+'/'+name,file(content,g.p.user,false,exec),g.clock?.min);
   g.auditEvent?.(s,'transfer',path);
   g.trafficDownload?.(s,n);
   return {ok:true,message:'Saved to ~/Downloads/'+name};
+}
+
+// Single existing virtual file, writable existing directory, no replacement.
+export async function uploadSessionFile(g,s,source,folder,progress){
+  if(!transferAvailable(g,s)||!sessionCanModify(g,s))return deny();
+  const local=localFileSession(g),n=readSessionNode(g,local,source);
+  if(!n||n.t!=='f')return {err:'Local virtual file unavailable.'};
+  const name=parentOf(source)[1];
+  if(!validName(name))return {err:'Invalid file name.'};
+  const target=readSessionNode(g,s,folder);
+  if(target?.t!=='d'||!canModifyNode(g,s,folder))return deny();
+  if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
+  const content=n.c,exec=!!n.x,modified=n.modified;
+  if(!await progress('uploading',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
+  if(!transferAvailable(g,s)||!sessionCanModify(g,s)||readSessionNode(g,local,source)!==n||
+     n.c!==content||!!n.x!==exec||n.modified!==modified||
+     readSessionNode(g,s,folder)!==target||!canModifyNode(g,s,folder))return {err:'Connection, file or destination changed during transfer.'};
+  if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
+  const path=(folder==='/'?'':folder)+'/'+name;
+  target.c[name]=stampTree(file(content,s.user,false,exec),g.clock?.min);
+  markModified(target,g.clock?.min);
+  g.auditEvent?.(s,'mutation',path);
+  g.trafficUpload?.(s,target.c[name]);
+  return {ok:true,message:'Uploaded to '+path};
 }
