@@ -7,6 +7,7 @@ import * as D from './data.js';
 import { MapView, buildWorldGraph } from './map.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
+import { DEFENSE } from './defense.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
@@ -21,6 +22,7 @@ export const GLYPHS = {
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
+  defense: svg('<path d="M16 3l11 5v8c0 6-5 10-11 13-6-3-11-7-11-13V8z"/><path d="M10 16l4 4 8-9"/>', '#7ee787'),
   wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
 
@@ -501,7 +503,68 @@ export function makeApps(os) {
     },
   };
 
-  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet];
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rival attacks are disabled in this build. Use the security exercise to practice.'));
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Records security exercise notifications; live rival monitoring follows in the next release.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · future compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan;
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:'Stopped'));
+            sr.append(btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost'));
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this simulated service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own simulated filesystems. Compute workloads are planned for a later milestone.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+    }
+  };
+
+  const all = [browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

@@ -155,6 +155,9 @@ function status() {
   const ni = document.querySelector('.icon[data-app="news"]');
   if (ni) ni.dataset.badge = un || '';
   wm.setBadge('news', un || '');
+  const ud=g.defenseUnread(),di=document.querySelector('.icon[data-app="defense"]');
+  if(di)di.dataset.badge=ud||'';
+  wm.setBadge('defense',ud||'');
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;

@@ -18,6 +18,7 @@ import { npcMethods } from './npc.js';
 import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
 import { undergroundMethods } from './underground.js';
+import { defenseMethods } from './defense.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -51,6 +52,7 @@ export class Game {
     this.initCrypto();   // NullCoin market, wallets and the exchange
     this.consolidateBanks(); // migrate excess banks in older saves
     this.initUnderground(); // migrate existing profiles without resetting them
+    this.initDefense(); // free local defensive tools, no hostile player targeting
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -208,7 +210,7 @@ export class Game {
       this.s.reviews.splice(this.s.reviews.indexOf(r), 1);
       const net = this.world.nets[r.ip];
       const m = net && net.machines.find(x => x.lan === r.lan);
-      if (!net || !m) continue;
+      if (!net || !m || net.player) continue;
       const logN = getNode(m.fs, '/var/system.log');
       // Not every admin reads every log. Better-run networks always do.
       const careful = Math.random() < 0.35 + 0.13 * net.sec;
@@ -238,6 +240,7 @@ export class Game {
     if (dayNow > this.s.econ.day) {
       this.economicStep(Math.min(3, dayNow - this.s.econ.day)); // cap catch-up after a pause
       this.s.econ.day = dayNow;
+      this.defenseStep();
     }
     const pIdx = C.paperIndex(c.min);
     if (pIdx > this.s.econ.paperIdx) {
@@ -294,6 +297,6 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods);
+Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods);
 
 export { parentOf };

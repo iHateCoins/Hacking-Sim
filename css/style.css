@@ -445,3 +445,12 @@ textarea.note[readonly] { color: var(--ink); }
   #clock { padding:0 5px; }
   .win.active { box-shadow:none; }
 }
+
+
+/* Personal network controls */
+.defense-summary { border-color:#4a6a52; }
+.defense-setting,.defense-service,.defense-event { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+.defense-setting-text { flex:1; display:flex; flex-direction:column; gap:3px; min-width:140px; }
+.defense-service > .desc,.defense-event > .desc { flex:1; min-width:100px; }
+.defense-service > .mono { min-width:75px; }
+.defense-app .btn { white-space:normal; }
