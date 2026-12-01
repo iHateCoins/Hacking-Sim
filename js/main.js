@@ -265,19 +265,22 @@ async function renderLogin() {
     sign.addEventListener('click', async () => {
       loginError();
       if(mode!=='login')return;
-      sign.disabled=true;
+      mode='loading';sign.disabled=true;
       const game = await Game.load(slot.key);
-      sign.disabled=!slot.valid;
-      if(mode!=='login')return;
+      sign.disabled=!slot.valid;mode='login';
       if (!game) return loginError('This profile could not be loaded. Its saved data has not been deleted.');
       enterDesktop(game, false);
     });
     const del = document.createElement('button'); del.className = 'profile-delete'; del.textContent = 'Delete';
     del.setAttribute('aria-label', 'Delete profile ' + slot.user);
     del.addEventListener('click', async () => {
+      if(mode!=='login')return;
       if (!confirm('Permanently delete the saved world for ' + slot.user + '?')) return;
-      if (!await Game.wipe(slot.key)) return loginError('Could not delete this profile.');
-      loginError(); renderLogin();
+      mode='deleting';sign.disabled=true;del.disabled=true;
+      const ok=await Game.wipe(slot.key);
+      mode='login';
+      if(!ok){sign.disabled=!slot.valid;del.disabled=false;return loginError('Could not delete this profile.');}
+      loginError(); await renderLogin();
     });
     row.append(sign, del); list.append(row);
   }
