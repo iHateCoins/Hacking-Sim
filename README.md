@@ -397,3 +397,7 @@ NPC application selection is weighted by occupation and personal goals: accounta
 ### M18.14C–D — Scheduled financial utilities
 
 Residential Personal Budget reports use the resident's own checking, savings and outstanding debt. Accounting workstations can run Business Summary, using the employer's operating balance, employee count and retained seven-day ledger totals. Both calculate summaries through the visual interpreter, generate private files, and have deterministic daily scheduled slots visible in resource snapshots. Power, memory, owner and role gates apply. Reports are read-only and do not perform transactions. Missed scheduled slots are not replayed; report contents reflect the actual ledger snapshot time.
+
+### M18.14E–F — Resident software development and adoption
+
+Technical residents using Developer Studio can author Task Board, a checklist application with actual `.gvs` source and `.gex` executable. Release timing is seeded and staggered. Direct contacts may install an independent copy on their home computer during a later Mail or Personal Planner session. Installed Task Board participates in ordinary app selection and resource accounting, and generates private goal-aware checklists. Modified packages are never executed or adopted; edited reports are preserved. Sharing is modeled as voluntary contact-based adoption, not a marketplace or automatic execution of arbitrary uploaded software.
