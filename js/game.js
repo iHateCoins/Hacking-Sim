@@ -98,7 +98,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby fictional access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }

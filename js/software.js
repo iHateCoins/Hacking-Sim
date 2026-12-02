@@ -7,7 +7,7 @@ export const NPC_PACKAGES={
  'Service Console':{cost:[.5,.08,0],purpose:'Service administration'},
  'Files':{cost:[.15,.04,0],purpose:'File navigation',interactive:true},
  'Notepad':{cost:[.12,.02,0],purpose:'Text notes',interactive:true},
- 'Browser':{cost:[.65,.12,0],purpose:'Fictional web browsing',interactive:true},
+ 'Browser':{cost:[.65,.12,0],purpose:'Web browsing',interactive:true},
  'Mail':{cost:[.25,.04,0],purpose:'Correspondence',interactive:true,work:true},
  'Office Suite':{cost:[.75,.10,0],purpose:'Work documents',interactive:true,work:true},
  'Ledger Desk':{cost:[.45,.10,0],purpose:'Accounting documents',interactive:true,work:true},
@@ -17,13 +17,13 @@ export const NPC_PACKAGES={
 };
 const builtin=[
  ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
- ['browser','Browser','Fictional websites'],['mail','Mail','Operator inbox'],['resources','Resource Monitor','Resource allocation'],
+ ['browser','Browser','Web access'],['mail','Mail','Operator inbox'],['resources','Resource Monitor','Resource allocation'],
  ['developer','Developer Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
  ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
  ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
  ['compute','Compute Manager','Simulated workloads'],['jobs','Contracts','Assignments'],['news','News','City news'],
- ['shop','Shop','Software purchases'],['exploits','Exploit DB','Fictional reference'],['map','Network Map','City network map'],
- ['wallet','Wallet','Fictional currency accounts'],['justice','Case Desk','Case status']
+ ['shop','Shop','Software purchases'],['exploits','Exploit DB','Library references'],['map','Network Map','City network map'],
+ ['wallet','Wallet','Currency accounts'],['justice','Case Desk','Case status']
 ];
 export function installedNpcPackages(net,m){
  const names=new Set(m.environment?.packages||[]);

@@ -114,7 +114,7 @@ export function makeExplorer(os,id='files',session=null){
       const applyFilter=()=>{this.filter=filter.value;this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
       this.bar.append(filter,btn('Refresh',()=>this.refresh()));
       if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
-        const folder=this.path,source=window.prompt('Existing virtual file on your own computer (not a real device file)','~/Downloads/');if(!source)return;
+        const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
         const local=localFileSession(g),r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder);this.refresh();this.foot.textContent=r.err||r.message;
       }));
       this.list.textContent='';
@@ -462,7 +462,7 @@ export function makeApps(os) {
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
       if(l.housing==='street'){
-        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and establish a fictional link.'));
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
         for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
         this.list.append(districts);
       }
@@ -561,7 +561,7 @@ export function makeApps(os) {
       catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
       if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
       const landed = pg.url || web.hostOf(url) || url;
-      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Simulated web',direction:'in',kind:'Page loaded'});
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
       this.content.innerHTML = pg.body;
       this.content.scrollTop = 0;
@@ -733,14 +733,14 @@ export function makeApps(os) {
             const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
             const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
             const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
-            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this simulated service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
             c.append(sr);
           }
           if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
         }
         this.list.append(c);
       }
-      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own simulated filesystems. Open Compute Manager to assign workloads.'));
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
       for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
         const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
       }
@@ -835,7 +835,7 @@ export function makeApps(os) {
       summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
       if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
       if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new NullX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
-      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: existing simulated administrator reviews have a modest increased chance of detection.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
       this.list.append(summary);
       const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
       if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));

@@ -97,7 +97,7 @@ export const livingMethods={
   livingConnect(id){
     const l=this.s.living;
     if(!this.linkTarget(id))return {err:'That simulated access point is unavailable.'};
-    if(!this.linkKnown(id))return {err:'Resolve its fictional link pass using LinkLab first.'};
+    if(!this.linkKnown(id))return {err:'Resolve its link pass using LinkLab first.'};
     if(!borrowedAddress(this.world.nets[id]))return {err:'No simulated LAN address available.'};
     if(l.wifi===id&&l.link==='borrowed')return {ok:true,message:'Already connected to this simulated LAN.'};
     if(l.link!=='offline')this.livingDisconnect();
@@ -139,7 +139,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('GreyOS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby fictional network.');}
+    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('GreyOS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     if(l.paidUntil!=null&&now>=l.paidUntil){
       const h=HOUSING[l.housing];
       if(this.p.money>=h.rent&&this.spend(h.rent,'Monthly rent: '+h.name)){l.paidUntil=now+BILL;l.graceUntil=null;l.revision++;}

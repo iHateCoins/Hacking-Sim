@@ -53,7 +53,7 @@ export const justiceMethods={
     if(this.s.busted||j.phase==='review'||j.phase==='restricted')return;
     if(points>=JUSTICE.reviewPoints||(points>=JUSTICE.inquiryPoints&&this.p.heat>=10)){
       j.phase='review';j.due=now+JUSTICE.reviewDays*DAY;
-      this.justiceNotice('Formal case review','Documented incidents have triggered a fictional case review. Third-party bank transfers and new NullX purchases are temporarily restricted. A decision is due in one game day. Local work, defensive assignments and existing assets remain available.');
+      this.justiceNotice('Formal case review','Documented incidents have triggered a formal case review. Third-party bank transfers and new NullX purchases are temporarily restricted. A decision is due in one day. Local work, defensive assignments and existing assets remain available.');
     }else if(points>=JUSTICE.inquiryPoints&&j.phase==='clear'){
       j.phase='inquiry';j.due=now+JUSTICE.inquiryDays*DAY;
       this.justiceNotice('Inquiry opened','Several recorded incidents are under review. No financial restriction is in effect. A preliminary decision is due in two game days.');

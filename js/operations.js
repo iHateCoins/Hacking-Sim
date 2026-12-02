@@ -94,7 +94,7 @@ export const operationMethods={
   },
   operationBrief(j){
     const prefix=j.type==='audit'?'Authorized review commissioned by the network owner. ':'Client requests two corroborating records. ';
-    if(j.stage===0)return prefix+'Inspect '+j.where+' in the fictional terminal. Report the observed version of public service '+j.port+' using the contract answer field. '+(j.type==='audit'?'No intrusion is required or authorized.':'Further instructions follow after the survey.');
+    if(j.stage===0)return prefix+'Inspect '+j.where+' in Terminal. Report the observed version of public service '+j.port+' using the contract answer field. '+(j.type==='audit'?'No intrusion is required or authorized.':'Further instructions follow after the survey.');
     if(j.type==='audit')return 'Finding verified. Apply the authorized update to public service '+j.port+' using Complete remediation. No remote login is needed.';
     return 'Retrieve '+(j.stage===1?j.path:j.secondPath)+' from '+j.host+' ('+j.lan+') on '+j.where+' into your workstation home folder. '+(j.stage===1?'The second record will be revealed after verification.':'Both records are required for payment.');
   },

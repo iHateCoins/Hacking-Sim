@@ -81,7 +81,7 @@ export const undergroundMethods = {
     }
     if(!m.invitation&&this.s.jobs.done>=6&&this.s.rig?.active==='desktop'&&this.livingWired()&&(this.s.compute?.totals?.discoveries||0)>=1){
       m.invitation=true;
-      this.mentorMail('A signal worth following','You have the equipment and experience for a different sort of problem. There is a sealed communications exercise at '+UNDERGROUND.host+'/signal. Compare the fictional relay receipts, then verify the identity seal. No contract, no payment, no obligation.');
+      this.mentorMail('A signal worth following','You have the equipment and experience for a different sort of problem. There is a sealed communications exercise at '+UNDERGROUND.host+'/signal. Compare the relay receipts, then verify the identity seal. No contract, no payment, no obligation.');
     }
   },
   mentorAccess(){

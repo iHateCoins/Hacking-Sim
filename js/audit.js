@@ -35,7 +35,7 @@ export const auditMethods={
     }
     const tag='[incident '+review.auditId+']';
     const desc={connection:'Unusual session',transfer:'File transfer',mutation:'Filesystem change',failed:'Unusual access attempt'}[kind]||'Unusual activity';
-    this.log(m,tag+' '+desc+' · account '+s.user+' · simulated source '+this.p.ip);
+    this.log(m,tag+' '+desc+' · account '+s.user+' · source '+this.p.ip);
     // Advanced monitors retain a simulated incident independent of the text file.
     if(sec>=4){
       review.retained=true;
@@ -63,7 +63,7 @@ export const auditMethods={
       const evidence=r.auditId?!!r.retained||content.includes('[incident '+r.auditId+']'):content.split('\n').some(line=>line.includes(this.p.ip)&&(/connection from |file transfer: |failed login/.test(line)));
       const chance=Math.min(1,(POLICY[net.sec]||POLICY[1]).chance+this.justiceScrutiny());
       if(evidence&&Math.random()<chance){
-        this.addHeat(1,'The administrator of '+net.name+' discovered evidence of a simulated intrusion.',{kind:'log',target:net.ip,label:net.name});
+        this.addHeat(1,'The administrator of '+net.name+' discovered evidence of an intrusion.',{kind:'log',target:net.ip,label:net.name});
         this.recordEvent('incident',2,'Break-in reported at '+net.name+' after a security review of '+m.host+'.',true);
         this.scheduleAdmin(net,m);
       }

@@ -92,7 +92,7 @@ export const COMMANDS = {
 
   linklab: {
     group:'system',usage:'linklab [list | survey <number> | status | resolve [auto|legacy|standard] | connect <number> | cancel]',file:true,
-    help:'Offline GreyOS utility for fictional signal surveys and saved network passes.',
+    help:'Offline GreyOS utility for signal surveys and saved network passes.',
     run(ctx,[action,arg]){
       const g=ctx.g,aps=g.livingAccessPoints(),lab=g.linkStatus(),ap=aps[Number(arg)-1];
       if(!action||action==='list'){
@@ -112,10 +112,10 @@ export const COMMANDS = {
   },
   tutorial: {
     group:'system',usage:'tutorial [contract number]',file:true,
-    help:'Contextual help for the current fictional assignment and session.',
+    help:'Contextual help for the current assignment and session.',
     run(ctx,[id]){
       const {g,sh}=ctx;
-      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar, select a nearby low-security fictional Wi-Fi network, and run its LinkLab survey. Run the recommended analyzer, wait for the link pass, then connect. Alternatively, type linklab. Read the anonymous invitation in Mail after connecting.','accent');return;}
+      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar, select a nearby low-security Wi-Fi network, and run its LinkLab survey. Run the recommended analyzer, wait for the link pass, then connect. Alternatively, type linklab. Read the anonymous invitation in Mail after connecting.','accent');return;}
       if(!g.livingWorkReady()){ctx.out('Open the numeric address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
       g.prepareStarterBoard();
       const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
@@ -132,7 +132,7 @@ export const COMMANDS = {
       if(sh?.remote){
         const s=sh.sess;
         if(s.net.ip!==j.ip||s.m.lan!==j.lan)ctx.out('You are on a different machine from your objective ('+j.host+'). This session is not the destination. Use exit to return to your previous session; one terminal is enough.','warn');
-        else if(s.kind==='file')ctx.out(j.type==='creds'&&s.user!=='root'?'File-only access as this user is insufficient for the credential objective. Return to the previous session and reconsider the available game options.':'File access allows reading permitted files and downloading the requested virtual record, but cannot run remote programs.','warn');
+        else if(s.kind==='file')ctx.out(j.type==='creds'&&s.user!=='root'?'File-only access as this user is insufficient for the credential objective. Return to the previous session and reconsider the available game options.':'File access allows reading permitted files and downloading the requested record, but cannot run remote programs.','warn');
         else ctx.out('You are on the requested machine. Review the contract objective and your current permissions.','ok');
       }else ctx.out('Start from the local terminal. The network owner shown by the registry may be a different member of the target household; match the machine name and LAN address in the assignment.','dim');
       ctx.out('If a game vulnerability fails its requirements, it is not necessarily a usable route. File access and shell access are different. Use the contract details and in-game help to choose another approach.','dim');
@@ -140,7 +140,7 @@ export const COMMANDS = {
     },
   },
 
-  explorer: {group:'files',usage:'explorer',file:true,help:'Open a File Explorer pinned to this virtual session.',run(ctx){const err=explorerError(ctx.g,ctx.sh.sess);if(err)return ctx.out(err,'err');if(!ctx.openExplorer)return ctx.out('File Explorer requires the desktop interface.','err');ctx.openExplorer(ctx.sh.sess);}},
+  explorer: {group:'files',usage:'explorer',file:true,help:'Open a File Explorer pinned to this session.',run(ctx){const err=explorerError(ctx.g,ctx.sh.sess);if(err)return ctx.out(err,'err');if(!ctx.openExplorer)return ctx.out('File Explorer requires the desktop interface.','err');ctx.openExplorer(ctx.sh.sess);}},
 
   clear: { group: 'system', usage: 'clear', file: true, help: 'Clears the screen.', run(ctx) { ctx.clear(); } },
 
@@ -219,7 +219,7 @@ export const COMMANDS = {
     }
   },
   software: {
-    group:'system',usage:'software [open]',help:'Lists installed packages on the current fictional machine. Open Software Center locally.',
+    group:'system',usage:'software [open]',help:'Lists installed packages on the current machine. Open Software Center locally.',
     run(ctx,[arg]){
       const {g,sh}=ctx,s=sh.sess;
       if(!needShell(ctx)||!sessionLive(g,s))return;
@@ -240,7 +240,7 @@ export const COMMANDS = {
   },
 
   processes: {
-    group:'system',usage:'processes',help:'Read-only process overview for the current simulated NPC computer.',
+    group:'system',usage:'processes',help:'Read-only process overview for the current computer.',
     run(ctx){
       const {g,sh}=ctx,s=sh.sess;
       if(!needShell(ctx))return;
@@ -537,7 +537,7 @@ export const COMMANDS = {
       if (failed.length) {
         ctx.out('Exploit failed: target conditions not met.', 'err');
         if (g.hasItem('scanpro')) failed.forEach(q => ctx.out('  ' + W.reqText(q), 'dim'));
-        else ctx.out('  This fictional route is unavailable under the current conditions. Try a different discovered option; ScanPro can explain requirements. For contract help, type "tutorial".', 'dim');
+        else ctx.out('  This route is unavailable under the current conditions. Try a different discovered option; ScanPro can explain requirements. For contract help, type "tutorial".', 'dim');
         return;
       }
       const user = W.landUser(t.m, v.level);
@@ -586,7 +586,7 @@ export const COMMANDS = {
   },
 
   upload: {
-    group:'net',usage:'upload <local-file> [remote-folder]',help:'Copies an existing virtual file from your primary computer into a permitted remote folder.',
+    group:'net',usage:'upload <local-file> [remote-folder]',help:'Copies an existing file from your primary computer into a permitted remote folder.',
     async run(ctx,[source,folder]){
       if(!source)return ctx.out('usage: upload <local-file> [remote-folder]','err');
       const g=ctx.g,home='/home/'+g.p.user;

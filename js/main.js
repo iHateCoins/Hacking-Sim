@@ -436,7 +436,7 @@ function refreshNetworkTray(){
       const panel=netEl('div','net-connect linklab'),action=(label,fn)=>{const b=netEl('button','btn',label);b.onclick=()=>networkAction(fn);panel.append(b);return b;};
       panel.append(netEl('strong','','LinkLab · offline utility'));
       if(g.linkKnown(a.id)){
-        panel.append(netEl('small','ok','Saved fictional link pass · ready to connect'));
+        panel.append(netEl('small','ok','Saved link pass · ready to connect'));
         action('Connect',()=>g.livingConnect(a.id));
       }else if(lab?.id===a.id){
         if(lab.stage==='ready'){

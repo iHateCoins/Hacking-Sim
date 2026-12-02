@@ -36,7 +36,7 @@ export const defenseMethods = {
     }
     this.syncHomeFirewall();
     this.defenseLog('info','Network Security installed. Unsolicited inbound traffic is blocked by default.');
-    this.mail('GreyOS Security','Your personal network','Open Network & Security from the desktop. Your firewall and monitoring are enabled. You can audit, patch, rotate fictional credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
+    this.mail('GreyOS Security','Your personal network','Open Network & Security from the desktop. Your firewall and monitoring are enabled. You can audit, patch, rotate credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
   },
   defenseLog(level,message){
     const d=this.s.defense;
@@ -164,7 +164,7 @@ export const defenseMethods = {
     // A harmless local exercise, not a live rival attack or a random loss.
     if(a.safe){this.defenseLog(d.monitor?'notice':'info','Security exercise: inbound probe blocked.');return {ok:true,message:'Blocked — no externally reachable services.'};}
     const weak=a.exposed.some(x=>x.weak||x.vulns>0);
-    const msg=weak?'Exercise: exposed service has a simulated weakness. Close the public rule or harden the device.':'Exercise: public service reachable; no known weakness found.';
+    const msg=weak?'Exercise: exposed service has a weakness. Close the public rule or harden the device.':'Exercise: public service reachable; no known weakness found.';
     this.defenseLog(d.monitor?'notice':'info',msg);
     return {ok:true,message:msg};
   },
@@ -224,7 +224,7 @@ export const defenseMethods = {
     const d=this.s.defense,weak=r.pick(this.defenseWeaknesses(h));
     d.operation={id:d.seq++,actor:h.id,day,stage:'recon',remaining:DEFENSE.reconSeconds,detected:!!d.monitor,...weak};
     d.stats.attempts++;
-    if(d.monitor)this.trafficRecord?.({lan:weak.lan,app:'Network Security',peer:'Unknown simulated peer',direction:'in',kind:'Observed inbound activity'});
+    if(d.monitor)this.trafficRecord?.({lan:weak.lan,app:'Network Security',peer:'Unknown peer',direction:'in',kind:'Observed inbound activity'});
     d.nextTargetDay=day+r.int(...UNDERGROUND.playerCooldown);
     h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
     if(d.monitor)this.defenseAlert('notice','Unusual inbound activity at '+this.homeDevice(weak.lan).host+'. Open Network & Security to investigate.');
@@ -260,7 +260,7 @@ export const defenseMethods = {
   defenseRecheck(){
     const d=this.s.defense,op=d?.operation;if(!op)return;
     if(!this.defenseStillWeak(op)){this.defenseFinish('blocked','The original weakness is no longer reachable.');return;}
-    if(d.monitor&&!op.detected){op.detected=true;this.trafficRecord?.({lan:op.lan,app:'Network Security',peer:'Unknown simulated peer',direction:'in',kind:'Observed inbound activity'});this.defenseAlert('notice','Monitoring detected suspicious inbound activity.');}
+    if(d.monitor&&!op.detected){op.detected=true;this.trafficRecord?.({lan:op.lan,app:'Network Security',peer:'Unknown peer',direction:'in',kind:'Observed inbound activity'});this.defenseAlert('notice','Monitoring detected suspicious inbound activity.');}
     if(d.monitor&&d.autoContain&&op.detected){
       // Isolate only the affected service; leave other forwards and local
       // sessions working. Stop the service if firewall is disabled as well.

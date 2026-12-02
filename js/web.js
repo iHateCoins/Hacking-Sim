@@ -63,7 +63,7 @@ function orgForHost(game, host) {
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   req.sessions = sessions;
-  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish a fictional internet connection.</p>'),{bookmarkable:false});
+  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false});
   if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
@@ -514,7 +514,7 @@ registerSite({
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
     if(req.path==='/signal'){
       const m=u.mentor;
-      body+='<h2>Sealed communications exercise</h2><p class="wdim">Fictional Relay records only. Private, optional, independent of your contracts.</p>';
+      body+='<h2>Sealed communications exercise</h2><p class="wdim">Relay records only. Private, optional, independent of your contracts.</p>';
       if(!m?.invitation)body+='<p class="wdim">No sealed signal available.</p>';
       else if(m.revealed){
         const h=game.mentorActor(),person=game.world.sim.people[h?.personId];

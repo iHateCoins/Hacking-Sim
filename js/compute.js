@@ -118,7 +118,7 @@ export const computeMethods={
       }
       if(!choices.length){c.research=COMPUTE.researchGoal;return;}
       const x=r.pick(choices);this.remember(x.lib,x.ver,x.records);c.research-=COMPUTE.researchGoal;c.totals.discoveries++;
-      this.computeLog('research','Fictional library reference added to Exploit DB: '+x.lib+' '+x.ver+'.','ok');
+      this.computeLog('research','Library reference added to Exploit DB: '+x.lib+' '+x.ver+'.','ok');
     }
   },
   computeFinish(lan,at){
@@ -136,7 +136,7 @@ export const computeMethods={
       const nits=this._nits(COMPUTE.miningPerUnit*run.capacity*run.efficiency/run.difficulty*(.8+r.next()*.4));
       const w=this.wallet(this.s.crypto.player.exWallet);
       if(w?.owner.type==='player'&&Number.isSafeInteger(w.balance+nits)){
-        this._credit(w,nits,'Simulated NullCoin mining','Regional mining pool','legitimate');
+        this._credit(w,nits,'NullCoin mining','Regional mining pool','legitimate');
         this.s.crypto.extPool-=nits;c.totals.nits+=nits;
         this.computeLog(lan,'Mining payout: '+this.fmtNul(nits)+' NUL.','ok');
       }

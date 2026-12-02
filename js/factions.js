@@ -4,7 +4,7 @@ import * as D from './data.js';
 import { DAY } from './clock.js';
 
 export const FACTIONS={
-  cipher:{name:'Cipher Guild',focus:'Research & knowledge exchange',description:'Values original fictional library research and reliable technical information.'},
+  cipher:{name:'Cipher Guild',focus:'Research & knowledge exchange',description:'Values original library research and reliable technical information.'},
   switchboard:{name:'Switchboard',focus:'Contracts & introductions',description:'Values delivered commissions and reliability.'},
   wardens:{name:'Wardens',focus:'Personal network defense',description:'Values hardened infrastructure and responsible incident handling.'}
 };
@@ -57,7 +57,7 @@ export const factionMethods={
   factionShare(key){
     if(this.s.busted||!this.s.underground.player.joined)return {err:'Join Relay first.'};
     if(!this.factionShareable().includes(key))return {err:'Reference is unknown or already shared.'};
-    this.s.factions.shared.push(key);this.factionChange('cipher',3,'Shared a verified fictional library reference.');
+    this.s.factions.shared.push(key);this.factionChange('cipher',3,'Shared a verified library reference.');
     return {ok:true,message:'Reference contributed to Cipher Guild.'};
   },
   factionRequestReference(){
