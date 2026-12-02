@@ -22,5 +22,13 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  installed:spec('List installed software',[['First item',1]],'Read installed packages and licenses on the primary computer.','items (name, kind, active), total, next'),
  computeStatus:spec('Read owned compute status',[['Owned device address','']],'Read the owned device’s workload and condition. No workload changes.','active, mode, capacity, condition, cycles, repeat'),
  securityStatus:spec('Read own protection status',[],'Read the player’s Network & Security settings and unread alert count.','firewall, monitor, autoPatch, isolated, autoContain, unread'),
+ networkReports:spec('List observed network reports',[['First item',1]],'Read previously recorded manual terminal observations. Does not contact a network.','items (id, kind, subject, minute, total, captured), total, next'),
+ networkReportRows:spec('Read observed report entries',[['Report ID',1],['First item',1]],'Read the saved entries of a manual inspection. Observations can be stale.','items, total, next, reportedTotal, kind, subject, minute'),
+ sessionList:spec('List live terminal sessions',[['First item',1]],'Read the top remote session of each existing terminal. Handles are valid only within this run.','items (handle, host, user, kind, folder, owned), total, next'),
+ sessionInfo:spec('Read live session information',[['Session handle','']],'Check an existing session without creating a connection.','handle, host, user, kind, folder, owned'),
+ sessionFolder:spec('List readable session folder',[['Session handle',''],['Folder','.'],['First item',1]],'Read metadata for a folder through an existing session; no file contents or writes.','items (name, path, type), total, next, path'),
+ sessionStat:spec('Read session file properties',[['Session handle',''],['Path','.']],'Read permitted metadata through an existing session, without changing its working directory.','path, type, owner, public, size, created, modified'),
+ trafficSummary:spec('Read own traffic totals',[],'Requires installed NetScope. Read the same recorded totals and allocations as NetScope.','capacity, allocated, received, sent'),
+ trafficEvents:spec('List own traffic events',[['First item',1]],'Requires installed NetScope. Read recorded events on owned devices.','items (minute, device, app, peer, direction, bytes, kind), total, next'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
 });

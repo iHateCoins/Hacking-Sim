@@ -2,6 +2,7 @@
 import {normalize,parentOf} from './fs.js';
 import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
+import {observationView} from './program-observations.js';
 const ok=value=>({ok:true,value,error:null});
 const err=error=>({ok:false,value:null,error});
 const position=n=>Number.isSafeInteger(n)&&n>=1;
@@ -9,6 +10,11 @@ const safePath=p=>typeof p==='string'&&p.length>0&&p.length<=512&&!/[\x00-\x1f]/
 export function makeProgramSystem(g,{timed=false}={}){
  const s=localFileSession(g); // one fresh independent working folder per run
  const resolve=p=>normalize(p,s.cwd,'/home/'+s.user);
+ const handles=new Map(),issued=new WeakMap();let seq=0;
+ const live=remote=>!!remote&&!remote.local&&!remote.m.isRouter&&g.livingOnline()&&sessionLive(g,remote)&&g.devicePowered(remote.net,remote.m)&&[...g.shells].some(sh=>sh.sess===remote);
+ const handle=remote=>{if(!issued.has(remote)){const key='session-'+ ++seq;issued.set(remote,key);handles.set(key,remote);}return issued.get(remote);};
+ const describe=remote=>({handle:handle(remote),host:remote.m.host,user:remote.user,kind:remote.kind,folder:remote.cwd,owned:remote.net===g.homeNet});
+ const page=(all,first,size=24)=>{const offset=first-1,items=all.slice(offset,offset+size);return {items,total:all.length,next:offset+items.length<all.length?offset+items.length+1:null};};
  return Object.freeze({execute(id,args){
   if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
   if(!Object.hasOwn(SYSTEM_INSTRUCTIONS,id)||!Array.isArray(args)||args.length!==SYSTEM_INSTRUCTIONS[id].args.length)return err('Unknown system instruction or incorrect arguments.');
@@ -40,6 +46,35 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(!position(args[1]))return err('First item must be a positive integer.');
    const offset=args[1]-1,items=q.rows.slice(offset,offset+24).map(r=>({name:r.name,ram:r.ram,cpu:r.cpuPct,gpu:r.gpuPct,mbps:r.mbps}));
    return ok({items,total:q.rows.length,next:offset+items.length<q.rows.length?offset+items.length+1:null});
+  }
+  if(['networkReports','networkReportRows'].includes(id))return observationView(g,id,args);
+  if(id==='sessionList'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   for(const [key,remote] of handles)if(!live(remote)){handles.delete(key);issued.delete(remote);}
+   const active=[...g.shells].map(sh=>sh.sess).filter(live),selected=page(active,args[0]);
+   return ok({...selected,items:selected.items.map(describe)});
+  }
+  if(['sessionInfo','sessionFolder','sessionStat'].includes(id)){
+   const remote=typeof args[0]==='string'?handles.get(args[0]):null;
+   if(!live(remote))return err('Session unavailable. List live sessions again.');
+   if(id==='sessionInfo')return ok(describe(remote));
+   if(!safePath(args[1]))return err('Expected a virtual path.');
+   const path=normalize(args[1],remote.cwd,remote.user==='root'?'/root':'/home/'+remote.user);
+   if(path.length>512)return err('Resolved path too long.');
+   if(id==='sessionStat'){const meta=sessionMetadata(g,remote,path);return meta?ok({path,...meta}):err('Path unavailable or permission denied.');}
+   if(!position(args[2]))return err('First item must be a positive integer.');
+   const folder=readSessionNode(g,remote,path);if(folder?.t!=='d')return err('Folder unavailable or permission denied.');
+   const names=Object.keys(folder.c).sort().filter(k=>readSessionNode(g,remote,(path==='/'?'':path)+'/'+k));
+   const selected=page(names,args[2]);
+   const items=selected.items.map(name=>({name,path:(path==='/'?'':path)+'/'+name,type:folder.c[name].t==='d'?'folder':'file'}));
+   if(items.some(x=>x.path.length>512))return err('Folder contains a path too long to return.');
+   return ok({...selected,items,path});
+  }
+  if(['trafficSummary','trafficEvents'].includes(id)){
+   const q=g.trafficView();if(!q)return err('NetScope license required.');
+   if(id==='trafficSummary')return ok({capacity:q.capacity,allocated:q.allocated,received:q.received,sent:q.sent});
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(q.events.map(e=>({minute:e.minute,device:e.lan,app:e.app,peer:e.peer,direction:e.direction,bytes:e.bytes,kind:e.kind})),args[0],12));
   }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');

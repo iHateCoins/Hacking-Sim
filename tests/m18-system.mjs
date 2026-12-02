@@ -200,6 +200,37 @@ const cs=run('computeStatus','').value;check(cs.active===false&&cs.mode===null&&
 const security=run('securityStatus').value;check(security.firewall===g.s.defense.firewall&&security.unread===g.defenseUnread(),'own protection settings');
 const report=newProgram();report.body=[sys('devices',[],'devices'),{kind:'each',name:'device',list:{kind:'operation',op:'get',args:[field('devices','value'),literal('items')]},body:[{kind:'display',value:{kind:'operation',op:'get',args:[variable('device'),literal('host')]}}]}];
 check(runProgram(report,makeProgramSystem(g)).output.length===owned.length,'program processes real owned inventory');
+// Observation journal uses actual manual command output, not new programmatic probing.
+check(run('networkReports',1).value.total===0,'no fabricated network observations');
+check(run('sessionList',1).value.total===0&&!run('sessionInfo','session-1').ok,'no session until manually connected');
+check(!run('trafficSummary').ok,'NetScope license enforced');
+g.s.living.housing='legacy';g.s.living.link='wired';
+const obsCtx={g,sh:s,out:()=>{},progress:async()=>true};
+COMMANDS.arp.run(obsCtx,[]);
+await COMMANDS.nmap.run(obsCtx,[s.sess.m.lan]);
+const reports=run('networkReports',1).value;
+check(reports.total===2&&reports.items[0].kind==='services'&&reports.items[1].kind==='lan','manual terminal inspections recorded');
+const observed=run('networkReportRows',reports.items[1].id,1).value;
+check(observed.items.some(x=>x.address===s.sess.m.lan&&x.self),'actual attached LAN result available to program');
+check(!run('networkReportRows',99999,1).ok&&!run('networkReports',0).ok,'report IDs and paging checked');
+const oldReport=JSON.stringify(observed);
+const restoredObs=makeProgramSystem(new Game(JSON.parse(JSON.stringify(g.s))));
+check(JSON.stringify(restoredObs.execute('networkReportRows',[reports.items[1].id,1]).value)===oldReport,'observed data persists in v4 save');
+const testShell=g.makeShell('session-fixture'),remoteNet=g.homeNet,remoteMachine=s.sess.m;
+// Fixture uses an owned machine and an existing shell session. No credential automation.
+testShell.connect(remoteNet,remoteMachine,g.p.user,'file','fixture');
+const sessions=run('sessionList',1).value;
+check(sessions.total===1&&sessions.items[0].owned&&sessions.items[0].kind==='file','existing terminal session enumerated');
+const token=sessions.items[0].handle,folderBefore=testShell.sess.cwd;
+check(run('sessionInfo',token).value.host===remoteMachine.host,'session handle resolves live identity');
+check(run('sessionFolder',token,'~/Reports',1).value.items.some(x=>x.name==='summary.txt'),'session folder uses actual permitted metadata');
+check(run('sessionStat',token,'~/Reports/summary.txt').value.owner===g.p.user&&testShell.sess.cwd===folderBefore,'session stat does not change manual working directory');
+check(!run('sessionStat',token,'/etc/passwd').ok&&!run('sessionFolder',token,'/root',1).ok,'session read permissions enforced');
+check(!makeProgramSystem(g).execute('sessionInfo',[token]).ok,'handle not shared with another program');
+testShell.disconnect();check(!run('sessionInfo',token).ok&&!run('sessionFolder',token,'.',1).ok,'disconnect revokes session handle');
+testShell.connect(remoteNet,remoteMachine,g.p.user,'file','fixture');check(!run('sessionInfo',token).ok,'reconnection does not revive old identity');testShell.disconnectAll();g.dropShell(testShell);
+g.p.items.push('netscope');g.trafficRecord({lan:s.sess.m.lan,app:'Fixture',peer:'Test',direction:'in',bytes:12});
+check(run('trafficSummary').value.received===g.trafficView().received&&run('trafficEvents',1).value.items[0].bytes===12,'licensed traffic view shares authoritative records');
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');

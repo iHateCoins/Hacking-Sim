@@ -194,6 +194,12 @@ try{
  const exprType=expressionBlock.querySelector('[aria-label="Display value type"]');exprType.value='operation';exprType.dispatchEvent(new Event('change'));
  const opSelect=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);opSelect.value='slice';opSelect.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="First position (1-based) type"]')&&!!studioBody.querySelector('[aria-label="Count type"]'),'expanded expression editor uses descriptive operands');
+ const observationSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ observationSelector.value='networkReportRows';observationSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Report ID type"]'),'visual observation reader exposes report identifier');
+ const sessionSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ sessionSelector.value='sessionFolder';sessionSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Session handle type"]'),'visual session reader exposes run-local handle');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

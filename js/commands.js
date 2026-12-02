@@ -10,6 +10,7 @@ import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
 import {readExecutable,startExecutable,parseExecutableArgs} from './program-package.js';
+import {recordObservation} from './program-observations.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -393,6 +394,7 @@ export const COMMANDS = {
     group: 'net', usage: 'arp', help: 'Lists the machines on this LAN.',
     run(ctx) {
       const a=ctx.sh.networkView();if(!a)return ctx.out('No connected LAN.','warn');
+      recordObservation(ctx.g,'lan',a.publicIp,a.rows.map(m=>({address:m.lan,host:m.host,router:m.isRouter,self:m.self})));
       for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':''}`,'',[touch('Inspect','nmap '+m.lan,m.lan)]);
     },
   },
@@ -442,6 +444,7 @@ export const COMMANDS = {
           rows.push([port, s.name, s.ver, lan]);
         }
       }
+      recordObservation(g,'services',a,rows.map(r=>({address:r[3],service:r[1],version:r[2]})));
       if (!rows.length) ctx.out('All ports closed.', 'warn');
       else {
         ctx.out(`${pad('PORT', 6)}${pad('SERVICE', 8)}${pad('VER', 7)}LAN`, 'accent');
