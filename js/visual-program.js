@@ -10,7 +10,7 @@ export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
 export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='try'?{kind,body:[],error:'error',recover:[]}:kind==='raise'?{kind,value:literal('Operation failed')}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -47,6 +47,8 @@ export function validateProgram(p){
    if(exact(s,['kind','name','value'])&&s.kind==='set'&&nameOK(s.name)){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','value'])&&s.kind==='display'){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','minutes'])&&s.kind==='wait'){expr(s.minutes,d+2,at);return;}
+   if(exact(s,['kind','value'])&&s.kind==='raise'){expr(s.value,d+2,at);return;}
+   if(exact(s,['kind','body','error','recover'])&&s.kind==='try'&&nameOK(s.error)){body(s.body,d+2,at+'.try',loop,inFunction);body(s.recover,d+2,at+'.recover',loop,inFunction);return;}
    if(exact(s,['kind','branches','otherwise'])&&s.kind==='if'&&Array.isArray(s.branches)&&s.branches.length&&s.branches.length<=32){
     s.branches.forEach((b,i)=>{if(!exact(b,['when','body']))fail(at,'invalid branch');cond(b.when,d+2,at+'.condition '+(i+1));body(b.body,d+2,at+'.branch '+(i+1),loop,inFunction);});
     if(s.otherwise!==null)body(s.otherwise,d+2,at+'.else',loop,inFunction);return;
@@ -91,6 +93,15 @@ export function parseProgram(text){
  if(typeof text!=='string'||text.length>LIMITS.bytes)return {ok:false,error:'Project file too large or invalid.'};
  try{const program=JSON.parse(text),v=validateProgram(program);return v.ok?{ok:true,program}:v;}catch{return {ok:false,error:'Invalid project JSON.'};}
 }
+// Copy all functions as a validated snapshot, without running the source entry point.
+export function importFunctions(target,source){
+ const a=validateProgram(target),b=validateProgram(source);if(!a.ok)return a;if(!b.ok)return b;
+ if(!source.functions?.length)return {ok:false,error:'Source project contains no functions.'};
+ const names=new Set((target.functions||[]).map(x=>x.name));
+ const clash=source.functions.find(x=>names.has(x.name));if(clash)return {ok:false,error:'Function already exists: '+clash.name};
+ const functions=[...(target.functions||[]),...JSON.parse(JSON.stringify(source.functions))];
+ const v=validateProgram({...target,functions});return v.ok?{ok:true,functions,added:source.functions.length}:v;
+}
 export function serializeProgram(program){
  const v=validateProgram(program);return v.ok?{ok:true,text:JSON.stringify(program)}:v;
 }
@@ -110,6 +121,8 @@ export function validateLaunchInputs(program,provided={}){
 }
 // Static source locations match editor blocks even on repeated loop iterations.
 export const sourcePath=path=>path.replace(/\.iteration \d+/g,'.loop');
+// Only explicit language faults are recoverable. Host/cancellation/engine limit errors are not.
+class ProgramFault extends Error{}
 // Stable result envelope for future, explicitly registered simulation adapters.
 export const result=(value=null,error=null)=>({ok:error===null,value:error===null?value:null,error});
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
@@ -145,24 +158,24 @@ export function* programExecution(program,system=null,inputs={}){
   if(total>LIMITS.memory)throw Error('Program memory limit reached');frame[name]=x;
  }
  function index(x,k){
-  if(Array.isArray(x)){if(!Number.isInteger(k)||k<1||k>x.length)throw Error('List index out of range (first item is 1)');return k-1;}
-  if(!obj(x)||!keyOK(k))throw Error('Expected a list index or record key');return k;
+  if(Array.isArray(x)){if(!Number.isInteger(k)||k<1||k>x.length)throw new ProgramFault('List index out of range (first item is 1)');return k-1;}
+  if(!obj(x)||!keyOK(k))throw new ProgramFault('Expected a list index or record key');return k;
  }
  function operation(op,args){
   const [a,b,c]=args;
-  if(op==='length'){if(typeof a==='string'||Array.isArray(a))return a.length;if(obj(a))return Object.keys(a).length;throw Error('Count requires text, list or record');}
-  if(op==='concat'){if(typeof a!=='string'||typeof b!=='string')throw Error('Join text requires two text values');return a+b;}
-  if(op==='append'){if(!Array.isArray(a))throw Error('Append requires a list');return [...a,b];}
-  if(op==='get'){const k=index(a,b);if(!own(a,k))throw Error('Record field does not exist');return a[k];}
+  if(op==='length'){if(typeof a==='string'||Array.isArray(a))return a.length;if(obj(a))return Object.keys(a).length;throw new ProgramFault('Count requires text, list or record');}
+  if(op==='concat'){if(typeof a!=='string'||typeof b!=='string')throw new ProgramFault('Join text requires two text values');return a+b;}
+  if(op==='append'){if(!Array.isArray(a))throw new ProgramFault('Append requires a list');return [...a,b];}
+  if(op==='get'){const k=index(a,b);if(!own(a,k))throw new ProgramFault('Record field does not exist');return a[k];}
   if(op==='with'){const k=index(a,b);if(Array.isArray(a)){const copy=[...a];copy[k]=c;return copy;}return {...a,[k]:c};}
-  if(typeof a!=='number'||typeof b!=='number')throw Error('Arithmetic requires two numbers');
-  if((op==='div'||op==='mod')&&b===0)throw Error('Division by zero');
+  if(typeof a!=='number'||typeof b!=='number')throw new ProgramFault('Arithmetic requires two numbers');
+  if((op==='div'||op==='mod')&&b===0)throw new ProgramFault('Division by zero');
   return op==='add'?a+b:op==='sub'?a-b:op==='mul'?a*b:op==='div'?a/b:a%b;
  }
  function value(e,frame){
   step();
   if(e.kind==='literal')return e.value;
-  if(e.kind==='variable'){if(!own(frame,e.name))throw Error('Variable "'+e.name+'" has not been set');return frame[e.name];}
+  if(e.kind==='variable'){if(!own(frame,e.name))throw new ProgramFault('Variable "'+e.name+'" has not been set');return frame[e.name];}
   if(e.kind==='list')return bounded(e.items.map(x=>value(x,frame)));
   if(e.kind==='record')return bounded(Object.fromEntries(e.fields.map(x=>[x.key,value(x.value,frame)])));
   return bounded(operation(e.op,e.args.map(x=>value(x,frame))));
@@ -179,12 +192,12 @@ export function* programExecution(program,system=null,inputs={}){
   const l=value(c.left,frame),r=value(c.right,frame);
   if(c.op==='eq')return equal(l,r);
   if(c.op==='ne')return !equal(l,r);
-  if(c.op==='has'){if(Array.isArray(l))return l.some(x=>equal(x,r));if(obj(l)&&keyOK(r))return own(l,r);throw Error('Has requires a list or a record and key');}
+  if(c.op==='has'){if(Array.isArray(l))return l.some(x=>equal(x,r));if(obj(l)&&keyOK(r))return own(l,r);throw new ProgramFault('Has requires a list or a record and key');}
   if(['contains','starts','ends'].includes(c.op)){
-   if(typeof l!=='string'||typeof r!=='string')throw Error('Text comparison requires two text values');
+   if(typeof l!=='string'||typeof r!=='string')throw new ProgramFault('Text comparison requires two text values');
    return c.op==='contains'?l.includes(r):c.op==='starts'?l.startsWith(r):l.endsWith(r);
   }
-  if(typeof l!=='number'||typeof r!=='number')throw Error('Numeric comparison requires two numbers');
+  if(typeof l!=='number'||typeof r!=='number')throw new ProgramFault('Numeric comparison requires two numbers');
   return c.op==='gt'?l>r:c.op==='gte'?l>=r:c.op==='lt'?l<r:l<=r;
  }
  function* call(s,frame){
@@ -213,8 +226,8 @@ export function* programExecution(program,system=null,inputs={}){
     if(signal)return signal;
    }else if(['repeat','while','each'].includes(s.kind)){
     const n=s.kind==='repeat'?value(s.count,frame):null,list=s.kind==='each'?value(s.list,frame):null;
-    if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw Error('Repeat count must be a nonnegative integer');
-    if(s.kind==='each'&&!Array.isArray(list))throw Error('For each requires a list');
+    if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw new ProgramFault('Repeat count must be a nonnegative integer');
+    if(s.kind==='each'&&!Array.isArray(list))throw new ProgramFault('For each requires a list');
     for(let j=0;;j++){
      at=here+'.iteration '+(j+1);yield checkpoint(false);step();
      if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!test(s.when,frame))break;
@@ -223,9 +236,16 @@ export function* programExecution(program,system=null,inputs={}){
      if(signal?.signal===BREAK)break;
      if(signal?.signal===RETURN)return signal;
     }
+   }else if(s.kind==='try'){
+    let signal;
+    try{signal=yield* run(s.body,here+'.try',frame);}
+    catch(e){if(!(e instanceof ProgramFault))throw e;assign(frame,s.error,{message:e.message,path:at});signal=yield* run(s.recover,here+'.recover',frame);}
+    if(signal)return signal;
+   }else if(s.kind==='raise'){
+    const message=value(s.value,frame);if(typeof message!=='string')throw new ProgramFault('Raise error requires text');throw new ProgramFault(message);
    }else if(s.kind==='wait'){
     const minutes=value(s.minutes,frame);
-    if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<=0||minutes>LIMITS.waitMinutes)throw Error('Wait must be greater than zero and at most 1440 game minutes');
+    if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<=0||minutes>LIMITS.waitMinutes)throw new ProgramFault('Wait must be greater than zero and at most 1440 game minutes');
     yield {...checkpoint(false),waitMinutes:minutes};
    }else if(s.kind==='system'){
     if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');

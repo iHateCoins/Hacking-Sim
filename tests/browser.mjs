@@ -171,6 +171,13 @@ try{
  const scheduleId=g.programSchedules.rows[0].id;
  const waitAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');waitAdd.value='wait';waitAdd.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="Game minutes"]'),'visual editor authors wait instruction');
+ const savedLibrary={format:'greyline.visual',version:1,body:[],functions:[{name:'importedValue',params:[],body:[{kind:'return',value:{kind:'literal',value:17}}]}]};
+ put(local.m.fs,local.cwd+'/Projects/Shared.gvs',file(JSON.stringify(savedLibrary),g.p.user,false),g.clock.min);studio.refresh();
+ studio.projects.value='Shared.gvs';button(studioBody,'Import functions').click();
+ check(studio.program.functions.some(fn=>fn.name==='importedValue'),'Studio imports function from virtual source project');
+ const tryAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');tryAdd.value='try';tryAdd.dispatchEvent(new Event('change'));
+ const tryBlock=studioBody.querySelector('.studio-try');
+ check(tryBlock.textContent.includes('ON ERROR')&&!!tryBlock.querySelector('[aria-label="Error variable"]'),'visual try/recovery editor');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

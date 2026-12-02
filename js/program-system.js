@@ -1,6 +1,6 @@
 // Narrow, local-only GreyOS program adapter. No host, real network or remote session access.
-import {normalize} from './fs.js';
-import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile} from './file-access.js';
+import {normalize,parentOf} from './fs.js';
+import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode} from './file-access.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 const ok=value=>({ok:true,value,error:null});
 const err=error=>({ok:false,value:null,error});
@@ -25,6 +25,18 @@ export function makeProgramSystem(g){
   const path=resolve(raw);
   if(path.length>512)return err('Resolved path is too long.');
   const n=readSessionNode(g,s,path);
+  if(id==='exists')return ok(!!n);
+  if(id==='copy'||id==='move'){
+   if(n?.t!=='f'||typeof n.c!=='string'||n.c.length>128512)return err('Readable local file required (maximum 128512 characters).');
+   if(!safePath(value))return err('Expected a virtual destination path.');
+   const target=resolve(value),dest=readSessionNode(g,s,target)?.t==='d'?(target==='/'?'':target)+'/'+parentOf(path)[1]:target;
+   if(dest.length>512)return err('Resolved destination path is too long.');
+   const r=copySessionNode(g,s,path,target,id==='move',n,false);return r.ok?ok(dest):err(r.err);
+  }
+  if(id==='append'){
+   if(n?.t!=='f'||n.x||typeof n.c!=='string'||typeof value!=='string'||value.length>4096||n.c.length+value.length>128000)return err('Editable text file and bounded text required.');
+   return writeSessionFile(g,s,path,n,n.c+value)?ok(path):err('Existing text file unavailable or permission denied.');
+  }
   if(id==='cd'){if(n?.t!=='d')return err('Folder unavailable or permission denied.');s.cwd=path;return ok(path);}
   if(id==='ls'){
    if(n?.t!=='d')return err('Folder unavailable or permission denied.');

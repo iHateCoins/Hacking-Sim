@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {newProgram,instruction,condition,literal,variable,validateProgram,serializeProgram,parseProgram,runProgram,LIMITS} from '../js/visual-program.js';
+import {newProgram,instruction,condition,literal,variable,validateProgram,serializeProgram,parseProgram,runProgram,importFunctions,LIMITS} from '../js/visual-program.js';
 let count=0;
 const check=(ok,label)=>{assert.ok(ok,label);count++;};
 const cmp=(op,left,right)=>({kind:'compare',op,left,right});
@@ -67,4 +67,19 @@ const waiting=newProgram();waiting.body=[{kind:'wait',minutes:literal(5)},show('
 check(validateProgram(waiting).ok,'wait validates');
 check(!runProgram(waiting).ok&&runProgram(waiting).error.includes('scheduled GreyOS runtime'),'synchronous harness does not skip wait');
 check(!runProgram({...waiting,body:[{kind:'wait',minutes:literal(-1)}]}).ok,'negative wait rejected');
+const attempt=(body,recover)=>({kind:'try',body,error:'fault',recover});
+const recovery=newProgram();recovery.body=[attempt([display(op('div',literal(1),literal(0))),show('unreachable')],[display(op('get',variable('fault'),literal('message'))),display(op('get',variable('fault'),literal('path')))]),show('continued')];
+check(runProgram(recovery).output.join(',')==='Division by zero,Program.1.try.1,continued','try catches language fault and continues with location');
+check(runProgram({...recovery,body:[attempt([show('ok')],[show('bad')])]}).output.join(',')==='ok','successful try skips recovery');
+check(runProgram({...recovery,body:[attempt([{kind:'raise',value:literal('custom')}],[display(op('get',variable('fault'),literal('message')))])]}).output[0]==='custom','explicit raised error caught');
+check(!runProgram({...recovery,body:[attempt([{kind:'while',when:condition(),body:[]}],[show('bypassed')])]}).ok,'try cannot catch execution budget');
+check(!runProgram({...recovery,body:[attempt([system('cwd',[])],[show('bypassed')])]},{execute:()=>{throw Error('adapter failure');}}).ok,'unexpected adapter errors remain fatal');
+const returned=newProgram();returned.functions=[{name:'recover',params:[],body:[attempt([{kind:'raise',value:literal('x')}],[{kind:'return',value:literal(7)}]),show('unreachable')]}];returned.body=[call('recover',[],'answer'),display(variable('answer'))];
+check(runProgram(returned).output.join(',')==='7','return from recovery propagates');
+const imported=importFunctions(newProgram(),q);check(imported.ok&&imported.added===1,'import saved functions');
+const target=newProgram();target.functions=imported.functions;target.body=[call('double',[literal(9)],'answer'),display(variable('answer'))];
+check(runProgram(target).output[0]==='18','imported function works independently');
+check(!importFunctions(target,q).ok,'duplicate import fails atomically');
+imported.functions[0].name='changed';check(q.functions[0].name==='double','import is detached copy');
+check(!importFunctions(newProgram(),newProgram()).ok,'empty library rejected');
 console.log(count+' visual program checks passed.');

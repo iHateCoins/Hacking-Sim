@@ -129,6 +129,16 @@ check(!sched.add(built.path,{label:3},'once',1).ok&&!sched.add(built.path,{},'re
 const missing=sched.add(built.path,{},'once',1).schedule;delete getNode(fs,home+'/Applications').c['Report App.gex'];
 g.clock.min+=1;sched.tick();check(!missing.enabled&&missing.runs===0&&missing.last.includes('Skipped'),'missing package safely skipped');
 check(sched.remove(connection.id)&&!sched.rows.includes(connection),'remove schedule');
+check(run('exists','summary.txt').value===true&&run('exists','private').value===false,'exists hides inaccessible files');
+check(run('create','append.txt','a').ok&&run('append','append.txt','b').ok&&run('cat','append.txt',1).value.text==='ab','append updates actual text file');
+check(!run('append','private','x').ok&&!run('append','/bin/ls','x').ok,'append permission and binary checks');
+check(run('copy','append.txt','copy.txt').ok&&run('cat','copy.txt',1).value.text==='ab','local copy preserves content');
+check(!run('copy','append.txt','copy.txt').ok&&!run('copy','private','hidden.txt').ok,'copy rejects collision and unreadable source');
+check(run('move','copy.txt','moved.txt').ok&&run('exists','copy.txt').value===false&&run('cat','moved.txt',1).value.text==='ab','move uses shared filesystem');
+check(!run('move','moved.txt','/root/no').ok&&run('exists','moved.txt').value,'failed move preserves source');
+const stopRecovery=newProgram();stopRecovery.body=[{kind:'try',error:'error',body:[{kind:'wait',minutes:literal(5)}],recover:[sys('create',['~/Reports/should-not-exist.txt','no'],'result')]}];
+const stopTry=runtime.start(stopRecovery,'Stop in try').job;for(let i=0;i<100&&stopTry.status==='running';i++)runtime.tick(.25);
+check(stopTry.status==='waiting'&&runtime.stop(stopTry)&&!getNode(fs,home+'/Reports/should-not-exist.txt'),'stop cannot be caught inside try');
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');

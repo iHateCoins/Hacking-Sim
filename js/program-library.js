@@ -10,6 +10,10 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  mkdir:spec('Create folder',[['Path','~/Reports']],'Create a new folder in a writable virtual directory.','Text path'),
  create:spec('Create text file',[['Path','~/report.txt'],['Text','']],'Create a new file. Existing files are never overwritten by this instruction.','Text path'),
  write:spec('Replace existing text file',[['Path','~/report.txt'],['Text','']],'Replace an existing editable virtual text file using normal permissions.','Text path'),
+ exists:spec('Check whether a readable path exists',[['Path','~/report.txt']],'Returns false for missing or inaccessible paths.','True / false'),
+ append:spec('Append text to file',[['Path','~/report.txt'],['Text','']],'Append to an existing editable local text file; total limit 128000 characters.','Text path'),
+ copy:spec('Copy local file',[['Source','~/report.txt'],['Destination','~/report-copy.txt']],'Copy a readable local file to a new path, without overwriting.','Destination path'),
+ move:spec('Move local file',[['Source','~/report.txt'],['Destination','~/report-old.txt']],'Move a writable local file to a new path, without overwriting.','Destination path'),
  resources:spec('Read computer resources',[],'Read the owned computer’s current simulated hardware and allocations.','host, cpu, gpu, ramUsed, ramTotal, condition, networkUsed, networkCapacity, storage'),
  connection:spec('Read current connection',[],'Read only the player’s own attached interface.','online, name, link, publicIp, lan, gateway'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
