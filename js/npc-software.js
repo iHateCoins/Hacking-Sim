@@ -1,0 +1,87 @@
+// Resident-authored utilities and voluntary contact-based sharing.
+// Only trusted generated templates are executed, never arbitrary uploaded code.
+import {newProgram,literal,variable,serializeProgram,runProgram} from './visual-program.js';
+import {getNode,put,file,updateContent} from './fs.js';
+import {hashStr} from './rng.js';
+import {DAY} from './clock.js';
+export const TASK_BOARD='Task Board';
+const technical=role=>/admin|engineer|developer|design|technician|it manager/i.test(role||'');
+const owns=(net,m,p)=>!!p&&!net.player&&!m.isRouter&&m.powered!==false&&m.personId===p.id&&m.users.includes(p.login)&&(m.role==='home'||m.role==='staff'&&p.employer===net.orgId);
+function desktop(m,p){
+ const home='/home/'+p.login,folder=home+'/Desktop';
+ return getNode(m.fs,home)?.o===p.login&&getNode(m.fs,folder)?.t==='d'&&getNode(m.fs,folder)?.o===p.login?folder:null;
+}
+export function taskBoardPackage(author){
+ const program=newProgram();
+ program.inputs=[1,2,3].map(i=>({name:'task'+i,type:'string',default:''}));
+ const op=(op,...args)=>({kind:'operation',op,args});
+ const display=value=>({kind:'display',value});
+ program.body=[{kind:'set',name:'tasks',value:{kind:'list',items:program.inputs.map(x=>variable(x.name))}},
+  display(literal('Task Board · daily checklist')),
+  {kind:'each',name:'task',list:variable('tasks'),body:[{kind:'if',branches:[{when:{kind:'compare',op:'ne',left:op('trim',variable('task')),right:literal('')},body:[display(op('concat',literal('[ ] '),variable('task')))]}],otherwise:null}]}];
+ program.interface={components:[{kind:'heading',text:'Task Board'},{kind:'text',text:'Developed by '+String(author.login).slice(0,100)},...program.inputs.map((x,i)=>({kind:'input',text:'Task '+(i+1),bind:x.name})),{kind:'button',text:'Create checklist'},{kind:'output',text:'Checklist'}]};
+ return {format:'greyline.executable',version:1,name:TASK_BOARD,revision:1,program};
+}
+const matches=(node,owner,text,executable)=>node?.t==='f'&&node.o===owner&&!node.p&&!!node.x===executable&&node.c===text;
+const record=(g,net,m,minute,action,text)=>g.npcRoutineRecord(net,m,text,g.npcEventId(minute,net.ip+':'+m.lan+':'+action),minute);
+export function developNpcSoftware(g,net,m,snap,minute){
+ const p=g.world.sim.people[m.personId],day=Math.floor(minute/DAY);
+ if(!owns(net,m,p)||!technical(p.role)||!snap.active||snap.app!=='Developer Studio'||!m.environment?.packages?.includes('Developer Studio')||p.npcSoftwareRelease)return false;
+ // Spread releases over multiple days without using the world RNG.
+ if(day%3!==hashStr(g.s.seed+':developer:'+p.id)%3)return false;
+ const folder=desktop(m,p);if(!folder)return false;
+ const pkg=taskBoardPackage(p),source=serializeProgram(pkg.program);if(!source.ok)return false;
+ const text=JSON.stringify(pkg),sourcePath=folder+'/'+TASK_BOARD+'.gvs',path=folder+'/'+TASK_BOARD+'.gex';
+ const oldSource=getNode(m.fs,sourcePath),old=getNode(m.fs,path);
+ if(oldSource&&!matches(oldSource,p.login,source.text,false)||old&&!matches(old,p.login,text,true))return false;
+ if(!oldSource)put(m.fs,sourcePath,file(source.text,p.login,false),minute);
+ if(!old)put(m.fs,path,file(text,p.login,false,true),minute);
+ p.npcSoftwareRelease={ip:net.ip,lan:m.lan,day};
+ m.environment.npcTaskBoard={owner:p.id,author:p.id};
+ if(!m.environment.packages.includes(TASK_BOARD))m.environment.packages.push(TASK_BOARD);
+ record(g,net,m,minute,'software-build','Developer Studio built Task Board · revision 1');
+ return true;
+}
+export function adoptNpcSoftware(g,net,m,snap,minute){
+ const sim=g.world.sim,p=sim.people[m.personId],day=Math.floor(minute/DAY);
+ if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment||m.environment.packages.includes(TASK_BOARD))return false;
+ if(day%3!==hashStr(g.s.seed+':adopter:'+p.id)%3)return false;
+ const folder=desktop(m,p);if(!folder)return false;
+ const path=folder+'/'+TASK_BOARD+'.gex';if(getNode(m.fs,path))return false;
+ // Direct contacts only. No scanning unrelated residents or creating new relationships.
+ for(const id of (p.contacts||[]).slice(0,32)){
+  const author=sim.people[id],release=author?.npcSoftwareRelease;
+  if(!release||id===p.id||release.day>=day)continue;
+  const src=g.world.nets[release.ip],device=src?.machines.find(x=>x.lan===release.lan);
+  if(!src||!device||!owns(src,device,author))continue;
+  const sourceFolder=desktop(device,author);if(!sourceFolder)continue;
+  const pkg=taskBoardPackage(author),text=JSON.stringify(pkg);
+  if(!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.gex'),author.login,text,true))continue;
+  put(m.fs,path,file(text,p.login,false,true),minute);
+  m.environment.npcTaskBoard={owner:p.id,author:id};
+  m.environment.packages.push(TASK_BOARD);
+  record(g,net,m,minute,'software-adopt','Installed Task Board · shared by '+String(author.login).slice(0,100));
+  return true;
+ }
+ return false;
+}
+export function useNpcSoftware(g,net,m,snap,minute){
+ const sim=g.world.sim,p=sim.people[m.personId],state=m.environment?.npcTaskBoard,day=Math.floor(minute/DAY);
+ if(!owns(net,m,p)||!snap.active||snap.app!==TASK_BOARD||!m.environment?.packages?.includes(TASK_BOARD)||state?.owner!==p.id||state.day===day)return false;
+ const author=sim.people[state.author],folder=desktop(m,p);
+ if(!author||!folder)return false;
+ const pkg=taskBoardPackage(author),text=JSON.stringify(pkg);
+ if(!matches(getNode(m.fs,folder+'/'+TASK_BOARD+'.gex'),p.login,text,true))return false;
+ const reportPath=folder+'/'+TASK_BOARD+' checklist.txt',old=getNode(m.fs,reportPath);
+ if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcChecklist?.owner!==p.id||old.npcChecklist.hash!==hashStr(old.c)))return false;
+ const goal={payoff:'Review upcoming debt payments',save:'Review savings progress',promotion:'Prepare career development notes'}[p.goal?.kind]||'Review priorities for the day';
+ const values={task1:m.role==='staff'?'Review assigned work':goal,task2:m.role==='staff'?'Prepare team follow-up':'Check upcoming personal commitments',task3:'Review progress before tomorrow'};
+ const result=runProgram(pkg.program,null,values);if(!result.ok)return false;
+ const content=result.output.join('\n');
+ const node=old||put(m.fs,reportPath,file(content,p.login,false),minute);
+ if(old)updateContent(node,content,Math.max(node.modified??minute,minute));
+ node.npcChecklist={owner:p.id,hash:hashStr(content)};
+ state.day=day;state.minute=minute;state.steps=result.steps;
+ record(g,net,m,minute,'software-use','Task Board saved checklist');
+ return true;
+}
