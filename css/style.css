@@ -547,3 +547,5 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio .btn:disabled{opacity:.55;}
 
 .studio-try,.studio-raise{background:#352c36;border-color:#786070;}
+
+.program-table{overflow:auto;max-width:100%;}.program-table table{border-collapse:collapse;width:100%;}.program-table th,.program-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;}.program-table th{color:var(--cyan);}.app progress{width:100%;accent-color:var(--green);}
