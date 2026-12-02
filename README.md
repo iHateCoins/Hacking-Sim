@@ -391,3 +391,5 @@ Developer Studio's Interface Designer adds headings, text, typed inputs, action 
 ### M18.14A — NPC automation
 
 NPC workstations and home computers now include Work Planner or Personal Planner as appropriate. These appear in installed software and normal resource snapshots, and active users can produce a daily private report through a small trusted GreyOS visual program. The corresponding `.gex` package and report live in the resident's existing Desktop directory. Reports use the actual resident's role, employer or current personal goal. Modified executable files are not executed, and edited reports are not overwritten. NPCs do not execute arbitrary uploaded software. Existing activity schedules, filesystem permissions and saves remain in use.
+
+NPC application selection is weighted by occupation and personal goals: accountants favor Ledger Desk, technical roles favor Developer Studio, and residents with active personal goals favor Personal Planner. The existing schedule and memory restrictions still apply.
