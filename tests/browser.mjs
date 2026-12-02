@@ -139,6 +139,17 @@ try{
  button(studioBody,'Pause').click();check(studio.job.status==='paused'&&g.resourceTasks.get(studio.job.id).kind==='idle','studio pause releases CPU only');
  button(studioBody,'Resume').click();check(studio.job.status==='running','studio resumes scheduled program');
  button(studioBody,'Stop').click();check(studio.job.status==='stopped'&&g.programs.active===0&&!g.resourceTasks.has(studio.job.id),'studio stop releases resources');
+ button(studioBody,'+ Input').click();
+ const launchInput=studioBody.querySelector('[aria-label="Launch value"]');launchInput.value='Mobile input';launchInput.dispatchEvent(new Event('input'));
+ const firstBlock=studioBody.querySelector('[data-source="Program.1"]');
+ firstBlock.querySelector('[aria-label="Toggle breakpoint"]').click();
+ button(studioBody,'Run test').click();
+ check(studio.job.status==='paused'&&studio.job.pauseReason==='Breakpoint'&&studio.console.textContent.includes('Mobile input'),'visual breakpoint and launch input');
+ check(studioBody.querySelector('[data-source="Program.1"]').classList.contains('studio-current'),'debugger highlights next block');
+ button(studioBody,'Step').click();for(let i=0;i<100&&studio.job.status==='running';i++)g.programs.tick(.25);studio.liveUpdate();
+ check(studio.job.status==='paused'&&studio.job.path==='Program.2'&&studio.console.textContent.includes('Browser logic test'),'visual single step and live output');
+ button(studioBody,'Stop').click();check(!studioBody.querySelector('[aria-label="Launch value"]').disabled,'editor unlocked after stop');
+ button(studioBody,'Debug').click();check(studio.job.status==='paused','visual debug launch paused');button(studioBody,'Stop').click();
  const systemHelp=studioBody.querySelector('.studio-result-help');check(systemHelp.textContent.includes('ramTotal')&&systemHelp.textContent.includes('error'),'system instruction result fields shown');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');

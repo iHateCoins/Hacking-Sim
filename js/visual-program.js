@@ -5,7 +5,7 @@ export const FORMAT='greyline.visual', VERSION=1;
 export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
 export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item'};
-export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[]});
+export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[],inputs:[]});
 export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
@@ -66,7 +66,14 @@ export function validateProgram(p){
   });
  }
  try{
-  if(!(exact(p,['format','version','body'])||exact(p,['format','version','body','functions']))||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
+  if(!obj(p)||!['format','version','body'].every(k=>own(p,k))||Object.keys(p).some(k=>!['format','version','body','functions','inputs'].includes(k))||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
+  const inputs=own(p,'inputs')?p.inputs:[];
+  if(!Array.isArray(inputs)||inputs.length>LIMITS.parameters)fail('Inputs','invalid input list');
+  const inputNames=new Set();
+  for(const x of inputs){
+   if(!exact(x,['name','type','default'])||!nameOK(x.name)||inputNames.has(x.name)||!['string','number','boolean'].includes(x.type)||typeof x.default!==x.type||!scalar(x.default))fail('Inputs','invalid or duplicate input definition');
+   inputNames.add(x.name);
+  }
   const defs=own(p,'functions')?p.functions:[];
   if(!Array.isArray(defs)||defs.length>LIMITS.functions)fail('Program','invalid function list');
   for(const fn of defs){
@@ -86,19 +93,37 @@ export function parseProgram(text){
 export function serializeProgram(program){
  const v=validateProgram(program);return v.ok?{ok:true,text:JSON.stringify(program)}:v;
 }
+// Launch values are separate from source defaults; accept only declared scalar inputs.
+export function validateLaunchInputs(program,provided={}){
+ const v=validateProgram(program);if(!v.ok)return v;
+ if(!obj(provided))return {ok:false,error:'Launch inputs must be a record.'};
+ const defs=program.inputs||[],names=new Set(defs.map(x=>x.name));
+ if(Object.keys(provided).some(k=>!names.has(k)))return {ok:false,error:'Unknown launch input.'};
+ const values=Object.create(null);
+ for(const x of defs){
+  const value=own(provided,x.name)?provided[x.name]:x.default;
+  if(typeof value!==x.type||!scalar(value))return {ok:false,error:'Input '+x.name+' requires '+x.type+'.'};
+  values[x.name]=value;
+ }
+ return {ok:true,values};
+}
+// Static source locations match editor blocks even on repeated loop iterations.
+export const sourcePath=path=>path.replace(/\.iteration \d+/g,'.loop');
 // Stable result envelope for future, explicitly registered simulation adapters.
 export const result=(value=null,error=null)=>({ok:error===null,value:error===null?value:null,error});
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
-export function runProgram(program,system=null){
- const execution=programExecution(program,system);
+export function runProgram(program,system=null,inputs={}){
+ const execution=programExecution(program,system,inputs);
  let next=execution.next();while(!next.done)next=execution.next();return next.value;
 }
-export function* programExecution(program,system=null){
- const v=validateProgram(program),vars=Object.create(null),output=[],trace=[];
+export function* programExecution(program,system=null,inputs={}){
+ const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
  if(!v.ok)return {...result(null,v.error),variables:{},output,trace,steps:0};
- const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars];
+ const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars],frameNames=['Program'];
  let steps=0,at='Program',outputBytes=0,systemCalls=0;
  const BREAK=Symbol(),CONTINUE=Symbol(),RETURN=Symbol();
+ const inspect=()=>JSON.parse(JSON.stringify({frames:frames.map((scope,i)=>({name:frameNames[i],variables:scope})),output}));
+ const checkpoint=(block=true)=>({path:at,source:block?sourcePath(at):null,steps,inspect});
  function step(){if(steps>=LIMITS.steps)throw Error('Instruction budget exceeded');steps++;}
  function bounded(x){
   let count=0;
@@ -164,14 +189,14 @@ export function* programExecution(program,system=null){
  function* call(s,frame){
   if(frames.length>LIMITS.callDepth)throw Error('Function call depth exceeded');
   const fn=defs.get(s.name),args=s.args.map(x=>value(x,frame)),child=Object.create(null);
-  frames.push(child);let returned;
+  frames.push(child);frameNames.push(fn.name);let returned;
   try{fn.params.forEach((name,i)=>assign(child,name,args[i]));returned=yield* run(fn.body,'Function '+fn.name,child);}
-  finally{frames.pop();}
+  finally{frames.pop();frameNames.pop();}
   assign(frame,s.into,returned?.signal===RETURN?returned.value:null);
  }
  function* run(body,path,frame){
   for(let i=0;i<body.length;i++){
-   const s=body[i];at=path+'.'+(i+1);const here=at;yield {path:at,steps};step();trace.push({path:at,kind:s.kind});
+   const s=body[i];at=path+'.'+(i+1);const here=at;yield checkpoint();step();trace.push({path:at,kind:s.kind});
    if(s.kind==='set')assign(frame,s.name,value(s.value,frame));
    else if(s.kind==='display'){
     if(output.length>=LIMITS.output)throw Error('Output limit reached');
@@ -190,7 +215,7 @@ export function* programExecution(program,system=null){
     if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw Error('Repeat count must be a nonnegative integer');
     if(s.kind==='each'&&!Array.isArray(list))throw Error('For each requires a list');
     for(let j=0;;j++){
-     at=here+'.iteration '+(j+1);yield {path:at,steps};step();
+     at=here+'.iteration '+(j+1);yield checkpoint(false);step();
      if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!test(s.when,frame))break;
      if(s.kind==='each')assign(frame,s.name,list[j]);
      const signal=yield* run(s.body,at,frame);
@@ -209,6 +234,6 @@ export function* programExecution(program,system=null){
   }
  }
  let error=null;
- try{yield* run(program.body,'Program',vars);}catch(e){error=at+': '+e.message;}
+ try{for(const [name,value] of Object.entries(v.values))assign(vars,name,value);yield* run(program.body,'Program',vars);}catch(e){error=at+': '+e.message;}
  return {...result(error?null:{steps},error),variables:Object.fromEntries(Object.entries(vars)),output,trace,steps};
 }

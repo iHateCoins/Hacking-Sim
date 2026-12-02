@@ -540,3 +540,8 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 .studio-system{background:#203b38;border-color:#46736b;}
 .studio-result-help{font-size:12px;color:#9bcfc3;overflow-wrap:anywhere;}
+
+.studio-breakpoint[aria-pressed=true]{color:var(--red);border-color:var(--red);}
+.studio-current{outline:2px solid var(--green);outline-offset:-2px;}
+.studio-input{background:#233447;}
+.studio .btn:disabled{opacity:.55;}

@@ -56,4 +56,11 @@ check(!validateProgram({...sys,body:[system('ls',[])]}).ok,'system arity validat
 check(!runProgram(sys,{execute:()=>({ok:true,value:1,error:'invalid'})}).ok,'invalid system result rejected');
 let invoked=0;const repeated={...newProgram(),body:[{kind:'repeat',count:literal(65),body:[system('cwd',[])]}]};
 check(!runProgram(repeated,{execute:()=>{invoked++;return {ok:true,value:'/',error:null};}}).ok&&invoked===64,'system instruction budget');
+const inputProgram=newProgram();inputProgram.inputs=[{name:'threshold',type:'number',default:60},{name:'label',type:'string',default:'Default'}];inputProgram.body=[display(variable('threshold')),display(variable('label'))];
+check(runProgram(inputProgram).output.join(',')==='60,Default','launch defaults');
+check(runProgram(inputProgram,null,{threshold:75,label:'Custom'}).output.join(',')==='75,Custom','typed launch overrides');
+check(!runProgram(inputProgram,null,{threshold:'75'}).ok&&!runProgram(inputProgram,null,{other:1}).ok,'invalid launch values rejected');
+check(!validateProgram({...inputProgram,inputs:[...inputProgram.inputs,inputProgram.inputs[0]]}).ok,'duplicate input names rejected');
+check(!validateProgram({...inputProgram,inputs:[{name:'bad',type:'number',default:'x'}]}).ok,'invalid input defaults rejected');
+check(parseProgram(serializeProgram(inputProgram).text).program.inputs.length===2,'input definitions persist');
 console.log(count+' visual program checks passed.');
