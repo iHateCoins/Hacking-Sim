@@ -223,7 +223,9 @@ const sessions=run('sessionList',1).value;
 check(sessions.total===1&&sessions.items[0].owned&&sessions.items[0].kind==='file','existing terminal session enumerated');
 const token=sessions.items[0].handle,folderBefore=testShell.sess.cwd;
 check(run('sessionInfo',token).value.host===remoteMachine.host,'session handle resolves live identity');
-check(run('sessionFolder',token,'~/Reports',1).value.items.some(x=>x.name==='summary.txt'),'session folder uses actual permitted metadata');
+const sessionFiles=[];let first=1;
+while(first!==null){const page=run('sessionFolder',token,'~/Reports',first);assert.ok(page.ok);sessionFiles.push(...page.value.items);first=page.value.next;}
+check(sessionFiles.some(x=>x.name==='summary.txt')&&!sessionFiles.some(x=>x.name==='private'),'session folder uses actual permitted metadata across pages');
 check(run('sessionStat',token,'~/Reports/summary.txt').value.owner===g.p.user&&testShell.sess.cwd===folderBefore,'session stat does not change manual working directory');
 check(!run('sessionStat',token,'/etc/passwd').ok&&!run('sessionFolder',token,'/root',1).ok,'session read permissions enforced');
 check(!makeProgramSystem(g).execute('sessionInfo',[token]).ok,'handle not shared with another program');
