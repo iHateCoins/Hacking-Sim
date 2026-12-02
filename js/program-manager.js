@@ -1,7 +1,7 @@
 import {el} from './wm.js';
 import {renderProgramInterface} from './program-interface.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
-import {appPreferences,appShortcuts,setAppShortcut} from './program-app-settings.js';
+import {appPreferences,appShortcuts,setAppShortcut,savedAppPreferences,removeSavedAppPreferences} from './program-app-settings.js';
 import {fmt} from './clock.js';
 import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
@@ -73,8 +73,9 @@ export function makeProgramManager(os,glyph){
   },
   liveUpdate(){
    if(!this.list||!os.g)return;
-   if(this.customUI&&this.customJob)this.customUI.update(this.customJob);
-   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows,appShortcuts(os.g)]);
+   const runtime=os.g.programs,jobs=runtime.list();
+   if(this.customUI&&this.customJob){if(!jobs.includes(this.customJob)){this.customJob=null;this.customUI.update(null);}else this.customUI.update(this.customJob);}
+   const schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows,appShortcuts(os.g),savedAppPreferences(os.g)]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
     if(!jobs.length)this.list.append(el('div','dim','No program runs yet.'));
@@ -89,6 +90,13 @@ export function makeProgramManager(os,glyph){
     this.list.append(el('div','section','Desktop shortcuts'));
     for(const shortcut of appShortcuts(os.g)){
      const card=el('div','card');card.append(el('div','desc',shortcut.path),btn('Remove shortcut',async()=>{const game=os.g,result=setAppShortcut(game,shortcut.path,false);if(!result.ok){this.foot.textContent=result.error;return;}syncApplicationShortcuts(os,glyph);this.jobKey=null;this.liveUpdate();if(this.loaded?.path===shortcut.path)this.openPackage();const saved=await game.save();if(os.g===game)this.foot.textContent=saved?'Shortcut removed.':'Save failed; shortcut removed for this session.';}));this.list.append(card);
+    }
+    this.list.append(el('div','section','Saved application inputs'));
+    for(const preference of savedAppPreferences(os.g)){
+     const card=el('div','card');card.append(el('div','desc',preference.path+' · revision '+preference.revision),btn('Clear saved inputs',async()=>{
+      const game=os.g,result=removeSavedAppPreferences(game,preference.path);if(!result.ok){this.foot.textContent=result.error;return;}
+      this.jobKey=null;this.liveUpdate();const saved=await game.save();if(os.g===game)this.foot.textContent=saved?'Saved inputs cleared.':'Save failed; inputs cleared for this session.';
+     }));this.list.append(card);
     }
     this.list.append(el('div','section','Scheduled tasks'));
     if(!rows.length)this.list.append(el('div','dim','No scheduled tasks.'));
