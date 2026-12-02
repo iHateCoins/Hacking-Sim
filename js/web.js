@@ -14,6 +14,7 @@
 
 import * as D from './data.js';
 import { COMMUNITY_HOST, BOARDS, communityPost } from './community.js';
+import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -104,7 +105,7 @@ registerSite({
   render(game, req) {
     const q = (req.query.q || '').trim();
     const box = `<form data-action="search" class="wsearch"><input name="q" value="${esc(q)}" placeholder="Search the net" autocomplete="off"><button type="submit">Search</button></form>`;
-    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions and the news.</p></div>`));
+    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles and the news.</p></div>`));
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = searchIndex(game).map(e => {
       const hay = (e.title + ' ' + (e.text || '') + ' ' + e.url).toLowerCase();
@@ -675,5 +676,74 @@ registerSite({
     const result=communityPost(game,action==='reply'?{thread:fields.thread??'',body:fields.body}:{board:fields.board,title:fields.title,body:fields.body});
     if(result.ok){game.save();return {goto:COMMUNITY_HOST+'/thread/'+result.id};}
     return {goto:COMMUNITY_HOST+'?err='+encodeURIComponent(result.err)};
+  }
+});
+
+ // ===================== Consensus =====================
+registerSite({
+  id:'consensus',match:(game,host)=>host===SOCIAL_HOST?{}:null,
+  index(game){
+    return [{url:SOCIAL_HOST,title:'Consensus',text:'social network community profiles posts '+SOCIAL_TAGLINE,snippet:SOCIAL_TAGLINE},
+      ...socialProfiles(game).map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Consensus',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
+      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body,snippet:p.body.slice(0,140)}))];
+  },
+  render(game,req){
+    const s=game.s.social||{posts:[],following:[],playerJoined:false};
+    const nav=link(SOCIAL_HOST,'Feed')+' · '+link(SOCIAL_HOST+'/people','People')+' · '+link(SOCIAL_HOST+'/following','Following')+' · '+link(SOCIAL_HOST+'/profile/self','My profile');
+    const header='<div class="whero"><h1>Consensus</h1><p class="wtag">'+esc(SOCIAL_TAGLINE)+'</p></div>';
+    const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
+    const form=(action,label,id,extra='')=>'<form class="wform" data-action="'+action+'">'+(id==null?'':'<input type="hidden" name="id" value="'+esc(id)+'">')+extra+'<button type="submit">'+esc(label)+'</button></form>';
+    const textfield=(name,label,max,value='')=>'<label>'+esc(label)+'<textarea name="'+name+'" maxlength="'+max+'" rows="3">'+esc(value)+'</textarea></label>';
+    const who=id=>{const p=socialProfile(game,id);return p?link(SOCIAL_HOST+'/profile/'+p.id,p.name):'Member';};
+    const stamp=m=>esc(C.fmt(m).date+' '+C.fmt(m).time);
+    const join=()=>form('join','Create profile',null,textfield('bio','Public bio (optional)',160));
+    const postCard=(p,detail=false)=>{
+      const org=p.orgId&&game.world.sim.orgs[p.orgId];
+      let html='<div class="wart"><p>'+who(p.author)+' <span class="wdim">· '+stamp(p.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(p.body)+'</p>';
+      if(org)html+='<p>'+link(org.domain,org.name)+'</p>';
+      if(p.eventKey)html+='<p>'+link(newsHost(game),'The Dispatch')+'</p>';
+      html+='<p class="wdim">'+p.likes.length+' likes · '+link(SOCIAL_HOST+'/post/'+p.id,p.comments.length+' comments')+'</p>';
+      if(s.playerJoined)html+=form('like',p.likes.includes('self')?'Unlike':'Like',p.id);
+      if(detail){
+        html+=p.comments.map(c=>'<div class="wresult"><p>'+who(c.author)+' <span class="wdim">· '+stamp(c.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(c.body)+'</p></div>').join('');
+        if(s.playerJoined&&p.comments.length<12)html+=form('comment','Comment',p.id,textfield('body','Comment',400));
+      }
+      return html+'</div>';
+    };
+    let body='';
+    if(req.path==='/people'){
+      const q=(req.query.q||'').trim().toLowerCase();
+      const profiles=socialProfiles(game).filter(p=>!q||(p.name+' '+p.bio).toLowerCase().includes(q));
+      body='<h2>People</h2><form class="wsearch" data-action="find"><input name="q" value="'+esc(q)+'" placeholder="Find people"><button type="submit">Search</button></form>'+profiles.slice(0,60).map(p=>'<div class="wresult">'+who(p.id)+'<p class="wdim">'+esc(p.bio)+'</p></div>').join('')+(profiles.length>60?'<p class="wdim">Showing 60 of '+profiles.length+' — search to narrow.</p>':'');
+    }else if(req.path.startsWith('/profile/')){
+      const id=req.path.slice(9),p=socialProfile(game,id);
+      if(id==='self'&&!p)body='<h2>Join Consensus</h2>'+join();
+      else if(!p)return offline(req);
+      else{
+        body='<h2>'+esc(p.name)+'</h2><p>'+esc(p.bio)+'</p>';
+        if(p.employer)body+='<p>Works at '+link(p.employer.domain,p.employer.name)+'</p>';
+        if(p.player)body+=form('bio','Save public bio',null,textfield('bio','Public bio',160,p.bio));
+        else{
+          body+='<p>'+link(DIR_HOST+'/person/'+p.id,'GreyPages listing')+'</p>';
+          if(s.playerJoined)body+=form('follow',s.following.includes(id)?'Unfollow':'Follow',id);
+        }
+        body+='<h2>Recent posts</h2>'+s.posts.filter(x=>x.author===id).slice(0,30).map(x=>postCard(x)).join('');
+      }
+    }else if(req.path.startsWith('/post/')){
+      const p=s.posts.find(x=>String(x.id)===req.path.slice(6));
+      if(!p)return offline(req);
+      body=postCard(p,true);
+    }else if(req.path==='/'||req.path==='/following'){
+      const following=req.path==='/following';
+      const posts=s.posts.filter(p=>!following||s.following.includes(p.author)||p.author==='self');
+      body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,textfield('body','Share an update',400)):join())+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
+    }else return offline(req);
+    return page(req,'Consensus',chrome('Consensus',header+notice+body,nav));
+  },
+  submit(game,req,action,f){
+    if(action==='find')return {goto:SOCIAL_HOST+'/people?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
+    const result=socialAction(game,action,f);
+    if(result.ok){game.save();return {goto:SOCIAL_HOST+result.path};}
+    return {goto:SOCIAL_HOST+'?err='+encodeURIComponent(result.err)};
   }
 });
