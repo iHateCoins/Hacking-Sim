@@ -15,11 +15,11 @@ function run(cached){
  const t=performance.now(),start=g.clock.min;
  for(let i=1;i<=192;i++){g.clock.min=start+i*15;g.npcActivityStep();}
  const elapsed=performance.now()-t;
- const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.environment?.plannerRun,m.environment?.financeRun,m.fs])));
- return {calls,elapsed,output};
+ const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.environment?.plannerRun,m.environment?.financeRun,m.environment?.npcTaskBoard,m.fs])));
+ return {calls,elapsed,output,releases:JSON.stringify(g.world.sim.order.map(id=>g.world.sim.people[id].npcSoftwareRelease??null))};
 }
 const old=run(false),next=run(true);
-check(old.output===next.output,'cached and uncached NPC activity, files and logs identical');
+check(old.output===next.output&&old.releases===next.releases,'cached and uncached NPC activity, files and logs identical');
 console.log('NPC two-day A/B: '+old.calls+' -> '+next.calls+' full snapshots; '+old.elapsed.toFixed(1)+' -> '+next.elapsed.toFixed(1)+' ms (informational timing).');
 check(old.calls>0&&next.calls<old.calls/2,'at least half of full snapshot calculations eliminated');
 const g=new Game(JSON.parse(state));
