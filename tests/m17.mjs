@@ -120,6 +120,8 @@ const inputs=financeInputs(g,net,machine,'Business Summary');
 check(inputs.amount0===2400&&inputs.amount1===2&&inputs.amount2===500&&inputs.amount3===125,'business report reads authoritative owned ledger');
 const slot=Array.from({length:24},(_,h)=>h*60).find(min=>financeSlot(g.s.seed,net,machine,person,min)==='Business Summary');
 check(Number.isFinite(slot),'weekday business report has deterministic slot');
+g.clock.min=slot+60;
+check(!runNpcFinance(g,net,machine,'Business Summary',slot)&&!getNode(machine.fs,'/home/alice/Desktop/Business Summary report.txt'),'missed financial slot cannot create a historical report');
 g.clock.min=slot;
 check(g.npcSnapshot(net,machine,slot).rows.some(x=>x.name==='Business Summary'&&x.kind==='scheduled'),'scheduled application appears in resource rows');
 check(runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled business report executes');
