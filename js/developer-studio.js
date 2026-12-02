@@ -183,12 +183,14 @@ export function makeDeveloperStudio(os,glyph){
    const out=el('section','studio-functions');out.append(el('div','studio-start','Interface Designer'));
    if(!this.program.interface){out.append(button('+ Create interface',()=>{this.program.interface=newInterface();this.rerender();}));return out;}
    const items=this.program.interface.components;
+   out.append(row('studio-row',el('span','','Layout'),select([['1','Single column'],['2','Two columns']],String(this.program.interface.columns??1),v=>{this.program.interface.columns=Number(v);this.rerender();},'Interface columns')));
    out.append(el('div','dim','Arrange controls from top to bottom. Inputs bind to declared program inputs. Unbound inputs use defaults. Result controls read root variables; function buttons return actionResult. Progress expects 0–100.'));
    items.forEach((c,i)=>{
     const block=el('div','studio-block');
     const move=dir=>{const j=i+dir;if(j>=0&&j<items.length){[items[i],items[j]]=[items[j],items[i]];this.rerender();}};
     const up=button('↑',()=>move(-1)),down=button('↓',()=>move(1));up.disabled=i===0;down.disabled=i===items.length-1;
     block.append(row('studio-row',el('strong','',c.kind),up,down,button('Remove',()=>{items.splice(i,1);this.rerender();})),input(c.text,x=>{c.text=x;this.changed();},'Component label'));
+    if(this.program.interface.columns===2)block.append(select([['auto','Automatic width'],['true','Full row'],['false','One column']],Object.hasOwn(c,'wide')?String(c.wide):'auto',v=>{if(v==='auto')delete c.wide;else c.wide=v==='true';this.rerender();},'Component width'));
     if(c.kind==='input')block.append(select([['','Select input'],...this.program.inputs.map(x=>[x.name,x.name])],c.bind,v=>{c.bind=v;this.rerender();},'Bound input'));
     if(c.kind==='button')block.append(select([['','Main program'],...this.program.functions.map(f=>[f.name,f.name])],c.handler||'',v=>{c.handler=v;this.rerender();},'Button action'));
     if(['value','table','progress'].includes(c.kind))block.append(input(c.bind,v=>{c.bind=v;this.changed();},'Result variable'));
