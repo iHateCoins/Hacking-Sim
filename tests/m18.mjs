@@ -127,4 +127,12 @@ check(JSON.stringify(val('countBy',list(),literal('n')))==='[]','empty grouping'
 check(val('mean',list(literal(2),literal(4),literal(6)))===4,'mean of numbers');
 check(!evalOp('mean',list()).ok&&!evalOp('mean',list(literal('2'))).ok,'invalid mean inputs');
 check(!evalOp('pluck',recordList,literal('missing')).ok&&!evalOp('filterBy',list(literal(1)),literal('n'),literal(1)).ok,'invalid record fields');
+const uiProject=newProgram();uiProject.inputs=[{name:'query',type:'string',default:''}];
+uiProject.interface={components:[{kind:'heading',text:'Report'},{kind:'input',text:'Query',bind:'query'},{kind:'button',text:'Run report'},{kind:'output',text:'Results'}]};
+check(validateProgram(uiProject).ok,'valid interface accepted');
+check(!validateProgram({...uiProject,interface:{components:[{kind:'button',text:'Run',onclick:'bad'}]}}).ok,'interface rejects executable properties');
+check(!validateProgram({...uiProject,interface:{components:[{kind:'input',text:'Query',bind:'missing'},{kind:'button',text:'Run'}]}}).ok,'interface rejects unknown input binding');
+check(!validateProgram({...uiProject,interface:{components:[{kind:'button',text:'Run'},{kind:'button',text:'Again'}]}}).ok,'interface rejects duplicate action buttons');
+check(!validateProgram({...uiProject,interface:{components:[]}}).ok,'interface requires action button');
+check(runProgram(uiProject).ok,'interface does not change program execution');
 console.log(count+' visual program checks passed.');
