@@ -2,7 +2,7 @@
 import { dir,file,put,getNode } from '../js/fs.js';
 import { readSessionNode,writeSessionFile,createSessionNode,deleteSessionNode,copySessionNode,downloadSessionFile,uploadSessionFile,explorerError } from '../js/file-access.js';
 import { trafficMethods } from '../js/traffic.js';
-import { softwareMethods } from '../js/software.js';
+import { softwareMethods, npcAppWeight, selectNpcApp } from '../js/software.js';
 import { npcActivityMethods } from '../js/npc-activity.js';
 import { npcPlannerActivity } from '../js/npc-planner.js';
 import { parseExecutable } from '../js/program-package.js';
@@ -103,4 +103,9 @@ check(machine.environment.plannerRun.steps>0&&!npcPlannerActivity(g,net,machine,
 check(logs.some(x=>x.t.includes('prepared Work Planner report.txt')&&!x.t.includes('account paperwork')),'NPC planner activity log avoids duplicating report contents');
 const originalPlanner=plannerFile.c;plannerFile.c='changed';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'modified NPC executable never runs');plannerFile.c=originalPlanner;
 reportFile.c='manual edit';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040)&&reportFile.c==='manual edit','NPC report preserves manual edits');
+check(npcAppWeight('Ledger Desk',person,true)>npcAppWeight('Ledger Desk',{role:'designer'},true),'accounting work prefers accounting software');
+check(npcAppWeight('Developer Studio',{role:'engineer'},true)>npcAppWeight('Developer Studio',person,true),'technical work prefers development software');
+check(npcAppWeight('Personal Planner',{goal:{kind:'save'}},false)>npcAppWeight('Personal Planner',{},false),'personal goals influence planner use');
+check(selectNpcApp([],person,true,{next:()=>0})===null,'no app selected without eligible installed packages');
+check(selectNpcApp([{name:'Mail'}],person,true,{next:()=>.99})==='Mail','selection respects installed choices');
 console.log(count+' M17/M18 integration checks passed.');
