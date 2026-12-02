@@ -1,10 +1,13 @@
 // Per-profile application preferences. Only explicit user saves, no runtime snapshots.
 import {readExecutable} from './program-package.js';
 import {validateLaunchInputs} from './visual-program.js';
+import {hashStr} from './rng.js';
 const CAP=16, BYTES=8192;
 const error=error=>({ok:false,error});
 const rows=g=>Array.isArray(g.s.programAppSettings)?g.s.programAppSettings:[];
 const current=(g,path)=>rows(g).find(x=>x?.path===path);
+// Compatibility identity only, not a security or authorization check.
+const signature=text=>typeof text==='string'?text.length+':'+hashStr(text):null;
 function editable(g,path,expected){
  if(g.saveDisabled||g.s.busted)return error('Profile unavailable.');
  const r=readExecutable(g,path);
@@ -27,6 +30,7 @@ function store(g,path,patch){
 export function appPreferences(g,executable){
  const p=current(g,executable.path)?.preferences;
  if(!p||p.revision!==executable.revision||!p.values||typeof p.values!=='object'||Array.isArray(p.values)||JSON.stringify(p.values).length>BYTES)return {};
+ if(p.signature!==undefined&&p.signature!==signature(executable.text))return {};
  const valid=validateLaunchInputs(executable.program,p.values);
  return valid.ok?valid.values:{};
 }
@@ -34,7 +38,7 @@ export function saveAppPreferences(g,path,expected,values){
  const r=editable(g,path,expected);if(!r.ok)return r;
  const valid=validateLaunchInputs(r.program,values);if(!valid.ok)return valid;
  if(JSON.stringify(valid.values).length>BYTES)return error('Saved inputs exceed 8192 characters.');
- return store(g,r.path,{preferences:{revision:r.revision,values:JSON.parse(JSON.stringify(valid.values))}});
+ return store(g,r.path,{preferences:{revision:r.revision,signature:signature(r.text),values:JSON.parse(JSON.stringify(valid.values))}});
 }
 export function resetAppPreferences(g,path,expected){
  const r=editable(g,path,expected);return r.ok?store(g,r.path,{preferences:null}):r;
