@@ -20,6 +20,9 @@ export class ProgramSchedules{
   const ids=new Set(),unique=rows.filter(r=>!ids.has(r.id)&&ids.add(r.id));
   g.s.programSchedules={seq:Math.max(0,...unique.map(r=>r.id),Number.isSafeInteger(saved?.seq)&&saved.seq>=0&&saved.seq<Number.MAX_SAFE_INTEGER-100?saved.seq:0),rows:unique};
   this.events=eventSnapshot(g);
+  // Runtime-only floors for newly created/re-enabled event tasks. On reload,
+  // the constructor baseline already excludes all prior events.
+  this.eventFloors=new Map();
  }
  get rows(){return this.g.s.programSchedules.rows;}
  add(path,inputs,mode,delay=1,interval=0,expectedText=null){
@@ -32,14 +35,20 @@ export class ProgramSchedules{
   if(exe.path.length>512)return error('Executable path is too long.');
   const state=g.s.programSchedules;
   const r={id:++state.seq,path:exe.path,inputs:{...v.values},mode,enabled:true,next:eventMode(mode)?null:g.clock.min+delay,interval:mode==='repeat'?interval:0,last:'Not run yet',runs:0};
-  this.rows.push(r);return {ok:true,schedule:r};
+  this.rows.push(r);this.markEventFloor(r);return {ok:true,schedule:r};
  }
- remove(id){const i=this.rows.findIndex(r=>r.id===id);if(i<0)return false;this.rows.splice(i,1);return true;}
+ markEventFloor(r){
+  if(!eventMode(r.mode))return;
+  const current=eventSnapshot(this.g)[r.mode];
+  this.eventFloors.set(r.id,r.mode==='connection'?current:Math.max(current,this.events[r.mode]));
+ }
+ remove(id){if(this.g.s.busted||this.g.saveDisabled)return false;const i=this.rows.findIndex(r=>r.id===id);if(i<0)return false;this.rows.splice(i,1);this.eventFloors.delete(id);return true;}
  setEnabled(id,enabled){
-  const r=this.rows.find(r=>r.id===id);if(!r||this.g.s.busted||typeof enabled!=='boolean')return false;
+  const r=this.rows.find(r=>r.id===id);if(!r||this.g.s.busted||this.g.saveDisabled||typeof enabled!=='boolean')return false;
   if(enabled&&r.mode==='once'&&r.last!=='Not run yet')return false;
   if(enabled&&!r.enabled&&r.mode==='repeat'&&r.next<=this.g.clock.min)r.next=this.g.clock.min+r.interval;
   if(enabled&&!r.enabled&&r.mode==='once'&&r.next<=this.g.clock.min)r.next=this.g.clock.min+1;
+  if(enabled&&!r.enabled)this.markEventFloor(r);
   r.enabled=enabled;return true;
  }
  tick(){
@@ -51,6 +60,11 @@ export class ProgramSchedules{
   const now=g.clock.min;
   for(const r of this.rows){
    if(!r.enabled||!(eventMode(r.mode)?changed[r.mode]:now>=r.next))continue;
+   if(eventMode(r.mode)&&this.eventFloors.has(r.id)){
+    const floor=this.eventFloors.get(r.id);
+    if(r.mode==='connection'?current.connection===floor:current[r.mode]<=floor)continue;
+    this.eventFloors.delete(r.id);
+   }
    // Coalesce missed intervals and never launch a second copy of the same task.
    if(r.mode==='once')r.enabled=false;
    else if(r.mode==='repeat')r.next+= (Math.floor((now-r.next)/r.interval)+1)*r.interval;
