@@ -4,6 +4,7 @@ import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 import { RNG, hashStr } from './rng.js';
 import { DAY } from './clock.js';
 import { installedNpcPackages, npcProcessRow } from './software.js';
+import { npcPlannerActivity } from './npc-planner.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
@@ -179,6 +180,7 @@ export const npcActivityMethods={
             this.npcServiceActivity(net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
+            npcPlannerActivity(this,net,m,snap,minute);
           }
           m.environment.activity={owner,active:snap.active,app:snap.app};
         }
