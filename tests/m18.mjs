@@ -144,4 +144,8 @@ uiProject.interface.components.push({kind:'value',text:'Result',bind:'actionResu
 check(validateProgram(uiProject).ok,'dynamic result components accepted');
 uiProject.interface.components.at(-1).bind='__proto__';check(!validateProgram(uiProject).ok,'invalid result variable rejected');uiProject.interface.components.at(-1).bind='percent';
 uiProject.inputs.push({name:'actionResult',type:'string',default:''});check(!validateProgram(uiProject).ok,'handler result input collision rejected');uiProject.inputs.pop();
+uiProject.interface.columns=2;uiProject.interface.components[0].wide=true;
+check(validateProgram(uiProject).ok,'two-column layout and explicit width supported');
+uiProject.interface.columns=3;check(!validateProgram(uiProject).ok,'invalid column count rejected');uiProject.interface.columns=2;
+uiProject.interface.components[0].wide='true';check(!validateProgram(uiProject).ok,'invalid component width rejected');uiProject.interface.components[0].wide=true;
 console.log(count+' visual program checks passed.');
