@@ -2,7 +2,7 @@
 import { dir,file,put,getNode } from '../js/fs.js';
 import { readSessionNode,writeSessionFile,createSessionNode,deleteSessionNode,copySessionNode,downloadSessionFile,uploadSessionFile,explorerError } from '../js/file-access.js';
 import { trafficMethods } from '../js/traffic.js';
-import { softwareMethods, npcAppWeight, selectNpcApp } from '../js/software.js';
+import { softwareMethods, npcAppWeight, selectNpcApp, reconcileNpcPackages } from '../js/software.js';
 import { npcActivityMethods } from '../js/npc-activity.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware,TASK_BOARD } from '../js/npc-software.js';
 import { hashStr } from '../js/rng.js';
@@ -140,6 +140,8 @@ const recipient={lan:'4',role:'home',personId:'q',users:['bob'],fs:dir(),environ
 const residence={ip:'residence',player:false,machines:[recipient]};g.world.nets.residence=residence;q.contacts=['p'];q.goal={kind:'save'};
 put(recipient.fs,'/home/bob',dir('bob',false));put(recipient.fs,'/home/bob/Desktop',dir('bob',false));
 const adoptDay=releaseDay+1+Array.from({length:3},(_,i)=>i).find(i=>(releaseDay+1+i)%3===hashStr(g.s.seed+':adopter:'+q.id)%3),adoptMinute=adoptDay*DAY+1200;
+q.contacts=[];check(!adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'unrelated resident cannot adopt release');q.contacts=['p'];
+recipient.powered=false;check(!adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'powered off recipient cannot adopt');recipient.powered=true;
 const originalRelease=releaseFile.c;releaseFile.c='modified';
 check(!adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'modified release cannot be adopted');releaseFile.c=originalRelease;
 check(adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'contact adopts released software');
@@ -151,4 +153,9 @@ const checklist=getNode(recipient.fs,'/home/bob/Desktop/'+TASK_BOARD+' checklist
 check(checklist.c.includes('[ ] Review savings progress')&&!checklist.p,'checklist uses recipient goal');
 check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute),'same-day use deduplicated');
 checklist.c='manual edit';check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY)&&checklist.c==='manual edit','manual checklist preserved');
+delete person.npcSoftwareRelease;delete machine.fs.c.home.c.alice.c.Desktop.c[ TASK_BOARD+'.gex'];
+checklist.c='Task Board · daily checklist\n[ ] Review savings progress\n[ ] Check upcoming personal commitments\n[ ] Review progress before tomorrow';
+check(useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY),'installed copy remains usable after original release disappears');
+reconcileNpcPackages(recipient,{id:'new-owner',role:'clerk'});
+check(!recipient.environment.packages.includes(TASK_BOARD)&&!recipient.environment.npcTaskBoard,'new occupant does not inherit prior resident software state');
 console.log(count+' M17/M18 integration checks passed.');
