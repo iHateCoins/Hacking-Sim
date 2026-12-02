@@ -1,0 +1,60 @@
+// M17.15: deterministic A/B and progression fixtures, no real networking.
+import { Game } from '../js/game.js';
+import { SHOP_ITEMS } from '../js/data.js';
+import { HOUSING, INTERNET } from '../js/living.js';
+import { PARTS } from '../js/rig.js';
+import { Shell } from '../js/shell.js';
+let count=0;
+const check=(ok,name)=>{if(!ok)throw Error('M17 balance: '+name);count++;};
+const state=JSON.stringify(Game.newGame('profile','m17-balance').s);
+function run(cached){
+ const g=new Game(JSON.parse(state));
+ if(!cached)g.npcRoutineSnapshot=g.npcSnapshot;
+ let calls=0;const snap=g.npcSnapshot.bind(g);
+ g.npcSnapshot=(...args)=>{calls++;return snap(...args);};
+ const t=performance.now(),start=g.clock.min;
+ for(let i=1;i<=192;i++){g.clock.min=start+i*15;g.npcActivityStep();}
+ const elapsed=performance.now()-t;
+ const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.fs])));
+ return {calls,elapsed,output};
+}
+const old=run(false),next=run(true);
+check(old.output===next.output,'cached and uncached NPC activity, files and logs identical');
+check(next.calls<old.calls/2,'at least half of full snapshot calculations eliminated');
+console.log('NPC two-day A/B: '+old.calls+' -> '+next.calls+' full snapshots; '+old.elapsed.toFixed(1)+' -> '+next.elapsed.toFixed(1)+' ms (informational timing).');
+const g=new Game(JSON.parse(state));
+const target=Object.values(g.world.nets).flatMap(n=>n.player?[]:n.machines.map(m=>({n,m}))).find(x=>x.m.role==='staff'&&x.m.personId);
+const p=g.world.sim.people[target.m.personId],t=g.clock.min;
+const compare=()=>{const a=g.npcRoutineSnapshot(target.n,target.m,t),b=g.npcSnapshot(target.n,target.m,t);check(a.active===b.active&&a.app===b.app,'same-hour cache invalidation');};
+compare();const employer=p.employer;p.employer=null;compare();p.employer=employer;compare();
+const packs=target.m.environment.packages;target.m.environment.packages=['GreyOS Desktop'];compare();target.m.environment.packages=packs;compare();
+const ram=target.m.environment.hardware.ram;target.m.environment.hardware.ram=.1;compare();target.m.environment.hardware.ram=ram;compare();
+g.s.living.link='wired';g.s.living.wiredTier=0;g.s.living.housing='legacy';g.resourceWindows=()=>[{id:'t',name:'Terminal',kind:'terminal'}];
+const lan=g.homeNet.machines[1].lan;
+check(g.resourceHardware(lan).ram===4,'starter laptop RAM');
+check(g.resourceStartTask('a','Transfer','net'),'starter foreground task admission');
+const solo=g.resourceTaskRate('a','net');
+check(g.resourceStartTask('b','Transfer','net'),'second task fits fixture memory');
+check(g.resourceTaskRate('a','net')===solo/2,'equal transfer contention');
+const live=g.trafficLive(),snap=g.resourceSnapshot(lan,false);
+check(live.allocated===snap.net&&live.capacity===snap.netCapacity,'shared allocation agrees with monitor');
+check(Math.abs(live.rows.reduce((n,r)=>n+r.mbps,0)-live.allocated)<=.02,'allocated rows agree with total');
+g.resourceEndTask('a');g.resourceEndTask('b');
+check(g.trafficLive().allocated===0,'release restores available bandwidth');
+const starting=g.p.money,offers=g.s.jobs.open.filter(j=>j.starter&&j.currency==='fiat');
+check(offers.length>=2&&offers.every(j=>g.jobDoable(j)),'starter contract availability');
+const starter=offers.map(j=>j.reward).sort((a,b)=>a-b);
+const rent=HOUSING.studio.rent+INTERNET[0].monthly;
+const rig=['board0','cpu0','ram0DDR3','gpu0','psu0','storage0','case0'].reduce((n,id)=>n+PARTS[id].price,0);
+const ns=SHOP_ITEMS.find(x=>x.id==='netscope').price;
+console.log('Starter cash $'+starting+'; opening rewards $'+starter.join(', $')+'; studio + DSL $'+rent+'; budget new desktop $'+rig+'; NetScope $'+ns+'.');
+check(starting+starter[0]+starter[1]>=rent,'two lowest opening rewards afford studio + DSL');
+check(ns>starting&&ns<SHOP_ITEMS.find(x=>x.id==='scanpro').price,'optional monitor progression price');
+const sh=new Shell(g,'balance'),net={player:false,sec:3,alertUntil:0},session={net,monitor:true};sh.sessions.push(session);
+g.p.heat=0;const rates=[];
+for(const sec of [3,4,5]){net.sec=sec;rates.push(sh.traceRate());}
+check(rates[0]>0&&rates[0]<rates[1]&&rates[1]<rates[2],'security trace escalation');
+net.sec=5;const normal=sh.traceRate();g.p.items.push('proxy');
+check(sh.traceRate()===normal/2,'existing proxy benefit');
+console.log('Monitored zero-heat trace windows (seconds): '+rates.map(r=>(100/r).toFixed(1)).join(', ')+'.');
+console.log(count+' M17 balance checks passed.');

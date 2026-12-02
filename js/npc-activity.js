@@ -45,6 +45,19 @@ export const npcActivityMethods={
   npcSnapshot(net,m,minute=this.clock.min){
     return npcDeviceSnapshot(this.s.seed,net,m,this.world.sim,minute);
   },
+  // Only routine activity is cached; live process inventories remain fresh.
+  // Check every input affecting scheduled active/app or RAM admission.
+  npcRoutineSnapshot(net,m,minute){
+    if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
+    const p=this.world.sim.people[m.personId],env=m.environment;
+    const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,
+      !!p&&m.users.includes(p.login),env?.hardware?.ram,(m.services||[]).length,...(env?.packages||[])];
+    this.npcRoutineCache??=new WeakMap();
+    const old=this.npcRoutineCache.get(m);
+    if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
+    const {active,app}=this.npcSnapshot(net,m,minute),snapshot={active,app};
+    this.npcRoutineCache.set(m,{inputs,snapshot});return snapshot;
+  },
   npcEventId(minute,scope){
     return 'GL-'+Math.floor(minute).toString(36)+'-'+hashStr(scope).toString(36);
   },
@@ -141,7 +154,7 @@ export const npcActivityMethods={
         if(net.player)continue;
         for(const m of net.machines){
           if(!m.environment)continue;
-          const snap=this.npcSnapshot(net,m,minute),before=m.environment.activity;
+          const snap=this.npcRoutineSnapshot(net,m,minute),before=m.environment.activity;
           const owner=m.personId??null;
           if(!before||before.owner!==owner||before.active!==snap.active||before.app!==snap.app){
             const id=this.npcEventId(minute,net.ip+':'+m.lan+':activity');

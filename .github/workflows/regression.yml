@@ -19,6 +19,7 @@ jobs:
         run: |
           for f in js/*.js; do node --check "$f"; done
           node tests/m17.mjs
+          node tests/balance.mjs
       - name: Full existing world regression
         run: node tests/regression.mjs
   browser:

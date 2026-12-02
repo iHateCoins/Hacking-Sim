@@ -34,16 +34,8 @@ export const trafficMethods={
       direction:s.net.player?'local':'out',bytes:nodeMetadata(n).size,kind:'Completed upload'});
   },
   trafficLive(){
-    const devices=this.homeNet.machines.filter(m=>!m.isRouter);
-    const rows=[];
-    let capacity=0,allocated=0;
-    for(const m of devices){
-      const q=this.resourceSnapshot(m.lan,false);
-      if(!q)continue;
-      capacity=q.netCapacity;allocated=q.net;
-      for(const r of q.rows)if(r.net>0)rows.push({lan:m.lan,host:m.host,name:r.name,mbps:r.mbps});
-    }
-    return {capacity,allocated,rows};
+    const q=this.resourceNetworkState(),hosts=new Map(this.homeNet.machines.map(m=>[m.lan,m.host]));
+    return {capacity:q.capacity,allocated:q.allocated,rows:q.rows.map(r=>({lan:r.lan,host:hosts.get(r.lan),name:r.name,mbps:r.mbps}))};
   },
   trafficSample(){
     const t=this.s.traffic;if(!t||!this.hasItem('netscope'))return;

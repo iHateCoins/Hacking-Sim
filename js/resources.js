@@ -6,6 +6,15 @@ const SYSTEM_RAM=1.0, TASK_RAM=.18;
 const round=n=>Math.round(n*100)/100;
 const pct=(used,total)=>total>0?Math.min(100,Math.round(used/total*100)):0;
 function bytes(n){if(!n)return 0;if(n.t==='f')return typeof n.c==='string'?n.c.length*2:0;return Object.values(n.c||{}).reduce((sum,v)=>sum+bytes(v),0);}
+function allocation(kind,rs){
+      const background=rs.filter(r=>!r.foreground).reduce((n,r)=>n+r[kind],0);
+      const foreground=rs.filter(r=>r.foreground).reduce((n,r)=>n+r[kind],0);
+      // Keep a small interactive share even when background traffic is fully
+      // booked. Short bursts do not alter the existing paid compute cycles.
+      const reserved=Math.min(foreground?.9:1,background);
+      const share=foreground?Math.min(1,(1-reserved)/foreground):1;
+      return {used:reserved+foreground*share,share,reserved,backgroundShare:background?reserved/background:1};
+}
 const modeName={mining:'Mining client',distributed:'Distributed compute',research:'Research engine'};
 export const resourceMethods={
   initResources(){
@@ -54,18 +63,14 @@ export const resourceMethods={
   resourceNetworkRows(){
     return this.homeNet.machines.filter(m=>!m.isRouter).flatMap(m=>this.resourceRows(m.lan).filter(r=>r.net>0).map(r=>({...r,lan:m.lan})));
   },
+  resourceNetworkState(){
+    const rows=this.resourceNetworkRows(),a=allocation('net',rows),capacity=this.resourceNetworkCapacity();
+    return {capacity,allocated:capacity?round(capacity*a.used):0,
+      rows:rows.map(r=>({...r,mbps:round(capacity*r.net*(r.foreground?a.share:a.backgroundShare))}))};
+  },
   resourceSnapshot(lan=this.homeNet.machines[1].lan,includeStorage=true){
     const h=this.resourceHardware(lan);if(!h)return null;
     const rows=this.resourceRows(lan),ram=rows.reduce((n,r)=>n+r.ram,0);
-    const allocation=(kind,rs)=>{
-      const background=rs.filter(r=>!r.foreground).reduce((n,r)=>n+r[kind],0);
-      const foreground=rs.filter(r=>r.foreground).reduce((n,r)=>n+r[kind],0);
-      // Keep a small interactive share even when background traffic is fully
-      // booked. Short bursts do not alter the existing paid compute cycles.
-      const reserved=Math.min(foreground?.9:1,background);
-      const share=foreground?Math.min(1,(1-reserved)/foreground):1;
-      return {used:reserved+foreground*share,share,reserved,backgroundShare:background?reserved/background:1};
-    };
     const cpu=allocation('cpu',rows),gpu=allocation('gpu',rows),net=allocation('net',this.resourceNetworkRows());
     const capacity=this.resourceNetworkCapacity(),disk=includeStorage?bytes(this.homeDevice(lan).fs)/1e9:0;
     const allocated=rows.map(r=>({...r,
