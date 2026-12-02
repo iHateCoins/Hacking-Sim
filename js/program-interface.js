@@ -1,6 +1,8 @@
 // Data-only interface layouts. No markup, code, URLs, or host actions.
 export const UI_LIMIT=32;
-const kinds=['heading','text','input','button','output'];
+const kinds=['heading','text','input','button','output','value','table','progress'];
+const displayKinds=['value','table','progress'];
+const validBinding=name=>typeof name==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(name)&&!['__proto__','constructor','prototype'].includes(name);
 export const newInterface=()=>({components:[{kind:'heading',text:'My application'},{kind:'button',text:'Run'},{kind:'output',text:'Results'}]});
 export function validateInterface(layout,inputs=[],functions=[]){
  const fail=error=>({ok:false,error});
@@ -8,15 +10,17 @@ export function validateInterface(layout,inputs=[],functions=[]){
  const bound=new Set();let buttons=0,outputs=0;
  for(const c of layout.components){
   if(!c||typeof c!=='object'||!kinds.includes(c.kind)||typeof c.text!=='string'||c.text.length>240||!c.text.trim())return fail('Invalid component or label.');
-  const keys=c.kind==='input'?['kind','text','bind']:c.kind==='button'&&Object.hasOwn(c,'handler')?['kind','text','handler']:['kind','text'];
+  const keys=(c.kind==='input'||displayKinds.includes(c.kind))?['kind','text','bind']:c.kind==='button'&&Object.hasOwn(c,'handler')?['kind','text','handler']:['kind','text'];
   if(Object.keys(c).length!==keys.length||!keys.every(k=>Object.hasOwn(c,k)))return fail('Unexpected component property.');
   if(c.kind==='input'){
    if(!inputs.some(x=>x.name===c.bind)||bound.has(c.bind))return fail('Input binding must reference a unique declared program input.');
    bound.add(c.bind);
   }
+  if(displayKinds.includes(c.kind)&&!validBinding(c.bind))return fail('Invalid result variable binding.');
   if(c.kind==='button'){
    buttons++;
    if(Object.hasOwn(c,'handler')&&c.handler!==''){
+    if(inputs.some(x=>x.name==='actionResult'))return fail('actionResult is reserved for button results.');
     const fn=functions.find(x=>x.name===c.handler);
     if(!fn||!fn.params.every(name=>inputs.some(x=>x.name===name)))return fail('Button function parameters must match declared input names.');
    }
@@ -27,7 +31,7 @@ export function validateInterface(layout,inputs=[],functions=[]){
  return {ok:true};
 }
 export function renderProgramInterface(root,program,{el,launch=()=>{},preview=false}){
- const fields=new Map(),defs=program.inputs||[],actions=[];let output=null;
+ const fields=new Map(),defs=program.inputs||[],actions=[],displays=[];let output=null;
  const values=()=>Object.fromEntries(defs.map(x=>{
   const n=fields.get(x.name);if(!n)return [x.name,x.default];
   return [x.name,x.type==='number'?(n.value.trim()===''?null:Number(n.value)):x.type==='boolean'?n.checked:n.value];
@@ -42,6 +46,12 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
    fields.set(def.name,n);label.append(n);root.append(label);continue;
   }
   if(c.kind==='button'){const action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values(),c.handler||'');actions.push(action);root.append(action);continue;}
+  if(displayKinds.includes(c.kind)){
+   const target=el('div','card','No result yet.');
+   root.append(el('div','desc',c.text),target);
+   displays.push({kind:c.kind,bind:c.bind,target,last:undefined});
+   continue;
+  }
   if(c.kind==='output'){output=el('pre','studio-console','No results yet.');root.append(el('div','desc',c.text),output);}
  }
  const update=job=>{
@@ -49,6 +59,13 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
   for(const action of actions)action.disabled=preview||active;
   if(!job)return;
   const snap=job.inspect?.();
+  const vars=job.result?.variables||snap?.frames?.[0]?.variables||{};
+  for(const display of displays){
+   const value=Object.hasOwn(vars,display.bind)?vars[display.bind]:undefined;
+   const key=JSON.stringify(value)??'undefined';
+   if(display.last===key)continue;
+   display.last=key;renderResult(display.target,display.kind,value,el);
+  }
   if(output)output.textContent=job.status+'\n'+(job.result?.error||'')+'\n'+(job.result?.output||snap?.output||[]).join('\n').slice(-16000);
  };
  return {values,output,action:actions[0]||null,actions,update};
@@ -61,4 +78,24 @@ export function interfaceEntry(program,handler){
  if(!fn||!fn.params.every(name=>(program.inputs||[]).some(x=>x.name===name)))return {ok:false,error:'Invalid application action.'};
  if((program.inputs||[]).some(x=>x.name==='actionResult'))return {ok:false,error:'actionResult is reserved for button results.'};
  return {ok:true,program:{...program,body:[{kind:'call',name:handler,args:fn.params.map(name=>({kind:'variable',name})),into:'actionResult'},{kind:'display',value:{kind:'variable',name:'actionResult'}}]}};
+}
+
+function renderResult(target,kind,value,el){
+ target.replaceChildren();
+ if(value===undefined){target.textContent='No result yet.';return;}
+ const text=v=>typeof v==='string'?v:JSON.stringify(v);
+ if(kind==='progress'){
+  if(typeof value!=='number'||!Number.isFinite(value)){target.textContent='Expected a numeric percentage.';return;}
+  const bar=el('progress');bar.max=100;bar.value=Math.max(0,Math.min(100,value));bar.setAttribute('aria-label','Result percentage');
+  target.append(bar,el('span','desc',Math.round(bar.value)+'%'));return;
+ }
+ if(kind==='table'){
+  if(!Array.isArray(value)||!value.every(x=>x&&typeof x==='object'&&!Array.isArray(x))){target.textContent='Expected a list of records.';return;}
+  if(!value.length){target.textContent='No records.';return;}
+  const columns=[...new Set(value.flatMap(Object.keys))].slice(0,8),wrapper=el('div','program-table'),table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');
+  for(const col of columns){const th=el('th','',col);th.scope='col';header.append(th);}head.append(header);table.append(head,body);
+  for(const item of value.slice(0,24)){const row=el('tr');for(const col of columns)row.append(el('td','',Object.hasOwn(item,col)?text(item[col]).slice(0,240):''));body.append(row);}
+  wrapper.append(table);target.append(wrapper,el('div','dim',value.length+' records · showing up to 24 rows and 8 columns'));return;
+ }
+ target.textContent=text(value).slice(0,4096);
 }
