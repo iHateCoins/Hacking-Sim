@@ -43,6 +43,27 @@ export function reconcileNpcPackages(m,person){
  if(m.role==='home'&&m.environment.hardware?.gpu==='Dedicated')names.push('Media Studio');
  m.environment.packages=[...new Set([...(m.environment.packages||[]),...names])];
 }
+// Relative preferences only; installed packages and normal activity/RAM gates
+// still determine which applications are available.
+export function npcAppWeight(name,person,staff){
+ const role=person?.role||'',goal=person?.goal?.kind;
+ if(staff){
+  if(name==='Ledger Desk')return /account|teller|loan|clerk|office/i.test(role)?4:1;
+  if(name==='Developer Studio')return /admin|engineer|developer|design|technician|it manager/i.test(role)?4:1;
+  if(name==='Office Suite')return 3;
+  if(name==='Work Planner')return 2;
+  if(name==='Mail')return 2;
+ }
+ if(!staff&&name==='Personal Planner')return ['payoff','save','promotion'].includes(goal)?3:1;
+ return 1;
+}
+export function selectNpcApp(choices,person,staff,rng){
+ if(!choices.length)return null;
+ const weights=choices.map(x=>npcAppWeight(x.name,person,staff));
+ let pick=rng.next()*weights.reduce((a,b)=>a+b,0);
+ for(let i=0;i<choices.length;i++){pick-=weights[i];if(pick<0)return choices[i].name;}
+ return choices.at(-1).name;
+}
 export function npcProcessRow(name,kind='application'){
  const c=NPC_PACKAGES[name]?.cost||[.15,.04,0];
  return {name,kind,ram:c[0],cpu:c[1],gpu:c[2]};
