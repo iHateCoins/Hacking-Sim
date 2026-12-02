@@ -15,7 +15,7 @@ function run(cached){
  const t=performance.now(),start=g.clock.min;
  for(let i=1;i<=192;i++){g.clock.min=start+i*15;g.npcActivityStep();}
  const elapsed=performance.now()-t;
- const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.environment?.plannerRun,m.fs])));
+ const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.environment?.plannerRun,m.environment?.financeRun,m.fs])));
  return {calls,elapsed,output};
 }
 const old=run(false),next=run(true);
@@ -25,7 +25,7 @@ check(old.calls>0&&next.calls<old.calls/2,'at least half of full snapshot calcul
 const g=new Game(JSON.parse(state));
 const target=Object.values(g.world.nets).flatMap(n=>n.player?[]:n.machines.map(m=>({n,m}))).find(x=>x.m.role==='staff'&&x.m.personId);
 const p=g.world.sim.people[target.m.personId],t=g.clock.min;
-const compare=()=>{const a=g.npcRoutineSnapshot(target.n,target.m,t),b=g.npcSnapshot(target.n,target.m,t);check(a.active===b.active&&a.app===b.app,'same-hour cache invalidation');};
+const compare=()=>{const a=g.npcRoutineSnapshot(target.n,target.m,t),b=g.npcSnapshot(target.n,target.m,t);check(a.active===b.active&&a.app===b.app&&a.scheduled===b.scheduled,'same-hour cache invalidation');};
 compare();const employer=p.employer;p.employer=null;compare();p.employer=employer;compare();
 const originalRole=p.role,originalGoal=p.goal;p.role='engineer';compare();p.role=originalRole;p.goal={kind:'save'};compare();p.goal=originalGoal;
 const packs=target.m.environment.packages;target.m.environment.packages=['GreyOS Desktop'];compare();target.m.environment.packages=packs;compare();
