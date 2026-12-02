@@ -1,4 +1,4 @@
-import { reconcileNpcPackages } from './software.js';
+import { reconcileNpcPackages,clearResidentSoftware } from './software.js';
 // The labour market and social graph: hiring, layoffs, poaching, raises, and
 // relationships forming/fading — plus keeping each org's workstations, accounts
 // and files in step with who actually works there. Mixed onto Game.prototype.
@@ -122,7 +122,9 @@ export const societyMethods = {
       const home = getNode(m.fs, '/home');
       if(home&&home.c[p.login]){delete home.c[p.login];markModified(home,this.clock.min);}
       if (p.workIp === net.ip) p.workIp = null;
+      if(p.npcSoftwareRelease?.ip===net.ip&&p.npcSoftwareRelease.lan===m.lan)delete p.npcSoftwareRelease;
     }
+    clearResidentSoftware(m);
     m.personId = null;
     const pw = getNode(m.fs, '/etc/passwd');
     if(pw)updateContent(pw,m.users.map(u=>`${u}:${fakeHash(m.pw[u])}`).join('\n'),this.clock.min);
