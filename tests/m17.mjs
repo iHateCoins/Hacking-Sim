@@ -105,6 +105,8 @@ check(plannerFile.x&&!plannerFile.p&&plannerFile.o==='alice'&&parseExecutable(pl
 check(reportFile.c.includes('Example')&&reportFile.c.includes('account paperwork')&&reportFile.modified===600,'NPC report reflects actual role and employer');
 check(machine.environment.plannerRun.steps>0&&!npcPlannerActivity(g,net,machine,plannerSnap,660),'one completed planner run per resident device per day');
 check(logs.some(x=>x.t.includes('prepared Work Planner report.txt')&&!x.t.includes('account paperwork')),'NPC planner activity log avoids duplicating report contents');
+plannerFile.p=true;check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'public planner package not executed');plannerFile.p=false;
+reportFile.p=true;check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'public planner report not overwritten');reportFile.p=false;
 const originalPlanner=plannerFile.c;plannerFile.c='changed';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'modified NPC executable never runs');plannerFile.c=originalPlanner;
 reportFile.c='manual edit';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040)&&reportFile.c==='manual edit','NPC report preserves manual edits');
 check(npcAppWeight('Ledger Desk',person,true)>npcAppWeight('Ledger Desk',{role:'designer'},true),'accounting work prefers accounting software');
@@ -128,6 +130,8 @@ check(runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled business r
 const businessReport=getNode(machine.fs,'/home/alice/Desktop/Business Summary report.txt');
 check(businessReport.c.includes('Net recorded cash flow: 375')&&!businessReport.p,'private calculated business report');
 check(!runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled report deduplicated');
+g.clock.min=slot+DAY;businessReport.p=true;check(!runNpcFinance(g,net,machine,'Business Summary',slot+DAY),'public finance report not overwritten');businessReport.p=false;
+const businessPkg=getNode(machine.fs,'/home/alice/Desktop/Business Summary.gex');businessPkg.p=true;check(!runNpcFinance(g,net,machine,'Business Summary',slot+DAY),'public finance package not executed');businessPkg.p=false;g.clock.min=slot;
 machine.powered=false;check(!financeSlot(g.s.seed,net,machine,person,slot),'powered off device skips scheduled activity');machine.powered=true;
 org.accOp='foreign';check(financeInputs(g,net,machine,'Business Summary')===null,'foreign account rejected');
 person.role='engineer';machine.environment.packages.push('Developer Studio');
