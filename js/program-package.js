@@ -2,6 +2,7 @@
 import {serializeProgram,validateLaunchInputs,LIMITS} from './visual-program.js';
 import {localFileSession,readSessionNode,createSessionNode,sessionLive,replaceSessionExecutable} from './file-access.js';
 import {normalize} from './fs.js';
+import {interfaceEntry} from './program-interface.js';
 const FORMAT='greyline.executable',VERSION=1;
 const validName=name=>typeof name==='string'&&/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name);
 const error=error=>({ok:false,error});
@@ -42,10 +43,11 @@ export function listExecutables(g){
  if(n?.t!=='d')return [];
  return Object.keys(n.c).filter(name=>name.endsWith('.gex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
 }
-export function startExecutable(g,path,inputs={},expectedText=null){
+export function startExecutable(g,path,inputs={},expectedText=null,handler=''){
  const r=readExecutable(g,path);if(!r.ok)return r;
  if(expectedText!==null&&r.text!==expectedText)return error('Executable changed. Open it again before launching.');
- const started=g.programs.start(r.program,r.name,{inputs});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
+ const entry=interfaceEntry(r.program,handler);if(!entry.ok)return entry;
+ const started=g.programs.start(entry.program,r.name,{inputs});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
 }
 export function parseExecutableArgs(program,args){
  const defs=new Map((program.inputs||[]).map(x=>[x.name,x])),values=Object.create(null);
