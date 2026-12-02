@@ -152,9 +152,9 @@ check(useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMin
 const checklist=getNode(recipient.fs,'/home/bob/Desktop/'+TASK_BOARD+' checklist.txt');
 check(checklist.c.includes('[ ] Review savings progress')&&!checklist.p,'checklist uses recipient goal');
 check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute),'same-day use deduplicated');
-checklist.c='manual edit';check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY)&&checklist.c==='manual edit','manual checklist preserved');
-delete person.npcSoftwareRelease;delete machine.fs.c.home.c.alice.c.Desktop.c[ TASK_BOARD+'.gex'];
-checklist.c='Task Board · daily checklist\n[ ] Review savings progress\n[ ] Check upcoming personal commitments\n[ ] Review progress before tomorrow';
+const originalChecklist=checklist.c;checklist.c='manual edit';check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY)&&checklist.c==='manual edit','manual checklist preserved');
+delete person.npcSoftwareRelease;delete getNode(machine.fs,'/home/alice/Desktop').c[TASK_BOARD+'.gex'];
+checklist.c=originalChecklist;
 check(useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY),'installed copy remains usable after original release disappears');
 reconcileNpcPackages(recipient,{id:'new-owner',role:'clerk'});
 check(!recipient.environment.packages.includes(TASK_BOARD)&&!recipient.environment.npcTaskBoard,'new occupant does not inherit prior resident software state');
