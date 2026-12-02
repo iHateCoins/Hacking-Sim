@@ -162,7 +162,7 @@ async function progressTask(entry,label,work,kind){
 
 function status() {
   if (!g || mode !== 'play') return;
-  $('s-ip').textContent = g.livingOnline()?g.p.ip:'OFFLINE';
+  $('s-ip').textContent = g.livingAttachment()?.publicIp||'OFFLINE';
   $('s-ip').title=g.livingStatus();
   refreshNetworkTray();
   $('s-money').textContent = '$' + g.p.money.toLocaleString('en-US');
@@ -221,11 +221,14 @@ function status() {
 function refresh() { status(); if (g && mode === 'play') wm.refresh(); }
 
 function makeCtx(entry) {
+  const game=g,session=entry.shell.sess,epoch=g.connectionEpoch||0;
+  const valid=()=>g===game&&mode==='play'&&entry.open&&entry.shell.sess===session&&(game.connectionEpoch||0)===epoch;
+  const checked=async work=>{const ok=await work;if(ok&&!valid()){entry.term.out('Operation cancelled: connection or session changed.','warn');return false;}return ok;};
   return {
     g, sh: entry.shell,
     out: (t, c) => entry.term.out(t, c),
-    wait: ms => entry.term.wait(ms),
-    progress: (l, s, kind) => progressTask(entry,l,s,kind),
+    wait: ms => checked(entry.term.wait(ms)),
+    progress: (l, s, kind) => checked(progressTask(entry,l,s,kind)),
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
     history: entry.term.history,
@@ -260,7 +263,7 @@ function welcome(entry, fresh) {
   const t = entry.term;
   t.out('');
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
-  t.out(g.livingOnline()?`Public IP ${g.p.ip}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
+  t.out(g.livingOnline()?`Public IP ${g.livingAttachment()?.publicIp||'OFFLINE'}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
   t.out(!g.livingOnline()?'Click the wireless icon in the taskbar to find nearby simulated Wi-Fi. Type "tutorial" for help.':'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
@@ -382,7 +385,7 @@ function refreshNetworkTray(){
   if(key===networkKey)return;networkKey=key;
   const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
-  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingOnline()?'Internet access':'No internet access'));
+  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
   current.append(symbol,details);cur.append(current);
   if(l.housing==='street'){
     const area=netEl('label','net-area','Neighborhood'),sel=netEl('select','field');

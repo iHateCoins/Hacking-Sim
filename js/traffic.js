@@ -14,24 +14,25 @@ export const trafficMethods={
     const t=this.s.traffic;
     if(!t||!this.homeNet.machines.some(m=>m.lan===lan&&!m.isRouter))return;
     if(!['in','out','local'].includes(direction))return;
-    t.events.push({id:t.seq++,minute:this.clock.min,lan,app:String(app),peer:String(peer||'Unspecified simulated peer'),direction,
+    t.events.push({id:t.seq++,minute:this.clock.min,lan,attachment:this.livingAttachmentInfo?.()||null,app:String(app),peer:String(peer||'Unspecified simulated peer'),direction,
       bytes:bytes==null?null:nonnegative(bytes),kind});
     if(t.events.length>EVENT_CAP)t.events.splice(0,t.events.length-EVENT_CAP);
   },
+  trafficLocal(s){return !!s.net.player||this.livingAttachment?.()?.net===s.net;},
   trafficSession(s,kind){
     if(!s||s.local||s.net.player||!this.livingOnline())return;
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'Terminal',peer:s.net.name||s.net.ip,
-      direction:'out',kind});
+      direction:this.trafficLocal(s)?'local':'out',kind});
   },
   trafficDownload(s,n){
     if(!s||s.local||(!s.net.player&&!this.livingOnline()))return;
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
-      direction:s.net.player?'local':'in',bytes:nodeMetadata(n).size,kind:'Completed download'});
+      direction:this.trafficLocal(s)?'local':'in',bytes:nodeMetadata(n).size,kind:'Completed download'});
   },
   trafficUpload(s,n){
     if(!s||s.local||(!s.net.player&&!this.livingOnline()))return;
     this.trafficRecord({lan:this.homeNet.machines[1].lan,app:'File transfer',peer:s.net.name||s.net.ip,
-      direction:s.net.player?'local':'out',bytes:nodeMetadata(n).size,kind:'Completed upload'});
+      direction:this.trafficLocal(s)?'local':'out',bytes:nodeMetadata(n).size,kind:'Completed upload'});
   },
   trafficLive(){
     const q=this.resourceNetworkState(),hosts=new Map(this.homeNet.machines.map(m=>[m.lan,m.host]));
@@ -50,7 +51,7 @@ export const trafficMethods={
     if(!this.hasItem('netscope'))return null;
     const q=this.trafficLive(),t=this.s.traffic;
     const events=t.events.filter(e=>!lan||e.lan===lan);
-    return {...q,rows:q.rows.filter(r=>!lan||r.lan===lan),events:events.slice().reverse(),
+    return {...q,attachment:this.livingAttachmentInfo?.()||null,rows:q.rows.filter(r=>!lan||r.lan===lan),events:events.slice().reverse(),
       samples:t.samples.slice(),received:events.reduce((n,e)=>n+(e.direction==='in'?e.bytes||0:0),0),
       sent:events.reduce((n,e)=>n+(e.direction==='out'?e.bytes||0:0),0)};
   },

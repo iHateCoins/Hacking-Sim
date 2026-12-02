@@ -10,6 +10,7 @@ const make=npcProcessRow;
 const gateway=net=>net.machines.find(m=>m.isRouter);
 const owns=(m,p)=>!!p&&m.personId===p.id&&m.users.includes(p.login);
 export function npcDeviceSnapshot(seed,net,m,sim,minute){
+  if(m.powered===false)return {active:false,app:null,rows:[],ram:0,cpu:0,gpu:0,hardware:m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100}};
   const p=sim.people[m.personId],day=Math.floor(minute/DAY);
   const hour=Math.floor((minute-day*DAY)/60),weekend=[0,6].includes((day+2)%7);
   const schedule=new RNG('npc-schedule:'+seed+':'+day+':'+(p?.id||net.ip+':'+m.lan));
@@ -51,7 +52,7 @@ export const npcActivityMethods={
     if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
     const p=this.world.sim.people[m.personId],env=m.environment;
     const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,
-      !!p&&m.users.includes(p.login),env?.hardware?.ram,(m.services||[]).length,...(env?.packages||[])];
+      !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,(m.services||[]).length,...(env?.packages||[])];
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;

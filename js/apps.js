@@ -911,6 +911,7 @@ export function makeApps(os) {
       const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
       this.list.textContent='';
       const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
       const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
       c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
       const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
@@ -922,7 +923,7 @@ export function makeApps(os) {
       if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
       for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
       const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
-      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+e.lan+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
       if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
       this.list.append(c,live,hist,ledger);
     }

@@ -4,4 +4,5 @@ set -e
 cd "$(dirname "$0")/.."
 node tests/m17.mjs
 node tests/balance.mjs
+node tests/wifi.mjs
 node tests/regression.mjs

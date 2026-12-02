@@ -27,12 +27,26 @@ export class Shell {
     return { user: s.user, host: s.m.host, cwd, sym: s.user === 'root' ? '#' : '$', kind: s.kind, remote: !s.local };
   }
 
-  // Resolve an address from where this shell currently sits.
+  // Filesystem ownership and network attachment are different contexts.
+  networkView(){
+    const s=this.sess,a=this.g.livingAttachment();
+    if(s.local&&!a)return null;
+    const net=s.local?a.net:s.net,lan=s.local?a.lan:s.m.lan;
+    const rows=net.machines.filter(m=>this.g.devicePowered(net,m)).map(m=>({net,m,lan:m.lan,host:m.host,isRouter:m.isRouter,self:m===s.m}));
+    if(a?.net===net&&net!==this.g.homeNet){
+      const m=this.g.homeNet.machines[1];
+      rows.push({net:this.g.homeNet,m,lan:a.lan,host:m.host,isRouter:false,self:s.local,attached:true});
+    }
+    return {net,lan,publicIp:net.ip,gateway:net.machines[0].lan,rows};
+  }
+
+  // Resolve an address from the current simulated interface or remote shell.
   locate(addr) {
-    const here = this.sess.net;
+    const view=this.networkView();
+    if(!view)return null;
     if (W.isLan(addr)) {
-      const m = here.machines.find(x => x.lan === addr);
-      return m ? { net: here, m } : null;
+      const row=view.rows.find(x=>x.lan===addr);
+      return row?{net:row.net,m:row.m}:null;
     }
     const ip = W.resolveHost(this.g.world, addr);
     if (!ip) return null;

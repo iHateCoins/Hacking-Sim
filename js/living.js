@@ -12,9 +12,26 @@ const LINK_CAP=32;
 const LINK_ENGINES={legacy:{label:'Legacy analyzer',version:'1.4'},standard:{label:'Standard analyzer',version:'2.1'}};
 const linkClamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function streetStart(){return {housing:'street',district:0,link:'offline',wifi:null,wiredTier:0,paidUntil:null,netUntil:null,graceUntil:null,firstConnected:false,mentor:null,revision:0,linkLab:{work:null,passes:[]}};}
+// The owned machine never moves in world.nets. A borrowed interface is a
+// derived attachment, not another persistent machine or a new filesystem.
+function borrowedAddress(net){
+  const used=new Set(net.machines.map(m=>m.lan));
+  for(let i=100;i<=254;i++){const lan=net.lanBase+'.'+i;if(!used.has(lan))return lan;}
+  return null;
+}
 export const livingMethods={
   initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;this.s.living.linkLab??={work:null,passes:[]};},
-  livingOnline(){return this.s.living?.link!=='offline';},
+  livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.world.nets[l.wifi]&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
+  livingAttachment(){
+    if(!this.livingOnline())return null;
+    const l=this.s.living,home=this.homeNet,m=home.machines[1];
+    const net=l?.link==='borrowed'?this.world.nets[l.wifi]:home;
+    const lan=l?.link==='borrowed'?borrowedAddress(net):m.lan;
+    if(!lan)return null;
+    return {net,lan,publicIp:net.ip,gateway:net.machines[0].lan,name:l?.link==='borrowed'?net.name+' Wi-Fi':l?.link==='shared'?'Rental shared Wi-Fi':'Personal wired network',link:l?.link||'wired'};
+  },
+  livingAttachmentInfo(){const a=this.livingAttachment();return a?{lan:a.lan,publicIp:a.publicIp,gateway:a.gateway,name:a.name,link:a.link}:null;},
+  livingConnectionChanged(){this.connectionEpoch=(this.connectionEpoch||0)+1;},
   livingWired(){return !this.s.living||this.s.living.link==='wired';},
   livingWorkReady(){return this.livingOnline()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
   livingMonthlyCost(){const l=this.s.living;return HOUSING[l.housing].rent+(l.link==='wired'&&l.netUntil!=null?INTERNET[l.wiredTier].monthly:0);},
@@ -81,17 +98,21 @@ export const livingMethods={
     const l=this.s.living;
     if(!this.linkTarget(id))return {err:'That simulated access point is unavailable.'};
     if(!this.linkKnown(id))return {err:'Resolve its fictional link pass using LinkLab first.'};
-    if(l.wifi!==id&&l.link==='borrowed')this.livingDisconnect();
+    if(!borrowedAddress(this.world.nets[id]))return {err:'No simulated LAN address available.'};
+    if(l.wifi===id&&l.link==='borrowed')return {ok:true,message:'Already connected to this simulated LAN.'};
+    if(l.link!=='offline')this.livingDisconnect();
+    this.livingConnectionChanged();
     l.link='borrowed';l.wifi=id;l.revision++;
     if(!l.firstConnected){
       l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;
       this.s.underground.player.invited=true;
       this.mentorMail('First steps','Not bad. You found a way onto the net. Visit '+UNDERGROUND.host+' in your Browser and choose an alias. Start with small jobs in Contracts and save for a studio. — Unknown');
-    }return {ok:true,message:'Simulated internet connection established.'};
+    }return {ok:true,message:'Connected to '+this.livingAttachment().name+' · LAN '+this.livingAttachment().lan};
   },
   livingDisconnect(){
-    const l=this.s.living;if(!l)return;l.link='offline';l.wifi=null;l.revision++;
-    for(const sh of this.shells||[])sh.disconnectAll();
+    const l=this.s.living;if(!l)return;
+    for(const sh of this.shells||[]){sh.disconnectAll();sh.onPromptChange?.();}
+    this.livingConnectionChanged();l.link='offline';l.wifi=null;l.revision++;
     if(this.s.compute)for(const [lan,d] of Object.entries(this.s.compute.devices))if(d.run)this.computeStop(lan,true);
     if(this.s.defense){this.syncHomeFirewall();this.defenseRecheck();}
   },
@@ -107,6 +128,7 @@ export const livingMethods={
     if(this.p.money<p.monthly||!this.spend(p.monthly,'Internet: '+p.name))return {err:'Insufficient checking funds.'};
     // Do not let a downgrade retain workloads above its bandwidth.
     if(this.s.compute)for(const [lan,d] of Object.entries(this.s.compute.devices))if(d.run)this.computeStop(lan,true);
+    this.livingDisconnect();
     l.link='wired';l.wiredTier=tier;l.netUntil=this.s.clock.min+BILL;this.p.hw.net=tier;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:p.name+' activated.'};
   },
   livingRefreshDevices(){
@@ -117,7 +139,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    if(l.link==='borrowed'&&!this.world.nets[l.wifi]){this.livingDisconnect();this.mail('GreyOS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby fictional network.');}
+    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('GreyOS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby fictional network.');}
     if(l.paidUntil!=null&&now>=l.paidUntil){
       const h=HOUSING[l.housing];
       if(this.p.money>=h.rent&&this.spend(h.rent,'Monthly rent: '+h.name)){l.paidUntil=now+BILL;l.graceUntil=null;l.revision++;}

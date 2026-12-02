@@ -223,7 +223,7 @@ export const COMMANDS = {
     run(ctx) {
       const { g } = ctx;
       ctx.out(`Handle     ${g.p.user}`);
-      ctx.out(`Public IP  ${g.p.ip}`);
+      ctx.out(`Public IP  ${g.livingAttachment()?.publicIp||'(offline)'}`);
       ctx.out(`Balance    $${g.p.money}`, 'ok');
       ctx.out(`Heat       ${'#'.repeat(g.p.heat)}${'.'.repeat(10 - g.p.heat)} ${g.p.heat}/10`, g.p.heat >= 6 ? 'err' : '');
       const legal=g.justiceStatus();ctx.out('Case       '+legal.label+' · '+legal.points+' evidence points'+(legal.hours==null?'':' · '+legal.hours+' game hours remaining'),legal.restricted?'warn':'dim');
@@ -350,17 +350,17 @@ export const COMMANDS = {
   ifconfig: {
     group: 'net', usage: 'ifconfig', help: 'Shows this machine\'s addresses.',
     run(ctx) {
-      const s = ctx.sh.sess;
-      ctx.out(`Public IP  ${s.net.ip}\nLAN IP     ${s.m.lan}\nGateway    ${s.net.machines[0].lan}`);
+      const a=ctx.sh.networkView();
+      if(!a)return ctx.out('Public IP  (offline)\nLAN IP     (not attached)\nGateway    (none)');
+      ctx.out(`Public IP  ${a.publicIp}\nLAN IP     ${a.lan}\nGateway    ${a.gateway}`);
     },
   },
 
   arp: {
     group: 'net', usage: 'arp', help: 'Lists the machines on this LAN.',
     run(ctx) {
-      for (const m of ctx.sh.sess.net.machines) {
-        ctx.out(`${pad(m.lan, 15)}${pad(m.host, 14)}${m.isRouter ? 'router' : m === ctx.sh.sess.m ? '(this)' : ''}`);
-      }
+      const a=ctx.sh.networkView();if(!a)return ctx.out('No connected LAN.','warn');
+      for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':''}`);
     },
   },
 
@@ -404,7 +404,8 @@ export const COMMANDS = {
       } else {
         for (const [port, lan] of Object.entries(loc.net.fwd)) {
           const m = loc.net.machines.find(x => x.lan === lan);
-          const s = svcFor(m, +port);
+          if(!g.devicePowered(loc.net,m))continue;
+          const s = svcFor(m, +port);if(!s)continue;
           rows.push([port, s.name, s.ver, lan]);
         }
       }

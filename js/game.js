@@ -166,7 +166,12 @@ export class Game {
   makeShell(id) { const s = new Shell(this, id); this.shells.add(s); return s; }
   dropShell(s) { this.shells.delete(s); }
 
+  // Legacy NPC 'active' was a user-activity flag, not a power switch.
+  // NPC devices are powered unless explicitly switched off in the simulation.
+  devicePowered(net,m){return !!m&&(net.player?m.active!==false:m.powered!==false);}
+
   isActive(net, m) {
+    if(!this.devicePowered(net,m))return false;
     if (net.player) return true;
     if(m.isRouter||m.role==='server')return true;
     return this.npcSnapshot(net,m).active;
@@ -174,9 +179,9 @@ export class Game {
 
   // Which machine answers on a port of a network, given where we stand.
   machineForPort(net, port, lanTarget) {
-    if (lanTarget) return lanTarget.services.find(s => s.port === port) ? lanTarget : null;
-    const lan = net.fwd[port];
-    return lan ? net.machines.find(m => m.lan === lan) : null;
+    if (lanTarget) return this.devicePowered(net,lanTarget)&&lanTarget.services.some(s=>s.port===port)?lanTarget:null;
+    const lan=net.fwd[port],m=lan&&net.machines.find(m=>m.lan===lan);
+    return m&&this.devicePowered(net,m)?m:null;
   }
 
   // ---- logs, sessions, trace ----
