@@ -6,6 +6,10 @@ import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
+import { renderProgramInterface } from '../js/program-interface.js';
+import { el } from '../js/wm.js';
+import { packageProgram,readExecutable,startExecutable } from '../js/program-package.js';
+import { saveAppPreferences,appPreferences,setAppShortcut,appShortcuts } from '../js/program-app-settings.js';
 
 const output=document.getElementById('results'),fixture=document.getElementById('fixture');
 const lines=[];let key=null,g=null;
@@ -225,6 +229,23 @@ try{
  const sortSelector=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);
  sortSelector.value='sortBy';sortSelector.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="Descending (true / false) type"]'),'record sorting exposes direction');
+ // Build a graphical package and exercise real DOM controls through the runtime.
+ const graph={format:'greyline.visual',version:1,inputs:[{name:'message',type:'string',default:'default'}],
+  functions:[{name:'echo',params:['message'],body:[{kind:'return',value:{kind:'variable',name:'message'}}]}],
+  body:[{kind:'set',name:'percent',value:{kind:'literal',value:75}},{kind:'set',name:'rows',value:{kind:'list',items:[{kind:'record',fields:[{key:'name',value:{kind:'literal',value:'CPU'}}]}]}}],
+  interface:{columns:2,components:[{kind:'heading',text:'Graphical utility',wide:true},{kind:'input',text:'Report message',bind:'message'},{kind:'button',text:'Inspect'},{kind:'button',text:'Echo',handler:'echo'},{kind:'value',text:'Returned value',bind:'actionResult'},{kind:'table',text:'Rows',bind:'rows'},{kind:'progress',text:'Percent',bind:'percent'}]}};
+ const graphBuilt=packageProgram(g,graph,'Graphical Browser');check(graphBuilt.ok,'graphical package built');
+ const graphExe=readExecutable(g,graphBuilt.path),graphRoot=el('div','card');fixture.append(graphRoot);
+ let graphJob=null,graphUI;
+ graphUI=renderProgramInterface(graphRoot,graphExe.program,{el,launch:(values,handler)=>{const start=startExecutable(g,graphExe.path,values,graphExe.text,handler);check(start.ok,'graphical action admitted by runtime');graphJob=start.job;graphUI.update(graphJob);}});
+ check(!!graphRoot.querySelector('.program-layout-two .program-wide'),'two-column graphical layout renders');
+ button(graphRoot,'Inspect').click();check(graphUI.actions.every(x=>x.disabled),'graphical actions locked during run');
+ for(let i=0;i<500&&g.programs.active;i++)g.programs.tick(.25);graphUI.update(graphJob);
+ check(graphRoot.querySelector('progress')?.value===75&&graphRoot.querySelector('td')?.textContent==='CPU','dynamic table and progress display runtime values');
+ const graphInput=graphRoot.querySelector('[aria-label="Report message"]');graphInput.value='Hello interface';
+ button(graphRoot,'Echo').click();for(let i=0;i<500&&g.programs.active;i++)g.programs.tick(.25);graphUI.update(graphJob);
+ check(graphJob.result?.variables.actionResult==='Hello interface'&&graphRoot.textContent.includes('Hello interface'),'button handler and dynamic value render');
+ check(saveAppPreferences(g,graphExe.path,graphExe.text,graphUI.values()).ok&&setAppShortcut(g,graphExe.path,true,graphExe.text).ok,'graphical preferences and desktop shortcut saved');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
@@ -245,6 +266,7 @@ try{
  check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
  check(getNode(loaded.homeNet.machines[1].fs,executablePath)?.x===true&&loaded.programs.active===0,'package persists but running processes do not');
  check(loaded.programSchedules.rows.some(r=>r.id===scheduleId&&!r.enabled),'schedule persists through IndexedDB save');
+ check(appPreferences(loaded,readExecutable(loaded,graphExe.path)).message==='Hello interface'&&appShortcuts(loaded).some(x=>x.path===graphExe.path),'graphical preferences and desktop pin persist through IndexedDB');
  // Simulate a v4 profile from before M17's additive fields.
  const legacy=JSON.parse(JSON.stringify(loaded.s));delete legacy.audit;delete legacy.traffic;
  for(const n of Object.values(legacy.world.nets))if(!n.player)for(const d of n.machines)delete d.environment;
