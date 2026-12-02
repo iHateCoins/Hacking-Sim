@@ -401,3 +401,7 @@ Residential Personal Budget reports use the resident's own checking, savings and
 ### M18.14E–F — Resident software development and adoption
 
 Technical residents using Developer Studio can author Task Board, a checklist application with actual `.gvs` source and `.gex` executable. Release timing is seeded and staggered. Direct contacts may install an independent copy on their home computer during a later Mail or Personal Planner session. Installed Task Board participates in ordinary app selection and resource accounting, and generates private goal-aware checklists. Modified packages are never executed or adopted; edited reports are preserved. Sharing is modeled as voluntary contact-based adoption, not a marketplace or automatic execution of arbitrary uploaded software.
+
+### M18.15 — Integration and learning examples
+
+New graphical windows require sufficient available RAM; completed graphical results expire with the existing recent-run history. Program Manager can clear saved input preferences even when the associated executable no longer exists. Developer Studio includes editable Calculator, Resource Dashboard and Software Inventory example projects. Load an example as an unsaved draft, inspect or change its blocks, run it, and explicitly save or build it. Examples use the same typed inputs, system-result checks and graphical components as ordinary player programs.
