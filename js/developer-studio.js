@@ -190,10 +190,11 @@ export function makeDeveloperStudio(os,glyph){
     const up=button('↑',()=>move(-1)),down=button('↓',()=>move(1));up.disabled=i===0;down.disabled=i===items.length-1;
     block.append(row('studio-row',el('strong','',c.kind),up,down,button('Remove',()=>{items.splice(i,1);this.rerender();})),input(c.text,x=>{c.text=x;this.changed();},'Component label'));
     if(c.kind==='input')block.append(select([['','Select input'],...this.program.inputs.map(x=>[x.name,x.name])],c.bind,v=>{c.bind=v;this.rerender();},'Bound input'));
+    if(c.kind==='button')block.append(select([['','Main program'],...this.program.functions.map(f=>[f.name,f.name])],c.handler||'',v=>{c.handler=v;this.rerender();},'Button action'));
     out.append(block);
    });
    if(items.length<UI_LIMIT)out.append(row('studio-row',...['heading','text','input','button','output'].map(kind=>button('+ '+kind,()=>{
-    if((kind==='button'||kind==='output')&&items.some(x=>x.kind===kind))return;
+    if(kind==='output'&&items.some(x=>x.kind===kind)||kind==='button'&&items.filter(x=>x.kind===kind).length>=8)return;
     items.push(kind==='input'?{kind,text:'Input',bind:this.program.inputs.find(x=>!items.some(c=>c.bind===x.name))?.name||''}:{kind,text:({heading:'Heading',text:'Description',button:'Run',output:'Results'})[kind]});this.rerender();
    }))));
    out.append(button('Remove interface',()=>{delete this.program.interface;this.rerender();}),button('Refresh preview',()=>this.render()));
