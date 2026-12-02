@@ -1,0 +1,4 @@
+# Only the build-info manifest requires Liquid processing. Game HTML/JS/CSS stay static.
+exclude:
+  - AGENTS.md
+  - README.md

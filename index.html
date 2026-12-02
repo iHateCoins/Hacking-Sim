@@ -24,6 +24,7 @@
     </form>
     <p id="login-error" role="status"></p>
     <p class="login-foot">Profiles are stored locally in this browser.</p>
+    <p class="login-foot" id="build-revision">Deployed commit: unavailable (local or unverified build)</p>
   </div>
 </section>
 <div id="os" hidden>
@@ -68,6 +69,20 @@
   </footer>
 </div>
 
+<script>
+// Pages stamps this same-origin manifest during deployment, not from main HEAD.
+(async()=>{
+  const label=document.getElementById('build-revision');
+  try{
+    const r=await fetch('./build-info.json',{cache:'no-store'});
+    if(!r.ok)return;
+    const {commit}=await r.json();
+    if(typeof commit!=='string'||!/^[a-f0-9]{40}$/i.test(commit))return;
+    label.textContent='Deployed commit: '+commit.slice(0,7);
+    label.title=commit;
+  }catch{/* raw local files and failed fetches retain the explicit fallback */}
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
