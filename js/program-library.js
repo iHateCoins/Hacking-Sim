@@ -30,14 +30,18 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  sessionStat:spec('Read session file properties',[['Session handle',''],['Path','.']],'Read permitted metadata through an existing session, without changing its working directory.','path, type, owner, public, size, created, modified'),
  trafficSummary:spec('Read own traffic totals',[],'Requires installed NetScope. Read the same recorded totals and allocations as NetScope.','capacity, allocated, received, sent'),
  trafficEvents:spec('List own traffic events',[['First item',1]],'Requires installed NetScope. Read recorded events on owned devices.','items (minute, device, app, peer, direction, bytes, kind), total, next'),
+ numericStats:spec('Analyze numeric samples',[['Number list',0]],'GPU-accounted descriptive statistics for a nonempty list of up to 128 numbers.','count, sum, mean, min, max, standardDeviation'),
+ ownedServices:spec('Request owned device service status',[['Owned device address','']],'Network-accounted status request on the attached personal LAN. Only owned computers; blank selects the primary computer.','host, address, items (service, active, version)'),
+ mailHeaders:spec('List operator mail headers',[['First item',1]],'Read the player’s own operator inbox headers; does not mark messages read.','items (id, from, subject, time, read), total, next'),
+ securityAlerts:spec('List own security alerts',[['First item',1]],'Read recorded warnings from Network & Security; does not acknowledge alerts.','items (id, minute, level, message, read), total, next'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
 });
 
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus'],
- 'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents'],
+ 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts'],
+ 'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Time':['clock']
 });

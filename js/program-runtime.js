@@ -17,7 +17,7 @@ export class ProgramRuntime{
   const id='visual-program:'+ ++this.seq,label='Program: '+String(name).slice(0,48);
   const sourceUnits=v.text.length,ram=programRam(sourceUnits+JSON.stringify(launch.values).length);
   if(!g.resourceStartTask(id,label,'cpu',ram))return {ok:false,error:'Insufficient available memory to run program.'};
-  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,history:[]};
+  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,workValid:null,history:[]};
   const reserve=units=>{const next=programRam(sourceUnits+units);if(!g.resourceResizeTask(id,next))return false;job.ram=next;job.peakRam=Math.max(job.peakRam,next);return true;};
   job.execution=programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true}),launch.values,reserve);
   this.jobs.set(id,job);
@@ -30,12 +30,12 @@ export class ProgramRuntime{
    job.path=next.value.path;job.source=next.value.source;job.steps=next.value.steps;job.inspect=next.value.inspect;
    job.history.push({path:job.path,steps:job.steps,phase:next.value.waitMinutes!==undefined?'wait':next.value.workSeconds!==undefined?'work':next.value.source?'instruction':'loop'});if(job.history.length>40)job.history.shift();
    if(next.value.waitMinutes!==undefined){job.wakeAt=this.game.clock.min+next.value.waitMinutes;job.status='waiting';job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind='idle';return;}
-   if(next.value.workSeconds!==undefined){job.workRemaining=next.value.workSeconds;job.workKind=next.value.workKind;job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind=job.workKind;return;}
+   if(next.value.workSeconds!==undefined){job.workRemaining=next.value.workSeconds;job.workKind=next.value.workKind;job.workValid=next.value.workValid;job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind=job.workKind;return;}
    if(job.stepOnce)this.pause(job,'Single step');
    else if(job.source&&job.breakpoints.has(job.source))this.pause(job,'Breakpoint');
   }
  }
- release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;job.workRemaining=null;job.ram=0;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
+ release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;job.workRemaining=null;job.workValid=null;job.ram=0;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
  list(){return [...this.jobs.values(),...this.recent];}
  find(id){return this.list().find(j=>j.id===id||j.id==='visual-program:'+id)||null;}
  fail(job,e){job.status='error';job.result={ok:false,error:String(e?.message||e),output:[],variables:{},trace:[],steps:job.steps};this.release(job);}
@@ -86,8 +86,8 @@ export class ProgramRuntime{
    const rate=rates.get(job.workRemaining!==null?job.workKind:'cpu');
    try{
     if(job.workRemaining!==null){
-     job.workRemaining=Math.max(0,job.workRemaining-Math.min(dt,1)*rate);
-     if(job.workRemaining===0){job.workRemaining=null;job.workKind='cpu';const task=g.resourceTasks.get(job.id);if(task)task.kind='cpu';this.accept(job,job.execution.next());}
+     job.workRemaining=job.workValid&&!job.workValid()?0:Math.max(0,job.workRemaining-Math.min(dt,1)*rate);
+     if(job.workRemaining===0){job.workRemaining=null;job.workValid=null;job.workKind='cpu';const task=g.resourceTasks.get(job.id);if(task)task.kind='cpu';this.accept(job,job.execution.next());}
      continue;
     }
     job.credit=Math.min(MAX_SLICE,job.credit+Math.min(dt,1)*CHECKPOINTS_PER_SECOND*rate);

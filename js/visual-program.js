@@ -282,7 +282,8 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
     if(response?.pending===true){
      if(!Number.isFinite(response.workSeconds)||response.workSeconds<=0||response.workSeconds>60||typeof response.complete!=='function')throw Error('Invalid timed operation');
      const workKind=response.workKind??'cpu';if(!['cpu','gpu','net'].includes(workKind))throw Error('Invalid timed workload kind');
-     yield {...checkpoint(false),workSeconds:response.workSeconds,workKind};response=response.complete();
+     if(response.valid!==undefined&&typeof response.valid!=='function')throw Error('Invalid operation validity check');
+     yield {...checkpoint(false),workSeconds:response.workSeconds,workKind,workValid:response.valid??null};response=response.complete();
     }
     if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
     assign(frame,s.into,response);

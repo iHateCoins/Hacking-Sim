@@ -207,6 +207,12 @@ try{
  check(studio.program.body.length===oldCount+1&&JSON.stringify(studio.program.body[0])===JSON.stringify(studio.program.body[1])&&studio.program.body[0]!==studio.program.body[1],'duplicate creates independent block');
  check(manager.console.textContent.includes('Recent execution checkpoints'),'process manager shows execution history');
  check([...managerBody.querySelector('[aria-label="Schedule mode"]').options].some(o=>o.value==='mail'),'new event options exposed in manager');
+ const workloadSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ workloadSelector.value='numericStats';workloadSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Number list type"]'),'GPU sample instruction available in editor');
+ const netWorkSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ netWorkSelector.value='ownedServices';netWorkSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Owned device address type"]'),'owned network status instruction available in editor');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

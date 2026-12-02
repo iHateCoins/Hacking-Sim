@@ -1,4 +1,4 @@
-// Narrow, local-only GreyOS program adapter. No host, real network or remote session access.
+// Bounded GreyOS adapter: local operations, owned-device views and existing-session metadata only. No host APIs.
 import {normalize,parentOf} from './fs.js';
 import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
@@ -75,6 +75,37 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(id==='trafficSummary')return ok({capacity:q.capacity,allocated:q.allocated,received:q.received,sent:q.sent});
    if(!position(args[0]))return err('First item must be a positive integer.');
    return ok(page(q.events.map(e=>({minute:e.minute,device:e.lan,app:e.app,peer:e.peer,direction:e.direction,bytes:e.bytes,kind:e.kind})),args[0],12));
+  }
+  if(id==='mailHeaders'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.s.mail.map(m=>({id:m.id,from:String(m.from).slice(0,256),subject:String(m.subject).slice(0,512),time:String(m.t).slice(0,128),read:!!m.read})),args[0],12));
+  }
+  if(id==='securityAlerts'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.s.defense.events.filter(e=>e.level!=='info').map(e=>({id:e.id,minute:e.t,level:e.level,message:String(e.message).slice(0,1024),read:!!e.read})),args[0],12));
+  }
+  if(id==='numericStats'){
+   const nums=args[0];
+   if(!Array.isArray(nums)||!nums.length||nums.length>128||!nums.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e100))return err('Expected 1–128 finite numbers with magnitude at most 1e100.');
+   const values=nums.slice();
+   const complete=()=>{
+    const count=values.length,sum=values.reduce((a,b)=>a+b,0),mean=sum/count;
+    return ok({count,sum,mean,min:Math.min(...values),max:Math.max(...values),standardDeviation:Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/count)});
+   };
+   return timed?{pending:true,workKind:'gpu',workSeconds:.3+values.length/64,complete}:complete();
+  }
+  if(id==='ownedServices'){
+   const address=args[0];
+   if(typeof address!=='string'||address.length>64)return err('Expected an owned device address.');
+   const m=address===''?s.m:g.homeDevice(address),a=g.livingAttachment(),epoch=g.connectionEpoch||0;
+   if(!m||m.isRouter||a?.net!==g.homeNet||!g.devicePowered(g.homeNet,m))return err('Connected, powered owned computer required.');
+   const valid=()=>!g.saveDisabled&&sessionLive(g,s)&&g.devicePowered(s.net,s.m)&&g.homeDevice(m.lan)===m&&g.devicePowered(g.homeNet,m)&&g.livingAttachment()?.net===a.net&&(g.connectionEpoch||0)===epoch;
+   const complete=()=>{
+    if(!valid())return err('Owned device or connection changed during request.');
+    const items=m.services.slice(0,24).map(x=>({service:x.name,active:true,version:x.ver}));
+    return ok({host:m.host,address:m.lan,items});
+   };
+   return timed?{pending:true,workKind:'net',workSeconds:1,valid,complete}:complete();
   }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
