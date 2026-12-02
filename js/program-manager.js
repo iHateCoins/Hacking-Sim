@@ -51,13 +51,13 @@ export function makeProgramManager(os,glyph){
    this.form.append(btn('Launch',()=>launch(values())));
    }
    if(r.program.interface){
-    const pinned=appShortcuts(os.g).some(x=>x.path===r.path);
-    this.form.append(btn(pinned?'Remove desktop shortcut':'Pin to desktop',async()=>{
-     const game=os.g,result=setAppShortcut(game,r.path,!pinned,r.text);
+    const pinned=()=>appShortcuts(os.g).some(x=>x.path===r.path);
+    const pin=btn(pinned()?'Remove desktop shortcut':'Pin to desktop',async()=>{
+     const game=os.g,result=setAppShortcut(game,r.path,!pinned(),r.text);
      if(!result.ok){this.foot.textContent=result.error;return;}
-     syncApplicationShortcuts(os,glyph);this.openPackage();
+     syncApplicationShortcuts(os,glyph);pin.textContent=pinned()?'Remove desktop shortcut':'Pin to desktop';this.jobKey=null;this.liveUpdate();
      const saved=await game.save();if(os.g===game)this.foot.textContent=saved?'Desktop shortcuts saved.':'Save failed; shortcut changed for this session.';
-    }));
+    });this.form.append(pin);
    }
    const schedule=el('details','card');schedule.append(el('summary','','Schedule application'));
    const mode=el('select','field');mode.setAttribute('aria-label','Schedule mode');
