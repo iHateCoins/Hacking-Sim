@@ -644,7 +644,7 @@ for(const [host,used,name] of [['rebyte.market',true,'ReByte'],['circuitdirect.s
 registerSite({
   id:'community',match:(game,host)=>host===COMMUNITY_HOST?{}:null,
   index(game){
-    return [{url:COMMUNITY_HOST,title:'TownSquare community forums',text:'public discussion town business technology forum computers'},...(game.s.community?.threads||[]).map(t=>({url:COMMUNITY_HOST+'/thread/'+t.id,title:t.title+' — TownSquare',text:t.body+' '+t.author.name+' '+BOARDS[t.board],snippet:t.body.slice(0,140)}))];
+    return [{url:COMMUNITY_HOST,title:'TownSquare community forums',text:'public discussion town business technology forum computers'},...(game.s.community?.threads||[]).map(t=>({url:COMMUNITY_HOST+'/thread/'+t.id,title:t.title+' — TownSquare',text:t.body+' '+t.author.name+' '+BOARDS[t.board]+' '+t.replies.map(r=>r.body+' '+r.author.name).join(' '),snippet:t.body.slice(0,140)}))];
   },
   render(game,req){
     const threads=game.s.community?.threads||[];
@@ -656,13 +656,16 @@ registerSite({
     if(match){
       const t=threads.find(x=>String(x.id)===match[1]);
       if(!t)return offline(req);
+      const related=t.orgId&&game.world.sim.orgs[t.orgId];
+      const source=related?'<p>Business website: '+link(related.domain,related.name)+'</p>':t.topic==='news'?'<p>'+link(newsHost(game),'Read the Dispatch')+'</p>':'';
       const posts=[t,...t.replies].map(p=>'<div class="wart"><p class="wdim">'+who(p.author)+' · '+stamp(p.minute)+'</p><p style="white-space:pre-wrap">'+esc(p.body)+'</p></div>').join('');
       const form=t.replies.length<20?'<form class="wform" data-action="reply"><input type="hidden" name="thread" value="'+t.id+'"><label>Reply<textarea name="body" maxlength="600" rows="4" required></textarea></label><button type="submit">Post reply</button></form>':'<p class="wdim">This thread is full.</p>';
-      return page(req,t.title+' — TownSquare',chrome('TownSquare',notice+'<h1>'+esc(t.title)+'</h1>'+posts+form,nav));
+      return page(req,t.title+' — TownSquare',chrome('TownSquare',notice+'<h1>'+esc(t.title)+'</h1>'+source+posts+form,nav));
     }
     const board=req.path.match(/^\/board\/([a-z]+)$/)?.[1];
     if(board&&!Object.hasOwn(BOARDS,board))return offline(req);
-    const visible=threads.filter(t=>!board||t.board===board);
+    const activity=t=>t.replies.at(-1)?.minute??t.minute;
+    const visible=threads.filter(t=>!board||t.board===board).sort((a,b)=>activity(b)-activity(a)||b.id-a.id);
     const rows=visible.map(t=>'<div class="wresult">'+link(COMMUNITY_HOST+'/thread/'+t.id,t.title,'wrtitle')+'<div class="wdim">'+esc(BOARDS[t.board])+' · '+who(t.author)+' · '+stamp(t.minute)+' · '+t.replies.length+' replies</div></div>').join('')||'<p class="wdim">No discussions yet.</p>';
     const form='<form class="wform" data-action="post"><h2>Start a discussion</h2><label>Board<select name="board">'+Object.entries(BOARDS).map(([id,name])=>'<option value="'+id+'"'+(id===board?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label><label>Title<input name="title" maxlength="80" required></label><label>Message<textarea name="body" maxlength="600" rows="4" required></textarea></label><button type="submit">Post discussion</button></form>';
     return page(req,'TownSquare',chrome('TownSquare',notice+'<h1>'+esc(board?BOARDS[board]:'Community discussions')+'</h1>'+rows+form,nav));
