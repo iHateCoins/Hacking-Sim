@@ -27,6 +27,7 @@ const target=Object.values(g.world.nets).flatMap(n=>n.player?[]:n.machines.map(m
 const p=g.world.sim.people[target.m.personId],t=g.clock.min;
 const compare=()=>{const a=g.npcRoutineSnapshot(target.n,target.m,t),b=g.npcSnapshot(target.n,target.m,t);check(a.active===b.active&&a.app===b.app,'same-hour cache invalidation');};
 compare();const employer=p.employer;p.employer=null;compare();p.employer=employer;compare();
+const originalRole=p.role,originalGoal=p.goal;p.role='engineer';compare();p.role=originalRole;p.goal={kind:'save'};compare();p.goal=originalGoal;
 const packs=target.m.environment.packages;target.m.environment.packages=['GreyOS Desktop'];compare();target.m.environment.packages=packs;compare();
 const ram=target.m.environment.hardware.ram;target.m.environment.hardware.ram=.1;compare();target.m.environment.hardware.ram=ram;compare();
 g.s.living.link='wired';g.s.living.wiredTier=0;g.s.living.housing='legacy';g.resourceWindows=()=>[{id:'t',name:'Terminal',kind:'terminal'}];
