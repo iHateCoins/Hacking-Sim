@@ -1,6 +1,7 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
 import {newInterface,renderProgramInterface,UI_LIMIT} from './program-interface.js';
+import {EXAMPLES,exampleProject} from './program-examples.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
@@ -29,6 +30,7 @@ export function makeDeveloperStudio(os,glyph){
    body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
    this.projects=select([],'',()=>{},'Saved visual projects');this.projects.onchange=()=>{};
+   this.examples=select([['','Example projects'],...Object.entries(EXAMPLES)],'',()=>{},'Example projects');
    this.status=el('div','foot dim','Create a project to build and run GreyOS software.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
@@ -36,7 +38,7 @@ export function makeDeveloperStudio(os,glyph){
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
    this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
-    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),el('div','dim','Visual logic • system instructions can modify local files'));
+    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual logic • system instructions can modify local files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
@@ -56,6 +58,13 @@ export function makeDeveloperStudio(os,glyph){
    if(this.running()){this.status.textContent='Stop the running program first.';return;}
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    this.program=newProgram();this.project='Untitled';this.projectName.value=this.project;this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='New project.';
+  },
+  loadExample(){
+   if(this.running()){this.status.textContent='Stop the running program first.';return;}
+   const example=exampleProject(this.examples.value);if(!example){this.status.textContent='Choose an example project.';return;}
+   if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
+   this.program=example.program;this.project=example.name;this.projectName.value=this.project;this.loaded=null;this.dirty=true;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();
+   this.status.textContent='Example loaded as an editable unsaved project. Run a test, change blocks or build an app.';
   },
   save(){
    const g=os.g;if(!g)return;
