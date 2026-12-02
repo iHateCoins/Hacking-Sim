@@ -129,6 +129,11 @@ try{
  button(studioBody,'Run test').click();check(studio.console.textContent.includes('function result')&&studio.console.textContent.startsWith('Finished'),'visual editor authors and runs reusable function');
  const rootAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');rootAdd.value='repeat';rootAdd.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('.studio-repeat [aria-label="Repeat count"]'),'visual repeat instruction insertion');
+ const sysAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');sysAdd.value='system';sysAdd.dispatchEvent(new Event('change'));
+ const sysBlock=studioBody.querySelector('.studio-system'),sysSelect=sysBlock.querySelector('[aria-label="GreyOS instruction"]');sysSelect.value='resources';sysSelect.dispatchEvent(new Event('change'));
+ button(studioBody,'Run test').click();
+ check(studio.console.textContent.startsWith('Finished')&&studio.console.textContent.includes('"ramTotal":4'),'visual GreyOS instruction reads actual simulated resources');
+ const systemHelp=studioBody.querySelector('.studio-result-help');check(systemHelp.textContent.includes('ramTotal')&&systemHelp.textContent.includes('error'),'system instruction result fields shown');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

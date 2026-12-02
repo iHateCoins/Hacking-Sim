@@ -1,7 +1,8 @@
 // GreyOS visual language v1. Pure data and bounded interpretation; no host APIs.
-// Later simulated operation adapters will use explicit structured results, not terminal text.
+// Simulated operation adapters use explicit structured results, not terminal text.
+import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 export const FORMAT='greyline.visual', VERSION=1;
-export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16});
+export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
 export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item'};
 export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[]});
@@ -9,7 +10,7 @@ export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
 export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -58,6 +59,9 @@ export function validateProgram(p){
     if(!signatures.has(s.name)||signatures.get(s.name)!==s.args.length)fail(at,'unknown function or incorrect number of arguments');
     s.args.forEach((x,i)=>expr(x,d+2,at+'.argument '+(i+1)));return;
    }
+   if(exact(s,['kind','op','args','into'])&&s.kind==='system'&&own(SYSTEM_INSTRUCTIONS,s.op)&&nameOK(s.into)&&Array.isArray(s.args)&&s.args.length===SYSTEM_INSTRUCTIONS[s.op].args.length){
+    s.args.forEach((x,i)=>expr(x,d+2,at+'.argument '+(i+1)));return;
+   }
    fail(at,'unknown or malformed instruction');
   });
  }
@@ -84,11 +88,11 @@ export function serializeProgram(program){
 }
 // Stable result envelope for future, explicitly registered simulation adapters.
 export const result=(value=null,error=null)=>({ok:error===null,value:error===null?value:null,error});
-export function runProgram(program){
+export function runProgram(program,system=null){
  const v=validateProgram(program),vars=Object.create(null),output=[],trace=[];
  if(!v.ok)return {...result(null,v.error),variables:{},output,trace,steps:0};
  const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars];
- let steps=0,at='Program',outputBytes=0;
+ let steps=0,at='Program',outputBytes=0,systemCalls=0;
  const BREAK=Symbol(),CONTINUE=Symbol(),RETURN=Symbol();
  function step(){if(steps>=LIMITS.steps)throw Error('Instruction budget exceeded');steps++;}
  function bounded(x){
@@ -188,6 +192,12 @@ export function runProgram(program){
      if(signal?.signal===BREAK)break;
      if(signal?.signal===RETURN)return signal;
     }
+   }else if(s.kind==='system'){
+    if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');
+    const args=s.args.map(x=>value(x,frame));
+    const response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
+    if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
+    assign(frame,s.into,response);
    }else if(s.kind==='call')call(s,frame);
    else if(s.kind==='return')return {signal:RETURN,value:value(s.value,frame)};
    else return {signal:s.kind==='break'?BREAK:CONTINUE};

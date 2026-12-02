@@ -1,5 +1,7 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
+import {SYSTEM_INSTRUCTIONS} from './program-library.js';
+import {makeProgramSystem} from './program-system.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,runProgram,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
@@ -13,7 +15,7 @@ function input(value,change,label,type='text'){
  const n=el('input','field');n.type=type;n.value=String(value??'');n.setAttribute('aria-label',label);n.autocomplete='off';n.spellcheck=false;
  n.oninput=()=>change(n.value);return n;
 }
-const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop'};
+const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>op==='length'?1:op==='with'?3:2;
 export function makeDeveloperStudio(os,glyph){
@@ -23,11 +25,11 @@ export function makeDeveloperStudio(os,glyph){
    body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
    this.projects=select([],'',()=>{},'Saved visual projects');this.projects.onchange=()=>{};
-   this.status=el('div','foot dim','Visual language preview — local logic only.');
+   this.status=el('div','foot dim','Visual language preview — local GreyOS instructions enabled.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
    this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Run test',()=>this.run())),
-    row('studio-row',this.projects,button('Open project',()=>this.load())),el('div','dim','Visual logic • no code typing required'));
+    row('studio-row',this.projects,button('Open project',()=>this.load())),el('div','dim','Visual logic • local system instructions can modify virtual files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
@@ -74,7 +76,9 @@ export function makeDeveloperStudio(os,glyph){
   },
   run(){
    if(!os.g||os.g.s.busted)return;
-   const r=runProgram(this.program);
+   const game=os.g;
+   const r=runProgram(this.program,makeProgramSystem(game));
+   game.save();
    this.console.textContent=(r.ok?'Finished':'Error: '+r.error)+' • '+r.steps+' evaluation steps\n'+r.output.join('\n')+'\n\nVariables\n'+Object.entries(r.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n');
    this.status.textContent=r.ok?'Logic test completed.':'Correct the highlighted error path and retry.';
   },
@@ -114,6 +118,13 @@ export function makeDeveloperStudio(os,glyph){
      if(s.kind==='repeat')block.append(this.renderValue(s.count,v=>{s.count=v;},'Repeat count'),this.renderBody(s.body,depth+2,loop+1,inFunction));
      if(s.kind==='while')block.append(this.renderCondition(s.when,v=>{s.when=v;},depth+2),this.renderBody(s.body,depth+2,loop+1,inFunction));
      if(s.kind==='each')block.append(row('studio-row',el('span','','Store each item as'),input(s.name,v=>{s.name=v;this.changed();},'Item variable')),this.renderValue(s.list,v=>{s.list=v;},'List to process'),this.renderBody(s.body,depth+2,loop+1,inFunction));
+     if(s.kind==='system'){
+      const spec=SYSTEM_INSTRUCTIONS[s.op];
+      block.append(select(Object.entries(SYSTEM_INSTRUCTIONS).map(([id,x])=>[id,x.label]),s.op,id=>{s.op=id;s.args=SYSTEM_INSTRUCTIONS[id].args.map(([,v])=>literal(v));this.rerender();},'GreyOS instruction'));
+      block.append(el('div','dim',spec.description));
+      s.args.forEach((a,j)=>block.append(this.renderValue(a,v=>{s.args[j]=v;},spec.args[j][0])));
+      block.append(row('studio-row',el('span','','Store result as'),input(s.into,v=>{s.into=v;this.changed();},'System result variable')),el('div','studio-result-help','Result fields: ok (true/false), value ('+spec.fields+'), error (text or empty). Use Get item or field to access them.'));
+     }
      if(s.kind==='call'){
       const defs=this.program.functions||[],options=[...new Set([s.name,...defs.map(fn=>fn.name)])].map(n=>[n,n]);
       block.append(select(options,s.name,n=>{s.name=n;s.args=(defs.find(fn=>fn.name===n)?.params||[]).map(()=>literal(null));this.rerender();},'Function to call'));

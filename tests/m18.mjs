@@ -48,4 +48,12 @@ check(!runProgram({...newProgram(),body:[{kind:'while',when:condition(),body:[]}
 const recurse={...newProgram(),functions:[{name:'again',params:[],body:[call('again',[],'result')]}],body:[call('again',[],'x')]};check(!runProgram(recurse).ok&&runProgram(recurse).error.includes('depth'),'recursive call bounded');
 const early={...newProgram(),functions:[{name:'early',params:[],body:[{kind:'repeat',count:literal(10),body:[{kind:'return',value:literal(9)}]},show('unreachable')]}],body:[call('early',[],'x'),display(variable('x'))]};check(runProgram(early).output.join(',')==='9','return propagates out of nested loop');
 const growth=newProgram();growth.body=[assign('x',list(literal('a'))),{kind:'repeat',count:literal(20),body:[assign('x',list(variable('x'),variable('x')))]}];check(!runProgram(growth).ok,'exponential collection growth bounded');
+const system=(op,args,into='response')=>({kind:'system',op,args,into});
+const sys=newProgram();sys.body=[system('cwd',[]),branch(cmp('eq',op('get',variable('response'),literal('ok')),literal(false)),[show('context required')])];
+check(runProgram(sys).output[0]==='context required','no runtime context gives structured failure');
+check(!validateProgram({...sys,body:[system('host',[])]}).ok,'unknown system instruction rejected');
+check(!validateProgram({...sys,body:[system('ls',[])]}).ok,'system arity validated');
+check(!runProgram(sys,{execute:()=>({ok:true,value:1,error:'invalid'})}).ok,'invalid system result rejected');
+let invoked=0;const repeated={...newProgram(),body:[{kind:'repeat',count:literal(65),body:[system('cwd',[])]}]};
+check(!runProgram(repeated,{execute:()=>{invoked++;return {ok:true,value:'/',error:null};}}).ok&&invoked===64,'system instruction budget');
 console.log(count+' visual program checks passed.');

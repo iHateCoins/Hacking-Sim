@@ -537,3 +537,6 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio-functions{display:grid;gap:6px;margin-top:12px;}
 .studio-function,.studio-repeat,.studio-while,.studio-each{background:#30283c;border-color:#635078;}
 .studio-function .studio-block-head strong{color:#d2a8ff;}
+
+.studio-system{background:#203b38;border-color:#46736b;}
+.studio-result-help{font-size:12px;color:#9bcfc3;overflow-wrap:anywhere;}

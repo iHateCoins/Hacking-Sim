@@ -1,0 +1,16 @@
+// Public instruction catalog: serializable IDs, plain-language controls and result schema.
+// This module contains no world access. The execution adapter is separate.
+const spec=(label,args,description,fields)=>Object.freeze({label,args:Object.freeze(args.map(Object.freeze)),description,fields});
+export const SYSTEM_INSTRUCTIONS=Object.freeze({
+ cwd:spec('Get current folder',[],'Read this program’s current virtual folder.','Text path'),
+ cd:spec('Change current folder',[['Folder','~']],'Change only this program’s working folder.','Text path'),
+ ls:spec('List readable folder entries',[['Folder','.'],['First item',1]],'Up to 24 readable entries per page. Positions start at 1.','items (name, path, type), total, next, path'),
+ stat:spec('Read file properties',[['Path','.']],'Inspect permitted metadata, not file contents.','path, type, owner, public, size, created, modified'),
+ cat:spec('Read text file',[['Path','~/README.txt'],['First character',1]],'Read up to 2048 characters from a permitted non-binary file.','text, total, next, path'),
+ mkdir:spec('Create folder',[['Path','~/Reports']],'Create a new folder in a writable virtual directory.','Text path'),
+ create:spec('Create text file',[['Path','~/report.txt'],['Text','']],'Create a new file. Existing files are never overwritten by this instruction.','Text path'),
+ write:spec('Replace existing text file',[['Path','~/report.txt'],['Text','']],'Replace an existing editable virtual text file using normal permissions.','Text path'),
+ resources:spec('Read computer resources',[],'Read the owned computer’s current simulated hardware and allocations.','host, cpu, gpu, ramUsed, ramTotal, condition, networkUsed, networkCapacity, storage'),
+ connection:spec('Read current connection',[],'Read only the player’s own attached interface.','online, name, link, publicIp, lan, gateway'),
+ clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
+});
