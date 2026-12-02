@@ -54,6 +54,9 @@ export function financeInputs(g,net,m,name){
  return {context:String(context).slice(0,240),asOf:String(Math.floor(g.clock.min)),...Object.fromEntries(amounts.map((x,i)=>['amount'+i,x]))};
 }
 export function runNpcFinance(g,net,m,name,minute){
+ // Routine activity may reconstruct past hourly sessions; do not run a
+ // missed financial task with today's ledger and a historical timestamp.
+ if(Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
  const p=g.world.sim.people[m.personId];
  if(financeSlot(g.s.seed,net,m,p,minute)!==name)return false;
  const day=Math.floor(minute/DAY),prev=m.environment.financeRun;
