@@ -52,7 +52,7 @@ export function makeProgramManager(os,glyph){
    const delay=field('Schedule delay','number'),interval=field('Schedule interval','number');delay.value='5';interval.value='60';
    const delayRow=row(el('span','','Delay (game minutes)'),delay),intervalRow=row(el('span','','Interval (game minutes)'),interval);
    const visibility=()=>{delayRow.hidden=!['once','repeat'].includes(mode.value);intervalRow.hidden=mode.value!=='repeat';};mode.onchange=visibility;visibility();
-   schedule.append(mode,delayRow,intervalRow,el('div','dim','Tasks use this virtual executable path and saved launch inputs. Only while playing. Missed intervals are skipped; no overlapping copies of a task.'),
+   schedule.append(mode,delayRow,intervalRow,el('div','dim','Tasks use this executable path and saved launch inputs. Runs while signed in. Missed intervals are skipped; no overlapping copies of a task.'),
     btn('Add schedule',()=>{const result=os.g.programSchedules.add(r.path,values(),mode.value,Number(delay.value),Number(interval.value),r.text);
      this.foot.textContent=result.ok?'Schedule '+result.schedule.id+' added.':result.error;if(result.ok){os.g.save();this.liveUpdate();}}));
    this.form.append(schedule);

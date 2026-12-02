@@ -19,7 +19,7 @@ function input(value,change,label,type='text'){
 const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>operationOperands[op].length;
-const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique']};
+const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy']};
 const instructionGroups={'Values and system':['set','display','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
 export function makeDeveloperStudio(os,glyph){
  return {
@@ -28,14 +28,14 @@ export function makeDeveloperStudio(os,glyph){
    body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
    this.projects=select([],'',()=>{},'Saved visual projects');this.projects.onchange=()=>{};
-   this.status=el('div','foot dim','Visual language preview — local GreyOS instructions enabled.');
+   this.status=el('div','foot dim','Create a project to build and run GreyOS software.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
    this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
-    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),el('div','dim','Visual logic • local system instructions can modify virtual files'));
+    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),el('div','dim','Visual logic • system instructions can modify local files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},

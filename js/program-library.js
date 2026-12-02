@@ -2,19 +2,19 @@
 // This module contains no world access. The execution adapter is separate.
 const spec=(label,args,description,fields)=>Object.freeze({label,args:Object.freeze(args.map(Object.freeze)),description,fields});
 export const SYSTEM_INSTRUCTIONS=Object.freeze({
- cwd:spec('Get current folder',[],'Read this program’s current virtual folder.','Text path'),
+ cwd:spec('Get current folder',[],'Read this program’s current folder.','Text path'),
  cd:spec('Change current folder',[['Folder','~']],'Change only this program’s working folder.','Text path'),
  ls:spec('List readable folder entries',[['Folder','.'],['First item',1]],'Up to 24 readable entries per page. Positions start at 1.','items (name, path, type), total, next, path'),
  stat:spec('Read file properties',[['Path','.']],'Inspect permitted metadata, not file contents.','path, type, owner, public, size, created, modified'),
  cat:spec('Read text file',[['Path','~/README.txt'],['First character',1]],'Read up to 2048 characters from a permitted non-binary file.','text, total, next, path'),
- mkdir:spec('Create folder',[['Path','~/Reports']],'Create a new folder in a writable virtual directory.','Text path'),
+ mkdir:spec('Create folder',[['Path','~/Reports']],'Create a new folder in a writable directory.','Text path'),
  create:spec('Create text file',[['Path','~/report.txt'],['Text','']],'Create a new file. Existing files are never overwritten by this instruction.','Text path'),
- write:spec('Replace existing text file',[['Path','~/report.txt'],['Text','']],'Replace an existing editable virtual text file using normal permissions.','Text path'),
+ write:spec('Replace existing text file',[['Path','~/report.txt'],['Text','']],'Replace an existing editable text file using normal permissions.','Text path'),
  exists:spec('Check whether a readable path exists',[['Path','~/report.txt']],'Returns false for missing or inaccessible paths.','True / false'),
  append:spec('Append text to file',[['Path','~/report.txt'],['Text','']],'Append to an existing editable local text file; total limit 128000 characters.','Text path'),
  copy:spec('Copy local file',[['Source','~/report.txt'],['Destination','~/report-copy.txt']],'Timed copy of a readable local file to a new path, without overwriting.','Destination path'),
  move:spec('Move local file',[['Source','~/report.txt'],['Destination','~/report-old.txt']],'Timed move of a writable local file to a new path, without overwriting.','Destination path'),
- resources:spec('Read computer resources',[],'Read the owned computer’s current simulated hardware and allocations.','host, cpu, gpu, ramUsed, ramTotal, condition, networkUsed, networkCapacity, storage'),
+ resources:spec('Read computer resources',[],'Read the owned computer’s current hardware and allocations.','host, cpu, gpu, ramUsed, ramTotal, condition, networkUsed, networkCapacity, storage'),
  connection:spec('Read current connection',[],'Read only the player’s own attached interface.','online, name, link, publicIp, lan, gateway'),
  devices:spec('List owned devices',[],'List only computers and routers owned by the player. Does not inspect other networks.','items (address, host, type, active)'),
  deviceResources:spec('Read owned device resources',[['Owned device address','']],'Use an address from List owned devices; blank means primary computer.','host, active, cpu, gpu, ramUsed, ramTotal, condition, storage'),
@@ -40,14 +40,17 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  computeQuote:spec('Estimate owned compute workload',[['Owned device address',''],['Workload mode','distributed']],'Read the existing compute estimate for mining, distributed or research. Does not start work or spend funds.','capacity, power, cost, efficiency, difficulty, nul, fiat, research'),
  computeHistory:spec('List own compute history',[['First item',1]],'Read recorded compute workload history.','items (minute, device, text, kind), total, next'),
  computeFinishCycle:spec('Stop own compute after current cycle',[['Owned device address','']],'Allow an existing paid cycle to finish, then stop repeating. Does not cancel or start paid work.','address, repeat'),
- trafficSamples:spec('List own traffic samples',[['First item',1]],'Requires NetScope. Read recorded bandwidth samples, not measured host traffic.','items (minute, allocated, capacity), total, next'),
- clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
+ trafficSamples:spec('List own traffic samples',[['First item',1]],'Requires NetScope. Read recorded bandwidth samples, from NetScope.','items (minute, allocated, capacity), total, next'),
+ programRuns:spec('List program runs',[['First item',1]],'Read current processes and recent completed runs from Program Manager. Does not expose other programs’ variables or inputs.','items (id, name, status, steps, ram, peakRam, revision), total, next'),
+ scheduleList:spec('List scheduled applications',[['First item',1]],'Read saved schedule status and launch counts. Does not expose launch inputs.','items (id, path, mode, enabled, next, interval, last, runs), total, next'),
+ backupStatus:spec('Read home backup status',[],'Read the time and size of the current home folder backup.','available, minute, size'),
+ clock:spec('Read system time',[],'Read GreyOS date and time.','minute, date, time')
 });
 
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle'],
+ 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus'],
  'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices','trafficSamples'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Time':['clock']

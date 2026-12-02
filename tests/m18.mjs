@@ -112,4 +112,12 @@ check(JSON.stringify(val('decodeJson',literal('{"title":"Report","values":[1,2]}
 check(!evalOp('decodeJson',literal('{bad')).ok&&!evalOp('decodeJson',literal('{"__proto__":1}')).ok,'malformed or forbidden JSON rejected');
 check(!evalOp('decodeJson',literal('['+'0,'.repeat(128)+'0]')).ok,'decoded collection limit enforced');
 check(!evalOp('encodeJson',list(literal('a'.repeat(3000)),literal('b'.repeat(3000)))).ok,'encoded text size limited');
+check(val('typeOf',literal(null))==='null'&&val('typeOf',list())==='list'&&val('typeOf',rec(['a',literal(1)]))==='record','value type inspection');
+check(val('getOr',rec(['x',literal(false)]),literal('x'),literal(true))===false&&val('getOr',rec(['x',literal(1)]),literal('missing'),literal(9))===9,'fallback preserves existing false');
+check(val('getOr',list(literal(1)),literal(2),literal('missing'))==='missing'&&!evalOp('getOr',list(),literal(0),literal(null)).ok,'fallback one-based list');
+check(val('findIndex',list(literal('a'),literal('b')),literal('b'))===2&&val('findIndex',list(),literal('b'))===0,'find one-based index or zero');
+const recordList=list(rec(['n',literal(3)],['label',literal('A')]),rec(['n',literal(1)],['label',literal('B')]),rec(['n',literal(3)],['label',literal('C')]));
+const sorted=val('sortBy',recordList,literal('n'),literal(false));
+check(sorted.map(x=>x.label).join('')==='BAC'&&val('sortBy',recordList,literal('n'),literal(true)).map(x=>x.label).join('')==='ACB','stable record sorting in both directions');
+check(!evalOp('sortBy',recordList,literal('missing'),literal(false)).ok&&!evalOp('sortBy',recordList,literal('n'),literal('yes')).ok,'invalid sort field and direction rejected');
 console.log(count+' visual program checks passed.');

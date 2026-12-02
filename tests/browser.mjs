@@ -219,6 +219,12 @@ try{
  const jsonSelector=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);
  jsonSelector.value='decodeJson';jsonSelector.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="JSON text type"]'),'structured data decoding available in editor');
+ const managementSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ managementSelector.value='scheduleList';managementSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="First item type"]'),'schedule metadata available in editor');
+ const sortSelector=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);
+ sortSelector.value='sortBy';sortSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Descending (true / false) type"]'),'record sorting exposes direction');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

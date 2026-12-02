@@ -139,6 +139,17 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(!position(args[0]))return err('First item must be a positive integer.');
    return ok(page(q.samples.map(e=>({minute:e.minute,allocated:e.allocated,capacity:e.capacity})).reverse(),args[0],24));
   }
+  if(id==='programRuns'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.programs.list().map(j=>({id:j.id,name:j.label,status:j.status,steps:j.steps,ram:j.ram,peakRam:j.peakRam,revision:j.packageRevision??null})),args[0],24));
+  }
+  if(id==='scheduleList'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.programSchedules.rows.map(r=>({id:r.id,path:r.path,mode:r.mode,enabled:r.enabled,next:r.next,interval:r.interval,last:r.last,runs:r.runs})),args[0],12));
+  }
+  if(id==='backupStatus'){
+   const b=g.s.defense.backup;return ok({available:!!b,minute:b?.t??null,size:b?.size??0});
+  }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
   const path=resolve(raw);

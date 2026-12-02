@@ -4,13 +4,13 @@ import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 export const FORMAT='greyline.visual', VERSION=1;
 export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64,waitMinutes:1440});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
-export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item',trim:'Trim whitespace',lower:'Lowercase text',upper:'Uppercase text',split:'Split text into list',join:'Join list of text',slice:'Extract text or list range',replace:'Replace text (literal)',toText:'Convert scalar to text',toNumber:'Convert text to number',keys:'List record keys',remove:'Remove item or field',merge:'Combine lists or records',sort:'Sort list ascending',reverse:'Reverse list',unique:'Remove duplicate items',sum:'Sum numbers',min:'Minimum number',max:'Maximum number',round:'Round number',encodeJson:'Encode value as JSON text',decodeJson:'Decode JSON text'};
+export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item',trim:'Trim whitespace',lower:'Lowercase text',upper:'Uppercase text',split:'Split text into list',join:'Join list of text',slice:'Extract text or list range',replace:'Replace text (literal)',toText:'Convert scalar to text',toNumber:'Convert text to number',keys:'List record keys',remove:'Remove item or field',merge:'Combine lists or records',sort:'Sort list ascending',reverse:'Reverse list',unique:'Remove duplicate items',sum:'Sum numbers',min:'Minimum number',max:'Maximum number',round:'Round number',encodeJson:'Encode value as JSON text',decodeJson:'Decode JSON text',typeOf:'Read value type',getOr:'Get item or fallback',findIndex:'Find first matching list item',sortBy:'Sort records by field'};
 export const operationOperands=Object.freeze({
  add:['Number','Number'],sub:['Number','Subtract'],mul:['Number','Multiplier'],div:['Number','Divisor'],mod:['Number','Divisor'],
  concat:['Text','Text'],append:['List','Item'],get:['Collection','Position or key'],length:['Value'],with:['Collection','Position or key','New value'],
  trim:['Text'],lower:['Text'],upper:['Text'],split:['Text','Separator'],join:['Text list','Separator'],slice:['Text or list','First position (1-based)','Count'],
  replace:['Text','Find literal text','Replacement'],toText:['Scalar value'],toNumber:['Numeric text'],keys:['Record'],remove:['Collection','Position or key'],
- merge:['First collection','Second collection'],sort:['List'],reverse:['List'],unique:['List'],sum:['Number list'],min:['Number list'],max:['Number list'],round:['Number'],encodeJson:['Value'],decodeJson:['JSON text']
+ merge:['First collection','Second collection'],sort:['List'],reverse:['List'],unique:['List'],sum:['Number list'],min:['Number list'],max:['Number list'],round:['Number'],encodeJson:['Value'],decodeJson:['JSON text'],typeOf:['Value'],getOr:['Collection','Position or key','Fallback'],findIndex:['List','Item'],sortBy:['Record list','Field name','Descending (true / false)']
 });
 export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[],inputs:[]});
 export const literal=(value='')=>({kind:'literal',value});
@@ -183,6 +183,19 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
   if(op==='decodeJson'){
    textArg(a);let decoded;try{decoded=JSON.parse(a);}catch{throw new ProgramFault('Invalid JSON text');}
    return bounded(decoded);
+  }
+  if(op==='typeOf')return a===null?'null':Array.isArray(a)?'list':obj(a)?'record':typeof a;
+  if(op==='getOr'){
+   if(Array.isArray(a)){if(!Number.isSafeInteger(b)||b<1)throw new ProgramFault('Expected a positive list position');return b<=a.length?a[b-1]:c;}
+   if(!obj(a)||!keyOK(b))throw new ProgramFault('Expected a record and valid key');
+   return own(a,b)?a[b]:c;
+  }
+  if(op==='findIndex'){listArg(a);const i=a.findIndex(x=>equal(x,b));return i<0?0:i+1;}
+  if(op==='sortBy'){
+   listArg(a);if(!keyOK(b)||typeof c!=='boolean')throw new ProgramFault('Expected field name and true / false direction');
+   if(!a.every(x=>obj(x)&&own(x,b)))throw new ProgramFault('Every record must contain the field');
+   if(!a.every(x=>typeof x[b]==='number')&&!a.every(x=>typeof x[b]==='string'))throw new ProgramFault('Sort fields must all be numbers or all be text');
+   return [...a].sort((x,y)=>{step();return (x[b]<y[b]?-1:x[b]>y[b]?1:0)*(c?-1:1);});
   }
   if(op==='trim')return textArg(a).trim();
   if(op==='lower')return textArg(a).toLowerCase();
