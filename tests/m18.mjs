@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {EXAMPLES,exampleProject} from '../js/program-examples.js';
 import {newProgram,instruction,condition,literal,variable,validateProgram,serializeProgram,parseProgram,runProgram,programExecution,importFunctions,LIMITS} from '../js/visual-program.js';
 let count=0;
 const check=(ok,label)=>{assert.ok(ok,label);count++;};
@@ -148,4 +149,15 @@ uiProject.interface.columns=2;uiProject.interface.components[0].wide=true;
 check(validateProgram(uiProject).ok,'two-column layout and explicit width supported');
 uiProject.interface.columns=3;check(!validateProgram(uiProject).ok,'invalid column count rejected');uiProject.interface.columns=2;
 uiProject.interface.components[0].wide='true';check(!validateProgram(uiProject).ok,'invalid component width rejected');uiProject.interface.components[0].wide=true;
+for(const id of Object.keys(EXAMPLES)){
+ const example=exampleProject(id);check(validateProgram(example.program).ok,'valid editable example '+id);
+ check(exampleProject(id).program!==example.program,'example projects are independent '+id);
+}
+check(runProgram(exampleProject('calculator').program,null,{quantity:4,unitCost:8}).variables.total===32,'calculator example uses launch inputs');
+const monitorExample=runProgram(exampleProject('monitor').program,{execute:()=>({ok:true,value:{cpu:25,gpu:40,ramUsed:2,ramTotal:4,condition:90},error:null})});
+check(monitorExample.ok&&monitorExample.variables.memory===50,'dashboard example computes memory percentage');
+const failedExample=runProgram(exampleProject('monitor').program,{execute:()=>({ok:false,value:null,error:'Unavailable'})});
+check(failedExample.ok&&failedExample.output[0]==='Unavailable','dashboard example handles system failure');
+const invExample=runProgram(exampleProject('inventory').program,{execute:()=>({ok:true,value:{items:[{name:'Files'}],total:1,next:null},error:null})});
+check(invExample.ok&&invExample.variables.rows[0].name==='Files','inventory example maps system results to table');
 console.log(count+' visual program checks passed.');
