@@ -1,5 +1,6 @@
 import {el} from './wm.js';
 import {fmt} from './clock.js';
+import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
 const btn=(text,fn)=>{const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;};
 const row=(...children)=>{const n=el('div','toolbar');n.append(...children);return n;};
@@ -47,10 +48,10 @@ export function makeProgramManager(os,glyph){
    }));
    const schedule=el('details','card');schedule.append(el('summary','','Schedule application'));
    const mode=el('select','field');mode.setAttribute('aria-label','Schedule mode');
-   for(const [v,t] of [['once','Run once after delay'],['repeat','Repeat at interval'],['connection','On connection change']]){const o=el('option','',t);o.value=v;mode.append(o);}
+   for(const [v,t] of Object.entries(SCHEDULE_MODES)){const o=el('option','',t);o.value=v;mode.append(o);}
    const delay=field('Schedule delay','number'),interval=field('Schedule interval','number');delay.value='5';interval.value='60';
    const delayRow=row(el('span','','Delay (game minutes)'),delay),intervalRow=row(el('span','','Interval (game minutes)'),interval);
-   const visibility=()=>{delayRow.hidden=mode.value==='connection';intervalRow.hidden=mode.value!=='repeat';};mode.onchange=visibility;visibility();
+   const visibility=()=>{delayRow.hidden=!['once','repeat'].includes(mode.value);intervalRow.hidden=mode.value!=='repeat';};mode.onchange=visibility;visibility();
    schedule.append(mode,delayRow,intervalRow,el('div','dim','Tasks use this virtual executable path and saved launch inputs. Only while playing. Missed intervals are skipped; no overlapping copies of a task.'),
     btn('Add schedule',()=>{const result=os.g.programSchedules.add(r.path,values(),mode.value,Number(delay.value),Number(interval.value),r.text);
      this.foot.textContent=result.ok?'Schedule '+result.schedule.id+' added.':result.error;if(result.ok){os.g.save();this.liveUpdate();}}));
@@ -74,7 +75,7 @@ export function makeProgramManager(os,glyph){
     this.list.append(el('div','section','Scheduled tasks'));
     if(!rows.length)this.list.append(el('div','dim','No scheduled tasks.'));
     for(const r of rows){
-     const c=el('div','card');const when=r.mode==='connection'?'On connection change':fmt(r.next).long+' '+fmt(r.next).time;
+     const c=el('div','card');const when=r.next===null?SCHEDULE_MODES[r.mode]:fmt(r.next).long+' '+fmt(r.next).time;
      c.append(el('div','card-title',r.path.split('/').at(-1)),el('div','desc',(r.enabled?'Enabled':'Disabled')+' · '+r.mode+' · '+when+(r.mode==='repeat'?' · every '+r.interval+' min':'')),el('div','desc',r.last+' · '+r.runs+' launches'));
      const toggle=btn(r.enabled?'Disable':'Enable',()=>{if(schedules.setEnabled(r.id,!r.enabled)){os.g.save();this.liveUpdate();}});toggle.disabled=!r.enabled&&r.mode==='once'&&r.last!=='Not run yet';
      c.append(row(toggle,btn('Remove schedule',()=>{schedules.remove(r.id);os.g.save();this.liveUpdate();})));this.list.append(c);
@@ -84,7 +85,8 @@ export function makeProgramManager(os,glyph){
    const j=this.selected;if(!j)return;
    const outKey=j.id+'|'+j.status+'|'+j.steps+'|'+j.path;if(outKey===this.outputKey)return;this.outputKey=outKey;
    const output=j.result?.output||j.inspect?.()?.output||[];
-   this.console.textContent=j.label+' · '+j.status+'\n'+(j.result?.error||'')+'\n'+output.join('\n').slice(-16000);
+   const history=(j.history||[]).map(x=>x.steps+' · '+x.path+' · '+x.phase).join('\n');
+   this.console.textContent=j.label+' · '+j.status+'\n'+(j.result?.error||'')+'\n'+output.join('\n').slice(-16000)+'\n\nRecent execution checkpoints\n'+history;
   }
  };
 }

@@ -32,3 +32,12 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  trafficEvents:spec('List own traffic events',[['First item',1]],'Requires installed NetScope. Read recorded events on owned devices.','items (minute, device, app, peer, direction, bytes, kind), total, next'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
 });
+
+// Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
+export const SYSTEM_GROUPS=Object.freeze({
+ 'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
+ 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus'],
+ 'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents'],
+ 'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
+ 'Time':['clock']
+});

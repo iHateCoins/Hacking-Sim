@@ -233,6 +233,28 @@ testShell.disconnect();check(!run('sessionInfo',token).ok&&!run('sessionFolder',
 testShell.connect(remoteNet,remoteMachine,g.p.user,'file','fixture');check(!run('sessionInfo',token).ok,'reconnection does not revive old identity');testShell.disconnectAll();g.dropShell(testShell);
 g.p.items.push('netscope');g.trafficRecord({lan:s.sess.m.lan,app:'Fixture',peer:'Test',direction:'in',bytes:12});
 check(run('trafficSummary').value.received===g.trafficView().received&&run('trafficEvents',1).value.items[0].bytes===12,'licensed traffic view shares authoritative records');
+// Event subscriptions observe new records, not existing state or unread count changes.
+const eventExe=packageProgram(g,{...newProgram(),body:[{kind:'display',value:literal('event')}]},'Event App');
+g.programSchedules.tick();
+const eventSchedules=['mail','security','observation'].map(mode=>g.programSchedules.add(eventExe.path,{},mode).schedule);
+g.programSchedules.tick();check(eventSchedules.every(r=>r.runs===0)&&runtime.active===0,'new event schedules do not replay existing events');
+g.mail('Fixture','Event test','Test body');g.programSchedules.tick();
+check(eventSchedules[0].runs===1&&eventSchedules[1].runs===0&&eventSchedules[2].runs===0,'new operator mail triggers only its schedule');
+for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
+g.s.mail[0].read=true;g.programSchedules.tick();check(eventSchedules[0].runs===1,'marking mail read is not an arrival');
+g.defenseLog('info','Fixture information');g.programSchedules.tick();check(eventSchedules[1].runs===0,'informational security event ignored');
+g.defenseLog('warn','Fixture security alert');g.programSchedules.tick();check(eventSchedules[1].runs===1,'new security alert triggers schedule');
+for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
+COMMANDS.arp.run(obsCtx,[]);g.programSchedules.tick();check(eventSchedules[2].runs===1,'new manual observation triggers schedule');
+for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
+g.programSchedules.tick();check(eventSchedules.every(r=>r.runs===1),'events consumed once');
+const eventReload=new Game(JSON.parse(JSON.stringify(g.s)));eventReload.programSchedules.tick();
+check(eventReload.programs.active===0&&eventReload.programSchedules.rows.some(r=>r.mode==='mail'&&r.runs===1),'new event modes persist without replay on reload');
+for(const r of eventSchedules)g.programSchedules.remove(r.id);
+const hist=newProgram();hist.body=[{kind:'repeat',count:literal(60),body:[{kind:'display',value:literal('tick')}]}];
+const historyJob=runtime.start(hist,'History').job;
+for(let i=0;i<1000&&runtime.active;i++)runtime.tick(.25);
+check(historyJob.status==='finished'&&historyJob.history.length===40&&historyJob.history.at(-1).path.includes('iteration 60'),'bounded chronological execution history retained');
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');

@@ -1,14 +1,15 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
-import {SYSTEM_INSTRUCTIONS} from './program-library.js';
+import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,operationOperands,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
 function button(text,fn){const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;}
-function select(options,value,change,label){
+function select(options,value,change,label,groups=null){
  const s=el('select','field');s.setAttribute('aria-label',label);
- for(const [v,t] of options){const o=el('option','',t);o.value=v;s.append(o);}
+ const parents=new Map();
+ for(const [v,t] of options){const o=el('option','',t);o.value=v;const group=groups&&Object.keys(groups).find(k=>groups[k].includes(v));if(group){if(!parents.has(group)){const node=el('optgroup');node.label=group;parents.set(group,node);s.append(node);}parents.get(group).append(o);}else s.append(o);}
  s.value=value;s.onchange=()=>change(s.value);return s;
 }
 function input(value,change,label,type='text'){
@@ -18,6 +19,8 @@ function input(value,change,label,type='text'){
 const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>operationOperands[op].length;
+const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique']};
+const instructionGroups={'Values and system':['set','display','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
 export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
@@ -130,14 +133,15 @@ export function makeDeveloperStudio(os,glyph){
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000)+'\n\nRecent execution checkpoints\n'+this.historyText(j);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;
-   this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n');
+   this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')+'\n\nRecent execution checkpoints\n'+this.historyText(j);
    this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
    os.g?.save();
   },
+  historyText(j){return (j.history||[]).map(x=>x.steps+' · '+x.path+' · '+x.phase).join('\n');},
   lockEditor(lock){
    for(const e of [this.projectName,...this.editor.querySelectorAll('input,select,button')]){
     if(lock&&!e.disabled){e.disabled=true;e.dataset.runLocked='1';}
@@ -198,8 +202,9 @@ export function makeDeveloperStudio(os,glyph){
     const up=button('↑',()=>{if(i){[body[i-1],body[i]]=[body[i],body[i-1]];this.rerender();}});up.disabled=i===0;up.title='Move up';
     const down=button('↓',()=>{if(i<body.length-1){[body[i+1],body[i]]=[body[i],body[i+1]];this.rerender();}});down.disabled=i===body.length-1;down.title='Move down';
     const collapse=button(this.collapsed.has(s)?'Expand':'Collapse',()=>{if(this.collapsed.has(s))this.collapsed.delete(s);else this.collapsed.add(s);this.render();});
+    const duplicate=button('Duplicate',()=>{if(this.running())return;const copy=JSON.parse(JSON.stringify(s));body.splice(i+1,0,copy);const v=serializeProgram(this.program);if(!v.ok){body.splice(i+1,1);this.status.textContent='Cannot duplicate: '+v.error;return;}this.rerender();});duplicate.title='Duplicate instruction and nested blocks';
     const remove=button('Remove',()=>{body.splice(i,1);this.rerender();});
-    block.append(row('studio-row studio-block-head',el('strong','',names[s.kind]),bp,up,down,collapse,remove));
+    block.append(row('studio-row studio-block-head',el('strong','',names[s.kind]),bp,up,down,collapse,duplicate,remove));
     if(!this.collapsed.has(s)){
      if(s.kind==='set')block.append(row('studio-row',el('span','','Set'),input(s.name,v=>{s.name=v;this.changed();},'Variable name'),el('span','','to')),this.renderValue(s.value,v=>{s.value=v;},'Assigned value'));
      if(s.kind==='display')block.append(this.renderValue(s.value,v=>{s.value=v;},'Display value'));
@@ -212,7 +217,7 @@ export function makeDeveloperStudio(os,glyph){
      if(s.kind==='each')block.append(row('studio-row',el('span','','Store each item as'),input(s.name,v=>{s.name=v;this.changed();},'Item variable')),this.renderValue(s.list,v=>{s.list=v;},'List to process'),this.renderBody(s.body,depth+2,loop+1,inFunction,here+'.loop'));
      if(s.kind==='system'){
       const spec=SYSTEM_INSTRUCTIONS[s.op];
-      block.append(select(Object.entries(SYSTEM_INSTRUCTIONS).map(([id,x])=>[id,x.label]),s.op,id=>{s.op=id;s.args=SYSTEM_INSTRUCTIONS[id].args.map(([,v])=>literal(v));this.rerender();},'GreyOS instruction'));
+      block.append(select(Object.entries(SYSTEM_INSTRUCTIONS).map(([id,x])=>[id,x.label]),s.op,id=>{s.op=id;s.args=SYSTEM_INSTRUCTIONS[id].args.map(([,v])=>literal(v));this.rerender();},'GreyOS instruction',SYSTEM_GROUPS));
       block.append(el('div','dim',spec.description));
       s.args.forEach((a,j)=>block.append(this.renderValue(a,v=>{s.args[j]=v;},spec.args[j][0])));
       block.append(row('studio-row',el('span','','Store result as'),input(s.into,v=>{s.into=v;this.changed();},'System result variable')),el('div','studio-result-help','Result fields: ok (true/false), value ('+spec.fields+'), error (text or empty). Use Get item or field to access them.'));
@@ -238,7 +243,7 @@ export function makeDeveloperStudio(os,glyph){
     out.append(block);
    });
    const kinds=Object.entries(names).filter(([k])=>(depth+4<=LIMITS.depth||!['if','repeat','while','each','try'].includes(k))&&(loop||!['break','continue'].includes(k))&&(inFunction||k!=='return')&&(k!=='call'||this.program.functions.length));
-   const add=select([['','+ Add instruction'],...kinds],'',v=>{if(!v)return;const s=instruction(v);if(v==='call'){const fn=this.program.functions[0];s.name=fn.name;s.args=fn.params.map(()=>literal(null));}body.push(s);this.rerender();},'Add instruction');
+   const add=select([['','+ Add instruction'],...kinds],'',v=>{if(!v)return;const s=instruction(v);if(v==='call'){const fn=this.program.functions[0];s.name=fn.name;s.args=fn.params.map(()=>literal(null));}body.push(s);this.rerender();},'Add instruction',instructionGroups);
    out.append(add);return out;
   },
   renderValue(e,replace,label,depth=0){
@@ -257,7 +262,7 @@ export function makeDeveloperStudio(os,glyph){
     if(e.fields.length<LIMITS.collection)fields.append(button('+ Field',()=>{let n=e.fields.length+1;while(e.fields.some(x=>x.key==='field'+n))n++;e.fields.push({key:'field'+n,value:literal('')});this.rerender();}));out.append(fields);
    }else if(kind==='operation'){
     const ops=el('div','studio-expression');
-    ops.append(select(Object.entries(operations),e.op,v=>{e.op=v;e.args=Array.from({length:operandCount(v)},(_,i)=>e.args[i]||literal(0));this.rerender();},'Operation'));
+    ops.append(select(Object.entries(operations),e.op,v=>{e.op=v;e.args=Array.from({length:operandCount(v)},(_,i)=>e.args[i]||literal(0));this.rerender();},'Operation',expressionGroups));
     if(['get','with'].includes(e.op))ops.append(el('div','dim','List positions start at 1. Record keys are text.'));
     e.args.forEach((arg,i)=>ops.append(this.renderValue(arg,v=>{e.args[i]=v;},operationOperands[e.op][i],depth+1)));out.append(ops);
    }else if(kind!=='null')out.append(input(e.value,v=>{e.value=kind==='number'?(v.trim()===''?null:Number(v)):v;this.changed();},label,kind==='number'?'number':'text'));

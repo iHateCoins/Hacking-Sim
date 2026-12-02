@@ -200,6 +200,13 @@ try{
  const sessionSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
  sessionSelector.value='sessionFolder';sessionSelector.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="Session handle type"]'),'visual session reader exposes run-local handle');
+ const grouped=studioBody.querySelector('[aria-label="GreyOS instruction"]');
+ check(grouped.querySelectorAll('optgroup').length===5,'system catalog grouped by purpose');
+ const duplicateBlock=studioBody.querySelector('[data-source="Program.1"]'),oldCount=studio.program.body.length;
+ button(duplicateBlock,'Duplicate').click();
+ check(studio.program.body.length===oldCount+1&&JSON.stringify(studio.program.body[0])===JSON.stringify(studio.program.body[1])&&studio.program.body[0]!==studio.program.body[1],'duplicate creates independent block');
+ check(manager.console.textContent.includes('Recent execution checkpoints'),'process manager shows execution history');
+ check([...managerBody.querySelector('[aria-label="Schedule mode"]').options].some(o=>o.value==='mail'),'new event options exposed in manager');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

@@ -17,7 +17,7 @@ export class ProgramRuntime{
   const id='visual-program:'+ ++this.seq,label='Program: '+String(name).slice(0,48);
   const sourceUnits=v.text.length,ram=programRam(sourceUnits+JSON.stringify(launch.values).length);
   if(!g.resourceStartTask(id,label,'cpu',ram))return {ok:false,error:'Insufficient available memory to run program.'};
-  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null};
+  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,history:[]};
   const reserve=units=>{const next=programRam(sourceUnits+units);if(!g.resourceResizeTask(id,next))return false;job.ram=next;job.peakRam=Math.max(job.peakRam,next);return true;};
   job.execution=programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true}),launch.values,reserve);
   this.jobs.set(id,job);
@@ -28,6 +28,7 @@ export class ProgramRuntime{
   if(next.done){job.result=next.value;job.steps=next.value.steps;job.status=next.value.ok?'finished':'error';this.release(job);}
   else{
    job.path=next.value.path;job.source=next.value.source;job.steps=next.value.steps;job.inspect=next.value.inspect;
+   job.history.push({path:job.path,steps:job.steps,phase:next.value.waitMinutes!==undefined?'wait':next.value.workSeconds!==undefined?'work':next.value.source?'instruction':'loop'});if(job.history.length>40)job.history.shift();
    if(next.value.waitMinutes!==undefined){job.wakeAt=this.game.clock.min+next.value.waitMinutes;job.status='waiting';job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind='idle';return;}
    if(next.value.workSeconds!==undefined){job.workRemaining=next.value.workSeconds;job.workKind=next.value.workKind;job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind=job.workKind;return;}
    if(job.stepOnce)this.pause(job,'Single step');
