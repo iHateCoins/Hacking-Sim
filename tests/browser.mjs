@@ -101,11 +101,12 @@ try{
  shell.disconnect();remoteApp.refresh();
  check(remoteBody.textContent.includes('live filesystem session'),'remote GUI revoked');
  const studio=apps.find(a=>a.id==='developer'),studioBody=mount(studio);
+ function finishStudio(){for(let i=0;i<500&&studio.running();i++)g.programs.tick(.25);studio.liveUpdate();}
  check(studioBody.textContent.includes('When program starts'),'visual studio opens');
  const add=studioBody.querySelector('[aria-label="Add instruction"]');add.value='display';add.dispatchEvent(new Event('change'));
  check(studio.program.body[0]?.kind==='display','touch-compatible instruction insertion');
  const display=studioBody.querySelector('[aria-label="Display value"]');display.value='Browser logic test';display.dispatchEvent(new Event('input'));
- button(studioBody,'Run test').click();check(studio.console.textContent.includes('Browser logic test'),'logic preview executes actual program');
+ button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('Browser logic test'),'logic preview executes actual program');
  studio.projectName.value='Browser Visual';studio.projectName.dispatchEvent(new Event('input'));button(studioBody,'Save').click();
  const projectPath=local.cwd+'/Projects/Browser Visual.gvs';
  check(getNode(local.m.fs,projectPath)?.c.includes('Browser logic test'),'visual project saved in real virtual filesystem');
@@ -126,13 +127,18 @@ try{
  const lastDisplay=[...studioBody.querySelector('.studio-editor').children[1].children].filter(e=>e.classList.contains('studio-display')).at(-1);
  const dtype=lastDisplay.querySelector('[aria-label="Display value type"]');dtype.value='variable';dtype.dispatchEvent(new Event('change'));
  const vinput=[...studioBody.querySelectorAll('[aria-label="Display value variable"]')].at(-1);vinput.value='result';vinput.dispatchEvent(new Event('input'));
- button(studioBody,'Run test').click();check(studio.console.textContent.includes('function result')&&studio.console.textContent.startsWith('Finished'),'visual editor authors and runs reusable function');
+ button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('function result')&&studio.console.textContent.startsWith('Finished'),'visual editor authors and runs reusable function');
  const rootAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');rootAdd.value='repeat';rootAdd.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('.studio-repeat [aria-label="Repeat count"]'),'visual repeat instruction insertion');
  const sysAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');sysAdd.value='system';sysAdd.dispatchEvent(new Event('change'));
  const sysBlock=studioBody.querySelector('.studio-system'),sysSelect=sysBlock.querySelector('[aria-label="GreyOS instruction"]');sysSelect.value='resources';sysSelect.dispatchEvent(new Event('change'));
- button(studioBody,'Run test').click();
+ button(studioBody,'Run test').click();finishStudio();
  check(studio.console.textContent.startsWith('Finished')&&studio.console.textContent.includes('"ramTotal":4'),'visual GreyOS instruction reads actual simulated resources');
+ button(studioBody,'Run test').click();
+ check(studio.running()&&g.programs.active===1,'studio schedules program rather than running synchronously');
+ button(studioBody,'Pause').click();check(studio.job.status==='paused'&&g.resourceTasks.get(studio.job.id).kind==='idle','studio pause releases CPU only');
+ button(studioBody,'Resume').click();check(studio.job.status==='running','studio resumes scheduled program');
+ button(studioBody,'Stop').click();check(studio.job.status==='stopped'&&g.programs.active===0&&!g.resourceTasks.has(studio.job.id),'studio stop releases resources');
  const systemHelp=studioBody.querySelector('.studio-result-help');check(systemHelp.textContent.includes('ramTotal')&&systemHelp.textContent.includes('error'),'system instruction result fields shown');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');

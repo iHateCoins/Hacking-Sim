@@ -26,6 +26,7 @@ import { justiceMethods } from './justice.js';
 import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
+import { ProgramRuntime } from './program-runtime.js';
 import { initNpcEnvironments } from './npc-devices.js';
 import { auditMethods } from './audit.js';
 import { npcActivityMethods } from './npc-activity.js';
@@ -73,6 +74,7 @@ export class Game {
     this.initLiving();
     this.initRig();
     this.initResources();
+    this.programs=new ProgramRuntime(this);
     this.initTraffic();
     initNpcEnvironments(this.world,this.s.seed);
     this.initAudit();
@@ -221,7 +223,7 @@ export class Game {
   //    always a live, real-time threat regardless of timeScale.
   tick(dt) {
     this.advanceClock(dt); // world time (scaled); runs the daily/scheduled sim
-    if (this.s.busted) return;
+    if (this.s.busted) {this.programs.stopAll('Profile ended.');return;}
     this.defenseTick(dt); // active-play response windows, not accelerated world time
     for (const sh of this.shells) sh.tick(dt); // trace: real-time, unscaled
     const now = this.s.clock.min;
@@ -232,6 +234,7 @@ export class Game {
       if (this.p.heat > 0) this.p.heat--;
     }
     this.justiceTick();
+    this.programs.tick(dt);
     this.checkJobs();
     this.undergroundInvite();
   }

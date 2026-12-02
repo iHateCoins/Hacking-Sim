@@ -88,7 +88,12 @@ export function serializeProgram(program){
 }
 // Stable result envelope for future, explicitly registered simulation adapters.
 export const result=(value=null,error=null)=>({ok:error===null,value:error===null?value:null,error});
+// Both the synchronous test harness and the scheduled runtime use the same interpreter.
 export function runProgram(program,system=null){
+ const execution=programExecution(program,system);
+ let next=execution.next();while(!next.done)next=execution.next();return next.value;
+}
+export function* programExecution(program,system=null){
  const v=validateProgram(program),vars=Object.create(null),output=[],trace=[];
  if(!v.ok)return {...result(null,v.error),variables:{},output,trace,steps:0};
  const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars];
@@ -156,17 +161,17 @@ export function runProgram(program,system=null){
   if(typeof l!=='number'||typeof r!=='number')throw Error('Numeric comparison requires two numbers');
   return c.op==='gt'?l>r:c.op==='gte'?l>=r:c.op==='lt'?l<r:l<=r;
  }
- function call(s,frame){
+ function* call(s,frame){
   if(frames.length>LIMITS.callDepth)throw Error('Function call depth exceeded');
   const fn=defs.get(s.name),args=s.args.map(x=>value(x,frame)),child=Object.create(null);
   frames.push(child);let returned;
-  try{fn.params.forEach((name,i)=>assign(child,name,args[i]));returned=run(fn.body,'Function '+fn.name,child);}
+  try{fn.params.forEach((name,i)=>assign(child,name,args[i]));returned=yield* run(fn.body,'Function '+fn.name,child);}
   finally{frames.pop();}
   assign(frame,s.into,returned?.signal===RETURN?returned.value:null);
  }
- function run(body,path,frame){
+ function* run(body,path,frame){
   for(let i=0;i<body.length;i++){
-   const s=body[i];at=path+'.'+(i+1);const here=at;step();trace.push({path:at,kind:s.kind});
+   const s=body[i];at=path+'.'+(i+1);const here=at;yield {path:at,steps};step();trace.push({path:at,kind:s.kind});
    if(s.kind==='set')assign(frame,s.name,value(s.value,frame));
    else if(s.kind==='display'){
     if(output.length>=LIMITS.output)throw Error('Output limit reached');
@@ -176,19 +181,19 @@ export function runProgram(program,system=null){
     let matched=false,signal;
     for(let j=0;j<s.branches.length;j++){
      at=here+'.condition '+(j+1);
-     if(test(s.branches[j].when,frame)){signal=run(s.branches[j].body,here+'.branch '+(j+1),frame);matched=true;break;}
+     if(test(s.branches[j].when,frame)){signal=yield* run(s.branches[j].body,here+'.branch '+(j+1),frame);matched=true;break;}
     }
-    if(!matched&&s.otherwise!==null)signal=run(s.otherwise,here+'.else',frame);
+    if(!matched&&s.otherwise!==null)signal=yield* run(s.otherwise,here+'.else',frame);
     if(signal)return signal;
    }else if(['repeat','while','each'].includes(s.kind)){
     const n=s.kind==='repeat'?value(s.count,frame):null,list=s.kind==='each'?value(s.list,frame):null;
     if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw Error('Repeat count must be a nonnegative integer');
     if(s.kind==='each'&&!Array.isArray(list))throw Error('For each requires a list');
     for(let j=0;;j++){
-     at=here+'.iteration '+(j+1);step();
+     at=here+'.iteration '+(j+1);yield {path:at,steps};step();
      if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!test(s.when,frame))break;
      if(s.kind==='each')assign(frame,s.name,list[j]);
-     const signal=run(s.body,at,frame);
+     const signal=yield* run(s.body,at,frame);
      if(signal?.signal===BREAK)break;
      if(signal?.signal===RETURN)return signal;
     }
@@ -198,12 +203,12 @@ export function runProgram(program,system=null){
     const response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
     if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
     assign(frame,s.into,response);
-   }else if(s.kind==='call')call(s,frame);
+   }else if(s.kind==='call')yield* call(s,frame);
    else if(s.kind==='return')return {signal:RETURN,value:value(s.value,frame)};
    else return {signal:s.kind==='break'?BREAK:CONTINUE};
   }
  }
  let error=null;
- try{run(program.body,'Program',vars);}catch(e){error=at+': '+e.message;}
+ try{yield* run(program.body,'Program',vars);}catch(e){error=at+': '+e.message;}
  return {...result(error?null:{steps},error),variables:Object.fromEntries(Object.entries(vars)),output,trace,steps};
 }

@@ -1,9 +1,8 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
-import {makeProgramSystem} from './program-system.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
-import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,runProgram,LIMITS} from './visual-program.js';
+import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
 function button(text,fn){const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;}
 function select(options,value,change,label){
@@ -22,19 +21,22 @@ export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
   mount(body){
-   body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();
+   body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
    this.projects=select([],'',()=>{},'Saved visual projects');this.projects.onchange=()=>{};
    this.status=el('div','foot dim','Visual language preview — local GreyOS instructions enabled.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Run test',()=>this.run())),
+   this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
+   this.pauseButton.disabled=this.stopButton.disabled=true;
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),this.runButton,this.pauseButton,this.stopButton),
     row('studio-row',this.projects,button('Open project',()=>this.load())),el('div','dim','Visual logic • local system instructions can modify virtual files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
   refresh(){
    if(!this.projects||!os.g)return;
+   this.liveUpdate();
    const s=localFileSession(os.g),folder=readSessionNode(os.g,s,s.cwd+'/Projects');
    const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>k.endsWith('.gvs')&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
    const key=JSON.stringify(paths);if(key===this.projectKey)return;this.projectKey=key;
@@ -43,10 +45,11 @@ export function makeDeveloperStudio(os,glyph){
    for(const p of paths){const o=el('option','',p);o.value=p;this.projects.append(o);}
    this.projects.value=paths.includes(old)?old:'';
   },
-  canClose(){return !this.dirty||window.confirm('Close Developer Studio? Unsaved draft stays in this window until logout.');},
+  canClose(){if(this.running()){this.status.textContent='Stop the program or minimize this window.';return false;}return !this.dirty||window.confirm('Close Developer Studio? Unsaved draft stays in this window until logout.');},
   fresh(){
+   if(this.running()){this.status.textContent='Stop the running program first.';return;}
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
-   this.program=newProgram();this.project='Untitled';this.projectName.value=this.project;this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.console.textContent='';this.render();this.status.textContent='New project.';
+   this.program=newProgram();this.project='Untitled';this.projectName.value=this.project;this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.console.textContent='';this.render();this.status.textContent='New project.';
   },
   save(){
    const g=os.g;if(!g)return;
@@ -67,20 +70,44 @@ export function makeDeveloperStudio(os,glyph){
    g.save();
   },
   load(){
+   if(this.running()){this.status.textContent='Stop the running program first.';return;}
    const g=os.g,name=this.projects.value;if(!g||!name)return;
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    const s=localFileSession(g),path=s.cwd+'/Projects/'+name,n=readSessionNode(g,s,path);
    if(!n||n.t!=='f'||n.x){this.status.textContent='Project unavailable.';return;}
    const r=parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
-   this.program=r.program;this.program.functions??=[];this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
+   this.program=r.program;this.program.functions??=[];this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
+  running(){return !!this.job&&['running','paused'].includes(this.job.status);},
   run(){
-   if(!os.g||os.g.s.busted)return;
-   const game=os.g;
-   const r=runProgram(this.program,makeProgramSystem(game));
-   game.save();
-   this.console.textContent=(r.ok?'Finished':'Error: '+r.error)+' • '+r.steps+' evaluation steps\n'+r.output.join('\n')+'\n\nVariables\n'+Object.entries(r.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n');
-   this.status.textContent=r.ok?'Logic test completed.':'Correct the highlighted error path and retry.';
+   if(!os.g||os.g.s.busted||this.running())return;
+   const r=os.g.programs.start(this.program,this.project);
+   if(!r.ok){this.status.textContent=r.error;return;}
+   this.job=r.job;this.lastRunKey='';this.liveUpdate();os.refresh();
+  },
+  togglePause(){
+   if(!this.running()||!os.g)return;
+   if(this.job.status==='paused')os.g.programs.resume(this.job);else os.g.programs.pause(this.job);
+   this.liveUpdate();os.refresh();
+  },
+  stop(){
+   if(!this.running()||!os.g)return;
+   os.g.programs.stop(this.job);this.liveUpdate();os.refresh();
+  },
+  liveUpdate(){
+   if(!this.job||!this.runButton)return;
+   const j=this.job,key=j.status+'|'+j.path+'|'+j.steps;
+   if(this.lastRunKey===key)return;this.lastRunKey=key;
+   const running=this.running();this.runButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;
+   this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
+   if(running){
+    this.console.textContent=(j.status==='paused'?'Paused':'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\nThe running program uses a snapshot of the project.';
+    this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
+   }
+   const r=j.result;
+   this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n');
+   this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
+   os.g?.save();
   },
   rerender(){this.changed();this.render();},
   render(){

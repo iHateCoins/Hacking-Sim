@@ -231,6 +231,8 @@ function status() {
   for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.id==='notepad')){
     if(w.app.session&&!sessionLive(g,w.app.session)||w.app.doc&&!sessionLive(g,w.app.doc.s))w.app.refresh();
   }
+  const studioWindow=wm.wins.developer;
+  if(studioWindow?.open)studioWindow.app.liveUpdate();
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
     t.term.setPrompt(t.shell.prompt());
@@ -477,6 +479,7 @@ $('start-save').addEventListener('click', async () => {
 });
 $('start-logout').addEventListener('click', async () => {
   if(mode!=='play')return;
+  if (g.programs.active) { $('start-error').textContent = 'Stop running or paused programs in Developer Studio before logging out.'; return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
   if (!await g.save()) { mode='play'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
