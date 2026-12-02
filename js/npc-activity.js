@@ -6,6 +6,7 @@ import { DAY } from './clock.js';
 import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
 import { npcPlannerActivity } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
+import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
@@ -185,6 +186,9 @@ export const npcActivityMethods={
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
+            if(snap.app==='Developer Studio')developNpcSoftware(this,net,m,snap,minute);
+            if(snap.app==='Personal Planner'||snap.app==='Mail')adoptNpcSoftware(this,net,m,snap,minute);
+            if(snap.app==='Task Board')useNpcSoftware(this,net,m,snap,minute);
           }
           if(minute%60===0&&snap.scheduled)runNpcFinance(this,net,m,snap.scheduled,minute);
           m.environment.activity={owner,active:snap.active,app:snap.app};
