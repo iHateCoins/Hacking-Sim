@@ -7,7 +7,7 @@ const active=j=>!!j&&['running','paused','waiting'].includes(j.status);
 export function openApplicationWindow(os,path,glyph){
  const g=os.g,r=g&&readExecutable(g,path);
  if(!r?.ok||!r.program.interface)return {ok:false,error:r?.error||'No graphical interface.'};
- const wm=os.wm;if(!wm)return {ok:false,error:'Desktop unavailable.'};
+ const wm=os.wm;if(!wm?.wins||typeof wm.define!=='function'||typeof wm.open!=='function')return {ok:false,error:'Desktop unavailable.'};
  const windows=Object.values(wm.wins).filter(w=>w.open&&w.app.resourceKind==='playerApp');
  const existing=windows.find(w=>w.app.path===r.path&&w.app.packageText===r.text);
  if(existing){wm.open(existing.app.id);return {ok:true};}
@@ -20,7 +20,7 @@ export function openApplicationWindow(os,path,glyph){
     if(os.g!==g||active(this.job))return;
     const start=startExecutable(g,r.path,values,r.text,handler);
     this.status.textContent=start.ok?'Running':start.error;
-    if(start.ok){this.job=start.job;this.refresh();os.refresh();}
+    if(start.ok){this.launchError=null;this.job=start.job;this.refresh();os.refresh();}else this.launchError=start.error;
    }});
    const stop=el('button','btn','Stop run');stop.type='button';stop.onclick=()=>{if(active(this.job))g.programs.stop(this.job);this.refresh();os.refresh();};this.stop=stop;
    const preferences=el('div','toolbar'),message=el('div','dim','Inputs are saved only when requested. Do not store credentials.');
@@ -34,7 +34,7 @@ export function openApplicationWindow(os,path,glyph){
    for(const [label,reset] of [['Remember inputs',false],['Reset saved inputs',true]]){const b=el('button','btn',label);b.type='button';b.onclick=()=>persist(reset);preferences.append(b);}
    body.append(panel,stop,preferences,message,this.status);this.refresh();
   },
-  refresh(){if(!this.ui)return;this.ui.update(this.job);this.stop.disabled=!active(this.job);if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
+  refresh(){if(!this.ui)return;this.ui.update(this.job);this.stop.disabled=!active(this.job);if(this.launchError)this.status.textContent=this.launchError;else if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
   canClose(){if(active(this.job)){this.status.textContent='Stop the run or minimize this window.';return false;}return true;}
  };
  wm.define(app);wm.open(id);return {ok:true};
