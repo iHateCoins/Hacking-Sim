@@ -19,7 +19,7 @@ function input(value,change,label,type='text'){
 const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>operationOperands[op].length;
-const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy']};
+const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max','mean'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy','pluck','filterBy','countBy']};
 const instructionGroups={'Values and system':['set','display','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
 export function makeDeveloperStudio(os,glyph){
  return {
