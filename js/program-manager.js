@@ -34,7 +34,7 @@ export function makeProgramManager(os,glyph){
    const r=readExecutable(os.g,this.path.value.trim());this.form.replaceChildren();this.loaded=null;this.customUI=null;this.customJob=null;
    if(!r.ok){this.foot.textContent=r.error;return;}
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
-   const launch=values=>{const start=startExecutable(os.g,r.path,values,r.text);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){this.customJob=start.job;if(this.customUI.action)this.customUI.action.disabled=true;}this.liveUpdate();os.refresh();}};
+   const launch=(values,handler='')=>{if(this.customJob&&['running','paused','waiting'].includes(this.customJob.status))return;const start=startExecutable(os.g,r.path,values,r.text,handler);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
    let values;
    if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch});values=this.customUI.values;}
    else{
@@ -62,7 +62,7 @@ export function makeProgramManager(os,glyph){
   },
   liveUpdate(){
    if(!this.list||!os.g)return;
-   if(this.customUI&&this.customJob){const j=this.customJob,active=['running','paused','waiting'].includes(j.status);if(this.customUI.action)this.customUI.action.disabled=active;if(this.customUI.output){const output=j.result?.output||j.inspect?.()?.output||[];this.customUI.output.textContent=j.status+'\n'+(j.result?.error||'')+'\n'+output.join('\n').slice(-16000);}}
+   if(this.customUI&&this.customJob)this.customUI.update(this.customJob);
    const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
