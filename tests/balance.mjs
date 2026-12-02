@@ -9,9 +9,9 @@ const check=(ok,name)=>{if(!ok)throw Error('M17 balance: '+name);count++;};
 const state=JSON.stringify(Game.newGame('profile','m17-balance').s);
 function run(cached){
  const g=new Game(JSON.parse(state));
- if(!cached)g.npcRoutineSnapshot=g.npcSnapshot;
  let calls=0;const snap=g.npcSnapshot.bind(g);
  g.npcSnapshot=(...args)=>{calls++;return snap(...args);};
+ if(!cached)g.npcRoutineSnapshot=(...args)=>g.npcSnapshot(...args);
  const t=performance.now(),start=g.clock.min;
  for(let i=1;i<=192;i++){g.clock.min=start+i*15;g.npcActivityStep();}
  const elapsed=performance.now()-t;
@@ -20,8 +20,8 @@ function run(cached){
 }
 const old=run(false),next=run(true);
 check(old.output===next.output,'cached and uncached NPC activity, files and logs identical');
-check(next.calls<old.calls/2,'at least half of full snapshot calculations eliminated');
 console.log('NPC two-day A/B: '+old.calls+' -> '+next.calls+' full snapshots; '+old.elapsed.toFixed(1)+' -> '+next.elapsed.toFixed(1)+' ms (informational timing).');
+check(old.calls>0&&next.calls<old.calls/2,'at least half of full snapshot calculations eliminated');
 const g=new Game(JSON.parse(state));
 const target=Object.values(g.world.nets).flatMap(n=>n.player?[]:n.machines.map(m=>({n,m}))).find(x=>x.m.role==='staff'&&x.m.personId);
 const p=g.world.sim.people[target.m.personId],t=g.clock.min;
