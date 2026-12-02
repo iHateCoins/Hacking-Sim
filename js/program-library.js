@@ -34,14 +34,21 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  ownedServices:spec('Request owned device service status',[['Owned device address','']],'Network-accounted status request on the attached personal LAN. Only owned computers; blank selects the primary computer.','host, address, items (service, active, version)'),
  mailHeaders:spec('List operator mail headers',[['First item',1]],'Read the player’s own operator inbox headers; does not mark messages read.','items (id, from, subject, time, read), total, next'),
  securityAlerts:spec('List own security alerts',[['First item',1]],'Read recorded warnings from Network & Security; does not acknowledge alerts.','items (id, minute, level, message, read), total, next'),
+ protectionAudit:spec('Read own security audit',[],'Read summary counts from the existing personal security audit. No new network inspection.','exposedCount, stale, weak, safe, monitor, backup'),
+ enableProtection:spec('Enable own protection',[['Protection setting','firewall']],'Enable firewall, monitor, isolated (inbound isolation) or autoContain. Cannot disable protections.','setting, enabled'),
+ patchOwned:spec('Update owned libraries',[],'Timed maintenance operation using the existing personal patch service.','updated'),
+ computeQuote:spec('Estimate owned compute workload',[['Owned device address',''],['Workload mode','distributed']],'Read the existing compute estimate for mining, distributed or research. Does not start work or spend funds.','capacity, power, cost, efficiency, difficulty, nul, fiat, research'),
+ computeHistory:spec('List own compute history',[['First item',1]],'Read recorded compute workload history.','items (minute, device, text, kind), total, next'),
+ computeFinishCycle:spec('Stop own compute after current cycle',[['Owned device address','']],'Allow an existing paid cycle to finish, then stop repeating. Does not cancel or start paid work.','address, repeat'),
+ trafficSamples:spec('List own traffic samples',[['First item',1]],'Requires NetScope. Read recorded bandwidth samples, not measured host traffic.','items (minute, allocated, capacity), total, next'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
 });
 
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts'],
- 'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices'],
+ 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle'],
+ 'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices','trafficSamples'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Time':['clock']
 });

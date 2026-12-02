@@ -106,4 +106,10 @@ check(val('sum',nums)===8&&val('min',nums)===-2&&val('max',nums)===7&&val('round
 check(!evalOp('sort',list(literal(1),literal('2'))).ok&&!evalOp('min',list()).ok,'invalid collection type');
 check(!evalOp('split',literal('x'.repeat(200)),literal('')).ok&&!evalOp('replace',literal('x'.repeat(100)),literal('x'),literal('a'.repeat(100))).ok,'text expansion bounded');
 check(!validateProgram({...newProgram(),body:[display(op('slice',literal('abc'),literal(1)))]}).ok,'new operation arity validated');
+const structured=rec(['title',literal('Report')],['values',list(literal(1),literal(2))]);
+check(val('encodeJson',structured)==='{"title":"Report","values":[1,2]}','encode structured data');
+check(JSON.stringify(val('decodeJson',literal('{"title":"Report","values":[1,2]}')))==='{"title":"Report","values":[1,2]}','decode structured data');
+check(!evalOp('decodeJson',literal('{bad')).ok&&!evalOp('decodeJson',literal('{"__proto__":1}')).ok,'malformed or forbidden JSON rejected');
+check(!evalOp('decodeJson',literal('['+'0,'.repeat(128)+'0]')).ok,'decoded collection limit enforced');
+check(!evalOp('encodeJson',list(literal('a'.repeat(3000)),literal('b'.repeat(3000)))).ok,'encoded text size limited');
 console.log(count+' visual program checks passed.');

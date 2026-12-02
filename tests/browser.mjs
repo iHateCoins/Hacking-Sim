@@ -213,6 +213,12 @@ try{
  const netWorkSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
  netWorkSelector.value='ownedServices';netWorkSelector.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="Owned device address type"]'),'owned network status instruction available in editor');
+ const protectionSelector=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);
+ protectionSelector.value='enableProtection';protectionSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Protection setting type"]'),'protective action available in editor');
+ const jsonSelector=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);
+ jsonSelector.value='decodeJson';jsonSelector.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="JSON text type"]'),'structured data decoding available in editor');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

@@ -205,7 +205,7 @@ export const COMMANDS = {
     }
   },
   programs: {
-    group:'system',usage:'programs [open|output|pause|resume|stop] [id]',help:'List local visual programs, view output or control execution.',
+    group:'system',usage:'programs [open|output|history|pause|resume|stop] [id]',help:'List local visual programs, view output or control execution.',
     run(ctx,[action,id]){
       if(!ctx.sh.sess.local||!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess))return ctx.out('Local shell required.','err');
       const runtime=ctx.g.programs;
@@ -213,7 +213,8 @@ export const COMMANDS = {
       if(!action){if(!runtime.list().length)return ctx.out('No program runs.','dim');for(const j of runtime.list())ctx.out(j.id+' · '+j.label+' · '+j.status+' · '+j.steps+' steps');return;}
       const j=runtime.find(id);if(!j)return ctx.out('Program not found.','err');
       if(action==='output'){ctx.out(j.label+' · '+j.status,'hi');if(j.result?.error)ctx.out(j.result.error,'err');for(const line of j.result?.output||j.inspect?.()?.output||[])ctx.out(line);return;}
-      if(!['pause','resume','stop'].includes(action))return ctx.out('usage: programs [open|output|pause|resume|stop] [id]','err');
+      if(action==='history'){ctx.out(j.label+' · recent checkpoints','hi');for(const h of j.history||[])ctx.out(h.steps+' · '+h.path+' · '+h.phase);return;}
+      if(!['pause','resume','stop'].includes(action))return ctx.out('usage: programs [open|output|history|pause|resume|stop] [id]','err');
       const ok=runtime[action](j);ctx.out(ok?j.status:'Program cannot '+action+' in its current state.',ok?'ok':'err');
     }
   },

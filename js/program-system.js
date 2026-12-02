@@ -107,6 +107,38 @@ export function makeProgramSystem(g,{timed=false}={}){
    };
    return timed?{pending:true,workKind:'net',workSeconds:1,valid,complete}:complete();
   }
+  if(id==='protectionAudit'){
+   const a=g.defenseAudit();return ok({exposedCount:a.exposed.length,stale:a.stale,weak:a.weak,safe:a.safe,monitor:a.monitor,backup:a.backup});
+  }
+  if(id==='enableProtection'){
+   const key=args[0];if(!['firewall','monitor','isolated','autoContain'].includes(key))return err('Choose firewall, monitor, isolated or autoContain.');
+   const r=g.defenseSet(key,true);return r.ok?ok({setting:key,enabled:true}):err(r.err||'Protection unavailable.');
+  }
+  if(id==='patchOwned'){
+   const complete=()=>{
+    if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
+    const r=g.defensePatch();return r.ok?ok({updated:r.count}):err(r.err||'Maintenance failed.');
+   };
+   return timed?{pending:true,workKind:'cpu',workSeconds:.75+.25*g.homeNet.machines.length,complete}:complete();
+  }
+  if(id==='computeQuote'||id==='computeFinishCycle'){
+   const address=args[0];if(typeof address!=='string'||address.length>64)return err('Expected an owned device address.');
+   const m=address===''?s.m:g.homeDevice(address);if(!m||m.isRouter||!g.devicePowered(g.homeNet,m))return err('Owned computer unavailable.');
+   if(id==='computeQuote'){
+    if(!['mining','distributed','research'].includes(args[1]))return err('Unknown compute workload.');
+    const q=g.computeQuote(m.lan,args[1]);return q?ok({capacity:q.capacity,power:q.power,cost:q.cost,efficiency:q.efficiency,difficulty:q.difficulty,nul:q.nul,fiat:q.fiat,research:q.research}):err('Compute estimate unavailable.');
+   }
+   const r=g.computeStop(m.lan,false);return r.ok?ok({address:m.lan,repeat:false}):err(r.err||'No active workload.');
+  }
+  if(id==='computeHistory'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.s.compute.history.map(e=>({minute:e.t,device:String(e.lan).slice(0,128),text:String(e.text).slice(0,1024),kind:e.kind})),args[0],12));
+  }
+  if(id==='trafficSamples'){
+   const q=g.trafficView();if(!q)return err('NetScope license required.');
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(q.samples.map(e=>({minute:e.minute,allocated:e.allocated,capacity:e.capacity})).reverse(),args[0],24));
+  }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
   const path=resolve(raw);
