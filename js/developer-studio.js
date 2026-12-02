@@ -1,7 +1,7 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
-import {newProgram,instruction,condition,literal,variable,comparisons,parseProgram,serializeProgram,runProgram,LIMITS} from './visual-program.js';
+import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,runProgram,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
 function button(text,fn){const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;}
 function select(options,value,change,label){
@@ -13,8 +13,9 @@ function input(value,change,label,type='text'){
  const n=el('input','field');n.type=type;n.value=String(value??'');n.setAttribute('aria-label',label);n.autocomplete='off';n.spellcheck=false;
  n.oninput=()=>change(n.value);return n;
 }
-const names={set:'Set variable',display:'Display value',if:'If / Then'};
-const kindOf=e=>e.kind==='variable'?'variable':e.value===null?'null':typeof e.value;
+const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop'};
+const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
+const operandCount=op=>op==='length'?1:op==='with'?3:2;
 export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
@@ -69,7 +70,7 @@ export function makeDeveloperStudio(os,glyph){
    const s=localFileSession(g),path=s.cwd+'/Projects/'+name,n=readSessionNode(g,s,path);
    if(!n||n.t!=='f'||n.x){this.status.textContent='Project unavailable.';return;}
    const r=parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
-   this.program=r.program;this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
+   this.program=r.program;this.program.functions??=[];this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
   run(){
    if(!os.g||os.g.s.busted)return;
@@ -79,9 +80,25 @@ export function makeDeveloperStudio(os,glyph){
   },
   rerender(){this.changed();this.render();},
   render(){
-   this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'));
+   this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions());
   },
-  renderBody(body,depth){
+  renderFunctions(){
+   const out=el('section','studio-functions');out.append(el('div','studio-start','Reusable functions'));
+   for(const [i,fn] of this.program.functions.entries()){
+    const block=el('section','studio-block studio-function');
+    block.append(row('studio-row',el('strong','','Function'),input(fn.name,v=>{fn.name=v;this.changed();},'Function name'),button(this.collapsed.has(fn)?'Expand':'Collapse',()=>{if(this.collapsed.has(fn))this.collapsed.delete(fn);else this.collapsed.add(fn);this.render();}),button('Remove function',()=>{this.program.functions.splice(i,1);this.rerender();})));
+    if(!this.collapsed.has(fn)){
+     block.append(el('div','dim','Parameters (local variables)'));
+     fn.params.forEach((p,j)=>block.append(row('studio-row',input(p,v=>{fn.params[j]=v;this.changed();},'Parameter name'),button('Remove parameter',()=>{fn.params.splice(j,1);this.rerender();}))));
+     if(fn.params.length<LIMITS.parameters)block.append(button('+ Parameter',()=>{let n=fn.params.length+1;while(fn.params.includes('arg'+n))n++;fn.params.push('arg'+n);this.rerender();}));
+     block.append(this.renderBody(fn.body,0,0,true));
+    }
+    out.append(block);
+   }
+   if(this.program.functions.length<LIMITS.functions)out.append(button('+ Function',()=>{let n=this.program.functions.length+1;while(this.program.functions.some(fn=>fn.name==='function'+n))n++;this.program.functions.push({name:'function'+n,params:[],body:[]});this.rerender();}));
+   return out;
+  },
+  renderBody(body,depth,loop=0,inFunction=false){
    const out=el('div','studio-body');
    body.forEach((s,i)=>{
     const block=el('section','studio-block studio-'+s.kind);
@@ -93,28 +110,54 @@ export function makeDeveloperStudio(os,glyph){
     if(!this.collapsed.has(s)){
      if(s.kind==='set')block.append(row('studio-row',el('span','','Set'),input(s.name,v=>{s.name=v;this.changed();},'Variable name'),el('span','','to')),this.renderValue(s.value,v=>{s.value=v;},'Assigned value'));
      if(s.kind==='display')block.append(this.renderValue(s.value,v=>{s.value=v;},'Display value'));
+     if(s.kind==='return')block.append(this.renderValue(s.value,v=>{s.value=v;},'Return value'));
+     if(s.kind==='repeat')block.append(this.renderValue(s.count,v=>{s.count=v;},'Repeat count'),this.renderBody(s.body,depth+2,loop+1,inFunction));
+     if(s.kind==='while')block.append(this.renderCondition(s.when,v=>{s.when=v;},depth+2),this.renderBody(s.body,depth+2,loop+1,inFunction));
+     if(s.kind==='each')block.append(row('studio-row',el('span','','Store each item as'),input(s.name,v=>{s.name=v;this.changed();},'Item variable')),this.renderValue(s.list,v=>{s.list=v;},'List to process'),this.renderBody(s.body,depth+2,loop+1,inFunction));
+     if(s.kind==='call'){
+      const defs=this.program.functions||[],options=[...new Set([s.name,...defs.map(fn=>fn.name)])].map(n=>[n,n]);
+      block.append(select(options,s.name,n=>{s.name=n;s.args=(defs.find(fn=>fn.name===n)?.params||[]).map(()=>literal(null));this.rerender();},'Function to call'));
+      const fn=defs.find(fn=>fn.name===s.name);
+      if(fn&&fn.params.length!==s.args.length)block.append(button('Match function parameters',()=>{s.args=fn.params.map((_,i)=>s.args[i]||literal(null));this.rerender();}));
+      s.args.forEach((a,j)=>block.append(this.renderValue(a,v=>{s.args[j]=v;},'Argument '+(fn?.params[j]||j+1))));
+      block.append(row('studio-row',el('span','','Store returned value as'),input(s.into,v=>{s.into=v;this.changed();},'Return variable')));
+     }
      if(s.kind==='if'){
       s.branches.forEach((b,j)=>{
        const branch=el('div','studio-branch');
-       branch.append(row('studio-row',el('strong','studio-logic',j?'ELSE IF':'IF'),...(j?[button('Remove branch',()=>{s.branches.splice(j,1);this.rerender();})]:[])),this.renderCondition(b.when,v=>{b.when=v;},depth+2),el('strong','studio-logic','THEN'),this.renderBody(b.body,depth+2));block.append(branch);
+       branch.append(row('studio-row',el('strong','studio-logic',j?'ELSE IF':'IF'),...(j?[button('Remove branch',()=>{s.branches.splice(j,1);this.rerender();})]:[])),this.renderCondition(b.when,v=>{b.when=v;},depth+2),el('strong','studio-logic','THEN'),this.renderBody(b.body,depth+2,loop,inFunction));block.append(branch);
       });
       if(s.branches.length<32)block.append(button('+ Else if',()=>{s.branches.push({when:condition(),body:[]});this.rerender();}));
-      if(s.otherwise!==null)block.append(row('studio-row',el('strong','studio-logic','ELSE'),button('Remove else',()=>{s.otherwise=null;this.rerender();})),this.renderBody(s.otherwise,depth+2));
+      if(s.otherwise!==null)block.append(row('studio-row',el('strong','studio-logic','ELSE'),button('Remove else',()=>{s.otherwise=null;this.rerender();})),this.renderBody(s.otherwise,depth+2,loop,inFunction));
       else block.append(button('+ Else',()=>{s.otherwise=[];this.rerender();}));
      }
     }
     out.append(block);
    });
-   const kinds=depth+4<=LIMITS.depth?Object.entries(names):Object.entries(names).filter(([k])=>k!=='if');
-   const add=select([['','+ Add instruction'],...kinds],'',v=>{if(!v)return;body.push(instruction(v));this.rerender();},'Add instruction');
+   const kinds=Object.entries(names).filter(([k])=>(depth+4<=LIMITS.depth||!['if','repeat','while','each'].includes(k))&&(loop||!['break','continue'].includes(k))&&(inFunction||k!=='return')&&(k!=='call'||this.program.functions.length));
+   const add=select([['','+ Add instruction'],...kinds],'',v=>{if(!v)return;const s=instruction(v);if(v==='call'){const fn=this.program.functions[0];s.name=fn.name;s.args=fn.params.map(()=>literal(null));}body.push(s);this.rerender();},'Add instruction');
    out.append(add);return out;
   },
-  renderValue(e,replace,label){
+  renderValue(e,replace,label,depth=0){
    const kind=kindOf(e),out=el('div','studio-row studio-value');
-   out.append(select([['string','Text'],['number','Number'],['boolean','True / false'],['null','Empty value'],['variable','Variable']],kind,k=>{replace(k==='variable'?variable():literal(k==='number'?0:k==='boolean'?true:k==='null'?null:''));this.rerender();},label+' type'));
+   const kinds=[['string','Text'],['number','Number'],['boolean','True / false'],['null','Empty value'],['variable','Variable'],['list','List'],['record','Record'],['operation','Calculation / data operation']];
+   out.append(select(depth>=LIMITS.depth-2?kinds.slice(0,5):kinds,kind,k=>{replace(['list','record','operation','variable'].includes(k)?expression(k):literal(k==='number'?0:k==='boolean'?true:k==='null'?null:''));this.rerender();},label+' type'));
    if(kind==='variable')out.append(input(e.name,v=>{e.name=v;this.changed();},label+' variable'));
    else if(kind==='boolean')out.append(select([['true','True'],['false','False']],String(e.value),v=>{e.value=v==='true';this.changed();},label));
-   else if(kind!=='null')out.append(input(e.value,v=>{e.value=kind==='number'?(v.trim()===''?null:Number(v)):v;this.changed();},label,kind==='number'?'number':'text'));
+   else if(kind==='list'){
+    const list=el('div','studio-expression');
+    e.items.forEach((item,i)=>list.append(this.renderValue(item,v=>{e.items[i]=v;},'List item '+(i+1),depth+1),button('Remove item',()=>{e.items.splice(i,1);this.rerender();})));
+    if(e.items.length<LIMITS.collection)list.append(button('+ Item',()=>{e.items.push(literal(''));this.rerender();}));out.append(list);
+   }else if(kind==='record'){
+    const fields=el('div','studio-expression');
+    e.fields.forEach((item,i)=>fields.append(row('studio-row',input(item.key,v=>{item.key=v;this.changed();},'Field name'),button('Remove field',()=>{e.fields.splice(i,1);this.rerender();})),this.renderValue(item.value,v=>{item.value=v;},'Field value',depth+1)));
+    if(e.fields.length<LIMITS.collection)fields.append(button('+ Field',()=>{let n=e.fields.length+1;while(e.fields.some(x=>x.key==='field'+n))n++;e.fields.push({key:'field'+n,value:literal('')});this.rerender();}));out.append(fields);
+   }else if(kind==='operation'){
+    const ops=el('div','studio-expression');
+    ops.append(select(Object.entries(operations),e.op,v=>{e.op=v;e.args=Array.from({length:operandCount(v)},(_,i)=>e.args[i]||literal(0));this.rerender();},'Operation'));
+    if(['get','with'].includes(e.op))ops.append(el('div','dim','List positions start at 1. Record keys are text.'));
+    e.args.forEach((arg,i)=>ops.append(this.renderValue(arg,v=>{e.args[i]=v;},['get','with'].includes(e.op)?['Collection','Position or key','New value'][i]:'Operand '+(i+1),depth+1)));out.append(ops);
+   }else if(kind!=='null')out.append(input(e.value,v=>{e.value=kind==='number'?(v.trim()===''?null:Number(v)):v;this.changed();},label,kind==='number'?'number':'text'));
    return out;
   },
   renderCondition(c,replace,depth){

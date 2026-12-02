@@ -532,3 +532,8 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio-value{background:#18232e;padding:4px;border-radius:4px;}
 .studio-console{margin:0;padding:8px;background:#10161d;border-top:1px solid var(--line);white-space:pre-wrap;overflow:auto;max-height:25%;min-height:40px;color:var(--ink);font:12px var(--font);}
 @media(max-width:700px){.studio .btn,.studio .field{min-height:38px;font-size:13px;}.studio-body{padding-left:4px;}.studio-condition,.studio-block{padding:4px;}}
+
+.studio-expression{display:grid;flex:1 0 100%;gap:5px;padding:4px;border-left:2px solid #536b84;min-width:0;}
+.studio-functions{display:grid;gap:6px;margin-top:12px;}
+.studio-function,.studio-repeat,.studio-while,.studio-each{background:#30283c;border-color:#635078;}
+.studio-function .studio-block-head strong{color:#d2a8ff;}

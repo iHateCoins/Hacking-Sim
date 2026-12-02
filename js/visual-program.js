@@ -1,26 +1,35 @@
 // GreyOS visual language v1. Pure data and bounded interpretation; no host APIs.
 // Later simulated operation adapters will use explicit structured results, not terminal text.
 export const FORMAT='greyline.visual', VERSION=1;
-export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128});
-export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with'};
-export const newProgram=()=>({format:FORMAT,version:VERSION,body:[]});
+export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16});
+export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
+export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item'};
+export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[]});
 export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:null;
+export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const own=(o,k)=>Object.hasOwn(o,k);
+const keyOK=k=>typeof k==='string'&&k.length>0&&k.length<=128&&!['__proto__','constructor','prototype'].includes(k);
+const arity=op=>op==='length'?1:op==='with'?3:2;
 function exact(o,keys){return obj(o)&&Object.keys(o).length===keys.length&&keys.every(k=>own(o,k));}
 export function validateProgram(p){
- let nodes=0;
+ let nodes=0;const signatures=new Map();
  const fail=(path,msg)=>{throw Error(path+': '+msg);};
  function count(depth,path){if(++nodes>LIMITS.nodes||depth>LIMITS.depth)fail(path,'program structure exceeds limit');}
  function expr(e,d,path){
   count(d,path);
   if(exact(e,['kind','value'])&&e.kind==='literal'&&scalar(e.value))return;
   if(exact(e,['kind','name'])&&e.kind==='variable'&&nameOK(e.name))return;
+  if(exact(e,['kind','items'])&&e.kind==='list'&&Array.isArray(e.items)&&e.items.length<=LIMITS.collection){e.items.forEach((x,i)=>expr(x,d+1,path+'.item '+(i+1)));return;}
+  if(exact(e,['kind','fields'])&&e.kind==='record'&&Array.isArray(e.fields)&&e.fields.length<=LIMITS.collection){
+   const keys=new Set();e.fields.forEach((x,i)=>{if(!exact(x,['key','value'])||!keyOK(x.key)||keys.has(x.key))fail(path,'invalid or duplicate record key');keys.add(x.key);expr(x.value,d+1,path+'.field '+(i+1));});return;
+  }
+  if(exact(e,['kind','op','args'])&&e.kind==='operation'&&own(operations,e.op)&&Array.isArray(e.args)&&e.args.length===arity(e.op)){e.args.forEach((x,i)=>expr(x,d+1,path+'.operand '+(i+1)));return;}
   fail(path,'invalid value or variable name');
  }
  function cond(c,d,path){
@@ -30,22 +39,38 @@ export function validateProgram(p){
   if(exact(c,['kind','item'])&&c.kind==='not'){cond(c.item,d+1,path+'.not');return;}
   fail(path,'invalid condition');
  }
- function body(b,d,path){
+ function body(b,d,path,loop=0,inFunction=false){
   count(d,path);if(!Array.isArray(b)||b.length>LIMITS.nodes)fail(path,'invalid instruction list');
   b.forEach((s,i)=>{
    const at=path+'.'+(i+1);count(d+1,at);
    if(exact(s,['kind','name','value'])&&s.kind==='set'&&nameOK(s.name)){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','value'])&&s.kind==='display'){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','branches','otherwise'])&&s.kind==='if'&&Array.isArray(s.branches)&&s.branches.length&&s.branches.length<=32){
-    s.branches.forEach((b,i)=>{if(!exact(b,['when','body']))fail(at,'invalid branch');cond(b.when,d+2,at+'.condition '+(i+1));body(b.body,d+2,at+'.branch '+(i+1));});
-    if(s.otherwise!==null)body(s.otherwise,d+2,at+'.else');return;
+    s.branches.forEach((b,i)=>{if(!exact(b,['when','body']))fail(at,'invalid branch');cond(b.when,d+2,at+'.condition '+(i+1));body(b.body,d+2,at+'.branch '+(i+1),loop,inFunction);});
+    if(s.otherwise!==null)body(s.otherwise,d+2,at+'.else',loop,inFunction);return;
+   }
+   if(exact(s,['kind','count','body'])&&s.kind==='repeat'){expr(s.count,d+2,at);body(s.body,d+2,at+'.repeat',loop+1,inFunction);return;}
+   if(exact(s,['kind','when','body'])&&s.kind==='while'){cond(s.when,d+2,at);body(s.body,d+2,at+'.while',loop+1,inFunction);return;}
+   if(exact(s,['kind','name','list','body'])&&s.kind==='each'&&nameOK(s.name)){expr(s.list,d+2,at);body(s.body,d+2,at+'.each',loop+1,inFunction);return;}
+   if(exact(s,['kind'])&&['break','continue'].includes(s.kind)){if(!loop)fail(at,'loop control must be inside a loop');return;}
+   if(exact(s,['kind','value'])&&s.kind==='return'){if(!inFunction)fail(at,'return must be inside a function');expr(s.value,d+2,at);return;}
+   if(exact(s,['kind','name','args','into'])&&s.kind==='call'&&nameOK(s.name)&&nameOK(s.into)&&Array.isArray(s.args)){
+    if(!signatures.has(s.name)||signatures.get(s.name)!==s.args.length)fail(at,'unknown function or incorrect number of arguments');
+    s.args.forEach((x,i)=>expr(x,d+2,at+'.argument '+(i+1)));return;
    }
    fail(at,'unknown or malformed instruction');
   });
  }
  try{
-  if(!exact(p,['format','version','body'])||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
+  if(!(exact(p,['format','version','body'])||exact(p,['format','version','body','functions']))||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
+  const defs=own(p,'functions')?p.functions:[];
+  if(!Array.isArray(defs)||defs.length>LIMITS.functions)fail('Program','invalid function list');
+  for(const fn of defs){
+   if(!exact(fn,['name','params','body'])||!nameOK(fn.name)||signatures.has(fn.name)||!Array.isArray(fn.params)||fn.params.length>LIMITS.parameters||!fn.params.every(nameOK)||new Set(fn.params).size!==fn.params.length)fail('Functions','invalid or duplicate function or parameter');
+   signatures.set(fn.name,fn.params.length);
+  }
   body(p.body,0,'Program');
+  for(const fn of defs)body(fn.body,0,'Function '+fn.name,0,true);
   if(JSON.stringify(p).length>LIMITS.bytes)fail('Program','file too large');
   return {ok:true,nodes};
  }catch(e){return {ok:false,error:e.message};}
@@ -62,17 +87,64 @@ export const result=(value=null,error=null)=>({ok:error===null,value:error===nul
 export function runProgram(program){
  const v=validateProgram(program),vars=Object.create(null),output=[],trace=[];
  if(!v.ok)return {...result(null,v.error),variables:{},output,trace,steps:0};
- let steps=0,at='Program';
- function step(){if(++steps>LIMITS.steps)throw Error('Instruction budget exceeded');}
- function value(e){step();if(e.kind==='literal')return e.value;if(!own(vars,e.name))throw Error('Variable "'+e.name+'" has not been set');return vars[e.name];}
- function test(c){
+ const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars];
+ let steps=0,at='Program',outputBytes=0;
+ const BREAK=Symbol(),CONTINUE=Symbol(),RETURN=Symbol();
+ function step(){if(steps>=LIMITS.steps)throw Error('Instruction budget exceeded');steps++;}
+ function bounded(x){
+  let count=0;
+  function visit(n,depth){
+   if(++count>LIMITS.nodes||depth>LIMITS.depth)throw Error('Value structure exceeds limit');
+   if(scalar(n))return;
+   if(Array.isArray(n)){if(n.length>LIMITS.collection)throw Error('List limit exceeded');n.forEach(y=>visit(y,depth+1));return;}
+   if(obj(n)){const keys=Object.keys(n);if(keys.length>LIMITS.collection||keys.some(k=>!keyOK(k)))throw Error('Record limit or invalid key');keys.forEach(k=>visit(n[k],depth+1));return;}
+   throw Error('Invalid value or value too large');
+  }
+  visit(x,0);if(JSON.stringify(x).length>LIMITS.valueBytes)throw Error('Value size limit exceeded');return x;
+ }
+ function assign(frame,name,x){
+  bounded(x);
+  if(!own(frame,name)&&Object.keys(frame).length>=LIMITS.variables)throw Error('Variable limit reached');
+  const old=own(frame,name)?JSON.stringify(frame[name]).length:0;
+  const total=frames.reduce((sum,scope)=>sum+JSON.stringify(scope).length,0)-old+JSON.stringify(x).length+name.length+4;
+  if(total>LIMITS.memory)throw Error('Program memory limit reached');frame[name]=x;
+ }
+ function index(x,k){
+  if(Array.isArray(x)){if(!Number.isInteger(k)||k<1||k>x.length)throw Error('List index out of range (first item is 1)');return k-1;}
+  if(!obj(x)||!keyOK(k))throw Error('Expected a list index or record key');return k;
+ }
+ function operation(op,args){
+  const [a,b,c]=args;
+  if(op==='length'){if(typeof a==='string'||Array.isArray(a))return a.length;if(obj(a))return Object.keys(a).length;throw Error('Count requires text, list or record');}
+  if(op==='concat'){if(typeof a!=='string'||typeof b!=='string')throw Error('Join text requires two text values');return a+b;}
+  if(op==='append'){if(!Array.isArray(a))throw Error('Append requires a list');return [...a,b];}
+  if(op==='get'){const k=index(a,b);if(!own(a,k))throw Error('Record field does not exist');return a[k];}
+  if(op==='with'){const k=index(a,b);if(Array.isArray(a)){const copy=[...a];copy[k]=c;return copy;}return {...a,[k]:c};}
+  if(typeof a!=='number'||typeof b!=='number')throw Error('Arithmetic requires two numbers');
+  if((op==='div'||op==='mod')&&b===0)throw Error('Division by zero');
+  return op==='add'?a+b:op==='sub'?a-b:op==='mul'?a*b:op==='div'?a/b:a%b;
+ }
+ function value(e,frame){
   step();
-  if(c.kind==='all')return c.items.every(test);
-  if(c.kind==='any')return c.items.some(test);
-  if(c.kind==='not')return !test(c.item);
-  const l=value(c.left),r=value(c.right);
-  if(c.op==='eq')return l===r;
-  if(c.op==='ne')return l!==r;
+  if(e.kind==='literal')return e.value;
+  if(e.kind==='variable'){if(!own(frame,e.name))throw Error('Variable "'+e.name+'" has not been set');return frame[e.name];}
+  if(e.kind==='list')return bounded(e.items.map(x=>value(x,frame)));
+  if(e.kind==='record')return bounded(Object.fromEntries(e.fields.map(x=>[x.key,value(x.value,frame)])));
+  return bounded(operation(e.op,e.args.map(x=>value(x,frame))));
+ }
+ function equal(a,b){
+  step();if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&equal(a[k],b[k]));
+ }
+ function test(c,frame){
+  step();
+  if(c.kind==='all')return c.items.every(x=>test(x,frame));
+  if(c.kind==='any')return c.items.some(x=>test(x,frame));
+  if(c.kind==='not')return !test(c.item,frame);
+  const l=value(c.left,frame),r=value(c.right,frame);
+  if(c.op==='eq')return equal(l,r);
+  if(c.op==='ne')return !equal(l,r);
+  if(c.op==='has'){if(Array.isArray(l))return l.some(x=>equal(x,r));if(obj(l)&&keyOK(r))return own(l,r);throw Error('Has requires a list or a record and key');}
   if(['contains','starts','ends'].includes(c.op)){
    if(typeof l!=='string'||typeof r!=='string')throw Error('Text comparison requires two text values');
    return c.op==='contains'?l.includes(r):c.op==='starts'?l.startsWith(r):l.endsWith(r);
@@ -80,26 +152,48 @@ export function runProgram(program){
   if(typeof l!=='number'||typeof r!=='number')throw Error('Numeric comparison requires two numbers');
   return c.op==='gt'?l>r:c.op==='gte'?l>=r:c.op==='lt'?l<r:l<=r;
  }
- function run(body,path){
+ function call(s,frame){
+  if(frames.length>LIMITS.callDepth)throw Error('Function call depth exceeded');
+  const fn=defs.get(s.name),args=s.args.map(x=>value(x,frame)),child=Object.create(null);
+  frames.push(child);let returned;
+  try{fn.params.forEach((name,i)=>assign(child,name,args[i]));returned=run(fn.body,'Function '+fn.name,child);}
+  finally{frames.pop();}
+  assign(frame,s.into,returned?.signal===RETURN?returned.value:null);
+ }
+ function run(body,path,frame){
   for(let i=0;i<body.length;i++){
-   const s=body[i];at=path+'.'+(i+1);step();trace.push({path:at,kind:s.kind});
-   if(s.kind==='set'){
-    if(!own(vars,s.name)&&Object.keys(vars).length>=LIMITS.variables)throw Error('Variable limit reached');
-    vars[s.name]=value(s.value);
-   }else if(s.kind==='display'){
+   const s=body[i];at=path+'.'+(i+1);const here=at;step();trace.push({path:at,kind:s.kind});
+   if(s.kind==='set')assign(frame,s.name,value(s.value,frame));
+   else if(s.kind==='display'){
     if(output.length>=LIMITS.output)throw Error('Output limit reached');
-    const x=value(s.value);output.push(x===null?'null':String(x));
-   }else{
-    const here=at;let matched=false;
+    const x=value(s.value,frame),line=typeof x==='object'?JSON.stringify(x):String(x);
+    outputBytes+=line.length;if(outputBytes>LIMITS.memory)throw Error('Output size limit reached');output.push(line);
+   }else if(s.kind==='if'){
+    let matched=false,signal;
     for(let j=0;j<s.branches.length;j++){
      at=here+'.condition '+(j+1);
-     if(test(s.branches[j].when)){run(s.branches[j].body,here+'.branch '+(j+1));matched=true;break;}
+     if(test(s.branches[j].when,frame)){signal=run(s.branches[j].body,here+'.branch '+(j+1),frame);matched=true;break;}
     }
-    if(!matched&&s.otherwise!==null)run(s.otherwise,here+'.else');
-   }
+    if(!matched&&s.otherwise!==null)signal=run(s.otherwise,here+'.else',frame);
+    if(signal)return signal;
+   }else if(['repeat','while','each'].includes(s.kind)){
+    const n=s.kind==='repeat'?value(s.count,frame):null,list=s.kind==='each'?value(s.list,frame):null;
+    if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw Error('Repeat count must be a nonnegative integer');
+    if(s.kind==='each'&&!Array.isArray(list))throw Error('For each requires a list');
+    for(let j=0;;j++){
+     at=here+'.iteration '+(j+1);step();
+     if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!test(s.when,frame))break;
+     if(s.kind==='each')assign(frame,s.name,list[j]);
+     const signal=run(s.body,at,frame);
+     if(signal?.signal===BREAK)break;
+     if(signal?.signal===RETURN)return signal;
+    }
+   }else if(s.kind==='call')call(s,frame);
+   else if(s.kind==='return')return {signal:RETURN,value:value(s.value,frame)};
+   else return {signal:s.kind==='break'?BREAK:CONTINUE};
   }
  }
  let error=null;
- try{run(program.body,'Program');}catch(e){error=at+': '+e.message;}
+ try{run(program.body,'Program',vars);}catch(e){error=at+': '+e.message;}
  return {...result(error?null:{steps},error),variables:Object.fromEntries(Object.entries(vars)),output,trace,steps};
 }

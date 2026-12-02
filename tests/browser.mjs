@@ -114,6 +114,21 @@ try{
  const addIf=studioBody.querySelector('[aria-label="Add instruction"]');addIf.value='if';addIf.dispatchEvent(new Event('change'));
  button(studioBody,'+ Else if').click();button(studioBody,'+ Else').click();
  check(studio.program.body[1].branches.length===2&&Array.isArray(studio.program.body[1].otherwise),'visual conditional branch editing');
+ // Exercise actual editor controls for the extended language, not just injected AST.
+ button(studioBody,'+ Function').click();
+ const fnName=studioBody.querySelector('[aria-label="Function name"]');fnName.value='say';fnName.dispatchEvent(new Event('input'));
+ const fnBlock=studioBody.querySelector('.studio-function'),addReturn=fnBlock.querySelector('[aria-label="Add instruction"]');addReturn.value='return';addReturn.dispatchEvent(new Event('change'));
+ const fnNow=studioBody.querySelector('.studio-function');
+ const returnType=fnNow.querySelector('[aria-label="Return value type"]');returnType.value='string';returnType.dispatchEvent(new Event('change'));
+ const ret=studioBody.querySelector('[aria-label="Return value"]');ret.value='function result';ret.dispatchEvent(new Event('input'));
+ const mainAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');mainAdd.value='call';mainAdd.dispatchEvent(new Event('change'));
+ const mainAgain=studioBody.querySelector('.studio-editor').children[1],displayAdd=[...mainAgain.children].find(e=>e.getAttribute('aria-label')==='Add instruction');displayAdd.value='display';displayAdd.dispatchEvent(new Event('change'));
+ const lastDisplay=[...studioBody.querySelector('.studio-editor').children[1].children].filter(e=>e.classList.contains('studio-display')).at(-1);
+ const dtype=lastDisplay.querySelector('[aria-label="Display value type"]');dtype.value='variable';dtype.dispatchEvent(new Event('change'));
+ const vinput=[...studioBody.querySelectorAll('[aria-label="Display value variable"]')].at(-1);vinput.value='result';vinput.dispatchEvent(new Event('input'));
+ button(studioBody,'Run test').click();check(studio.console.textContent.includes('function result')&&studio.console.textContent.startsWith('Finished'),'visual editor authors and runs reusable function');
+ const rootAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');rootAdd.value='repeat';rootAdd.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('.studio-repeat [aria-label="Repeat count"]'),'visual repeat instruction insertion');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
