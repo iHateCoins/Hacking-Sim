@@ -1,5 +1,6 @@
 import {el} from './wm.js';
 import {renderProgramInterface} from './program-interface.js';
+import {openApplicationWindow} from './program-window.js';
 import {fmt} from './clock.js';
 import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
@@ -36,7 +37,7 @@ export function makeProgramManager(os,glyph){
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
    const launch=(values,handler='')=>{if(this.customJob&&['running','paused','waiting'].includes(this.customJob.status))return;const start=startExecutable(os.g,r.path,values,r.text,handler);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
    let values;
-   if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch});values=this.customUI.values;}
+   if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch});values=this.customUI.values;this.form.append(btn('Open application window',()=>{const result=openApplicationWindow(os,r.path,glyph);this.foot.textContent=result.ok?'Application window opened.':result.error;}));}
    else{
    const fields=new Map();
    for(const x of r.program.inputs||[]){
