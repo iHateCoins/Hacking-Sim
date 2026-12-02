@@ -8,8 +8,16 @@ import * as W from './world.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
+import { commandArgument } from './touch-terminal.js';
 
 const pad = (s, n) => String(s).padEnd(n);
+// Explicit display metadata only. Never derive actions from arbitrary file text.
+const touch=(label,command,copy,insert)=>({label,command,copy,insert});
+function fileTouch(ctx,path,node,label){
+  const q=commandArgument(path);
+  if(!q||!readSessionNode(ctx.g,ctx.sh.sess,path))return [];
+  return [touch(label,(node.t==='d'?'cd ':'cat ')+q,path,q)];
+}
 
 function svcFor(m, port) { return m.services.find(s => s.port === port); }
 
@@ -276,10 +284,10 @@ export const COMMANDS = {
           const perm = (n.t === 'd' ? 'd' : '-') + (n.p ? 'r--' : '---') + (n.x ? 'x' : '-');
           const path=(r.abs==='/'?'':r.abs)+'/'+k,meta=sessionMetadata(ctx.g,ctx.sh.sess,path);
           const stamp=meta?.modified==null?'—':fmt(meta.modified).date+' '+fmt(meta.modified).time;
-          ctx.out(`${perm}  ${pad(n.o,9)}${pad(meta?.size??'—',7)}${pad(stamp,19)}${k}${n.t==='d'?'/':''}`,n.t==='d'?'accent':'');
+          ctx.out(`${perm}  ${pad(n.o,9)}${pad(meta?.size??'—',7)}${pad(stamp,19)}${k}${n.t==='d'?'/':''}`,n.t==='d'?'accent':'',fileTouch(ctx,path,n,'Use'));
         }
       } else {
-        ctx.out(names.map(k => r.n.c[k].t === 'd' ? k + '/' : k).join('  '));
+        ctx.out(names.map(k => r.n.c[k].t === 'd' ? k + '/' : k).join('  '),'',names.flatMap(k=>fileTouch(ctx,(r.abs==='/'?'':r.abs)+'/'+k,r.n.c[k],k)));
       }
     },
   },
@@ -352,7 +360,7 @@ export const COMMANDS = {
     run(ctx) {
       const a=ctx.sh.networkView();
       if(!a)return ctx.out('Public IP  (offline)\nLAN IP     (not attached)\nGateway    (none)');
-      ctx.out(`Public IP  ${a.publicIp}\nLAN IP     ${a.lan}\nGateway    ${a.gateway}`);
+      ctx.out(`Public IP  ${a.publicIp}\nLAN IP     ${a.lan}\nGateway    ${a.gateway}`,'',[touch('Public IP',null,a.publicIp),touch('LAN IP',null,a.lan),touch('Gateway',null,a.gateway)]);
     },
   },
 
@@ -360,7 +368,7 @@ export const COMMANDS = {
     group: 'net', usage: 'arp', help: 'Lists the machines on this LAN.',
     run(ctx) {
       const a=ctx.sh.networkView();if(!a)return ctx.out('No connected LAN.','warn');
-      for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':''}`);
+      for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':''}`,'',[touch('Inspect','nmap '+m.lan,m.lan)]);
     },
   },
 
@@ -383,7 +391,7 @@ export const COMMANDS = {
       if (!await ctx.wait(400)) return;
       if (!ip) return ctx.out(`${a}: no record`, 'err');
       const n = ctx.g.world.nets[ip];
-      ctx.out(`Domain     ${n.domain || '(none)'}\nIP         ${n.ip}\nOwner      ${n.name}\nType       ${n.type}\nAdmin      ${n.admin.name}\nEmail      ${n.admin.email}\nSecurity   ${'*'.repeat(n.sec)}${'-'.repeat(5 - n.sec)} (${n.sec}/5)`);
+      ctx.out(`Domain     ${n.domain || '(none)'}\nIP         ${n.ip}\nOwner      ${n.name}\nType       ${n.type}\nAdmin      ${n.admin.name}\nEmail      ${n.admin.email}\nSecurity   ${'*'.repeat(n.sec)}${'-'.repeat(5 - n.sec)} (${n.sec}/5)`,'',[touch('Inspect','nmap '+n.ip,n.ip),touch('Email',null,n.admin.email)]);
     },
   },
 
@@ -412,7 +420,7 @@ export const COMMANDS = {
       if (!rows.length) ctx.out('All ports closed.', 'warn');
       else {
         ctx.out(`${pad('PORT', 6)}${pad('SERVICE', 8)}${pad('VER', 7)}LAN`, 'accent');
-        for (const r of rows) ctx.out(`${pad(r[0], 6)}${pad(r[1], 8)}${pad(r[2], 7)}${r[3]}`);
+        for (const r of rows) ctx.out(`${pad(r[0], 6)}${pad(r[1], 8)}${pad(r[2], 7)}${r[3]}`,'',[touch('Scan','scan '+a+' '+r[0],String(r[0]))]);
       }
       if (!loc.m) ctx.out(`Router at this address. "scan ${a}" inspects it.`, 'dim');
     },
@@ -464,7 +472,7 @@ export const COMMANDS = {
         if (!vs.length) { ctx.out(`${t.lib} ${t.ver}: no vulnerabilities found`, 'warn'); continue; }
         ctx.out(`${t.lib} ${t.ver}: ${vs.length} found`, 'ok');
         for (const v of vs) {
-          ctx.out(`  ${v.addr}  ${v.key}`, 'hi');
+          ctx.out(`  ${v.addr}  ${v.key}`, 'hi',[touch('Use','exploit '+(a==='local'?'local '+t.lib:a+' '+(t.port||'router'))+' '+v.addr+' '+v.key,v.addr+' '+v.key)]);
           if (g.hasItem('scanpro')) {
             if (!v.reqs.length) ctx.out('    no requirements', 'dim');
             for (const q of v.reqs) ctx.out('    ' + W.reqText(q), 'dim');
@@ -648,10 +656,10 @@ export const COMMANDS = {
         return;
       }
       const line = j => `${g.beginnerContract(j)?'[Beginner] ':''}${j.sponsor?'[Private referral] ':''}#${pad(j.id, 4)}${pad(j.currency === 'crypto' ? 'Ƞ' + g.fmtNul(j.rewardNul) : '$' + j.reward, 9)}${'*'.repeat(j.sec)}${' '.repeat(6 - j.sec)}${j.title}\n      ${j.where} (${j.netType})`;
-      if (J.active.length) { ctx.out('ACTIVE', 'accent'); J.active.forEach(j => ctx.out(line(j), 'ok')); }
+      if (J.active.length) { ctx.out('ACTIVE', 'accent'); J.active.forEach(j => ctx.out(line(j), 'ok',[touch('Details','jobs '+j.id,String(j.id))])); }
       ctx.out('OPEN', 'accent');
       if (!J.open.length) ctx.out('  (nothing right now)', 'dim');
-      J.open.forEach(j => ctx.out(line(j)));
+      J.open.forEach(j => ctx.out(line(j),'',[touch('Details','jobs '+j.id,String(j.id))]));
       ctx.out('Stars indicate network security, not route difficulty. "jobs <n>" for details; "tutorial <n>" for help; "jobs drop <n>" to abandon an ordinary job without penalty.', 'dim');
     },
   },
@@ -684,7 +692,7 @@ export const COMMANDS = {
         return;
       }
       if (!g.s.mail.length) return ctx.out('Inbox empty.', 'dim');
-      for (const m of g.s.mail.slice(0, 15)) ctx.out(`${m.read ? ' ' : '*'} ${pad(m.id, 4)}${pad(m.from, 10)}${m.subject}`, m.read ? 'dim' : '');
+      for (const m of g.s.mail.slice(0, 15)) ctx.out(`${m.read ? ' ' : '*'} ${pad(m.id, 4)}${pad(m.from, 10)}${m.subject}`, m.read ? 'dim' : '',[touch('Read','mail '+m.id,String(m.id))]);
     },
   },
 

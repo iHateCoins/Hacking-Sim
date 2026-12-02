@@ -1,4 +1,5 @@
 import { Terminal, parse } from './terminal.js';
+import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions } from './touch-terminal.js';
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
@@ -14,6 +15,21 @@ const SPEED = location.hash === '#dev' ? 90 : 1;
 let g = null, mode = 'login';
 const terminals = [];
 let activeTerm = null, seq = 0;
+const greyClipboard=new GreyClipboard(),touchMedia=window.matchMedia('(pointer: coarse)');
+const TOUCH_KEY='greyline.touch-assistance';
+let touchMode='auto';
+try{const stored=localStorage.getItem(TOUCH_KEY);if(TOUCH_MODES.includes(stored))touchMode=stored;}catch{}
+const assistEnabled=()=>touchEnabled(touchMode,touchMedia.matches);
+function refreshTouch(){for(const entry of terminals)entry.touch?.refresh();}
+function canPrepare(entry,line){
+  if(mode!=='play'||!g||!entry.open||!entry.shell||g.s.busted)return false;
+  const [name]=parse(line),cmd=COMMANDS[name];if(!cmd||cmd.item&&!g.hasItem(cmd.item))return false;
+  if(entry.shell.sess.kind==='file'&&!cmd.file)return false;
+  if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return false;
+  if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return false;
+  return true;
+}
+touchMedia.addEventListener?.('change',refreshTouch);
 
 const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
 const os = {
@@ -103,6 +119,10 @@ function createTerminal() {
   const term = new Terminal(dom);
   const entry = { id, term, dom: dom.wrap, shell: null, open: true };
   terminals.push(entry);
+  entry.touch=new TouchAssistant({wrap:dom.wrap,term,clipboard:greyClipboard,enabled:assistEnabled,
+    context:()=>touchSuggestions(entry.shell?.sess,g?.livingOnline()),
+    allowed:line=>canPrepare(entry,line)});
+  entry.touch.refresh();
 
   term.onSubmit = line => run(entry, line);
   term.onComplete = line => (g && mode === 'play' && entry.shell ? complete(g, entry.shell, line) : null);
@@ -214,6 +234,7 @@ function status() {
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
     t.term.setPrompt(t.shell.prompt());
+    t.touch?.refresh();
     wm.setTitle(t.id, `Terminal - ${t.shell.sess.user}@${t.shell.sess.m.host}`);
   }
 }
@@ -226,7 +247,7 @@ function makeCtx(entry) {
   const checked=async work=>{const ok=await work;if(ok&&!valid()){entry.term.out('Operation cancelled: connection or session changed.','warn');return false;}return ok;};
   return {
     g, sh: entry.shell,
-    out: (t, c) => entry.term.out(t, c),
+    out: (t, c, actions) => entry.term.out(t,c,actions?.map(a=>({...a,valid}))),
     wait: ms => checked(entry.term.wait(ms)),
     progress: (l, s, kind) => checked(progressTask(entry,l,s,kind)),
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
@@ -336,6 +357,7 @@ async function saveCurrent() {
   return ok;
 }
 function enterDesktop(game, fresh) {
+  greyClipboard.clear();
   g = game; mode = 'play';
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   $('login').hidden = true; $('os').hidden = false;
@@ -447,6 +469,8 @@ function setStart(open) {
   if (open) { $('start-error').textContent = ''; $('start-save').focus({ preventScroll: true }); }
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
+$('touch-preference').value=touchMode;
+$('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
 $('start-save').addEventListener('click', async () => {
   $('start-error').textContent = await saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';

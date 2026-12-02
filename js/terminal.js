@@ -76,9 +76,10 @@ export class Terminal {
     return d;
   }
 
-  out(text = '', cls = '') {
+  out(text = '', cls = '', actions = null) {
     const d = this.line(cls);
     d.textContent = text;
+    this.onOutput?.(d,actions);
     this.scroll();
     return d;
   }

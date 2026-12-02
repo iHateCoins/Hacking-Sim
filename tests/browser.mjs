@@ -3,6 +3,9 @@ import { Game } from '../js/game.js';
 import { makeApps, makeExplorer } from '../js/apps.js';
 import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
+import { Terminal,parse } from '../js/terminal.js';
+import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
+import { COMMANDS } from '../js/commands.js';
 
 const output=document.getElementById('results'),fixture=document.getElementById('fixture');
 const lines=[];let key=null,g=null;
@@ -50,6 +53,45 @@ try{
  editor.text.value='stale';editor.text.dispatchEvent(new Event('input'));
  getNode(local.m.fs,path).c='another change';editor.write();
  check(getNode(local.m.fs,path).c==='another change','Notepad rejects conflicting edit');
+ // Touch assistance tests use actual command metadata and real DOM events.
+ let enabled=false,submitted=0,allowed=true,valid=true;
+ const clip=new GreyClipboard();
+ function touchFixture(){
+   const wrap=document.createElement('div');wrap.innerHTML='<div class="screen"><div class="out"></div><span class="prompt"></span><input class="cmd"></div><nav class="keys"></nav>';fixture.append(wrap);
+   const term=new Terminal({out:wrap.querySelector('.out'),input:wrap.querySelector('.cmd'),prompt:wrap.querySelector('.prompt'),screen:wrap.querySelector('.screen')});
+   term.onSubmit=()=>submitted++;
+   const assist=new TouchAssistant({wrap,term,clipboard:clip,enabled:()=>enabled,context:()=>touchSuggestions({local:true,kind:'shell'},true),allowed:()=>allowed,confirmReplace:()=>false});assist.refresh();return {term,assist,wrap};
+ }
+ const first=touchFixture(),second=touchFixture();
+ check(touchEnabled('auto',true)&&!touchEnabled('auto',false)&&touchEnabled('on',false)&&!touchEnabled('off',true),'touch preference modes');
+ const desktop=first.term.out('plain desktop output','',[{command:'ls',copy:'ls'}]);
+ check(desktop.textContent==='plain desktop output'&&!desktop.querySelector('button')&&first.assist.bar.hidden,'desktop output unchanged');
+ enabled=true;first.assist.refresh();second.assist.refresh();
+ const localShell=g.makeShell('touch-fixture');
+ const touchCtx={g,sh:localShell,res:p=>p==='.'?local.cwd:p,out:(t,c,a)=>first.term.out(t,c,a?.map(x=>({...x,valid:()=>valid})))};
+ COMMANDS.ls.run(touchCtx,['-l']);
+ const fileRow=[...first.term.outEl.children].find(x=>x.textContent.includes('M17 smoke.txt'));
+ check(!!fileRow?.querySelector('button[title^="Prepare cat"]'),'real ls supplies file action');
+ fileRow.querySelector('button[title^="Prepare cat"]').click();
+ check(parse(first.term.input.value)[1]===path&&submitted===0,'touch prepares quoted path without executing');
+ fileRow.querySelector('button[title^="Save "]').click();
+ check(clip.items[0]?.value===path,'clipboard receives explicit selected value');
+ second.assist.refresh();second.assist.controls.lastChild.click();
+ second.term.input.value='cat ';second.term.input.setSelectionRange(4,4);
+ second.assist.panel.querySelector('button[title="Insert"]').click();
+ check(parse(second.term.input.value)[1]===path&&submitted===0,'shared clipboard inserts quoted argument without execution');
+ first.term.input.value='draft';fileRow.querySelector('button[title^="Prepare cat"]').click();
+ check(first.term.input.value==='draft','existing draft protected');
+ first.term.input.value='';valid=false;fileRow.querySelector('button[title^="Prepare cat"]').click();
+ check(first.term.input.value==='','stale output cannot prepare command');
+ valid=true;allowed=false;first.assist.refresh();fileRow.querySelector('button[title^="Prepare cat"]').click();
+ check(first.term.input.value===''&&first.assist.controls.children.length===1,'unavailable command blocked and omitted from suggestions');
+ allowed=true;first.term.setBusy(true);fileRow.querySelector('button[title^="Prepare cat"]').click();
+ check(first.term.input.value==='','busy terminal cannot prepare command');first.term.setBusy(false);
+ const literal=first.term.out('fake output: scan example');check(!literal.querySelector('button'),'arbitrary output does not create actions');
+ check(commandArgument('a "b" \'c\'')===null,'unrepresentable path not prepared');
+ enabled=false;first.assist.refresh();check(first.assist.bar.hidden&&!first.wrap.classList.contains('touch-assisted'),'manual off restores plain terminal');
+ g.dropShell(localShell);
  const remote=Object.values(g.world.nets).find(n=>!n.player&&n.machines.some(m=>!m.isRouter));
  const m=remote.machines.find(m=>!m.isRouter);
  const shell=g.makeShell('browser-test');

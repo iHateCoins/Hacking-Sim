@@ -494,3 +494,21 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 .resource-line { display:flex; flex-direction:column; gap:4px; margin:9px 0; }
 .resource-meter { width:100%; height:9px; accent-color:#79c0ff; }
+
+/* Optional touch assistance. Desktop terminal layout remains unchanged when off. */
+.touch-tools,.touch-clipboard,.touch-actions{display:none;}
+.touch-assisted .touch-tools{display:block;padding:5px 6px;border-top:1px solid var(--line);background:var(--panel);}
+.touch-assisted .touch-suggestions{display:flex;gap:5px;overflow-x:auto;align-items:center;}
+.touch-assisted .touch-actions{display:inline-flex;flex-wrap:wrap;gap:4px;margin:3px 0 3px 8px;text-indent:0;vertical-align:middle;}
+.touch-assisted .touch-chip{flex:0 0 auto;border:1px solid #4b5d70;border-radius:6px;background:#233241;color:var(--cyan);padding:6px 9px;min-height:34px;font-size:12px;cursor:pointer;}
+.touch-assisted .touch-chip:active{background:#344a60;}
+.touch-assisted .touch-feedback{font-size:11px;color:var(--dim);display:block;overflow-wrap:anywhere;}
+.touch-assisted .touch-feedback:empty{display:none;}
+.touch-assisted .touch-clipboard:not([hidden]){display:block;max-height:32vh;overflow:auto;padding:6px;background:var(--panel);border-top:1px solid var(--line);}
+.touch-tools[hidden],.touch-clipboard[hidden]{display:none!important;}
+.touch-clip-row{display:flex;align-items:center;gap:6px;padding:4px 0;}
+.touch-value{flex:1;overflow-wrap:anywhere;}
+.touch-assisted .keys{display:flex;}
+.touch-assisted .keys [data-k="ls "],.touch-assisted .keys [data-k="jobs"]{display:none;}
+.touch-setting{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:10px;font:12px var(--ui-font);}
+.touch-setting select{background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:5px;border-radius:4px;}
