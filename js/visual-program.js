@@ -1,6 +1,7 @@
 // GreyOS visual language v1. Pure data and bounded interpretation; no host APIs.
 // Simulated operation adapters use explicit structured results, not terminal text.
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
+import {validateInterface} from './program-interface.js';
 export const FORMAT='greyline.visual', VERSION=1;
 export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64,waitMinutes:1440});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
@@ -76,7 +77,7 @@ export function validateProgram(p){
   });
  }
  try{
-  if(!obj(p)||!['format','version','body'].every(k=>own(p,k))||Object.keys(p).some(k=>!['format','version','body','functions','inputs'].includes(k))||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
+  if(!obj(p)||!['format','version','body'].every(k=>own(p,k))||Object.keys(p).some(k=>!['format','version','body','functions','inputs','interface'].includes(k))||p.format!==FORMAT||p.version!==VERSION)fail('Program','unsupported format/version');
   const inputs=own(p,'inputs')?p.inputs:[];
   if(!Array.isArray(inputs)||inputs.length>LIMITS.parameters)fail('Inputs','invalid input list');
   const inputNames=new Set();
@@ -84,6 +85,7 @@ export function validateProgram(p){
    if(!exact(x,['name','type','default'])||!nameOK(x.name)||inputNames.has(x.name)||!['string','number','boolean'].includes(x.type)||typeof x.default!==x.type||!scalar(x.default))fail('Inputs','invalid or duplicate input definition');
    inputNames.add(x.name);
   }
+  if(own(p,'interface')){const ui=validateInterface(p.interface,inputs);if(!ui.ok)fail('Interface',ui.error);}
   const defs=own(p,'functions')?p.functions:[];
   if(!Array.isArray(defs)||defs.length>LIMITS.functions)fail('Program','invalid function list');
   for(const fn of defs){
