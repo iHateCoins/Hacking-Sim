@@ -6,6 +6,7 @@ import { softwareMethods, npcAppWeight, selectNpcApp } from '../js/software.js';
 import { npcActivityMethods } from '../js/npc-activity.js';
 import { npcPlannerActivity } from '../js/npc-planner.js';
 import { parseExecutable } from '../js/program-package.js';
+import { financeSlot,financeInputs,runNpcFinance } from '../js/npc-finance-apps.js';
 import { resourceMethods } from '../js/resources.js';
 
 let count=0;
@@ -108,4 +109,20 @@ check(npcAppWeight('Developer Studio',{role:'engineer'},true)>npcAppWeight('Deve
 check(npcAppWeight('Personal Planner',{goal:{kind:'save'}},false)>npcAppWeight('Personal Planner',{},false),'personal goals influence planner use');
 check(selectNpcApp([],person,true,{next:()=>0})===null,'no app selected without eligible installed packages');
 check(selectNpcApp([{name:'Mail'}],person,true,{next:()=>.99})==='Mail','selection respects installed choices');
+machine.environment.packages.push('Business Summary');
+const org=sim.orgs.org;org.accOp='org-account';
+g.acct=id=>id==='org-account'?{owner:{type:'org',id:'org'},history:[{t:600,amt:500},{t:600,amt:-125}]}:null;
+g.acctBalance=id=>id==='org-account'?2400:0;
+const inputs=financeInputs(g,net,machine,'Business Summary');
+check(inputs.amount0===2400&&inputs.amount1===2&&inputs.amount2===500&&inputs.amount3===125,'business report reads authoritative owned ledger');
+const slot=Array.from({length:24},(_,h)=>h*60).find(min=>financeSlot(g.s.seed,net,machine,person,min)==='Business Summary');
+check(Number.isFinite(slot),'weekday business report has deterministic slot');
+g.clock.min=slot;
+check(g.npcSnapshot(net,machine,slot).rows.some(x=>x.name==='Business Summary'&&x.kind==='scheduled'),'scheduled application appears in resource rows');
+check(runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled business report executes');
+const businessReport=getNode(machine.fs,'/home/alice/Desktop/Business Summary report.txt');
+check(businessReport.c.includes('Net recorded cash flow: 375')&&!businessReport.p,'private calculated business report');
+check(!runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled report deduplicated');
+machine.powered=false;check(!financeSlot(g.s.seed,net,machine,person,slot),'powered off device skips scheduled activity');machine.powered=true;
+org.accOp='foreign';check(financeInputs(g,net,machine,'Business Summary')===null,'foreign account rejected');
 console.log(count+' M17/M18 integration checks passed.');
