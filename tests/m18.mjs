@@ -120,4 +120,11 @@ const recordList=list(rec(['n',literal(3)],['label',literal('A')]),rec(['n',lite
 const sorted=val('sortBy',recordList,literal('n'),literal(false));
 check(sorted.map(x=>x.label).join('')==='BAC'&&val('sortBy',recordList,literal('n'),literal(true)).map(x=>x.label).join('')==='ACB','stable record sorting in both directions');
 check(!evalOp('sortBy',recordList,literal('missing'),literal(false)).ok&&!evalOp('sortBy',recordList,literal('n'),literal('yes')).ok,'invalid sort field and direction rejected');
+check(JSON.stringify(val('pluck',recordList,literal('n')))==='[3,1,3]','extract record field values in order');
+check(val('filterBy',recordList,literal('n'),literal(3)).map(x=>x.label).join('')==='AC','filter records by structural equality');
+check(JSON.stringify(val('countBy',recordList,literal('n')))==='[{"value":3,"count":2},{"value":1,"count":1}]','group counts preserve first occurrence order');
+check(JSON.stringify(val('countBy',list(),literal('n')))==='[]','empty grouping');
+check(val('mean',list(literal(2),literal(4),literal(6)))===4,'mean of numbers');
+check(!evalOp('mean',list()).ok&&!evalOp('mean',list(literal('2'))).ok,'invalid mean inputs');
+check(!evalOp('pluck',recordList,literal('missing')).ok&&!evalOp('filterBy',list(literal(1)),literal('n'),literal(1)).ok,'invalid record fields');
 console.log(count+' visual program checks passed.');
