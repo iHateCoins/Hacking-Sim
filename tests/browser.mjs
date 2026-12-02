@@ -247,6 +247,10 @@ try{
  check(graphJob.result?.variables.actionResult==='Hello interface'&&graphRoot.textContent.includes('Hello interface'),'button handler and dynamic value render');
  graphUI.update(null);check(!graphRoot.querySelector('progress')&&!graphRoot.textContent.includes('Hello interface')&&graphRoot.querySelector('[aria-label="Report message"]').value==='Hello interface','clearing retained results preserves input controls');
  check(saveAppPreferences(g,graphExe.path,graphExe.text,graphUI.values()).ok&&setAppShortcut(g,graphExe.path,true,graphExe.text).ok,'graphical preferences and desktop shortcut saved');
+ const exampleSelect=studioBody.querySelector('[aria-label="Example projects"]');exampleSelect.value='calculator';
+ const beforeExample=studio.program,priorConfirm=window.confirm;try{window.confirm=()=>true;button(studioBody,'Load example').click();}finally{window.confirm=priorConfirm;}
+ check(studio.program!==beforeExample&&studio.project==='Example Calculator'&&studio.dirty,'Studio loads editable unsaved example');
+ button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('36'),'calculator example runs through Studio');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
