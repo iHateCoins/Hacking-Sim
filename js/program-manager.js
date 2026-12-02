@@ -1,6 +1,7 @@
 import {el} from './wm.js';
 import {renderProgramInterface} from './program-interface.js';
-import {openApplicationWindow} from './program-window.js';
+import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
+import {appPreferences,appShortcuts,setAppShortcut} from './program-app-settings.js';
 import {fmt} from './clock.js';
 import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
@@ -37,7 +38,7 @@ export function makeProgramManager(os,glyph){
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
    const launch=(values,handler='')=>{if(this.customJob&&['running','paused','waiting'].includes(this.customJob.status))return;const start=startExecutable(os.g,r.path,values,r.text,handler);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
    let values;
-   if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch});values=this.customUI.values;this.form.append(btn('Open application window',()=>{const result=openApplicationWindow(os,r.path,glyph);this.foot.textContent=result.ok?'Application window opened.':result.error;}));}
+   if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch,initial:appPreferences(os.g,r)});values=this.customUI.values;this.form.append(btn('Open application window',()=>{const result=openApplicationWindow(os,r.path,glyph);this.foot.textContent=result.ok?'Application window opened.':result.error;}));}
    else{
    const fields=new Map();
    for(const x of r.program.inputs||[]){
@@ -48,6 +49,15 @@ export function makeProgramManager(os,glyph){
    }
    values=()=>Object.fromEntries((r.program.inputs||[]).map(x=>{const raw=fields.get(x.name).value;return [x.name,x.type==='number'?(raw.trim()===''?null:Number(raw)):x.type==='boolean'?raw==='true':raw];}));
    this.form.append(btn('Launch',()=>launch(values())));
+   }
+   if(r.program.interface){
+    const pinned=appShortcuts(os.g).some(x=>x.path===r.path);
+    this.form.append(btn(pinned?'Remove desktop shortcut':'Pin to desktop',async()=>{
+     const game=os.g,result=setAppShortcut(game,r.path,!pinned,r.text);
+     if(!result.ok){this.foot.textContent=result.error;return;}
+     syncApplicationShortcuts(os,glyph);this.openPackage();
+     const saved=await game.save();if(os.g===game)this.foot.textContent=saved?'Desktop shortcuts saved.':'Save failed; shortcut changed for this session.';
+    }));
    }
    const schedule=el('details','card');schedule.append(el('summary','','Schedule application'));
    const mode=el('select','field');mode.setAttribute('aria-label','Schedule mode');
@@ -64,7 +74,7 @@ export function makeProgramManager(os,glyph){
   liveUpdate(){
    if(!this.list||!os.g)return;
    if(this.customUI&&this.customJob)this.customUI.update(this.customJob);
-   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows]);
+   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows,appShortcuts(os.g)]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
     if(!jobs.length)this.list.append(el('div','dim','No program runs yet.'));
@@ -75,6 +85,10 @@ export function makeProgramManager(os,glyph){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      }
      c.append(controls);this.list.append(c);
+    }
+    this.list.append(el('div','section','Desktop shortcuts'));
+    for(const shortcut of appShortcuts(os.g)){
+     const card=el('div','card');card.append(el('div','desc',shortcut.path),btn('Remove shortcut',async()=>{const game=os.g,result=setAppShortcut(game,shortcut.path,false);if(!result.ok){this.foot.textContent=result.error;return;}syncApplicationShortcuts(os,glyph);this.jobKey=null;this.liveUpdate();if(this.loaded?.path===shortcut.path)this.openPackage();const saved=await game.save();if(os.g===game)this.foot.textContent=saved?'Shortcut removed.':'Save failed; shortcut removed for this session.';}));this.list.append(card);
     }
     this.list.append(el('div','section','Scheduled tasks'));
     if(!rows.length)this.list.append(el('div','dim','No scheduled tasks.'));
