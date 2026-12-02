@@ -13,6 +13,7 @@ export const NPC_PACKAGES={
  'Ledger Desk':{cost:[.45,.10,0],purpose:'Accounting documents',interactive:true,work:true},
  'Developer Studio':{cost:[1.1,.28,0],purpose:'Project documents',interactive:true,work:true},
  'Media Studio':{cost:[1.4,.30,.35],purpose:'Creative projects',interactive:true},
+ 'Task Board':{cost:[.28,.06,0],purpose:'Resident-authored checklist utility',interactive:true,work:true},
  'Personal Budget':{cost:[.35,.09,0],purpose:'Scheduled personal financial reports'},
  'Business Summary':{cost:[.40,.10,0],purpose:'Scheduled operating reports'},
  'Work Planner':{cost:[.30,.08,0],purpose:'Daily work reports',interactive:true,work:true},
