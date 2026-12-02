@@ -85,6 +85,9 @@ export const resourceMethods={
     const h=this.resourceHardware(lan);if(!h||!h.active)return false;
     return this.resourceRows(lan).reduce((n,r)=>n+r.ram,0)+ram<=h.ram+1e-9;
   },
+  resourceCanOpenPlayerApp(){
+    return this.resourceCanFit(this.homeNet.machines[1].lan,APP_RAM.playerApp);
+  },
   resourceCanOpenTerminal(){
     return this.resourceCanFit(this.homeNet.machines[1].lan,APP_RAM.terminal+TASK_RAM);
   },
