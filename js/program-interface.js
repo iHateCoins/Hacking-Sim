@@ -6,11 +6,12 @@ const validBinding=name=>typeof name==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/
 export const newInterface=()=>({components:[{kind:'heading',text:'My application'},{kind:'button',text:'Run'},{kind:'output',text:'Results'}]});
 export function validateInterface(layout,inputs=[],functions=[]){
  const fail=error=>({ok:false,error});
- if(!layout||typeof layout!=='object'||Object.keys(layout).length!==1||!Array.isArray(layout.components)||layout.components.length>UI_LIMIT)return fail('Invalid component list (maximum 32).');
+ if(!layout||typeof layout!=='object'||Object.keys(layout).some(k=>!['components','columns'].includes(k))||(Object.hasOwn(layout,'columns')&&![1,2].includes(layout.columns))||!Array.isArray(layout.components)||layout.components.length>UI_LIMIT)return fail('Invalid component list (maximum 32).');
  const bound=new Set();let buttons=0,outputs=0;
  for(const c of layout.components){
   if(!c||typeof c!=='object'||!kinds.includes(c.kind)||typeof c.text!=='string'||c.text.length>240||!c.text.trim())return fail('Invalid component or label.');
   const keys=(c.kind==='input'||displayKinds.includes(c.kind))?['kind','text','bind']:c.kind==='button'&&Object.hasOwn(c,'handler')?['kind','text','handler']:['kind','text'];
+  if(Object.hasOwn(c,'wide')){if(typeof c.wide!=='boolean')return fail('Component width must be true or false.');keys.push('wide');}
   if(Object.keys(c).length!==keys.length||!keys.every(k=>Object.hasOwn(c,k)))return fail('Unexpected component property.');
   if(c.kind==='input'){
    if(!inputs.some(x=>x.name===c.bind)||bound.has(c.bind))return fail('Input binding must reference a unique declared program input.');
@@ -31,34 +32,37 @@ export function validateInterface(layout,inputs=[],functions=[]){
  return {ok:true};
 }
 export function renderProgramInterface(root,program,{el,launch=()=>{},preview=false,initial={}}){
- const fields=new Map(),defs=program.inputs||[],actions=[],displays=[];let output=null;
+ const fields=new Map(),defs=program.inputs||[],actions=[],displays=[];let output=null,lastJob=null,lastKey=null;
+ const host=el('div','program-layout-host'),grid=el('div','program-layout'+(program.interface.columns===2?' program-layout-two':''));host.append(grid);root.append(host);
  const values=()=>Object.fromEntries(defs.map(x=>{
   const n=fields.get(x.name);if(!n)return [x.name,x.default];
   return [x.name,x.type==='number'?(n.value.trim()===''?null:Number(n.value)):x.type==='boolean'?n.checked:n.value];
  }));
  for(const c of program.interface.components){
-  if(c.kind==='heading'||c.kind==='text'){root.append(el('div',c.kind==='heading'?'card-title':'desc',c.text));continue;}
+  const wide=c.wide??['heading','text','table','output'].includes(c.kind),slot=el('div','program-control'+(wide?' program-wide':''));grid.append(slot);
+  if(c.kind==='heading'||c.kind==='text'){slot.append(el('div',c.kind==='heading'?'card-title':'desc',c.text));continue;}
   if(c.kind==='input'){
-   const def=defs.find(x=>x.name===c.bind);if(!def){root.append(el('div','dim','Missing input: '+c.bind));continue;}
+   const def=defs.find(x=>x.name===c.bind);if(!def){slot.append(el('div','dim','Missing input: '+c.bind));continue;}
    const label=el('label','desc',c.text),n=el('input','field');n.type=def.type==='boolean'?'checkbox':def.type==='number'?'number':'text';
    n.setAttribute('aria-label',c.text);n.autocomplete='off';n.disabled=preview;
    const value=Object.hasOwn(initial,def.name)?initial[def.name]:def.default;
    if(def.type==='boolean')n.checked=value;else n.value=String(value);
-   fields.set(def.name,n);label.append(n);root.append(label);continue;
+   fields.set(def.name,n);label.append(n);slot.append(label);continue;
   }
-  if(c.kind==='button'){const action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values(),c.handler||'');actions.push(action);root.append(action);continue;}
+  if(c.kind==='button'){const action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values(),c.handler||'');actions.push(action);slot.append(action);continue;}
   if(displayKinds.includes(c.kind)){
    const target=el('div','card','No result yet.');
-   root.append(el('div','desc',c.text),target);
+   slot.append(el('div','desc',c.text),target);
    displays.push({kind:c.kind,bind:c.bind,target,last:undefined});
    continue;
   }
-  if(c.kind==='output'){output=el('pre','studio-console','No results yet.');root.append(el('div','desc',c.text),output);}
+  if(c.kind==='output'){output=el('pre','studio-console','No results yet.');slot.append(el('div','desc',c.text),output);}
  }
  const update=job=>{
   const active=!!job&&['running','paused','waiting'].includes(job.status);
   for(const action of actions)action.disabled=preview||active;
   if(!job)return;
+  const key=job.status+'|'+job.steps+'|'+job.path;if(lastJob===job&&lastKey===key)return;lastJob=job;lastKey=key;
   const snap=job.inspect?.();
   const vars=job.result?.variables||snap?.frames?.[0]?.variables||{};
   for(const display of displays){
