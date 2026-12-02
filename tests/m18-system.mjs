@@ -254,7 +254,7 @@ for(const r of eventSchedules)g.programSchedules.remove(r.id);
 const hist=newProgram();hist.body=[{kind:'repeat',count:literal(60),body:[{kind:'display',value:literal('tick')}]}];
 const historyJob=runtime.start(hist,'History').job;
 for(let i=0;i<1000&&runtime.active;i++)runtime.tick(.25);
-check(historyJob.status==='finished'&&historyJob.history.length===40&&historyJob.history.at(-1).path.includes('iteration 60'),'bounded chronological execution history retained');
+check(historyJob.status==='finished'&&historyJob.result.output.length===60&&historyJob.history.length===40&&historyJob.history.at(-2).path==='Program.1.iteration 60.1'&&historyJob.history.at(-1).path==='Program.1.iteration 61'&&historyJob.history.at(-1).phase==='loop'&&historyJob.history.every((x,i,a)=>i===0||x.steps>=a[i-1].steps),'bounded chronological execution history includes final loop condition');
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');
