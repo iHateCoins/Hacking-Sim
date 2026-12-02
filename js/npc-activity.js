@@ -3,7 +3,7 @@ import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
 import { DAY } from './clock.js';
-import { installedNpcPackages, npcProcessRow } from './software.js';
+import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
 import { npcPlannerActivity } from './npc-planner.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -33,7 +33,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
     const pool=packages.filter(x=>x.interactive);
     const preferred=staff?pool.filter(x=>x.work):pool;
     const choices=preferred.length?preferred:pool;
-    if(choices.length)app=r.pick(choices).name;
+    app=selectNpcApp(choices,p,staff,r);
     if(app)rows.push(make(app));
   }
   const hardware=m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100};
@@ -52,7 +52,7 @@ export const npcActivityMethods={
   npcRoutineSnapshot(net,m,minute){
     if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
     const p=this.world.sim.people[m.personId],env=m.environment;
-    const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,
+    const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,p?.role,p?.goal?.kind,
       !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,(m.services||[]).length,...(env?.packages||[])];
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
