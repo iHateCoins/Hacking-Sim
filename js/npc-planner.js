@@ -26,9 +26,9 @@ export function npcPlannerActivity(g,net,m,snap,minute){
  if(getNode(m.fs,home)?.o!==p.login||parent?.t!=='d'||parent.o!==p.login)return false;
  const pkg=npcPlannerPackage(snap.app),text=JSON.stringify(pkg),path=folder+'/'+pkg.name+'.gex',existing=getNode(m.fs,path);
  // A modified, replaced or foreign-owned executable is never run or overwritten.
- if(existing&&(existing.t!=='f'||!existing.x||existing.o!==p.login||existing.c!==text))return false;
+ if(existing&&(existing.t!=='f'||!existing.x||existing.o!==p.login||existing.p||existing.c!==text))return false;
  const reportName=pkg.name+' report.txt',reportPath=folder+'/'+reportName,old=getNode(m.fs,reportPath);
- if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.npcPlanner?.owner!==p.id||old.npcPlanner.hash!==hashStr(old.c)))return false;
+ if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcPlanner?.owner!==p.id||old.npcPlanner.hash!==hashStr(old.c)))return false;
  const goal={payoff:'Review outstanding debt and planned payments.',save:'Review progress toward emergency savings.',promotion:'Prepare for a career development discussion.'}[p.goal?.kind];
  const priority=staff?(/account|teller|loan|clerk|office/i.test(p.role||'')?'Review pending account paperwork.':/admin|engineer|developer|design|technician/i.test(p.role||'')?'Review outstanding technical work.':'Review assigned work and upcoming team requests.'):(goal||'Review upcoming expenses and personal plans.');
  const clip=x=>String(x??'').slice(0,240);
