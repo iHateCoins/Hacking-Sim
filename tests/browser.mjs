@@ -100,6 +100,20 @@ try{
  check(remoteBody.textContent.includes('read-only')&&!remoteBody.textContent.includes('New file'),'remote file-only GUI restricted');
  shell.disconnect();remoteApp.refresh();
  check(remoteBody.textContent.includes('live filesystem session'),'remote GUI revoked');
+ const studio=apps.find(a=>a.id==='developer'),studioBody=mount(studio);
+ check(studioBody.textContent.includes('When program starts'),'visual studio opens');
+ const add=studioBody.querySelector('[aria-label="Add instruction"]');add.value='display';add.dispatchEvent(new Event('change'));
+ check(studio.program.body[0]?.kind==='display','touch-compatible instruction insertion');
+ const display=studioBody.querySelector('[aria-label="Display value"]');display.value='Browser logic test';display.dispatchEvent(new Event('input'));
+ button(studioBody,'Run test').click();check(studio.console.textContent.includes('Browser logic test'),'logic preview executes actual program');
+ studio.projectName.value='Browser Visual';studio.projectName.dispatchEvent(new Event('input'));button(studioBody,'Save').click();
+ const projectPath=local.cwd+'/Projects/Browser Visual.gvs';
+ check(getNode(local.m.fs,projectPath)?.c.includes('Browser logic test'),'visual project saved in real virtual filesystem');
+ button(studioBody,'New').click();studio.projects.value='Browser Visual.gvs';button(studioBody,'Open project').click();
+ check(studio.program.body[0]?.value.value==='Browser logic test','project reopens in visual editor');
+ const addIf=studioBody.querySelector('[aria-label="Add instruction"]');addIf.value='if';addIf.dispatchEvent(new Event('change'));
+ button(studioBody,'+ Else if').click();button(studioBody,'+ Else').click();
+ check(studio.program.body[1].branches.length===2&&Array.isArray(studio.program.body[1].otherwise),'visual conditional branch editing');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
@@ -117,6 +131,7 @@ try{
  const loaded=await Game.load(key);
  check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
  check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
+ check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
  // Simulate a v4 profile from before M17's additive fields.
  const legacy=JSON.parse(JSON.stringify(loaded.s));delete legacy.audit;delete legacy.traffic;
  for(const n of Object.values(legacy.world.nets))if(!n.player)for(const d of n.machines)delete d.environment;

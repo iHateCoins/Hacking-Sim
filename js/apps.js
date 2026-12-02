@@ -3,6 +3,7 @@
 
 import { el } from './wm.js';
 import { makeSoftwareApp } from './software-app.js';
+import { makeDeveloperStudio } from './developer-studio.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
 import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
 import * as D from './data.js';
@@ -17,6 +18,7 @@ import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
 export const GLYPHS = {
+  developer: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M12 11l-5 5 5 5M20 11l5 5-5 5M18 9l-4 14"/>','#d2a8ff'),
   netscope: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M5 21l6-7 4 4 7-9 5 4"/>', '#60b68b'),
   resources: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M6 18h5l3-8 4 13 3-7h5"/>', '#79c0ff'),
   terminal: svg('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h8"/>', '#7ee787'),
@@ -928,7 +930,7 @@ export function makeApps(os) {
       this.list.append(c,live,hist,ledger);
     }
   };
-  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeSoftwareApp(os,GLYPHS.resources)];
+  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeSoftwareApp(os,GLYPHS.resources)];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

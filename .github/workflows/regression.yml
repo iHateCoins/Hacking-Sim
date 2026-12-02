@@ -21,6 +21,7 @@ jobs:
           node tests/m17.mjs
           node tests/balance.mjs
           node tests/wifi.mjs
+          node tests/m18.mjs
       - name: Full existing world regression
         run: node tests/regression.mjs
   browser:
