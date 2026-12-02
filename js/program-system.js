@@ -147,6 +147,18 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(!position(args[0]))return err('First item must be a positive integer.');
    return ok(page(g.programSchedules.rows.map(r=>({id:r.id,path:r.path,mode:r.mode,enabled:r.enabled,next:r.next,interval:r.interval,last:r.last,runs:r.runs})),args[0],12));
   }
+  if(id==='protectionDetails'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.defenseAudit().exposed.map(x=>({address:x.lan,host:x.host,service:x.name,port:x.port,version:x.version,knownIssues:x.vulns,weak:!!x.weak})),args[0],24));
+  }
+  if(id==='backupCreate'){
+   const complete=()=>{
+    if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
+    const r=g.defenseBackup();if(!r.ok)return err(r.err||'Backup unavailable.');
+    const b=g.s.defense.backup;return ok({minute:b.t,size:b.size});
+   };
+   return timed?{pending:true,workKind:'cpu',workSeconds:1,complete}:complete();
+  }
   if(id==='backupStatus'){
    const b=g.s.defense.backup;return ok({available:!!b,minute:b?.t??null,size:b?.size??0});
   }
