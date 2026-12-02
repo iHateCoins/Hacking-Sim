@@ -37,6 +37,22 @@ const job=g.programs.list().find(j=>j.scheduleId===scheduled.schedule.id);
 check(!!job&&!scheduled.schedule.enabled,'one-time task launched once');
 for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
 check(job.result.variables.total===18,'scheduled inputs remain independent of saved GUI preferences');
+// A newly added event task must not consume an event already present,
+ // while an older task must still see that event on its next tick.
+ const oldMail=g.programSchedules.add(exe.path,{},'mail').schedule;
+ g.s.mail=[{id:101}];
+ const newMail=g.programSchedules.add(exe.path,{},'mail').schedule;
+ g.programSchedules.tick();
+ check(oldMail.runs===1&&newMail.runs===0,'event creation baseline applies only to the new task');
+ for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
+ g.s.mail=[{id:102}];g.programSchedules.tick();
+ check(oldMail.runs===2&&newMail.runs===1,'both tasks react to subsequent mail');
+ for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
+ g.programSchedules.setEnabled(oldMail.id,false);g.s.mail=[{id:103}];g.programSchedules.setEnabled(oldMail.id,true);
+ g.programSchedules.tick();
+ check(oldMail.runs===2&&newMail.runs===2,'re-enabled task ignores events that arrived while disabled');
+ for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
+ g.programSchedules.remove(oldMail.id);g.programSchedules.remove(newMail.id);
 const parent=getNode(desktop.fs,'/home/fixture/Applications');delete parent.c['Calculator.gex'];
 check(savedAppPreferences(g).length===1&&!readExecutable(g,exe.path).ok,'deleted application preferences remain visible');
 const replacement=exampleProject('calculator').program;replacement.inputs[0].default=99;
