@@ -64,9 +64,9 @@ export function runNpcFinance(g,net,m,name,minute){
  const home='/home/'+p.login,folder=home+'/Desktop';
  if(getNode(m.fs,home)?.o!==p.login||getNode(m.fs,folder)?.t!=='d'||getNode(m.fs,folder)?.o!==p.login)return false;
  const pkg=financePackage(name),text=JSON.stringify(pkg),path=folder+'/'+name+'.gex',oldPkg=getNode(m.fs,path);
- if(oldPkg&&(oldPkg.t!=='f'||!oldPkg.x||oldPkg.o!==p.login||oldPkg.c!==text))return false;
+ if(oldPkg&&(oldPkg.t!=='f'||!oldPkg.x||oldPkg.o!==p.login||oldPkg.p||oldPkg.c!==text))return false;
  const reportName=name+' report.txt',reportPath=folder+'/'+reportName,old=getNode(m.fs,reportPath);
- if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.npcFinance?.owner!==p.id||old.npcFinance.hash!==hashStr(old.c)))return false;
+ if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcFinance?.owner!==p.id||old.npcFinance.hash!==hashStr(old.c)))return false;
  const inputs=financeInputs(g,net,m,name);if(!inputs)return false;
  const result=runProgram(pkg.program,null,inputs);if(!result.ok)return false;
  const content=result.output.join('\n');
