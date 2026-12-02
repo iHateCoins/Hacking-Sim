@@ -185,6 +185,15 @@ try{
  check(openedExecutable?.p===executablePath&&openedExecutable.s.local,'Explorer routes local executable to launcher');
  manager.openPath(executablePath);
  check(manager.form.textContent.includes('revision 2'),'launcher opens rebuilt package from path');
+ const libAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');
+ libAdd.value='system';libAdd.dispatchEvent(new Event('change'));
+ const libSelect=[...studioBody.querySelectorAll('[aria-label="GreyOS instruction"]')].at(-1);libSelect.value='deviceResources';libSelect.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Owned device address"]'),'owned device instruction has editable address');
+ const exprAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');exprAdd.value='display';exprAdd.dispatchEvent(new Event('change'));
+ const expressionBlock=[...studioBody.querySelector('.studio-editor').children[1].children].filter(e=>e.classList.contains('studio-display')).at(-1);
+ const exprType=expressionBlock.querySelector('[aria-label="Display value type"]');exprType.value='operation';exprType.dispatchEvent(new Event('change'));
+ const opSelect=[...studioBody.querySelectorAll('[aria-label="Operation"]')].at(-1);opSelect.value='slice';opSelect.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="First position (1-based) type"]')&&!!studioBody.querySelector('[aria-label="Count type"]'),'expanded expression editor uses descriptive operands');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

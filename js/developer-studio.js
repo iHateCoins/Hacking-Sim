@@ -3,7 +3,7 @@ import {el} from './wm.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
-import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
+import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,operationOperands,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
 function button(text,fn){const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;}
 function select(options,value,change,label){
@@ -17,7 +17,7 @@ function input(value,change,label,type='text'){
 }
 const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
-const operandCount=op=>op==='length'?1:op==='with'?3:2;
+const operandCount=op=>operationOperands[op].length;
 export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
@@ -259,7 +259,7 @@ export function makeDeveloperStudio(os,glyph){
     const ops=el('div','studio-expression');
     ops.append(select(Object.entries(operations),e.op,v=>{e.op=v;e.args=Array.from({length:operandCount(v)},(_,i)=>e.args[i]||literal(0));this.rerender();},'Operation'));
     if(['get','with'].includes(e.op))ops.append(el('div','dim','List positions start at 1. Record keys are text.'));
-    e.args.forEach((arg,i)=>ops.append(this.renderValue(arg,v=>{e.args[i]=v;},['get','with'].includes(e.op)?['Collection','Position or key','New value'][i]:'Operand '+(i+1),depth+1)));out.append(ops);
+    e.args.forEach((arg,i)=>ops.append(this.renderValue(arg,v=>{e.args[i]=v;},operationOperands[e.op][i],depth+1)));out.append(ops);
    }else if(kind!=='null')out.append(input(e.value,v=>{e.value=kind==='number'?(v.trim()===''?null:Number(v)):v;this.changed();},label,kind==='number'?'number':'text'));
    return out;
   },

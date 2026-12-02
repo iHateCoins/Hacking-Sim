@@ -20,6 +20,27 @@ export function makeProgramSystem(g,{timed=false}={}){
   if(id==='connection'){
    const a=g.livingAttachment();return ok({online:!!a,name:a?.name||null,link:a?.link||'offline',publicIp:a?.publicIp||null,lan:a?.lan||null,gateway:a?.gateway||null});
   }
+  if(id==='devices')return ok({items:g.homeNet.machines.map(m=>({address:m.lan,host:m.host,type:m.isRouter?'router':m===s.m?'primary':'server',active:g.devicePowered(s.net,m)}))});
+  if(id==='installed'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   const all=g.softwareInventory().map(x=>({name:x.name,kind:x.kind,active:x.active??null})),offset=args[0]-1,items=all.slice(offset,offset+24);
+   return ok({items,total:all.length,next:offset+items.length<all.length?offset+items.length+1:null});
+  }
+  if(id==='securityStatus'){const d=g.s.defense;return ok({firewall:!!d.firewall,monitor:!!d.monitor,autoPatch:!!d.autoPatch,isolated:!!d.isolated,autoContain:!!d.autoContain,unread:g.defenseUnread()});}
+  if(['deviceResources','processes','computeStatus'].includes(id)){
+   const address=args[0];if(typeof address!=='string'||address.length>64)return err('Expected an owned device address.');
+   const m=address===''?s.m:g.homeDevice(address);
+   if(!m||m.isRouter)return err('Owned computer unavailable.');
+   if(id==='computeStatus'){
+    const d=g.s.compute.devices[m.lan];if(!d)return err('Compute status unavailable.');
+    return ok({active:!!d.run,mode:d.run?.mode??null,capacity:d.run?.capacity??0,condition:Math.round(d.condition/100),cycles:d.cycles,repeat:!!d.repeat});
+   }
+   const q=g.resourceSnapshot(m.lan,false);if(!q)return err('Resource information unavailable.');
+   if(id==='deviceResources')return ok({host:q.hardware.host,active:q.hardware.active,cpu:q.cpu,gpu:q.gpu,ramUsed:q.ram,ramTotal:q.hardware.ram,condition:Math.round(q.hardware.condition*100),storage:q.storage});
+   if(!position(args[1]))return err('First item must be a positive integer.');
+   const offset=args[1]-1,items=q.rows.slice(offset,offset+24).map(r=>({name:r.name,ram:r.ram,cpu:r.cpuPct,gpu:r.gpuPct,mbps:r.mbps}));
+   return ok({items,total:q.rows.length,next:offset+items.length<q.rows.length?offset+items.length+1:null});
+  }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
   const path=resolve(raw);

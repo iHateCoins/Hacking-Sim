@@ -16,5 +16,11 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  move:spec('Move local file',[['Source','~/report.txt'],['Destination','~/report-old.txt']],'Timed move of a writable local file to a new path, without overwriting.','Destination path'),
  resources:spec('Read computer resources',[],'Read the owned computer’s current simulated hardware and allocations.','host, cpu, gpu, ramUsed, ramTotal, condition, networkUsed, networkCapacity, storage'),
  connection:spec('Read current connection',[],'Read only the player’s own attached interface.','online, name, link, publicIp, lan, gateway'),
+ devices:spec('List owned devices',[],'List only computers and routers owned by the player. Does not inspect other networks.','items (address, host, type, active)'),
+ deviceResources:spec('Read owned device resources',[['Owned device address','']],'Use an address from List owned devices; blank means primary computer.','host, active, cpu, gpu, ramUsed, ramTotal, condition, storage'),
+ processes:spec('List owned device processes',[['Owned device address',''],['First item',1]],'Read Resource Monitor rows from an owned computer, up to 24 at a time.','items (name, ram, cpu, gpu, mbps), total, next'),
+ installed:spec('List installed software',[['First item',1]],'Read installed packages and licenses on the primary computer.','items (name, kind, active), total, next'),
+ computeStatus:spec('Read owned compute status',[['Owned device address','']],'Read the owned device’s workload and condition. No workload changes.','active, mode, capacity, condition, cycles, repeat'),
+ securityStatus:spec('Read own protection status',[],'Read the player’s Network & Security settings and unread alert count.','firewall, monitor, autoPatch, isolated, autoContain, unread'),
  clock:spec('Read game time',[],'Read current simulated time, not the device clock.','minute, date, time')
 });

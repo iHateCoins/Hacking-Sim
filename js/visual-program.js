@@ -4,7 +4,14 @@ import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 export const FORMAT='greyline.visual', VERSION=1;
 export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64,waitMinutes:1440});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
-export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item'};
+export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item',trim:'Trim whitespace',lower:'Lowercase text',upper:'Uppercase text',split:'Split text into list',join:'Join list of text',slice:'Extract text or list range',replace:'Replace text (literal)',toText:'Convert scalar to text',toNumber:'Convert text to number',keys:'List record keys',remove:'Remove item or field',merge:'Combine lists or records',sort:'Sort list ascending',reverse:'Reverse list',unique:'Remove duplicate items',sum:'Sum numbers',min:'Minimum number',max:'Maximum number',round:'Round number'};
+export const operationOperands=Object.freeze({
+ add:['Number','Number'],sub:['Number','Subtract'],mul:['Number','Multiplier'],div:['Number','Divisor'],mod:['Number','Divisor'],
+ concat:['Text','Text'],append:['List','Item'],get:['Collection','Position or key'],length:['Value'],with:['Collection','Position or key','New value'],
+ trim:['Text'],lower:['Text'],upper:['Text'],split:['Text','Separator'],join:['Text list','Separator'],slice:['Text or list','First position (1-based)','Count'],
+ replace:['Text','Find literal text','Replacement'],toText:['Scalar value'],toNumber:['Numeric text'],keys:['Record'],remove:['Collection','Position or key'],
+ merge:['First collection','Second collection'],sort:['List'],reverse:['List'],unique:['List'],sum:['Number list'],min:['Number list'],max:['Number list'],round:['Number']
+});
 export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[],inputs:[]});
 export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
@@ -16,7 +23,7 @@ const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFi
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const own=(o,k)=>Object.hasOwn(o,k);
 const keyOK=k=>typeof k==='string'&&k.length>0&&k.length<=128&&!['__proto__','constructor','prototype'].includes(k);
-const arity=op=>op==='length'?1:op==='with'?3:2;
+const arity=op=>operationOperands[op]?.length;
 function exact(o,keys){return obj(o)&&Object.keys(o).length===keys.length&&keys.every(k=>own(o,k));}
 export function validateProgram(p){
  let nodes=0;const signatures=new Map();
@@ -170,6 +177,25 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
   if(op==='append'){if(!Array.isArray(a))throw new ProgramFault('Append requires a list');return [...a,b];}
   if(op==='get'){const k=index(a,b);if(!own(a,k))throw new ProgramFault('Record field does not exist');return a[k];}
   if(op==='with'){const k=index(a,b);if(Array.isArray(a)){const copy=[...a];copy[k]=c;return copy;}return {...a,[k]:c};}
+  const textArg=x=>{if(typeof x!=='string')throw new ProgramFault('Text value required');return x;};
+  const listArg=x=>{if(!Array.isArray(x))throw new ProgramFault('List required');return x;};
+  if(op==='trim')return textArg(a).trim();
+  if(op==='lower')return textArg(a).toLowerCase();
+  if(op==='upper')return textArg(a).toUpperCase();
+  if(op==='split'){textArg(a);textArg(b);const items=a.split(b,LIMITS.collection+1);if(items.length>LIMITS.collection)throw new ProgramFault('Split produces too many items');return items;}
+  if(op==='join'){listArg(a);textArg(b);if(!a.every(x=>typeof x==='string'))throw new ProgramFault('Join requires a list of text');if(a.reduce((n,x)=>n+x.length,0)+Math.max(0,a.length-1)*b.length>LIMITS.text)throw new ProgramFault('Joined text exceeds text limit');return a.join(b);}
+  if(op==='slice'){if(typeof a!=='string'&&!Array.isArray(a))throw new ProgramFault('Slice requires text or list');if(!Number.isSafeInteger(b)||b<1||!Number.isSafeInteger(c)||c<0||c>LIMITS.text)throw new ProgramFault('Slice requires a positive position and nonnegative count');return a.slice(b-1,b-1+c);}
+  if(op==='replace'){textArg(a);textArg(b);textArg(c);if(!b.length)throw new ProgramFault('Find text cannot be empty');const parts=a.split(b);if(parts.reduce((n,x)=>n+x.length,0)+(parts.length-1)*c.length>LIMITS.text)throw new ProgramFault('Replacement exceeds text limit');return parts.join(c);}
+  if(op==='toText'){if(!scalar(a))throw new ProgramFault('Convert text requires a scalar');return String(a);}
+  if(op==='toNumber'){textArg(a);if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(a.trim())||!Number.isFinite(Number(a)))throw new ProgramFault('Invalid numeric text');return Number(a);}
+  if(op==='keys'){if(!obj(a))throw new ProgramFault('Record required');return Object.keys(a);}
+  if(op==='remove'){const k=index(a,b);if(!own(a,k))throw new ProgramFault('Field does not exist');if(Array.isArray(a))return a.filter((_,i)=>i!==k);return Object.fromEntries(Object.entries(a).filter(([key])=>key!==k));}
+  if(op==='merge'){if(Array.isArray(a)&&Array.isArray(b))return [...a,...b];if(obj(a)&&obj(b))return {...a,...b};throw new ProgramFault('Merge requires two lists or two records');}
+  if(op==='sort'){listArg(a);if(!a.every(x=>typeof x==='number')&&!a.every(x=>typeof x==='string'))throw new ProgramFault('Sort requires all numbers or all text');return [...a].sort((x,y)=>x<y?-1:x>y?1:0);}
+  if(op==='reverse')return [...listArg(a)].reverse();
+  if(op==='unique'){const out=[];for(const item of listArg(a)){if(!out.some(x=>equal(x,item)))out.push(item);}return out;}
+  if(['sum','min','max'].includes(op)){listArg(a);if(!a.every(x=>typeof x==='number')||(op!=='sum'&&!a.length))throw new ProgramFault('Number list required');return op==='sum'?a.reduce((x,y)=>x+y,0):op==='min'?Math.min(...a):Math.max(...a);}
+  if(op==='round'){if(typeof a!=='number')throw new ProgramFault('Number required');return Math.round(a);}
   if(typeof a!=='number'||typeof b!=='number')throw new ProgramFault('Arithmetic requires two numbers');
   if((op==='div'||op==='mod')&&b===0)throw new ProgramFault('Division by zero');
   return op==='add'?a+b:op==='sub'?a-b:op==='mul'?a*b:op==='div'?a/b:a%b;
