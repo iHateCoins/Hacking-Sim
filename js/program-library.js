@@ -43,6 +43,8 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  trafficSamples:spec('List own traffic samples',[['First item',1]],'Requires NetScope. Read recorded bandwidth samples, from NetScope.','items (minute, allocated, capacity), total, next'),
  programRuns:spec('List program runs',[['First item',1]],'Read current processes and recent completed runs from Program Manager. Does not expose other programs’ variables or inputs.','items (id, name, status, steps, ram, peakRam, revision), total, next'),
  scheduleList:spec('List scheduled applications',[['First item',1]],'Read saved schedule status and launch counts. Does not expose launch inputs.','items (id, path, mode, enabled, next, interval, last, runs), total, next'),
+ backupCreate:spec('Create home backup',[],'Create or replace the single private home-folder backup using Network & Security.','minute, size'),
+ protectionDetails:spec('List own exposed services',[['First item',1]],'Read existing personal security audit entries. No new inspection.','items (address, host, service, port, version, knownIssues, weak), total, next'),
  backupStatus:spec('Read home backup status',[],'Read the time and size of the current home folder backup.','available, minute, size'),
  clock:spec('Read system time',[],'Read GreyOS date and time.','minute, date, time')
 });
@@ -50,7 +52,7 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus'],
+ 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus','backupCreate','protectionDetails'],
  'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices','trafficSamples'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Time':['clock']
