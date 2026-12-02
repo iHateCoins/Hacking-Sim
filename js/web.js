@@ -15,6 +15,7 @@
 import * as D from './data.js';
 import { COMMUNITY_HOST, BOARDS, communityPost } from './community.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
+import { CLASSIFIED_HOST, CATEGORIES, classifiedListings, classifiedAction } from './classifieds.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -105,7 +106,7 @@ registerSite({
   render(game, req) {
     const q = (req.query.q || '').trim();
     const box = `<form data-action="search" class="wsearch"><input name="q" value="${esc(q)}" placeholder="Search the net" autocomplete="off"><button type="submit">Search</button></form>`;
-    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles and the news.</p></div>`));
+    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles, classifieds and the news.</p></div>`));
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = searchIndex(game).map(e => {
       const hay = (e.title + ' ' + (e.text || '') + ' ' + e.url).toLowerCase();
@@ -745,5 +746,58 @@ registerSite({
     const result=socialAction(game,action,f);
     if(result.ok){game.save();return {goto:SOCIAL_HOST+result.path};}
     return {goto:SOCIAL_HOST+'?err='+encodeURIComponent(result.err)};
+  }
+});
+
+ // ===================== LocalPost classifieds =====================
+registerSite({
+  id:'classifieds',match:(game,host)=>host===CLASSIFIED_HOST?{}:null,
+  index(game){
+    return [{url:CLASSIFIED_HOST,title:'LocalPost classifieds',text:'local classifieds wanted services community used computers parts',snippet:'Local notices and used hardware listings.'},
+      ...classifiedListings(game).map(n=>({url:CLASSIFIED_HOST+'/listing/'+n.id,title:n.title+' — LocalPost',text:n.body+' '+CATEGORIES[n.category],snippet:n.body.slice(0,140)}))];
+  },
+  render(game,req){
+    const listings=classifiedListings(game);
+    const nav=link(CLASSIFIED_HOST,'All listings')+' · '+Object.entries(CATEGORIES).map(([id,name])=>link(CLASSIFIED_HOST+'/category/'+id,name)).join(' · ')+' · '+link(CLASSIFIED_HOST+'/mine','My listings');
+    const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wok">'+esc(req.query.ok)+'</p>':'';
+    const form=(action,label,id)=>'<form class="wform" data-action="'+action+'"><input type="hidden" name="id" value="'+esc(id)+'"><button type="submit">'+esc(label)+'</button></form>';
+    const author=n=>n.author==='self'?esc(game.p.user)+' (you)':link(DIR_HOST+'/person/'+n.author,game.world.sim.people[n.author]?.full||'Resident');
+    const listingCard=(n,detail=false)=>{
+      let html='<div class="wart"><h3>'+link(CLASSIFIED_HOST+'/listing/'+n.id,n.title)+'</h3><p class="wdim">'+esc(CATEGORIES[n.category])+' · '+author(n)+' · Expires '+esc(C.fmt(n.expires*C.DAY).date)+'</p>';
+      if(n.hardware)html+='<p>$'+n.price+' · '+(n.condition/100).toFixed(1)+'% condition</p>';
+      if(detail){
+        html+='<p style="white-space:pre-wrap">'+esc(n.body)+'</p>';
+        const o=n.orgId&&game.world.sim.orgs[n.orgId];
+        if(o)html+='<p>'+link(o.domain,o.name)+'</p>';
+        if(n.hardware)html+='<p>Fulfilled through '+link('rebyte.market','ReByte')+'.</p>'+form('buy','Buy for $'+n.price,n.id);
+        else if(n.author==='self')html+=form('withdraw','Withdraw listing',n.id);
+        else{
+          const email=game.world.sim.people[n.author]?.email;
+          if(email&&game.p.email)html+='<p>'+link(mailUrl(game.p.email)+'/compose?to='+encodeURIComponent(email)+'&subj='+encodeURIComponent('LocalPost: '+n.title),'Contact advertiser by email')+'</p>';
+        }
+      }
+      return html+'</div>';
+    };
+    let body='';
+    if(req.path.startsWith('/listing/')){
+      const n=listings.find(x=>x.id===req.path.slice(9));
+      if(!n)return offline(req);
+      body=listingCard(n,true);
+    }else{
+      const cat=req.path.match(/^\/category\/([a-z]+)$/)?.[1];
+      if(cat&&!Object.hasOwn(CATEGORIES,cat))return offline(req);
+      if(req.path!=='/'&&req.path!=='/mine'&&!cat)return offline(req);
+      const q=(req.query.q||'').trim().toLowerCase().slice(0,100);
+      const filtered=listings.filter(n=>(!cat||n.category===cat)&&(req.path!=='/mine'||n.author==='self')&&(!q||(n.title+' '+n.body).toLowerCase().includes(q)));
+      body='<h2>'+esc(req.path==='/mine'?'My listings':cat?CATEGORIES[cat]:'Local classifieds')+'</h2><form class="wsearch" data-action="find"><input name="q" value="'+esc(q)+'" placeholder="Search listings"><button type="submit">Search</button></form>'+ (filtered.slice(0,100).map(n=>listingCard(n)).join('')||'<p class="wdim">No matching listings.</p>');
+      if(!cat||cat==='wanted'||cat==='community')body+='<form class="wform" data-action="post"><h2>Publish a notice</h2><label>Category<select name="category"><option value="wanted">Wanted</option><option value="community">Community</option></select></label><label>Title<input name="title" maxlength="80" required></label><label>Message<textarea name="body" maxlength="600" rows="4" required></textarea></label><p class="wdim">Public notice, expires after seven days. No payment is collected.</p><button type="submit">Publish</button></form>';
+    }
+    return page(req,'LocalPost',chrome('LocalPost','<div class="whero"><h1>LocalPost</h1><p class="wtag">Local listings. Real connections.</p></div>'+notice+body,nav));
+  },
+  submit(game,req,action,f){
+    if(action==='find')return {goto:CLASSIFIED_HOST+'?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
+    const res=classifiedAction(game,action,f);
+    if(res.ok){game.save();return {goto:CLASSIFIED_HOST+res.path+'?ok='+encodeURIComponent(res.message||'Completed.')};}
+    return {goto:CLASSIFIED_HOST+'?err='+encodeURIComponent(res.err)};
   }
 });
