@@ -245,6 +245,7 @@ try{
  const graphInput=graphRoot.querySelector('[aria-label="Report message"]');graphInput.value='Hello interface';
  button(graphRoot,'Echo').click();for(let i=0;i<500&&g.programs.active;i++)g.programs.tick(.25);graphUI.update(graphJob);
  check(graphJob.result?.variables.actionResult==='Hello interface'&&graphRoot.textContent.includes('Hello interface'),'button handler and dynamic value render');
+ graphUI.update(null);check(!graphRoot.querySelector('progress')&&!graphRoot.textContent.includes('Hello interface')&&graphRoot.querySelector('[aria-label="Report message"]').value==='Hello interface','clearing retained results preserves input controls');
  check(saveAppPreferences(g,graphExe.path,graphExe.text,graphUI.values()).ok&&setAppShortcut(g,graphExe.path,true,graphExe.text).ok,'graphical preferences and desktop shortcut saved');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
