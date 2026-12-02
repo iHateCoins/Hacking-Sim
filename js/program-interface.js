@@ -2,26 +2,32 @@
 export const UI_LIMIT=32;
 const kinds=['heading','text','input','button','output'];
 export const newInterface=()=>({components:[{kind:'heading',text:'My application'},{kind:'button',text:'Run'},{kind:'output',text:'Results'}]});
-export function validateInterface(layout,inputs=[]){
+export function validateInterface(layout,inputs=[],functions=[]){
  const fail=error=>({ok:false,error});
  if(!layout||typeof layout!=='object'||Object.keys(layout).length!==1||!Array.isArray(layout.components)||layout.components.length>UI_LIMIT)return fail('Invalid component list (maximum 32).');
  const bound=new Set();let buttons=0,outputs=0;
  for(const c of layout.components){
   if(!c||typeof c!=='object'||!kinds.includes(c.kind)||typeof c.text!=='string'||c.text.length>240||!c.text.trim())return fail('Invalid component or label.');
-  const keys=c.kind==='input'?['kind','text','bind']:['kind','text'];
+  const keys=c.kind==='input'?['kind','text','bind']:c.kind==='button'&&Object.hasOwn(c,'handler')?['kind','text','handler']:['kind','text'];
   if(Object.keys(c).length!==keys.length||!keys.every(k=>Object.hasOwn(c,k)))return fail('Unexpected component property.');
   if(c.kind==='input'){
    if(!inputs.some(x=>x.name===c.bind)||bound.has(c.bind))return fail('Input binding must reference a unique declared program input.');
    bound.add(c.bind);
   }
-  if(c.kind==='button')buttons++;
+  if(c.kind==='button'){
+   buttons++;
+   if(Object.hasOwn(c,'handler')&&c.handler!==''){
+    const fn=functions.find(x=>x.name===c.handler);
+    if(!fn||!fn.params.every(name=>inputs.some(x=>x.name===name)))return fail('Button function parameters must match declared input names.');
+   }
+  }
   if(c.kind==='output')outputs++;
  }
- if(buttons!==1||outputs>1)return fail('Use exactly one action button and at most one output panel.');
+ if(buttons<1||buttons>8||outputs>1)return fail('Use 1–8 action buttons and at most one output panel.');
  return {ok:true};
 }
 export function renderProgramInterface(root,program,{el,launch=()=>{},preview=false}){
- const fields=new Map(),defs=program.inputs||[];let output=null,action=null;
+ const fields=new Map(),defs=program.inputs||[],actions=[];let output=null;
  const values=()=>Object.fromEntries(defs.map(x=>{
   const n=fields.get(x.name);if(!n)return [x.name,x.default];
   return [x.name,x.type==='number'?(n.value.trim()===''?null:Number(n.value)):x.type==='boolean'?n.checked:n.value];
@@ -35,8 +41,24 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
    if(def.type==='boolean')n.checked=def.default;else n.value=String(def.default);
    fields.set(def.name,n);label.append(n);root.append(label);continue;
   }
-  if(c.kind==='button'){action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values());root.append(action);continue;}
+  if(c.kind==='button'){const action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values(),c.handler||'');actions.push(action);root.append(action);continue;}
   if(c.kind==='output'){output=el('pre','studio-console','No results yet.');root.append(el('div','desc',c.text),output);}
  }
- return {values,output,action};
+ const update=job=>{
+  const active=!!job&&['running','paused','waiting'].includes(job.status);
+  for(const action of actions)action.disabled=preview||active;
+  if(!job)return;
+  const snap=job.inspect?.();
+  if(output)output.textContent=job.status+'\n'+(job.result?.error||'')+'\n'+(job.result?.output||snap?.output||[]).join('\n').slice(-16000);
+ };
+ return {values,output,action:actions[0]||null,actions,update};
+}
+
+export function interfaceEntry(program,handler){
+ if(handler==='')return {ok:true,program};
+ if(typeof handler!=='string'||!program.interface?.components.some(c=>c.kind==='button'&&c.handler===handler))return {ok:false,error:'Unknown application action.'};
+ const fn=(program.functions||[]).find(f=>f.name===handler);
+ if(!fn||!fn.params.every(name=>(program.inputs||[]).some(x=>x.name===name)))return {ok:false,error:'Invalid application action.'};
+ if((program.inputs||[]).some(x=>x.name==='actionResult'))return {ok:false,error:'actionResult is reserved for button results.'};
+ return {ok:true,program:{...program,body:[{kind:'call',name:handler,args:fn.params.map(name=>({kind:'variable',name})),into:'actionResult'},{kind:'display',value:{kind:'variable',name:'actionResult'}}]}};
 }
