@@ -405,3 +405,5 @@ Technical residents using Developer Studio can author Task Board, a checklist ap
 ### M18.15 — Integration and learning examples
 
 New graphical windows require sufficient available RAM; completed graphical results expire with the existing recent-run history. Program Manager can clear saved input preferences even when the associated executable no longer exists. Developer Studio includes editable Calculator, Resource Dashboard and Software Inventory example projects. Load an example as an unsaved draft, inspect or change its blocks, run it, and explicitly save or build it. Examples use the same typed inputs, system-result checks and graphical components as ordinary player programs.
+
+M18.15D integration hardening: event schedules ignore events predating creation or re-enable without suppressing existing tasks; missed NPC financial slots are not reconstructed with later ledger data. Program Manager preserves unsaved inputs on reopening the same executable and reconnects active graphical jobs when revisiting an application.
