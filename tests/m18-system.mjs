@@ -168,6 +168,27 @@ for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
 check(oldJob.result.output[0]==='Old version'&&newJob.result.output[0]==='New version'&&oldJob.packageRevision===1&&newJob.packageRevision===2,'running snapshots keep original revision');
 const legacyExe=JSON.parse(old.text);delete legacyExe.revision;put(fs,home+'/Applications/Legacy.gex',file(JSON.stringify(legacyExe),g.p.user,false,true),g.clock.min);
 check(readExecutable(g,home+'/Applications/Legacy.gex').revision===1,'legacy package accepted as revision one');
+// Hardware-based admission and live data reservation.
+const sleeperProgram=newProgram();sleeperProgram.body=[{kind:'wait',minutes:literal(100)}];
+const many=[];for(let i=0;i<64;i++){const r=runtime.start(sleeperProgram,'Concurrent '+i);if(!r.ok)break;many.push(r.job);}
+check(many.length>4&&many.length===16,'4 GB laptop admits programs by RAM rather than four-process cap');
+check(g.resourceSnapshot(undefined,false).ram<=4&&!runtime.start(sleeperProgram,'Too much RAM').ok,'capacity admission stays within physical simulation');
+runtime.stopAll('fixture');check(runtime.active===0&&g.resourceTasks.size===0,'all concurrent reservations released');
+g.p.hw.ram=1;const upgraded=[];for(let i=0;i<64;i++){const r=runtime.start(sleeperProgram,'Upgraded '+i);if(!r.ok)break;upgraded.push(r.job);}
+check(upgraded.length>many.length,'8 GB hardware increases capacity');
+g.p.hw.ram=0;runtime.tick(.25);check(runtime.active===many.length&&upgraded.at(-1).status==='stopped','RAM downgrade stops newest programs first');runtime.stopAll('fixture');
+const large=newProgram();large.body=[{kind:'set',name:'data',value:{kind:'list',items:Array.from({length:8},()=>literal('x'.repeat(1000))) }},{kind:'set',name:'data2',value:variable('data')},{kind:'wait',minutes:literal(5)},{kind:'set',name:'data',value:literal('')},{kind:'set',name:'data2',value:literal('')},{kind:'wait',minutes:literal(5)}];
+const mem=runtime.start(large,'Growing data').job,initialRam=mem.ram;
+for(let i=0;i<100&&mem.status==='running';i++)runtime.tick(.25);
+check(mem.status==='waiting'&&mem.ram>initialRam&&mem.peakRam===mem.ram&&g.resourceTasks.get(mem.id).ram===mem.ram,'live collections increase reserved RAM');
+const peak=mem.ram;g.clock.min=mem.wakeAt;for(let i=0;i<100;i++){runtime.tick(.25);if(mem.status==='waiting'||mem.status==='error')break;}
+check(mem.status==='waiting'&&mem.ram<peak&&mem.peakRam===peak,'clearing collections releases RAM');runtime.stop(mem);
+const tight=runtime.start(large,'Tight RAM').job;g.resourceWindows=()=>Array.from({length:15},(_,i)=>({id:'w'+i,name:'App',kind:'programs'}));
+// Fixture denies additional admission to exercise deterministic runtime growth failure.
+const originalFit=g.resourceCanFit;g.resourceCanFit=()=>false;
+for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
+g.resourceCanFit=originalFit;g.resourceWindows=()=>[];
+check(tight.status==='error'&&tight.result.error.includes('simulated RAM')&&!g.resourceTasks.has(tight.id),'growth fails explicitly and releases memory');
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');

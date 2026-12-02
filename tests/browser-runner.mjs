@@ -1,20 +1,22 @@
 // Native Node 22 + installed Chromium; no third-party test dependency.
 // Use real wall time, not --virtual-time-budget (IndexedDB is asynchronous).
 import { spawn } from 'node:child_process';
-import { mkdtemp,rm } from 'node:fs/promises';
+import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
-const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=9222','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+let startupError='',diagnostics='';chrome.on('error',e=>{startupError=e.message;});chrome.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-8000);});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
 try{
  let page;
- for(let i=0;i<100;i++){
-  try{page=(await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(p=>p.type==='page');if(page)break;}catch{}
+ for(let i=0;i<300;i++){
+  if(startupError||chrome.exitCode!==null)break;
+  try{const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];if(!/^\d+$/.test(port))throw Error('Port pending');page=(await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json()).find(p=>p.type==='page');if(page)break;}catch{}
   await sleep(200);
  }
- if(!page)throw Error('Chrome debugging page unavailable');
+ if(!page)throw Error('Chrome debugging page unavailable: '+startupError+'\n'+diagnostics);
  ws=new WebSocket(page.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
  let seq=0;const pending=new Map(),errors=[];

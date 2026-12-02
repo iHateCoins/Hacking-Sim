@@ -50,7 +50,7 @@ export const resourceMethods={
         rows.push({id:w.id,name:w.name,ram:APP_RAM[w.kind]??.08,cpu:0,gpu:0,net:0});
       }
       for(const [id,t] of this.resourceTasks)if(t.lan===lan){
-        rows.push({id:'task:'+id,name:t.label,ram:TASK_RAM,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
+        rows.push({id:'task:'+id,name:t.label,ram:t.ram??TASK_RAM,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
       }
       const work=this.s.living.linkLab?.work;
       if(work&&['survey','decode'].includes(work.stage))rows.push({id:'linklab',name:'LinkLab '+work.stage,ram:.15,cpu:work.stage==='decode'?.25:0,gpu:0,net:0});
@@ -91,11 +91,16 @@ export const resourceMethods={
   resourceCanCompute(lan,capacity){
     return this.resourceCanFit(lan,.5+capacity*.25);
   },
-  resourceStartTask(id,label,kind){
+  resourceStartTask(id,label,kind,ram=TASK_RAM){
     if(!['cpu','gpu','net'].includes(kind))return true;
     const lan=this.homeNet.machines[1].lan;
-    if(!this.resourceCanFit(lan,TASK_RAM))return false;
-    this.resourceTasks.set(id,{id,lan,label,kind});return true;
+    if(!Number.isFinite(ram)||ram<TASK_RAM||!this.resourceCanFit(lan,ram))return false;
+    this.resourceTasks.set(id,{id,lan,label,kind,ram});return true;
+  },
+  resourceResizeTask(id,ram){
+    const t=this.resourceTasks.get(id);if(!t||!Number.isFinite(ram)||ram<TASK_RAM)return false;
+    const delta=ram-(t.ram??TASK_RAM);if(delta>0&&!this.resourceCanFit(t.lan,delta))return false;
+    t.ram=ram;return true;
   },
   resourceEndTask(id){this.resourceTasks.delete(id);},
   resourceTaskRate(id,kind){

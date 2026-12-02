@@ -122,7 +122,7 @@ export function makeDeveloperStudio(os,glyph){
   },
   liveUpdate(){
    if(!this.job||!this.runButton)return;
-   const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining;
+   const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining+'|'+j.ram;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
    const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
    this.lockEditor(running);
@@ -130,7 +130,7 @@ export function makeDeveloperStudio(os,glyph){
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' CPU seconds remaining':'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;

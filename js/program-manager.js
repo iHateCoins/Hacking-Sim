@@ -59,12 +59,12 @@ export function makeProgramManager(os,glyph){
   },
   liveUpdate(){
    if(!this.list||!os.g)return;
-   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps]),rows]);
+   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
     if(!jobs.length)this.list.append(el('div','dim','No program runs yet.'));
     for(const j of jobs){
-     const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps'+(j.packageRevision?' · revision '+j.packageRevision:'')));
+     const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps · '+(j.ram?j.ram.toFixed(2)+' GB RAM':j.peakRam.toFixed(2)+' GB peak RAM')+(j.packageRevision?' · revision '+j.packageRevision:'')));
      const controls=row(btn('View output',()=>{this.selected=j;this.outputKey=null;this.liveUpdate();}));
      if(['running','paused','waiting'].includes(j.status)){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));

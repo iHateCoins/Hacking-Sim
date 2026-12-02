@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {newProgram,instruction,condition,literal,variable,validateProgram,serializeProgram,parseProgram,runProgram,importFunctions,LIMITS} from '../js/visual-program.js';
+import {newProgram,instruction,condition,literal,variable,validateProgram,serializeProgram,parseProgram,runProgram,programExecution,importFunctions,LIMITS} from '../js/visual-program.js';
 let count=0;
 const check=(ok,label)=>{assert.ok(ok,label);count++;};
 const cmp=(op,left,right)=>({kind:'compare',op,left,right});
@@ -82,4 +82,9 @@ check(runProgram(target).output[0]==='18','imported function works independently
 check(!importFunctions(target,q).ok,'duplicate import fails atomically');
 imported.functions[0].name='changed';check(q.functions[0].name==='double','import is detached copy');
 check(!importFunctions(newProgram(),newProgram()).ok,'empty library rejected');
+const workProgram=newProgram();workProgram.body=[system('cwd',[])];
+const phases=programExecution(workProgram,{execute:()=>({pending:true,workSeconds:1,workKind:'gpu',complete:()=>({ok:true,value:'done',error:null})})});
+phases.next();const phase=phases.next();check(phase.value.workKind==='gpu'&&phase.value.workSeconds===1,'trusted adapter workload kind passed to scheduler');
+check(phases.next().value.ok,'timed operation completion result');
+check(!runProgram(workProgram,{execute:()=>({pending:true,workSeconds:1,workKind:'host',complete:()=>({ok:true,value:null,error:null})})}).ok,'unknown workload kind rejected');
 console.log(count+' visual program checks passed.');

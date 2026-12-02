@@ -130,14 +130,16 @@ export function runProgram(program,system=null,inputs={}){
  const execution=programExecution(program,system,inputs);
  let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled GreyOS runtime.')):execution.next();return next.value;
 }
-export function* programExecution(program,system=null,inputs={}){
+export function* programExecution(program,system=null,inputs={},reserveMemory=null){
  const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
  if(!v.ok)return {...result(null,v.error),variables:{},output,trace,steps:0};
  const defs=new Map((program.functions||[]).map(fn=>[fn.name,fn])),frames=[vars],frameNames=['Program'];
  let steps=0,at='Program',outputBytes=0,systemCalls=0;
  const BREAK=Symbol(),CONTINUE=Symbol(),RETURN=Symbol();
  const inspect=()=>JSON.parse(JSON.stringify({frames:frames.map((scope,i)=>({name:frameNames[i],variables:scope})),output}));
- const checkpoint=(block=true)=>({path:at,source:block?sourcePath(at):null,steps,inspect});
+ const frameSize=()=>frames.reduce((sum,scope)=>sum+JSON.stringify(scope).length,0);
+ const reserve=(units)=>{if(reserveMemory&&!reserveMemory(units))throw Error('Insufficient simulated RAM for program data');};
+ const checkpoint=(block=true)=>{reserve(frameSize()+outputBytes);return {path:at,source:block?sourcePath(at):null,steps,inspect};};
  function step(){if(steps>=LIMITS.steps)throw Error('Instruction budget exceeded');steps++;}
  function bounded(x){
   let count=0;
@@ -154,8 +156,8 @@ export function* programExecution(program,system=null,inputs={}){
   bounded(x);
   if(!own(frame,name)&&Object.keys(frame).length>=LIMITS.variables)throw Error('Variable limit reached');
   const old=own(frame,name)?JSON.stringify(frame[name]).length:0;
-  const total=frames.reduce((sum,scope)=>sum+JSON.stringify(scope).length,0)-old+JSON.stringify(x).length+name.length+4;
-  if(total>LIMITS.memory)throw Error('Program memory limit reached');frame[name]=x;
+  const total=frameSize()-old+JSON.stringify(x).length+(own(frame,name)?0:name.length+4);
+  if(total>LIMITS.memory)throw Error('Program memory limit reached');reserve(total+outputBytes);frame[name]=x;
  }
  function index(x,k){
   if(Array.isArray(x)){if(!Number.isInteger(k)||k<1||k>x.length)throw new ProgramFault('List index out of range (first item is 1)');return k-1;}
@@ -215,7 +217,7 @@ export function* programExecution(program,system=null,inputs={}){
    else if(s.kind==='display'){
     if(output.length>=LIMITS.output)throw Error('Output limit reached');
     const x=value(s.value,frame),line=typeof x==='object'?JSON.stringify(x):String(x);
-    outputBytes+=line.length;if(outputBytes>LIMITS.memory)throw Error('Output size limit reached');output.push(line);
+    const size=outputBytes+line.length;if(size>LIMITS.memory)throw Error('Output size limit reached');reserve(frameSize()+size);outputBytes=size;output.push(line);
    }else if(s.kind==='if'){
     let matched=false,signal;
     for(let j=0;j<s.branches.length;j++){
@@ -253,7 +255,8 @@ export function* programExecution(program,system=null,inputs={}){
     let response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
     if(response?.pending===true){
      if(!Number.isFinite(response.workSeconds)||response.workSeconds<=0||response.workSeconds>60||typeof response.complete!=='function')throw Error('Invalid timed operation');
-     yield {...checkpoint(false),workSeconds:response.workSeconds};response=response.complete();
+     const workKind=response.workKind??'cpu';if(!['cpu','gpu','net'].includes(workKind))throw Error('Invalid timed workload kind');
+     yield {...checkpoint(false),workSeconds:response.workSeconds,workKind};response=response.complete();
     }
     if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
     assign(frame,s.into,response);
