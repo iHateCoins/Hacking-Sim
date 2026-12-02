@@ -45,6 +45,13 @@ export function setAppShortcut(g,path,enabled,expected=null){
  if(!enabled){if(!current(g,path))return {ok:true};return store(g,path,{shortcut:false});}
  const r=editable(g,path,expected);return r.ok?store(g,r.path,{shortcut:true}):r;
 }
+export function savedAppPreferences(g){
+ return rows(g).filter(x=>x?.preferences&&typeof x.path==='string'&&x.path.length<=512).slice(0,CAP).map(x=>({path:x.path,revision:x.preferences.revision}));
+}
+export function removeSavedAppPreferences(g,path){
+ if(g.saveDisabled||g.s.busted)return error('Profile unavailable.');
+ return current(g,path)?store(g,path,{preferences:null}):{ok:true};
+}
 export function appShortcuts(g){
  return rows(g).filter(x=>x?.shortcut===true&&typeof x.path==='string'&&x.path.length<=512).slice(0,CAP).map(x=>({path:x.path}));
 }
