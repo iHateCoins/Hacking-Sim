@@ -30,7 +30,7 @@ export function validateInterface(layout,inputs=[],functions=[]){
  if(buttons<1||buttons>8||outputs>1)return fail('Use 1–8 action buttons and at most one output panel.');
  return {ok:true};
 }
-export function renderProgramInterface(root,program,{el,launch=()=>{},preview=false}){
+export function renderProgramInterface(root,program,{el,launch=()=>{},preview=false,initial={}}){
  const fields=new Map(),defs=program.inputs||[],actions=[],displays=[];let output=null;
  const values=()=>Object.fromEntries(defs.map(x=>{
   const n=fields.get(x.name);if(!n)return [x.name,x.default];
@@ -42,7 +42,8 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
    const def=defs.find(x=>x.name===c.bind);if(!def){root.append(el('div','dim','Missing input: '+c.bind));continue;}
    const label=el('label','desc',c.text),n=el('input','field');n.type=def.type==='boolean'?'checkbox':def.type==='number'?'number':'text';
    n.setAttribute('aria-label',c.text);n.autocomplete='off';n.disabled=preview;
-   if(def.type==='boolean')n.checked=def.default;else n.value=String(def.default);
+   const value=Object.hasOwn(initial,def.name)?initial[def.name]:def.default;
+   if(def.type==='boolean')n.checked=value;else n.value=String(value);
    fields.set(def.name,n);label.append(n);root.append(label);continue;
   }
   if(c.kind==='button'){const action=el('button','btn',c.text);action.type='button';action.disabled=preview;action.onclick=()=>launch(values(),c.handler||'');actions.push(action);root.append(action);continue;}
@@ -68,7 +69,8 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
   }
   if(output)output.textContent=job.status+'\n'+(job.result?.error||'')+'\n'+(job.result?.output||snap?.output||[]).join('\n').slice(-16000);
  };
- return {values,output,action:actions[0]||null,actions,update};
+ const reset=()=>{for(const def of defs){const n=fields.get(def.name);if(!n)continue;if(def.type==='boolean')n.checked=def.default;else n.value=String(def.default);}};
+ return {values,output,action:actions[0]||null,actions,update,reset};
 }
 
 export function interfaceEntry(program,handler){
