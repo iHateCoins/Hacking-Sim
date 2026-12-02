@@ -85,13 +85,13 @@ export function validateProgram(p){
    if(!exact(x,['name','type','default'])||!nameOK(x.name)||inputNames.has(x.name)||!['string','number','boolean'].includes(x.type)||typeof x.default!==x.type||!scalar(x.default))fail('Inputs','invalid or duplicate input definition');
    inputNames.add(x.name);
   }
-  if(own(p,'interface')){const ui=validateInterface(p.interface,inputs);if(!ui.ok)fail('Interface',ui.error);}
   const defs=own(p,'functions')?p.functions:[];
   if(!Array.isArray(defs)||defs.length>LIMITS.functions)fail('Program','invalid function list');
   for(const fn of defs){
    if(!exact(fn,['name','params','body'])||!nameOK(fn.name)||signatures.has(fn.name)||!Array.isArray(fn.params)||fn.params.length>LIMITS.parameters||!fn.params.every(nameOK)||new Set(fn.params).size!==fn.params.length)fail('Functions','invalid or duplicate function or parameter');
    signatures.set(fn.name,fn.params.length);
   }
+  if(own(p,'interface')){const ui=validateInterface(p.interface,inputs,defs);if(!ui.ok)fail('Interface',ui.error);}
   body(p.body,0,'Program');
   for(const fn of defs)body(fn.body,0,'Function '+fn.name,0,true);
   if(JSON.stringify(p).length>LIMITS.bytes)fail('Program','file too large');
