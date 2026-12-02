@@ -6,5 +6,6 @@ node tests/m17.mjs
 node tests/balance.mjs
 node tests/wifi.mjs
 node tests/m18.mjs
+node tests/m18-focused.mjs
 node tests/m18-system.mjs
 node tests/regression.mjs
