@@ -44,7 +44,7 @@ export function developNpcSoftware(g,net,m,snap,minute){
 }
 export function adoptNpcSoftware(g,net,m,snap,minute){
  const sim=g.world.sim,p=sim.people[m.personId],day=Math.floor(minute/DAY);
- if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment||m.environment.packages.includes(TASK_BOARD))return false;
+ if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment?.packages?.includes(snap.app)||m.environment.packages.includes(TASK_BOARD))return false;
  if(day%3!==hashStr(g.s.seed+':adopter:'+p.id)%3)return false;
  const folder=desktop(m,p);if(!folder)return false;
  const path=folder+'/'+TASK_BOARD+'.gex';if(getNode(m.fs,path))return false;
@@ -78,10 +78,11 @@ export function useNpcSoftware(g,net,m,snap,minute){
  const values={task1:m.role==='staff'?'Review assigned work':goal,task2:m.role==='staff'?'Prepare team follow-up':'Check upcoming personal commitments',task3:'Review progress before tomorrow'};
  const result=runProgram(pkg.program,null,values);if(!result.ok)return false;
  const content=result.output.join('\n');
+ const changed=!old||old.c!==content;
  const node=old||put(m.fs,reportPath,file(content,p.login,false),minute);
  if(old)updateContent(node,content,Math.max(node.modified??minute,minute));
  node.npcChecklist={owner:p.id,hash:hashStr(content)};
  state.day=day;state.minute=minute;state.steps=result.steps;
- record(g,net,m,minute,'software-use','Task Board saved checklist');
+ record(g,net,m,minute,'software-use',changed?'Task Board saved checklist':'Task Board reviewed existing checklist');
  return true;
 }
