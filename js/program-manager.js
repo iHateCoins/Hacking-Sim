@@ -1,4 +1,5 @@
 import {el} from './wm.js';
+import {fmt} from './clock.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
 const btn=(text,fn)=>{const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;};
 const row=(...children)=>{const n=el('div','toolbar');n.append(...children);return n;};
@@ -37,27 +38,45 @@ export function makeProgramManager(os,glyph){
     if(x.type==='boolean'){n.setAttribute('aria-label','Launch '+x.name);for(const v of ['true','false']){const o=el('option','',v);o.value=v;n.append(o);}}
     n.value=String(x.default);fields.set(x.name,n);label.append(n);this.form.append(label);
    }
+   const values=()=>Object.fromEntries((r.program.inputs||[]).map(x=>{const raw=fields.get(x.name).value;return [x.name,x.type==='number'?(raw.trim()===''?null:Number(raw)):x.type==='boolean'?raw==='true':raw];}));
    this.form.append(btn('Launch',()=>{
-    const values=Object.fromEntries((r.program.inputs||[]).map(x=>{const raw=fields.get(x.name).value;return [x.name,x.type==='number'?(raw.trim()===''?null:Number(raw)):x.type==='boolean'?raw==='true':raw];}));
-    const start=startExecutable(os.g,r.path,values,r.text);
+    const start=startExecutable(os.g,r.path,values(),r.text);
     this.foot.textContent=start.ok?'Started '+start.job.id:start.error;
     if(start.ok){this.selected=start.job;this.liveUpdate();os.refresh();}
    }));
+   const schedule=el('details','card');schedule.append(el('summary','','Schedule application'));
+   const mode=el('select','field');mode.setAttribute('aria-label','Schedule mode');
+   for(const [v,t] of [['once','Run once after delay'],['repeat','Repeat at interval'],['connection','On connection change']]){const o=el('option','',t);o.value=v;mode.append(o);}
+   const delay=field('Schedule delay','number'),interval=field('Schedule interval','number');delay.value='5';interval.value='60';
+   const delayRow=row(el('span','','Delay (game minutes)'),delay),intervalRow=row(el('span','','Interval (game minutes)'),interval);
+   const visibility=()=>{delayRow.hidden=mode.value==='connection';intervalRow.hidden=mode.value!=='repeat';};mode.onchange=visibility;visibility();
+   schedule.append(mode,delayRow,intervalRow,el('div','dim','Tasks use this virtual executable path and saved launch inputs. Only while playing. Missed intervals are skipped; no overlapping copies of a task.'),
+    btn('Add schedule',()=>{const result=os.g.programSchedules.add(r.path,values(),mode.value,Number(delay.value),Number(interval.value),r.text);
+     this.foot.textContent=result.ok?'Schedule '+result.schedule.id+' added.':result.error;if(result.ok){os.g.save();this.liveUpdate();}}));
+   this.form.append(schedule);
    this.foot.textContent='Ready to launch '+r.name+'.';
   },
   liveUpdate(){
    if(!this.list||!os.g)return;
-   const runtime=os.g.programs,jobs=runtime.list(),key=JSON.stringify(jobs.map(j=>[j.id,j.status,j.steps]));
+   const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps]),rows]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
     if(!jobs.length)this.list.append(el('div','dim','No program runs yet.'));
     for(const j of jobs){
      const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps'));
      const controls=row(btn('View output',()=>{this.selected=j;this.outputKey=null;this.liveUpdate();}));
-     if(j.status==='running'||j.status==='paused'){
+     if(['running','paused','waiting'].includes(j.status)){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      }
      c.append(controls);this.list.append(c);
+    }
+    this.list.append(el('div','section','Scheduled tasks'));
+    if(!rows.length)this.list.append(el('div','dim','No scheduled tasks.'));
+    for(const r of rows){
+     const c=el('div','card');const when=r.mode==='connection'?'On connection change':fmt(r.next).long+' '+fmt(r.next).time;
+     c.append(el('div','card-title',r.path.split('/').at(-1)),el('div','desc',(r.enabled?'Enabled':'Disabled')+' · '+r.mode+' · '+when+(r.mode==='repeat'?' · every '+r.interval+' min':'')),el('div','desc',r.last+' · '+r.runs+' launches'));
+     const toggle=btn(r.enabled?'Disable':'Enable',()=>{if(schedules.setEnabled(r.id,!r.enabled)){os.g.save();this.liveUpdate();}});toggle.disabled=!r.enabled&&r.mode==='once'&&r.last!=='Not run yet';
+     c.append(row(toggle,btn('Remove schedule',()=>{schedules.remove(r.id);os.g.save();this.liveUpdate();})));this.list.append(c);
     }
    }
    if(this.selected&&!jobs.includes(this.selected)){this.selected=null;this.console.textContent='Result no longer retained.';}

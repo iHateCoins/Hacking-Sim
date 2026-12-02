@@ -15,7 +15,7 @@ function input(value,change,label,type='text'){
  const n=el('input','field');n.type=type;n.value=String(value??'');n.setAttribute('aria-label',label);n.autocomplete='off';n.spellcheck=false;
  n.oninput=()=>change(n.value);return n;
 }
-const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction'};
+const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>op==='length'?1:op==='with'?3:2;
 export function makeDeveloperStudio(os,glyph){
@@ -86,7 +86,7 @@ export function makeDeveloperStudio(os,glyph){
    const r=parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
    this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
-  running(){return !!this.job&&['running','paused'].includes(this.job.status);},
+  running(){return !!this.job&&['running','paused','waiting'].includes(this.job.status);},
   run(debug=false){
    if(!os.g||os.g.s.busted||this.running())return;
    const inputs=Object.fromEntries(this.program.inputs.map(x=>[x.name,this.launchValues.has(x)?this.launchValues.get(x):x.default]));
@@ -108,13 +108,13 @@ export function makeDeveloperStudio(os,glyph){
    if(!this.job||!this.runButton)return;
    const j=this.job,key=j.status+'|'+j.path+'|'+j.steps;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
-   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;this.stepButton.disabled=j.status!=='paused';
+   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
    this.lockEditor(running);
    for(const block of this.editor.querySelectorAll('[data-source]'))block.classList.toggle('studio-current',running&&block.dataset.source===j.source);
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;
@@ -186,6 +186,7 @@ export function makeDeveloperStudio(os,glyph){
     if(!this.collapsed.has(s)){
      if(s.kind==='set')block.append(row('studio-row',el('span','','Set'),input(s.name,v=>{s.name=v;this.changed();},'Variable name'),el('span','','to')),this.renderValue(s.value,v=>{s.value=v;},'Assigned value'));
      if(s.kind==='display')block.append(this.renderValue(s.value,v=>{s.value=v;},'Display value'));
+     if(s.kind==='wait')block.append(this.renderValue(s.minutes,v=>{s.minutes=v;},'Game minutes'),el('div','dim','Wait without CPU use; memory remains reserved. Maximum 1440 game minutes per wait.'));
      if(s.kind==='return')block.append(this.renderValue(s.value,v=>{s.value=v;},'Return value'));
      if(s.kind==='repeat')block.append(this.renderValue(s.count,v=>{s.count=v;},'Repeat count'),this.renderBody(s.body,depth+2,loop+1,inFunction,here+'.loop'));
      if(s.kind==='while')block.append(this.renderCondition(s.when,v=>{s.when=v;},depth+2),this.renderBody(s.body,depth+2,loop+1,inFunction,here+'.loop'));

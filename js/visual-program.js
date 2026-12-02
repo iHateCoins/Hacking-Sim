@@ -2,7 +2,7 @@
 // Simulated operation adapters use explicit structured results, not terminal text.
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 export const FORMAT='greyline.visual', VERSION=1;
-export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64});
+export const LIMITS=Object.freeze({bytes:128000,nodes:1200,depth:16,steps:1500,text:4096,output:100,variables:128,collection:128,valueBytes:32768,memory:262144,callDepth:12,functions:32,parameters:16,systemCalls:64,waitMinutes:1440});
 export const comparisons={eq:'equals',ne:'does not equal',gt:'is greater than',gte:'is at least',lt:'is less than',lte:'is at most',contains:'contains',starts:'starts with',ends:'ends with',has:'has key or item'};
 export const operations={add:'Add',sub:'Subtract',mul:'Multiply',div:'Divide',mod:'Remainder',concat:'Join text',append:'Append item to list',get:'Get item or field',length:'Count items / characters',with:'Set record field or list item'};
 export const newProgram=()=>({format:FORMAT,version:VERSION,body:[],functions:[],inputs:[]});
@@ -10,7 +10,7 @@ export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
 export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -46,6 +46,7 @@ export function validateProgram(p){
    const at=path+'.'+(i+1);count(d+1,at);
    if(exact(s,['kind','name','value'])&&s.kind==='set'&&nameOK(s.name)){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','value'])&&s.kind==='display'){expr(s.value,d+2,at);return;}
+   if(exact(s,['kind','minutes'])&&s.kind==='wait'){expr(s.minutes,d+2,at);return;}
    if(exact(s,['kind','branches','otherwise'])&&s.kind==='if'&&Array.isArray(s.branches)&&s.branches.length&&s.branches.length<=32){
     s.branches.forEach((b,i)=>{if(!exact(b,['when','body']))fail(at,'invalid branch');cond(b.when,d+2,at+'.condition '+(i+1));body(b.body,d+2,at+'.branch '+(i+1),loop,inFunction);});
     if(s.otherwise!==null)body(s.otherwise,d+2,at+'.else',loop,inFunction);return;
@@ -114,7 +115,7 @@ export const result=(value=null,error=null)=>({ok:error===null,value:error===nul
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
 export function runProgram(program,system=null,inputs={}){
  const execution=programExecution(program,system,inputs);
- let next=execution.next();while(!next.done)next=execution.next();return next.value;
+ let next=execution.next();while(!next.done)next=next.value.waitMinutes!==undefined?execution.throw(Error('Wait requires the scheduled GreyOS runtime.')):execution.next();return next.value;
 }
 export function* programExecution(program,system=null,inputs={}){
  const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
@@ -222,6 +223,10 @@ export function* programExecution(program,system=null,inputs={}){
      if(signal?.signal===BREAK)break;
      if(signal?.signal===RETURN)return signal;
     }
+   }else if(s.kind==='wait'){
+    const minutes=value(s.minutes,frame);
+    if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<=0||minutes>LIMITS.waitMinutes)throw Error('Wait must be greater than zero and at most 1440 game minutes');
+    yield {...checkpoint(false),waitMinutes:minutes};
    }else if(s.kind==='system'){
     if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');
     const args=s.args.map(x=>value(x,frame));

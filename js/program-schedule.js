@@ -1,0 +1,58 @@
+// Persistent launch definitions, not saved execution stacks. Only the fictional game clock drives them.
+import {readExecutable,startExecutable} from './program-package.js';
+import {validateLaunchInputs,LIMITS} from './visual-program.js';
+const MAX=12,MAX_MINUTES=43200;
+const error=error=>({ok:false,error});
+const duration=n=>Number.isSafeInteger(n)&&n>=1&&n<=MAX_MINUTES;
+const modes=['once','repeat','connection'];
+function validRow(r){
+ return r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.path==='string'&&r.path.length<=512&&modes.includes(r.mode)&&typeof r.enabled==='boolean'&&
+  (r.mode==='connection'?r.next===null:Number.isFinite(r.next))&&(r.mode==='repeat'?duration(r.interval):r.interval===0)&&
+  r.inputs&&typeof r.inputs==='object'&&!Array.isArray(r.inputs)&&Object.keys(r.inputs).length<=LIMITS.parameters&&Object.entries(r.inputs).every(([k,v])=>/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&(typeof v==='string'&&v.length<=LIMITS.text||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)))&&
+  typeof r.last==='string'&&r.last.length<=256&&Number.isSafeInteger(r.runs)&&r.runs>=0;
+}
+export class ProgramSchedules{
+ constructor(g){
+  this.g=g;
+  const saved=g.s.programSchedules,rows=Array.isArray(saved?.rows)?saved.rows.filter(validRow).slice(0,MAX):[];
+  const ids=new Set(),unique=rows.filter(r=>!ids.has(r.id)&&ids.add(r.id));
+  g.s.programSchedules={seq:Math.max(0,...unique.map(r=>r.id),Number.isSafeInteger(saved?.seq)&&saved.seq>=0&&saved.seq<Number.MAX_SAFE_INTEGER-100?saved.seq:0),rows:unique};
+  this.epoch=g.connectionEpoch||0;
+ }
+ get rows(){return this.g.s.programSchedules.rows;}
+ add(path,inputs,mode,delay=1,interval=0,expectedText=null){
+  const g=this.g;if(g.s.busted||g.saveDisabled)return error('Profile unavailable.');
+  if(this.rows.length>=MAX)return error('Maximum 12 scheduled tasks. Remove an old task first.');
+  if(!modes.includes(mode)||mode!=='connection'&&!duration(delay)||mode==='repeat'&&!duration(interval))return error('Use whole game minutes from 1 to 43200.');
+  const exe=readExecutable(g,path);if(!exe.ok)return exe;
+  if(expectedText!==null&&exe.text!==expectedText)return error('Executable changed. Open it again.');
+  const v=validateLaunchInputs(exe.program,inputs);if(!v.ok)return v;
+  if(exe.path.length>512)return error('Executable path is too long.');
+  const state=g.s.programSchedules;
+  const r={id:++state.seq,path:exe.path,inputs:{...v.values},mode,enabled:true,next:mode==='connection'?null:g.clock.min+delay,interval:mode==='repeat'?interval:0,last:'Not run yet',runs:0};
+  this.rows.push(r);return {ok:true,schedule:r};
+ }
+ remove(id){const i=this.rows.findIndex(r=>r.id===id);if(i<0)return false;this.rows.splice(i,1);return true;}
+ setEnabled(id,enabled){
+  const r=this.rows.find(r=>r.id===id);if(!r||this.g.s.busted||typeof enabled!=='boolean')return false;
+  if(enabled&&r.mode==='once'&&r.last!=='Not run yet')return false;
+  if(enabled&&!r.enabled&&r.mode==='repeat'&&r.next<=this.g.clock.min)r.next=this.g.clock.min+r.interval;
+  if(enabled&&!r.enabled&&r.mode==='once'&&r.next<=this.g.clock.min)r.next=this.g.clock.min+1;
+  r.enabled=enabled;return true;
+ }
+ tick(){
+  const g=this.g,epoch=g.connectionEpoch||0,changed=epoch!==this.epoch;this.epoch=epoch;
+  if(g.s.busted||g.saveDisabled||!this.rows.length)return;
+  const now=g.clock.min;
+  for(const r of this.rows){
+   if(!r.enabled||!(r.mode==='connection'?changed:now>=r.next))continue;
+   // Coalesce missed intervals and never launch a second copy of the same task.
+   if(r.mode==='once')r.enabled=false;
+   else if(r.mode==='repeat')r.next+= (Math.floor((now-r.next)/r.interval)+1)*r.interval;
+   if([...g.programs.jobs.values()].some(j=>j.scheduleId===r.id)){r.last='Skipped: previous instance still active';continue;}
+   const launched=startExecutable(g,r.path,r.inputs);
+   if(!launched.ok){r.last=('Skipped: '+launched.error).slice(0,256);continue;}
+   launched.job.scheduleId=r.id;r.runs++;r.last='Launched at game minute '+Math.floor(now);
+  }
+ }
+}

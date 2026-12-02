@@ -162,6 +162,15 @@ try{
  check(standalone.status==='running'&&g.programs.active===1,'packaged app runs outside Studio');
  for(let i=0;i<500&&g.programs.active;i++)g.programs.tick(.25);manager.liveUpdate();
  check(standalone.status==='finished'&&manager.console.textContent.includes('Browser logic test'),'standalone output visible');
+ managerBody.querySelector('[aria-label="Schedule mode"]').value='repeat';
+ managerBody.querySelector('[aria-label="Schedule interval"]').value='120';
+ managerBody.querySelector('[aria-label="Schedule delay"]').value='120';
+ button(managerBody,'Add schedule').click();
+ check(g.programSchedules.rows.length===1&&g.programSchedules.rows[0].interval===120&&managerBody.textContent.includes('Scheduled tasks'),'Program Manager creates recurring schedule');
+ button(managerBody,'Disable').click();check(!g.programSchedules.rows[0].enabled,'schedule disable control');
+ const scheduleId=g.programSchedules.rows[0].id;
+ const waitAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');waitAdd.value='wait';waitAdd.dispatchEvent(new Event('change'));
+ check(!!studioBody.querySelector('[aria-label="Game minutes"]'),'visual editor authors wait instruction');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
@@ -181,6 +190,7 @@ try{
  check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
  check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
  check(getNode(loaded.homeNet.machines[1].fs,executablePath)?.x===true&&loaded.programs.active===0,'package persists but running processes do not');
+ check(loaded.programSchedules.rows.some(r=>r.id===scheduleId&&!r.enabled),'schedule persists through IndexedDB save');
  // Simulate a v4 profile from before M17's additive fields.
  const legacy=JSON.parse(JSON.stringify(loaded.s));delete legacy.audit;delete legacy.traffic;
  for(const n of Object.values(legacy.world.nets))if(!n.player)for(const d of n.machines)delete d.environment;

@@ -63,4 +63,8 @@ check(!runProgram(inputProgram,null,{threshold:'75'}).ok&&!runProgram(inputProgr
 check(!validateProgram({...inputProgram,inputs:[...inputProgram.inputs,inputProgram.inputs[0]]}).ok,'duplicate input names rejected');
 check(!validateProgram({...inputProgram,inputs:[{name:'bad',type:'number',default:'x'}]}).ok,'invalid input defaults rejected');
 check(parseProgram(serializeProgram(inputProgram).text).program.inputs.length===2,'input definitions persist');
+const waiting=newProgram();waiting.body=[{kind:'wait',minutes:literal(5)},show('after')];
+check(validateProgram(waiting).ok,'wait validates');
+check(!runProgram(waiting).ok&&runProgram(waiting).error.includes('scheduled GreyOS runtime'),'synchronous harness does not skip wait');
+check(!runProgram({...waiting,body:[{kind:'wait',minutes:literal(-1)}]}).ok,'negative wait rejected');
 console.log(count+' visual program checks passed.');

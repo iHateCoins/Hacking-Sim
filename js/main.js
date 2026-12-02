@@ -481,7 +481,7 @@ $('start-save').addEventListener('click', async () => {
 });
 $('start-logout').addEventListener('click', async () => {
   if(mode!=='play')return;
-  if (g.programs.active) { $('start-error').textContent = 'Stop running or paused programs in Developer Studio before logging out.'; return; }
+  if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or Developer Studio before logging out.'; return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
   if (!await g.save()) { mode='play'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }

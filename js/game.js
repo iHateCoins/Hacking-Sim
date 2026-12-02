@@ -27,6 +27,7 @@ import { livingMethods, streetStart } from './living.js';
 import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
 import { ProgramRuntime } from './program-runtime.js';
+import { ProgramSchedules } from './program-schedule.js';
 import { initNpcEnvironments } from './npc-devices.js';
 import { auditMethods } from './audit.js';
 import { npcActivityMethods } from './npc-activity.js';
@@ -75,6 +76,7 @@ export class Game {
     this.initRig();
     this.initResources();
     this.programs=new ProgramRuntime(this);
+    this.programSchedules=new ProgramSchedules(this);
     this.initTraffic();
     initNpcEnvironments(this.world,this.s.seed);
     this.initAudit();
@@ -235,6 +237,7 @@ export class Game {
     }
     this.justiceTick();
     this.programs.tick(dt);
+    this.programSchedules.tick();
     this.checkJobs();
     this.undergroundInvite();
   }
