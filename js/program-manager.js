@@ -1,4 +1,5 @@
 import {el} from './wm.js';
+import {renderProgramInterface} from './program-interface.js';
 import {fmt} from './clock.js';
 import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
@@ -30,9 +31,13 @@ export function makeProgramManager(os,glyph){
   },
   openPath(path){this.path.value=path;this.openPackage();},
   openPackage(){
-   const r=readExecutable(os.g,this.path.value.trim());this.form.replaceChildren();this.loaded=null;
+   const r=readExecutable(os.g,this.path.value.trim());this.form.replaceChildren();this.loaded=null;this.customUI=null;this.customJob=null;
    if(!r.ok){this.foot.textContent=r.error;return;}
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
+   const launch=values=>{const start=startExecutable(os.g,r.path,values,r.text);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){this.customJob=start.job;if(this.customUI.action)this.customUI.action.disabled=true;}this.liveUpdate();os.refresh();}};
+   let values;
+   if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch});values=this.customUI.values;}
+   else{
    const fields=new Map();
    for(const x of r.program.inputs||[]){
     const label=el('label','desc',x.name+' ('+x.type+')');
@@ -40,12 +45,9 @@ export function makeProgramManager(os,glyph){
     if(x.type==='boolean'){n.setAttribute('aria-label','Launch '+x.name);for(const v of ['true','false']){const o=el('option','',v);o.value=v;n.append(o);}}
     n.value=String(x.default);fields.set(x.name,n);label.append(n);this.form.append(label);
    }
-   const values=()=>Object.fromEntries((r.program.inputs||[]).map(x=>{const raw=fields.get(x.name).value;return [x.name,x.type==='number'?(raw.trim()===''?null:Number(raw)):x.type==='boolean'?raw==='true':raw];}));
-   this.form.append(btn('Launch',()=>{
-    const start=startExecutable(os.g,r.path,values(),r.text);
-    this.foot.textContent=start.ok?'Started '+start.job.id:start.error;
-    if(start.ok){this.selected=start.job;this.liveUpdate();os.refresh();}
-   }));
+   values=()=>Object.fromEntries((r.program.inputs||[]).map(x=>{const raw=fields.get(x.name).value;return [x.name,x.type==='number'?(raw.trim()===''?null:Number(raw)):x.type==='boolean'?raw==='true':raw];}));
+   this.form.append(btn('Launch',()=>launch(values())));
+   }
    const schedule=el('details','card');schedule.append(el('summary','','Schedule application'));
    const mode=el('select','field');mode.setAttribute('aria-label','Schedule mode');
    for(const [v,t] of Object.entries(SCHEDULE_MODES)){const o=el('option','',t);o.value=v;mode.append(o);}
@@ -60,6 +62,7 @@ export function makeProgramManager(os,glyph){
   },
   liveUpdate(){
    if(!this.list||!os.g)return;
+   if(this.customUI&&this.customJob){const j=this.customJob,active=['running','paused','waiting'].includes(j.status);if(this.customUI.action)this.customUI.action.disabled=active;if(this.customUI.output){const output=j.result?.output||j.inspect?.()?.output||[];this.customUI.output.textContent=j.status+'\n'+(j.result?.error||'')+'\n'+output.join('\n').slice(-16000);}}
    const runtime=os.g.programs,jobs=runtime.list(),schedules=os.g.programSchedules,rows=schedules.rows,key=JSON.stringify([jobs.map(j=>[j.id,j.status,j.steps,j.ram,j.workKind]),rows]);
    if(key!==this.jobKey){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
