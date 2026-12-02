@@ -26,7 +26,7 @@ function store(g,path,patch){
 }
 export function appPreferences(g,executable){
  const p=current(g,executable.path)?.preferences;
- if(!p||p.revision!==executable.revision||JSON.stringify(p.values).length>BYTES)return {};
+ if(!p||p.revision!==executable.revision||!p.values||typeof p.values!=='object'||Array.isArray(p.values)||JSON.stringify(p.values).length>BYTES)return {};
  const valid=validateLaunchInputs(executable.program,p.values);
  return valid.ok?valid.values:{};
 }
