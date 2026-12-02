@@ -548,4 +548,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 .studio-try,.studio-raise{background:#352c36;border-color:#786070;}
 
-.program-table{overflow:auto;max-width:100%;}.program-table table{border-collapse:collapse;width:100%;}.program-table th,.program-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;}.program-table th{color:var(--cyan);}.app progress{width:100%;accent-color:var(--green);}
+.program-table{overflow:auto;max-width:100%;}.program-table table{border-collapse:collapse;width:100%;}.program-table th,.program-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;}.program-table th{color:var(--cyan);} .program-control progress{width:100%;accent-color:var(--green);}
+
+.program-layout-host{min-width:0;container-type:inline-size;}.program-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;}.program-layout-two{grid-template-columns:repeat(2,minmax(0,1fr));}.program-wide{grid-column:1/-1;}.program-control{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;}.program-control .field:not([type=checkbox]){width:100%;box-sizing:border-box;}.program-control .studio-console{max-height:200px;}.program-control label{display:grid;gap:4px;}.program-control input[type=checkbox]{justify-self:start;}
+@container (max-width:380px){.program-layout-two{grid-template-columns:minmax(0,1fr);}}
