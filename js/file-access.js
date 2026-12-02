@@ -56,7 +56,7 @@ export function createSessionNode(g,s,path,kind,content=''){
   const dest=writableParent(g,s,path);
   if(!dest)return deny();
   if(Object.hasOwn(dest.parent.c,dest.name))return {err:'Destination already exists.'};
-  dest.parent.c[dest.name]=stampTree(kind==='d'?dir(s.user,false):file(content,s.user,false),g.clock?.min);
+  dest.parent.c[dest.name]=stampTree(kind==='d'?dir(s.user,false):file(content,s.user,false,kind==='executable'),g.clock?.min);
   markModified(dest.parent,g.clock?.min);
   g.auditEvent?.(s,'mutation',path);return {ok:true};
 }

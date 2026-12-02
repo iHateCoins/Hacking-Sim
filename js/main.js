@@ -231,6 +231,8 @@ function status() {
   for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.id==='notepad')){
     if(w.app.session&&!sessionLive(g,w.app.session)||w.app.doc&&!sessionLive(g,w.app.doc.s))w.app.refresh();
   }
+  const programsWindow=wm.wins.programs;
+  if(programsWindow?.open&&!programsWindow.min)programsWindow.app.liveUpdate();
   const studioWindow=wm.wins.developer;
   if(studioWindow?.open)studioWindow.app.liveUpdate();
   for (const t of terminals) {

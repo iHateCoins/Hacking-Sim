@@ -1,6 +1,7 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
+import {packageProgram} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
@@ -30,7 +31,7 @@ export function makeDeveloperStudio(os,glyph){
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
     row('studio-row',this.projects,button('Open project',()=>this.load())),el('div','dim','Visual logic • local system instructions can modify virtual files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
@@ -69,6 +70,12 @@ export function makeDeveloperStudio(os,glyph){
    }
    this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+'.gvs';this.status.textContent='Saved to ~/Projects/'+name+'.gvs';
    g.save();
+  },
+  buildApp(){
+   if(this.running()||!os.g)return;
+   const r=packageProgram(os.g,this.program,this.project.trim());
+   this.status.textContent=r.ok?'Built '+r.path+' — open Program Manager or use run in Terminal.':r.error;
+   if(r.ok){os.g.save();os.refresh();}
   },
   load(){
    if(this.running()){this.status.textContent='Stop the running program first.';return;}

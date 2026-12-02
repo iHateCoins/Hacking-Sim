@@ -151,6 +151,17 @@ try{
  button(studioBody,'Stop').click();check(!studioBody.querySelector('[aria-label="Launch value"]').disabled,'editor unlocked after stop');
  button(studioBody,'Debug').click();check(studio.job.status==='paused','visual debug launch paused');button(studioBody,'Stop').click();
  const systemHelp=studioBody.querySelector('.studio-result-help');check(systemHelp.textContent.includes('ramTotal')&&systemHelp.textContent.includes('error'),'system instruction result fields shown');
+ button(studioBody,'Build app').click();
+ const executablePath=local.cwd+'/Applications/Browser Visual.gex';
+ check(getNode(local.m.fs,executablePath)?.x===true,'Studio builds executable file');
+ const manager=apps.find(a=>a.id==='programs'),managerBody=mount(manager);
+ manager.files.value=executablePath;manager.files.dispatchEvent(new Event('change'));
+ check(managerBody.textContent.includes('Browser Visual')&&!!managerBody.querySelector('[aria-label="Launch input1"]'),'Program Manager loads package and inputs');
+ managerBody.querySelector('[aria-label="Launch input1"]').value='Standalone';
+ button(managerBody,'Launch').click();const standalone=manager.selected;
+ check(standalone.status==='running'&&g.programs.active===1,'packaged app runs outside Studio');
+ for(let i=0;i<500&&g.programs.active;i++)g.programs.tick(.25);manager.liveUpdate();
+ check(standalone.status==='finished'&&manager.console.textContent.includes('Browser logic test'),'standalone output visible');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
@@ -169,6 +180,7 @@ try{
  check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
  check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
  check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
+ check(getNode(loaded.homeNet.machines[1].fs,executablePath)?.x===true&&loaded.programs.active===0,'package persists but running processes do not');
  // Simulate a v4 profile from before M17's additive fields.
  const legacy=JSON.parse(JSON.stringify(loaded.s));delete legacy.audit;delete legacy.traffic;
  for(const n of Object.values(legacy.world.nets))if(!n.player)for(const d of n.machines)delete d.environment;

@@ -4,6 +4,7 @@
 import { el } from './wm.js';
 import { makeSoftwareApp } from './software-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
+import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
 import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
 import * as D from './data.js';
@@ -930,7 +931,7 @@ export function makeApps(os) {
       this.list.append(c,live,hist,ledger);
     }
   };
-  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeSoftwareApp(os,GLYPHS.resources)];
+  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

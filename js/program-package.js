@@ -1,0 +1,53 @@
+// Portable GreyOS executable container. Data only, never host executable code.
+import {serializeProgram,validateLaunchInputs,LIMITS} from './visual-program.js';
+import {localFileSession,readSessionNode,createSessionNode,sessionLive} from './file-access.js';
+import {normalize} from './fs.js';
+const FORMAT='greyline.executable',VERSION=1;
+const validName=name=>typeof name==='string'&&/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name);
+const error=error=>({ok:false,error});
+export function parseExecutable(text){
+ if(typeof text!=='string'||text.length>LIMITS.bytes+512)return error('Invalid or oversized executable.');
+ try{
+  const p=JSON.parse(text);
+  if(!p||typeof p!=='object'||Object.keys(p).length!==4||!['format','version','name','program'].every(k=>Object.hasOwn(p,k))||p.format!==FORMAT||p.version!==VERSION||!validName(p.name))return error('Unsupported GreyOS executable.');
+  const v=serializeProgram(p.program);return v.ok?{ok:true,name:p.name,program:p.program}:v;
+ }catch{return error('Invalid GreyOS executable.');}
+}
+export function packageProgram(g,program,name){
+ if(!validName(name))return error('Use 1–48 letters, numbers, spaces, underscores or hyphens.');
+ const v=serializeProgram(program);if(!v.ok)return v;
+ const s=localFileSession(g);if(!sessionLive(g,s)||g.saveDisabled||!g.devicePowered(s.net,s.m))return error('Local computer unavailable.');
+ const folder=s.cwd+'/Applications',path=folder+'/'+name+'.gex';
+ const content=JSON.stringify({format:FORMAT,version:VERSION,name,program:JSON.parse(v.text)});
+ if(!parseExecutable(content).ok)return error('Executable could not be validated.');
+ if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return error(r.err);}
+ const r=createSessionNode(g,s,path,'executable',content);
+ return r.ok?{ok:true,path}:error(r.err);
+}
+export function readExecutable(g,path){
+ if(typeof path!=='string'||!path||path.length>512||/[\x00-\x1f]/.test(path))return error('Invalid virtual executable path.');
+ const s=localFileSession(g),abs=normalize(path,s.cwd,s.cwd),n=readSessionNode(g,s,abs);
+ if(!n||n.t!=='f'||!n.x||!abs.endsWith('.gex'))return error('Executable unavailable or permission denied.');
+ const r=parseExecutable(n.c);return r.ok?{...r,path:abs,text:n.c}:r;
+}
+export function listExecutables(g){
+ const s=localFileSession(g),folder=s.cwd+'/Applications',n=readSessionNode(g,s,folder);
+ if(n?.t!=='d')return [];
+ return Object.keys(n.c).filter(name=>name.endsWith('.gex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
+}
+export function startExecutable(g,path,inputs={},expectedText=null){
+ const r=readExecutable(g,path);if(!r.ok)return r;
+ if(expectedText!==null&&r.text!==expectedText)return error('Executable changed. Open it again before launching.');
+ return g.programs.start(r.program,r.name,{inputs});
+}
+export function parseExecutableArgs(program,args){
+ const defs=new Map((program.inputs||[]).map(x=>[x.name,x])),values=Object.create(null);
+ for(const arg of args){
+  const i=arg.indexOf('='),name=arg.slice(0,i),raw=arg.slice(i+1),def=defs.get(name);
+  if(i<=0||!def||Object.hasOwn(values,name))return error('Use each declared input once as name=value.');
+  if(def.type==='number'){if(!raw.trim())return error('Input '+name+' requires a number.');values[name]=Number(raw);}
+  else if(def.type==='boolean'){if(!['true','false'].includes(raw))return error('Input '+name+' requires true or false.');values[name]=raw==='true';}
+  else values[name]=raw;
+ }
+ return validateLaunchInputs(program,values);
+}

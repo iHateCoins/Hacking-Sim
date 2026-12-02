@@ -18,7 +18,7 @@ export const NPC_PACKAGES={
 const builtin=[
  ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
  ['browser','Browser','Fictional websites'],['mail','Mail','Operator inbox'],['resources','Resource Monitor','Resource allocation'],
- ['developer','Developer Studio','Visual programming (logic preview)'],
+ ['developer','Developer Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
  ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
  ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
  ['compute','Compute Manager','Simulated workloads'],['jobs','Contracts','Assignments'],['news','News','City news'],

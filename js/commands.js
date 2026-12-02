@@ -9,6 +9,7 @@ import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, e
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
+import {readExecutable,startExecutable,parseExecutableArgs} from './program-package.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -191,6 +192,30 @@ export const COMMANDS = {
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
+  run: {
+    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged local GreyOS visual program. Use programs to view its status and output.',
+    run(ctx,[path,...args]){
+      if(!ctx.sh.sess.local||!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess))return ctx.out('Local shell required.','err');
+      if(!path)return ctx.out('usage: run <file.gex> [name=value ...]','err');
+      const abs=ctx.res(path),r=readExecutable(ctx.g,abs);if(!r.ok)return ctx.out(r.error,'err');
+      const parsed=parseExecutableArgs(r.program,args);if(!parsed.ok)return ctx.out(parsed.error,'err');
+      const started=startExecutable(ctx.g,abs,parsed.values,r.text);
+      ctx.out(started.ok?'Started '+started.job.id+' — use programs to view output.':started.error,started.ok?'ok':'err');
+    }
+  },
+  programs: {
+    group:'system',usage:'programs [open|output|pause|resume|stop] [id]',help:'List local visual programs, view output or control execution.',
+    run(ctx,[action,id]){
+      if(!ctx.sh.sess.local||!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess))return ctx.out('Local shell required.','err');
+      const runtime=ctx.g.programs;
+      if(action==='open'){ctx.openApp?.('programs');return;}
+      if(!action){if(!runtime.list().length)return ctx.out('No program runs.','dim');for(const j of runtime.list())ctx.out(j.id+' · '+j.label+' · '+j.status+' · '+j.steps+' steps');return;}
+      const j=runtime.find(id);if(!j)return ctx.out('Program not found.','err');
+      if(action==='output'){ctx.out(j.label+' · '+j.status,'hi');if(j.result?.error)ctx.out(j.result.error,'err');for(const line of j.result?.output||j.inspect?.()?.output||[])ctx.out(line);return;}
+      if(!['pause','resume','stop'].includes(action))return ctx.out('usage: programs [open|output|pause|resume|stop] [id]','err');
+      const ok=runtime[action](j);ctx.out(ok?j.status:'Program cannot '+action+' in its current state.',ok?'ok':'err');
+    }
+  },
   software: {
     group:'system',usage:'software [open]',help:'Lists installed packages on the current fictional machine. Open Software Center locally.',
     run(ctx,[arg]){

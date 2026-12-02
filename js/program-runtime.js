@@ -4,7 +4,7 @@ import {programExecution,serializeProgram,validateLaunchInputs,LIMITS} from './v
 import {makeProgramSystem} from './program-system.js';
 const CHECKPOINTS_PER_SECOND=24, MAX_SLICE=48, MAX_RUNNING=4;
 export class ProgramRuntime{
- constructor(game){this.game=game;this.jobs=new Map();this.seq=0;}
+ constructor(game){this.game=game;this.jobs=new Map();this.recent=[];this.seq=0;}
  start(program,name='Untitled',options={}){
   const g=this.game,v=serializeProgram(program);
   if(!v.ok)return {ok:false,error:v.error};
@@ -27,7 +27,9 @@ export class ProgramRuntime{
    else if(job.source&&job.breakpoints.has(job.source))this.pause(job,'Breakpoint');
   }
  }
- release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;this.game.resourceEndTask(job.id);this.jobs.delete(job.id);}
+ release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
+ list(){return [...this.jobs.values(),...this.recent];}
+ find(id){return this.list().find(j=>j.id===id||j.id==='visual-program:'+id)||null;}
  fail(job,e){job.status='error';job.result={ok:false,error:String(e?.message||e),output:[],variables:{},trace:[],steps:job.steps};this.release(job);}
  pause(job,reason='Paused by player'){
   if(this.jobs.get(job?.id)!==job||job.status!=='running')return false;
