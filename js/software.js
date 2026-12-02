@@ -36,8 +36,14 @@ export function installedNpcPackages(net,m){
  if(net.sec>=3)names.add('Security Monitor');
  return [...names].map(name=>({name,kind:'application',purpose:'Installed package',...NPC_PACKAGES[name]}));
 }
+export function clearResidentSoftware(m){
+ if(!m.environment)return;
+ delete m.environment.npcTaskBoard;
+ m.environment.packages=(m.environment.packages||[]).filter(name=>name!=='Task Board');
+}
 export function reconcileNpcPackages(m,person){
  if(!m.environment||m.isRouter||m.role==='server')return;
+ if(m.environment.npcTaskBoard?.owner!==person?.id)clearResidentSoftware(m);
  const names=['GreyOS Desktop','Files','Notepad','Browser','Mail'];
  if(m.role==='staff')names.push('Office Suite','Work Planner');
  if(m.role==='home')names.push('Personal Planner','Personal Budget');
