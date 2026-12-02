@@ -13,6 +13,8 @@ export const NPC_PACKAGES={
  'Ledger Desk':{cost:[.45,.10,0],purpose:'Accounting documents',interactive:true,work:true},
  'Developer Studio':{cost:[1.1,.28,0],purpose:'Project documents',interactive:true,work:true},
  'Media Studio':{cost:[1.4,.30,.35],purpose:'Creative projects',interactive:true},
+ 'Work Planner':{cost:[.30,.08,0],purpose:'Daily work reports',interactive:true,work:true},
+ 'Personal Planner':{cost:[.30,.08,0],purpose:'Daily personal reports',interactive:true},
  'Security Monitor':{cost:[.35,.05,0],purpose:'Simulated security monitoring',kind:'system'}
 };
 const builtin=[
@@ -34,7 +36,8 @@ export function installedNpcPackages(net,m){
 export function reconcileNpcPackages(m,person){
  if(!m.environment||m.isRouter||m.role==='server')return;
  const names=['GreyOS Desktop','Files','Notepad','Browser','Mail'];
- if(m.role==='staff')names.push('Office Suite');
+ if(m.role==='staff')names.push('Office Suite','Work Planner');
+ if(m.role==='home')names.push('Personal Planner');
  if(m.role==='staff'&&/account|teller|loan|clerk|office/i.test(person?.role||''))names.push('Ledger Desk');
  if(/admin|engineer|developer|design|technician|it manager/i.test(person?.role||''))names.push('Developer Studio');
  if(m.role==='home'&&m.environment.hardware?.gpu==='Dedicated')names.push('Media Studio');
