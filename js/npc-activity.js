@@ -5,6 +5,7 @@ import { RNG, hashStr } from './rng.js';
 import { DAY } from './clock.js';
 import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
 import { npcPlannerActivity } from './npc-planner.js';
+import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
@@ -39,9 +40,12 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const hardware=m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100};
   const total=()=>rows.reduce((n,x)=>n+x.ram,0);
   if(app&&total()>hardware.ram){rows.pop();app=null;}
+  let scheduled=null;
+  const scheduledName=financeSlot(seed,net,m,p,minute);
+  if(scheduledName){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
   const cpu=clamp(rows.reduce((n,x)=>n+x.cpu,0)*4/hardware.cores/Math.max(.2,hardware.condition/100),0,1);
   const gpu=hardware.gpu==='Dedicated'?clamp(rows.reduce((n,x)=>n+x.gpu,0),0,1):0;
-  return {active,app,rows,ram:total(),cpu:Math.round(cpu*100),gpu:Math.round(gpu*100),hardware};
+  return {active,app,scheduled,rows,ram:total(),cpu:Math.round(cpu*100),gpu:Math.round(gpu*100),hardware};
 }
 export const npcActivityMethods={
   npcSnapshot(net,m,minute=this.clock.min){
@@ -57,7 +61,7 @@ export const npcActivityMethods={
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
-    const {active,app}=this.npcSnapshot(net,m,minute),snapshot={active,app};
+    const {active,app,scheduled}=this.npcSnapshot(net,m,minute),snapshot={active,app,scheduled};
     this.npcRoutineCache.set(m,{inputs,snapshot});return snapshot;
   },
   npcEventId(minute,scope){
@@ -182,6 +186,7 @@ export const npcActivityMethods={
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
           }
+          if(minute%60===0&&snap.scheduled)runNpcFinance(this,net,m,snap.scheduled,minute);
           m.environment.activity={owner,active:snap.active,app:snap.app};
         }
       }
