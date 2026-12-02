@@ -50,6 +50,13 @@ export class WindowManager {
     this.iconsEl.appendChild(ic);
   }
 
+  removeLauncher(id) {
+    if (!this.apps[id]?.onLaunch || this.wins[id]) return false;
+    for (const icon of this.iconsEl.querySelectorAll('.icon')) if (icon.dataset.app===id) icon.remove();
+    delete this.apps[id];
+    return true;
+  }
+
   selectIcon(ic) {
     this.iconsEl.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel'));
     if (ic) ic.classList.add('sel');
@@ -247,8 +254,8 @@ export class WindowManager {
 
   persist() {
     const out = {};
-    for (const [id, w] of Object.entries(this.wins)) out[id] = { ...w.rect, max: w.max, open: w.open };
-    out._open = Object.values(this.wins).filter(w => w.open).map(w => w.app.id);
+    for (const [id, w] of Object.entries(this.wins)) if(w.app.resourceKind!=='playerApp')out[id] = { ...w.rect, max: w.max, open: w.open };
+    out._open = Object.values(this.wins).filter(w => w.open&&w.app.resourceKind!=='playerApp').map(w => w.app.id);
     try { localStorage.setItem(UI_KEY, JSON.stringify(out)); } catch {}
   }
 
