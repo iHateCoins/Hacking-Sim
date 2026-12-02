@@ -4,6 +4,7 @@ import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
+import {openApplicationWindow} from './program-window.js';
 import { makeApps, makeExplorer, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
@@ -57,7 +58,7 @@ const os = {
     return lines;
   },
   openFile(path,s) { const win=wm.open('notepad');win.app.load(path,s); },
-  openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.gex'))return;const win=wm.open('programs');win.app.openPath(path);},
+  openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.gex'))return;const result=openApplicationWindow(os,path,GLYPHS.resources);if(result.ok)return;const win=wm.open('programs');win.app.openPath(path);},
   openExplorer(s){
     if(explorerError(g,s))return;
     if(s.local){wm.open('files');return;}
@@ -232,6 +233,7 @@ function status() {
   for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.id==='notepad')){
     if(w.app.session&&!sessionLive(g,w.app.session)||w.app.doc&&!sessionLive(g,w.app.doc.s))w.app.refresh();
   }
+  for(const w of Object.values(wm.wins))if(w.open&&w.app.resourceKind==='playerApp')w.app.refresh();
   const programsWindow=wm.wins.programs;
   if(programsWindow?.open&&!programsWindow.min)programsWindow.app.liveUpdate();
   const studioWindow=wm.wins.developer;
