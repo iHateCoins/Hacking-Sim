@@ -4,6 +4,8 @@ import { readSessionNode,writeSessionFile,createSessionNode,deleteSessionNode,co
 import { trafficMethods } from '../js/traffic.js';
 import { softwareMethods } from '../js/software.js';
 import { npcActivityMethods } from '../js/npc-activity.js';
+import { npcPlannerActivity } from '../js/npc-planner.js';
+import { parseExecutable } from '../js/program-package.js';
 import { resourceMethods } from '../js/resources.js';
 
 let count=0;
@@ -90,4 +92,15 @@ const networkLog=getNode(net.machines[0].fs,'/var/network.log');
 check(networkLog.c.includes('GL-TEST')&&networkLog.c.includes('10 B payload'),'gateway network record');
 const saved=JSON.parse(JSON.stringify(g.s.traffic));g.s.traffic=saved;g.initTraffic();g.trafficSample();
 check(g.s.traffic.samples.length===1&&g.trafficView().sent===5,'serialized traffic preserved');
-console.log(count+' M17 integration checks passed.');
+machine.environment.packages.push('Work Planner');
+const plannerSnap={active:true,app:'Work Planner'},plannerPath='/home/alice/Desktop/Work Planner.gex',reportPath='/home/alice/Desktop/Work Planner report.txt';
+check(!npcPlannerActivity(g,net,machine,{...plannerSnap,active:false},600),'inactive NPC planner never executes');
+check(npcPlannerActivity(g,net,machine,plannerSnap,600),'NPC planner executes trusted visual program');
+const plannerFile=getNode(machine.fs,plannerPath),reportFile=getNode(machine.fs,reportPath);
+check(plannerFile.x&&!plannerFile.p&&plannerFile.o==='alice'&&parseExecutable(plannerFile.c).ok,'NPC executable is private and valid player-readable package format');
+check(reportFile.c.includes('Example')&&reportFile.c.includes('account paperwork')&&reportFile.modified===600,'NPC report reflects actual role and employer');
+check(machine.environment.plannerRun.steps>0&&!npcPlannerActivity(g,net,machine,plannerSnap,660),'one completed planner run per resident device per day');
+check(logs.some(x=>x.t.includes('prepared Work Planner report.txt')&&!x.t.includes('account paperwork')),'NPC planner activity log avoids duplicating report contents');
+const originalPlanner=plannerFile.c;plannerFile.c='changed';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'modified NPC executable never runs');plannerFile.c=originalPlanner;
+reportFile.c='manual edit';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040)&&reportFile.c==='manual edit','NPC report preserves manual edits');
+console.log(count+' M17/M18 integration checks passed.');
