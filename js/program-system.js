@@ -1,16 +1,16 @@
 // Narrow, local-only GreyOS program adapter. No host, real network or remote session access.
 import {normalize,parentOf} from './fs.js';
-import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode} from './file-access.js';
+import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 const ok=value=>({ok:true,value,error:null});
 const err=error=>({ok:false,value:null,error});
 const position=n=>Number.isSafeInteger(n)&&n>=1;
 const safePath=p=>typeof p==='string'&&p.length>0&&p.length<=512&&!/[\x00-\x1f]/.test(p);
-export function makeProgramSystem(g){
+export function makeProgramSystem(g,{timed=false}={}){
  const s=localFileSession(g); // one fresh independent working folder per run
  const resolve=p=>normalize(p,s.cwd,'/home/'+s.user);
  return Object.freeze({execute(id,args){
-  if(!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
+  if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
   if(!Object.hasOwn(SYSTEM_INSTRUCTIONS,id)||!Array.isArray(args)||args.length!==SYSTEM_INSTRUCTIONS[id].args.length)return err('Unknown system instruction or incorrect arguments.');
   if(id==='cwd')return ok(s.cwd);
   if(id==='resources'){
@@ -31,7 +31,16 @@ export function makeProgramSystem(g){
    if(!safePath(value))return err('Expected a virtual destination path.');
    const target=resolve(value),dest=readSessionNode(g,s,target)?.t==='d'?(target==='/'?'':target)+'/'+parentOf(path)[1]:target;
    if(dest.length>512)return err('Resolved destination path is too long.');
-   const r=copySessionNode(g,s,path,target,id==='move',n,false);return r.ok?ok(dest):err(r.err);
+   const [parent,name]=parentOf(dest),folder=readSessionNode(g,s,parent);
+   if(folder?.t!=='d'||!canModifyNode(g,s,parent)||Object.hasOwn(folder.c,name)||!name||['__proto__','constructor','prototype'].includes(name)||path===dest)return err('Destination unavailable or already exists.');
+   if(id==='move'&&!canModifyNode(g,s,path))return err('Source is not writable.');
+   const content=n.c,modified=n.modified,exec=!!n.x;
+   const complete=()=>{
+    if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m)||readSessionNode(g,s,path)!==n||n.c!==content||n.modified!==modified||!!n.x!==exec||readSessionNode(g,s,parent)!==folder||Object.hasOwn(folder.c,name))return err('Source or destination changed during operation.');
+    const r=copySessionNode(g,s,path,dest,id==='move',n,false);return r.ok?ok(dest):err(r.err);
+   };
+   // CPU work units, not a host timer. The scheduled runtime commits only after the work finishes.
+   return timed?{pending:true,workSeconds:Math.min(4,.25+content.length/40000),complete}:complete();
   }
   if(id==='append'){
    if(n?.t!=='f'||n.x||typeof n.c!=='string'||typeof value!=='string'||value.length>4096||n.c.length+value.length>128000)return err('Editable text file and bounded text required.');

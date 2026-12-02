@@ -45,6 +45,12 @@ export function writeSessionFile(g,s,path,expected,content){
   if(!n||n!==expected||!canEditSessionFile(g,s,path))return false;
   if(n.c!==content){updateContent(n,content,g.clock?.min);g.auditEvent?.(s,'mutation',path);}return true;
 }
+// Explicit package rebuild only: ordinary text editors still cannot alter executable content.
+export function replaceSessionExecutable(g,s,path,expected,text,content){
+ const n=readSessionNode(g,s,path);
+ if(!s.local||!n||n!==expected||n.t!=='f'||!n.x||n.c!==text||!canModifyNode(g,s,path))return false;
+ if(n.c!==content){updateContent(n,content,g.clock?.min);g.auditEvent?.(s,'mutation',path);}return true;
+}
 const deny=()=>({err:'Permission denied or session unavailable.'});
 const validName=name=>!!name&&!['.','..','__proto__','constructor','prototype'].includes(name)&&!name.includes('/');
 function writableParent(g,s,path){

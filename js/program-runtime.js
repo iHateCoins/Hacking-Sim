@@ -14,7 +14,7 @@ export class ProgramRuntime{
   if(this.jobs.size>=MAX_RUNNING)return {ok:false,error:'Too many active programs.'};
   const id='visual-program:'+ ++this.seq,label='Program: '+String(name).slice(0,48);
   if(!g.resourceStartTask(id,label,'cpu'))return {ok:false,error:'Insufficient available memory to run program.'};
-  const job={id,label,status:'running',credit:0,execution:programExecution(JSON.parse(v.text),makeProgramSystem(g),launch.values),path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null};
+  const job={id,label,status:'running',credit:0,execution:programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true}),launch.values),path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null};
   this.jobs.set(id,job);
   try{this.accept(job,job.execution.next());if(options.debug&&job.status==='running')this.pause(job,'Debug start');}catch(e){this.fail(job,e);}
   return {ok:true,job};
@@ -24,11 +24,12 @@ export class ProgramRuntime{
   else{
    job.path=next.value.path;job.source=next.value.source;job.steps=next.value.steps;job.inspect=next.value.inspect;
    if(next.value.waitMinutes!==undefined){job.wakeAt=this.game.clock.min+next.value.waitMinutes;job.status='waiting';job.credit=0;const t=this.game.resourceTasks.get(job.id);if(t)t.kind='idle';return;}
+   if(next.value.workSeconds!==undefined){job.workRemaining=next.value.workSeconds;job.credit=0;return;}
    if(job.stepOnce)this.pause(job,'Single step');
    else if(job.source&&job.breakpoints.has(job.source))this.pause(job,'Breakpoint');
   }
  }
- release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
+ release(job){job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;job.workRemaining=null;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
  list(){return [...this.jobs.values(),...this.recent];}
  find(id){return this.list().find(j=>j.id===id||j.id==='visual-program:'+id)||null;}
  fail(job,e){job.status='error';job.result={ok:false,error:String(e?.message||e),output:[],variables:{},trace:[],steps:job.steps};this.release(job);}
@@ -71,10 +72,16 @@ export class ProgramRuntime{
   // Snapshot once: all running programs get the same fair CPU share this tick.
   const rate=Math.max(0,g.resourceTaskRate(running[0].id,'cpu'));
   for(const job of running){
-   job.credit=Math.min(MAX_SLICE,job.credit+Math.min(dt,1)*CHECKPOINTS_PER_SECOND*rate);
-   let n=Math.min(MAX_SLICE,Math.floor(job.credit));job.credit-=n;
-   try{while(n--&&this.jobs.has(job.id)&&job.status==='running')this.accept(job,job.execution.next());}
-   catch(e){this.fail(job,e);}
+   try{
+    if(job.workRemaining!==null){
+     job.workRemaining=Math.max(0,job.workRemaining-Math.min(dt,1)*rate);
+     if(job.workRemaining===0){job.workRemaining=null;this.accept(job,job.execution.next());}
+     continue;
+    }
+    job.credit=Math.min(MAX_SLICE,job.credit+Math.min(dt,1)*CHECKPOINTS_PER_SECOND*rate);
+    let n=Math.min(MAX_SLICE,Math.floor(job.credit));job.credit-=n;
+    while(n--&&this.jobs.has(job.id)&&job.status==='running'&&job.workRemaining===null)this.accept(job,job.execution.next());
+   }catch(e){this.fail(job,e);}
   }
  }
 }

@@ -128,7 +128,7 @@ export const result=(value=null,error=null)=>({ok:error===null,value:error===nul
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
 export function runProgram(program,system=null,inputs={}){
  const execution=programExecution(program,system,inputs);
- let next=execution.next();while(!next.done)next=next.value.waitMinutes!==undefined?execution.throw(Error('Wait requires the scheduled GreyOS runtime.')):execution.next();return next.value;
+ let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled GreyOS runtime.')):execution.next();return next.value;
 }
 export function* programExecution(program,system=null,inputs={}){
  const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
@@ -250,7 +250,11 @@ export function* programExecution(program,system=null,inputs={}){
    }else if(s.kind==='system'){
     if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');
     const args=s.args.map(x=>value(x,frame));
-    const response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
+    let response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
+    if(response?.pending===true){
+     if(!Number.isFinite(response.workSeconds)||response.workSeconds<=0||response.workSeconds>60||typeof response.complete!=='function')throw Error('Invalid timed operation');
+     yield {...checkpoint(false),workSeconds:response.workSeconds};response=response.complete();
+    }
     if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
     assign(frame,s.into,response);
    }else if(s.kind==='call')yield* call(s,frame);

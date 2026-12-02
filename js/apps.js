@@ -132,7 +132,7 @@ export function makeExplorer(os,id='files',session=null){
         it.addEventListener('click',()=>{
           const current=readSessionNode(os.g,s,p);
           if(!current||current!==c){this.foot.textContent='File unavailable or permission denied.';return;}
-          if(current.t==='d')this.navigate(p);else os.openFile(p,s);
+          if(current.t==='d')this.navigate(p);else if(s.local&&current.x&&p.endsWith('.gex'))os.openExecutable(p,s);else os.openFile(p,s);
         });
         const line=row('card-head',it);
         const showProperties=()=>{

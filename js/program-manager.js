@@ -27,10 +27,11 @@ export function makeProgramManager(os,glyph){
    }
    this.liveUpdate();
   },
+  openPath(path){this.path.value=path;this.openPackage();},
   openPackage(){
    const r=readExecutable(os.g,this.path.value.trim());this.form.replaceChildren();this.loaded=null;
    if(!r.ok){this.foot.textContent=r.error;return;}
-   this.loaded=r;this.form.append(el('div','card-title',r.name));
+   this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
    const fields=new Map();
    for(const x of r.program.inputs||[]){
     const label=el('label','desc',x.name+' ('+x.type+')');
@@ -63,7 +64,7 @@ export function makeProgramManager(os,glyph){
     this.jobKey=key;this.list.replaceChildren(el('div','section','Active programs and recent results'));
     if(!jobs.length)this.list.append(el('div','dim','No program runs yet.'));
     for(const j of jobs){
-     const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps'));
+     const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps'+(j.packageRevision?' · revision '+j.packageRevision:'')));
      const controls=row(btn('View output',()=>{this.selected=j;this.outputKey=null;this.liveUpdate();}));
      if(['running','paused','waiting'].includes(j.status)){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));

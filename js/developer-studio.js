@@ -1,7 +1,7 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
-import {packageProgram} from './program-package.js';
+import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
@@ -31,7 +31,7 @@ export function makeDeveloperStudio(os,glyph){
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
     row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),el('div','dim','Visual logic • local system instructions can modify virtual files'));
    body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
   },
@@ -71,10 +71,17 @@ export function makeDeveloperStudio(os,glyph){
    this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+'.gvs';this.status.textContent='Saved to ~/Projects/'+name+'.gvs';
    g.save();
   },
-  buildApp(){
+  buildApp(rebuild=false){
    if(this.running()||!os.g)return;
-   const r=packageProgram(os.g,this.program,this.project.trim());
-   this.status.textContent=r.ok?'Built '+r.path+' — open Program Manager or use run in Terminal.':r.error;
+   const name=this.project.trim();let expected=null;
+   if(rebuild){
+    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Invalid project name.';return;}
+    expected=readExecutable(os.g,'~/Applications/'+name+'.gex');
+    if(!expected.ok){this.status.textContent=expected.error;return;}
+    if(!window.confirm('Replace '+name+'.gex revision '+expected.revision+' with a new build? Future scheduled launches use the new version. Running copies are unchanged.'))return;
+   }
+   const r=packageProgram(os.g,this.program,name,expected);
+   this.status.textContent=r.ok?'Built '+r.path+' (revision '+r.revision+') — open Program Manager or use run in Terminal.':r.error;
    if(r.ok){os.g.save();os.refresh();}
   },
   load(){
@@ -115,7 +122,7 @@ export function makeDeveloperStudio(os,glyph){
   },
   liveUpdate(){
    if(!this.job||!this.runButton)return;
-   const j=this.job,key=j.status+'|'+j.path+'|'+j.steps;
+   const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
    const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
    this.lockEditor(running);
@@ -123,7 +130,7 @@ export function makeDeveloperStudio(os,glyph){
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' CPU seconds remaining':'Running')+' • '+j.steps+' evaluation steps\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;

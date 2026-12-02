@@ -31,8 +31,8 @@ try{
  check(g.s.jobs.open.length>0&&g.s.jobs.open.every(j=>g.jobDoable(j)),'starter contracts feasible');
  const local=localFileSession(g),path=local.cwd+'/M17 smoke.txt';
  put(local.m.fs,path,file('original',g.p.user,false),g.clock.min);
- let opened=null;
- const os={get g(){return g;},wm:{setTitle(){}},shell(){return null;},refresh(){},openFile(p,s){opened={p,s};},openApp(){},openTerminal(){}};
+ let opened=null,openedExecutable=null;
+ const os={get g(){return g;},wm:{setTitle(){}},shell(){return null;},refresh(){},openFile(p,s){opened={p,s};},openExecutable(p,s){openedExecutable={p,s};},openApp(){},openTerminal(){}};
  const apps=makeApps(os);
  const explorer=apps.find(a=>a.id==='files'),body=mount(explorer);
  check(body.textContent.includes('M17 smoke.txt'),'local Explorer lists actual file');
@@ -178,6 +178,13 @@ try{
  const tryAdd=[...studioBody.querySelector('.studio-editor').children[1].children].find(e=>e.getAttribute('aria-label')==='Add instruction');tryAdd.value='try';tryAdd.dispatchEvent(new Event('change'));
  const tryBlock=studioBody.querySelector('.studio-try');
  check(tryBlock.textContent.includes('ON ERROR')&&!!tryBlock.querySelector('[aria-label="Error variable"]'),'visual try/recovery editor');
+ const originalConfirm=window.confirm;try{window.confirm=()=>true;button(studioBody,'Rebuild app').click();}finally{window.confirm=originalConfirm;}
+ check(JSON.parse(getNode(local.m.fs,executablePath).c).revision===2&&studio.status.textContent.includes('revision 2'),'Studio explicit rebuild');
+ explorer.navigate(local.cwd+'/Applications');
+ const packageItem=[...body.querySelectorAll('button.item')].find(e=>e.textContent.includes('Browser Visual.gex'));packageItem.click();
+ check(openedExecutable?.p===executablePath&&openedExecutable.s.local,'Explorer routes local executable to launcher');
+ manager.openPath(executablePath);
+ check(manager.form.textContent.includes('revision 2'),'launcher opens rebuilt package from path');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
