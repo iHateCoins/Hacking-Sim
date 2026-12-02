@@ -139,4 +139,9 @@ uiProject.functions=[{name:'echo',params:['query'],body:[{kind:'return',value:va
 uiProject.interface.components.push({kind:'button',text:'Echo',handler:'echo'});
 check(validateProgram(uiProject).ok,'bound handlers accepted');
 uiProject.functions[0].params=['missing'];check(!validateProgram(uiProject).ok,'handler parameters must match inputs');
+uiProject.functions[0].params=['query'];
+uiProject.interface.components.push({kind:'value',text:'Result',bind:'actionResult'},{kind:'table',text:'Rows',bind:'records'},{kind:'progress',text:'Progress',bind:'percent'});
+check(validateProgram(uiProject).ok,'dynamic result components accepted');
+uiProject.interface.components.at(-1).bind='__proto__';check(!validateProgram(uiProject).ok,'invalid result variable rejected');uiProject.interface.components.at(-1).bind='percent';
+uiProject.inputs.push({name:'actionResult',type:'string',default:''});check(!validateProgram(uiProject).ok,'handler result input collision rejected');uiProject.inputs.pop();
 console.log(count+' visual program checks passed.');
