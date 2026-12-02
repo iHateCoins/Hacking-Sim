@@ -132,7 +132,11 @@ uiProject.interface={components:[{kind:'heading',text:'Report'},{kind:'input',te
 check(validateProgram(uiProject).ok,'valid interface accepted');
 check(!validateProgram({...uiProject,interface:{components:[{kind:'button',text:'Run',onclick:'bad'}]}}).ok,'interface rejects executable properties');
 check(!validateProgram({...uiProject,interface:{components:[{kind:'input',text:'Query',bind:'missing'},{kind:'button',text:'Run'}]}}).ok,'interface rejects unknown input binding');
-check(!validateProgram({...uiProject,interface:{components:[{kind:'button',text:'Run'},{kind:'button',text:'Again'}]}}).ok,'interface rejects duplicate action buttons');
+check(validateProgram({...uiProject,interface:{components:[{kind:'button',text:'Run'},{kind:'button',text:'Again'}]}}).ok,'multiple buttons accepted');
 check(!validateProgram({...uiProject,interface:{components:[]}}).ok,'interface requires action button');
 check(runProgram(uiProject).ok,'interface does not change program execution');
+uiProject.functions=[{name:'echo',params:['query'],body:[{kind:'return',value:variable('query')}]}];
+uiProject.interface.components.push({kind:'button',text:'Echo',handler:'echo'});
+check(validateProgram(uiProject).ok,'bound handlers accepted');
+uiProject.functions[0].params=['missing'];check(!validateProgram(uiProject).ok,'handler parameters must match inputs');
 console.log(count+' visual program checks passed.');
