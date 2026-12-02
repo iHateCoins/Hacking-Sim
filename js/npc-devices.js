@@ -14,8 +14,8 @@ export function ensureNpcEnvironment(seed, net, m, person) {
     condition:r.int(55,100)};
   const packages=router?['GreyRoute']:server?['GreyOS Server','Service Console']:['GreyOS Desktop','Files','Notepad','Browser','Mail'];
   if(staff) packages.push('Office Suite','Work Planner');
-  if(m.role==='home') packages.push('Personal Planner');
-  if(staff && /account|teller|loan|clerk|office/i.test(person?.role||'')) packages.push('Ledger Desk');
+  if(m.role==='home') packages.push('Personal Planner','Personal Budget');
+  if(staff && /account|teller|loan|clerk|office/i.test(person?.role||'')) packages.push('Ledger Desk','Business Summary');
   if(!router&&!server&&technical) packages.push('Developer Studio');
   if(!router&&!server&&tier>=2&&!staff) packages.push('Media Studio');
   return m.environment={hardware,packages};
