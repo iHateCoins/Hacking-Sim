@@ -4,7 +4,7 @@ import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
 import { WindowManager } from './wm.js';
-import {openApplicationWindow} from './program-window.js';
+import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
@@ -369,6 +369,7 @@ function enterDesktop(game, fresh) {
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
+  syncApplicationShortcuts(os,GLYPHS.resources);
   const entry = createTerminal(); hook(entry);
   saveCurrent(); welcome(entry, fresh);
   if(!g.livingOnline())showNetwork(true);else entry.term.focus();
