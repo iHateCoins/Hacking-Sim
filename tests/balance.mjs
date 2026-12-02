@@ -15,7 +15,7 @@ function run(cached){
  const t=performance.now(),start=g.clock.min;
  for(let i=1;i<=192;i++){g.clock.min=start+i*15;g.npcActivityStep();}
  const elapsed=performance.now()-t;
- const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.fs])));
+ const output=JSON.stringify(Object.values(g.world.nets).filter(n=>!n.player).map(n=>n.machines.map(m=>[m.environment?.activity,m.environment?.documentDay,m.environment?.plannerRun,m.fs])));
  return {calls,elapsed,output};
 }
 const old=run(false),next=run(true);
