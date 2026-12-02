@@ -13,6 +13,7 @@
 // touches a real network — it is all fictional, in-memory routing.
 
 import * as D from './data.js';
+import { COMMUNITY_HOST, BOARDS, communityPost } from './community.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -103,7 +104,7 @@ registerSite({
   render(game, req) {
     const q = (req.query.q || '').trim();
     const box = `<form data-action="search" class="wsearch"><input name="q" value="${esc(q)}" placeholder="Search the net" autocomplete="off"><button type="submit">Search</button></form>`;
-    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail and the news.</p></div>`));
+    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions and the news.</p></div>`));
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = searchIndex(game).map(e => {
       const hay = (e.title + ' ' + (e.text || '') + ' ' + e.url).toLowerCase();
@@ -638,3 +639,38 @@ for(const [host,used,name] of [['rebyte.market',true,'ReByte'],['circuitdirect.s
     }
   });
 }
+
+ // ===================== TownSquare public community =====================
+registerSite({
+  id:'community',match:(game,host)=>host===COMMUNITY_HOST?{}:null,
+  index(game){
+    return [{url:COMMUNITY_HOST,title:'TownSquare community forums',text:'public discussion town business technology forum computers'},...(game.s.community?.threads||[]).map(t=>({url:COMMUNITY_HOST+'/thread/'+t.id,title:t.title+' — TownSquare',text:t.body+' '+t.author.name+' '+BOARDS[t.board],snippet:t.body.slice(0,140)}))];
+  },
+  render(game,req){
+    const threads=game.s.community?.threads||[];
+    const nav=link(COMMUNITY_HOST,'All boards')+' · '+Object.entries(BOARDS).map(([id,name])=>link(COMMUNITY_HOST+'/board/'+id,name)).join(' · ');
+    const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
+    const who=a=>a.player?esc(a.name)+' (member)':link(DIR_HOST+'/person/'+a.personId,a.name);
+    const stamp=m=>esc(C.fmt(m).date+' '+C.fmt(m).time);
+    const match=req.path.match(/^\/thread\/(\d+)$/);
+    if(match){
+      const t=threads.find(x=>String(x.id)===match[1]);
+      if(!t)return offline(req);
+      const posts=[t,...t.replies].map(p=>'<div class="wart"><p class="wdim">'+who(p.author)+' · '+stamp(p.minute)+'</p><p style="white-space:pre-wrap">'+esc(p.body)+'</p></div>').join('');
+      const form=t.replies.length<20?'<form class="wform" data-action="reply"><input type="hidden" name="thread" value="'+t.id+'"><label>Reply<textarea name="body" maxlength="600" rows="4" required></textarea></label><button type="submit">Post reply</button></form>':'<p class="wdim">This thread is full.</p>';
+      return page(req,t.title+' — TownSquare',chrome('TownSquare',notice+'<h1>'+esc(t.title)+'</h1>'+posts+form,nav));
+    }
+    const board=req.path.match(/^\/board\/([a-z]+)$/)?.[1];
+    if(board&&!Object.hasOwn(BOARDS,board))return offline(req);
+    const visible=threads.filter(t=>!board||t.board===board);
+    const rows=visible.map(t=>'<div class="wresult">'+link(COMMUNITY_HOST+'/thread/'+t.id,t.title,'wrtitle')+'<div class="wdim">'+esc(BOARDS[t.board])+' · '+who(t.author)+' · '+stamp(t.minute)+' · '+t.replies.length+' replies</div></div>').join('')||'<p class="wdim">No discussions yet.</p>';
+    const form='<form class="wform" data-action="post"><h2>Start a discussion</h2><label>Board<select name="board">'+Object.entries(BOARDS).map(([id,name])=>'<option value="'+id+'"'+(id===board?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label><label>Title<input name="title" maxlength="80" required></label><label>Message<textarea name="body" maxlength="600" rows="4" required></textarea></label><button type="submit">Post discussion</button></form>';
+    return page(req,'TownSquare',chrome('TownSquare',notice+'<h1>'+esc(board?BOARDS[board]:'Community discussions')+'</h1>'+rows+form,nav));
+  },
+  submit(game,req,action,fields){
+    if(action!=='post'&&action!=='reply')return {goto:COMMUNITY_HOST};
+    const result=communityPost(game,action==='reply'?{thread:fields.thread??'',body:fields.body}:{board:fields.board,title:fields.title,body:fields.body});
+    if(result.ok){game.save();return {goto:COMMUNITY_HOST+'/thread/'+result.id};}
+    return {goto:COMMUNITY_HOST+'?err='+encodeURIComponent(result.err)};
+  }
+});

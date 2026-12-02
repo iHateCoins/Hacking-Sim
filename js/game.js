@@ -15,6 +15,7 @@ import { societyMethods } from './society.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
+import { initCommunity, communityStep } from './community.js';
 import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
 import { undergroundMethods } from './underground.js';
@@ -81,6 +82,8 @@ export class Game {
     initNpcEnvironments(this.world,this.s.seed);
     this.initAudit();
     this.syncHomeFirewall();
+    initCommunity(this);
+    communityStep(this);
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -260,6 +263,7 @@ export class Game {
       this.publishPaper(pIdx);
       this.s.econ.paperIdx = pIdx;
     }
+    communityStep(this);
     this.npcActivityStep();
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();

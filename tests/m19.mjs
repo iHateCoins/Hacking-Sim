@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {communityStep, communityPost} from '../js/community.js';
+import {resolve} from '../js/web.js';
+const make=()=>({s:{seed:'m19-test',events:[{pub:true,m:1,kind:'business',text:'Public opening'},{pub:false,m:2,kind:'business',text:'PRIVATE SECRET'}]},clock:{min:1440},world:{sim:{order:['p1','p2'],people:{p1:{id:'p1',full:'Ada <A>',employer:'o1'},p2:{id:'p2',full:'Ben'}},orgs:{o1:{id:'o1',name:'Tech Shop',domain:'tech.shop',kind:'tech'}},town:'Town'}},p:{user:'Player'},livingOnline:()=>true});
+const a=make(),b=make();communityStep(a);communityStep(b);
+assert.deepEqual(a.s.community,b.s.community);
+assert.equal(a.s.community.threads.length,3);
+assert(!JSON.stringify(a.s.community).includes('PRIVATE SECRET'));
+const before=JSON.stringify(a.s.community);communityStep(a);assert.equal(JSON.stringify(a.s.community),before);
+assert.equal(communityPost(a,{board:'constructor',title:'x',body:'x'}).ok,undefined);
+const result=communityPost(a,{board:'tech',title:'<script>',body:'<img src=x>'});assert(result.ok);
+const html=resolve(a,'townsquare.net/thread/'+result.id).body;
+assert(html.includes('&lt;script&gt;'));assert(!html.includes('<img src=x>'));
+assert(communityPost(a,{thread:result.id,body:'Reply'}).ok);
+assert(!communityPost(a,{thread:999,body:'Reply'}).ok);
+a.clock.min+=1440;communityStep(a);
+assert(a.s.community.threads.some(t=>t.replies.some(r=>!r.author.player)));
+for(let i=0;i<100;i++){a.clock.min+=1440;communityStep(a);}
+assert(a.s.community.threads.length<=80);assert(a.s.community.threads.every(t=>t.replies.length<=20));
+assert(resolve(a,'townsquare.net').ok);
+console.log('M19 community tests passed');
