@@ -1,5 +1,6 @@
 // Visual project editor. Uses existing local virtual filesystem permissions.
 import {el} from './wm.js';
+import {newInterface,renderProgramInterface,UI_LIMIT} from './program-interface.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
@@ -175,8 +176,29 @@ export function makeDeveloperStudio(os,glyph){
   },
   rerender(){this.changed();this.render();},
   render(){
-   this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions(),this.renderInputs());
+   this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions(),this.renderInputs(),this.renderInterface());
    this.lockEditor(this.running());
+  },
+  renderInterface(){
+   const out=el('section','studio-functions');out.append(el('div','studio-start','Interface Designer'));
+   if(!this.program.interface){out.append(button('+ Create interface',()=>{this.program.interface=newInterface();this.rerender();}));return out;}
+   const items=this.program.interface.components;
+   out.append(el('div','dim','Arrange controls from top to bottom. Inputs bind to declared program inputs. Unbound inputs use defaults.'));
+   items.forEach((c,i)=>{
+    const block=el('div','studio-block');
+    const move=dir=>{const j=i+dir;if(j>=0&&j<items.length){[items[i],items[j]]=[items[j],items[i]];this.rerender();}};
+    const up=button('↑',()=>move(-1)),down=button('↓',()=>move(1));up.disabled=i===0;down.disabled=i===items.length-1;
+    block.append(row('studio-row',el('strong','',c.kind),up,down,button('Remove',()=>{items.splice(i,1);this.rerender();})),input(c.text,x=>{c.text=x;this.changed();},'Component label'));
+    if(c.kind==='input')block.append(select([['','Select input'],...this.program.inputs.map(x=>[x.name,x.name])],c.bind,v=>{c.bind=v;this.rerender();},'Bound input'));
+    out.append(block);
+   });
+   if(items.length<UI_LIMIT)out.append(row('studio-row',...['heading','text','input','button','output'].map(kind=>button('+ '+kind,()=>{
+    if((kind==='button'||kind==='output')&&items.some(x=>x.kind===kind))return;
+    items.push(kind==='input'?{kind,text:'Input',bind:this.program.inputs.find(x=>!items.some(c=>c.bind===x.name))?.name||''}:{kind,text:({heading:'Heading',text:'Description',button:'Run',output:'Results'})[kind]});this.rerender();
+   }))));
+   out.append(button('Remove interface',()=>{delete this.program.interface;this.rerender();}),button('Refresh preview',()=>this.render()));
+   const preview=el('div','card');preview.append(el('div','section','Interface preview (not running)'));renderProgramInterface(preview,this.program,{el,preview:true});out.append(preview);
+   return out;
   },
   renderFunctions(){
    const out=el('section','studio-functions');out.append(el('div','studio-start','Reusable functions'));
