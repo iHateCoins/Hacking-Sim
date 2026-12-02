@@ -12,6 +12,7 @@ export function openApplicationWindow(os,path,glyph){
  const existing=windows.find(w=>w.app.path===r.path&&w.app.packageText===r.text);
  if(existing){wm.open(existing.app.id);return {ok:true};}
  if(windows.length>=8)return {ok:false,error:'Close an application window first.'};
+ if(!g.resourceCanOpenPlayerApp())return {ok:false,error:'Insufficient available memory to open application window.'};
  const id='player-app-'+ ++seq;
  const app={id,title:r.name,glyph,size:[480,430],transient:true,resourceKind:'playerApp',path:r.path,revision:r.revision,packageText:r.text,job:null,
   mount(body){
@@ -34,7 +35,7 @@ export function openApplicationWindow(os,path,glyph){
    for(const [label,reset] of [['Remember inputs',false],['Reset saved inputs',true]]){const b=el('button','btn',label);b.type='button';b.onclick=()=>persist(reset);preferences.append(b);}
    body.append(panel,stop,preferences,message,this.status);this.refresh();
   },
-  refresh(){if(!this.ui)return;this.ui.update(this.job);this.stop.disabled=!active(this.job);if(this.launchError)this.status.textContent=this.launchError;else if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
+  refresh(){if(!this.ui)return;if(this.job&&!active(this.job)&&!g.programs.list().includes(this.job)){this.job=null;this.launchError='Previous result no longer retained.';this.ui.update(null);}else if(this.job)this.ui.update(this.job);this.stop.disabled=!active(this.job);if(this.launchError)this.status.textContent=this.launchError;else if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
   canClose(){if(active(this.job)){this.status.textContent='Stop the run or minimize this window.';return false;}return true;}
  };
  wm.define(app);wm.open(id);return {ok:true};
