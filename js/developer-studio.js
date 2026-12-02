@@ -183,7 +183,7 @@ export function makeDeveloperStudio(os,glyph){
    const out=el('section','studio-functions');out.append(el('div','studio-start','Interface Designer'));
    if(!this.program.interface){out.append(button('+ Create interface',()=>{this.program.interface=newInterface();this.rerender();}));return out;}
    const items=this.program.interface.components;
-   out.append(el('div','dim','Arrange controls from top to bottom. Inputs bind to declared program inputs. Unbound inputs use defaults.'));
+   out.append(el('div','dim','Arrange controls from top to bottom. Inputs bind to declared program inputs. Unbound inputs use defaults. Result controls read root variables; function buttons return actionResult. Progress expects 0–100.'));
    items.forEach((c,i)=>{
     const block=el('div','studio-block');
     const move=dir=>{const j=i+dir;if(j>=0&&j<items.length){[items[i],items[j]]=[items[j],items[i]];this.rerender();}};
@@ -191,11 +191,12 @@ export function makeDeveloperStudio(os,glyph){
     block.append(row('studio-row',el('strong','',c.kind),up,down,button('Remove',()=>{items.splice(i,1);this.rerender();})),input(c.text,x=>{c.text=x;this.changed();},'Component label'));
     if(c.kind==='input')block.append(select([['','Select input'],...this.program.inputs.map(x=>[x.name,x.name])],c.bind,v=>{c.bind=v;this.rerender();},'Bound input'));
     if(c.kind==='button')block.append(select([['','Main program'],...this.program.functions.map(f=>[f.name,f.name])],c.handler||'',v=>{c.handler=v;this.rerender();},'Button action'));
+    if(['value','table','progress'].includes(c.kind))block.append(input(c.bind,v=>{c.bind=v;this.changed();},'Result variable'));
     out.append(block);
    });
-   if(items.length<UI_LIMIT)out.append(row('studio-row',...['heading','text','input','button','output'].map(kind=>button('+ '+kind,()=>{
+   if(items.length<UI_LIMIT)out.append(row('studio-row',...['heading','text','input','button','output','value','table','progress'].map(kind=>button('+ '+kind,()=>{
     if(kind==='output'&&items.some(x=>x.kind===kind)||kind==='button'&&items.filter(x=>x.kind===kind).length>=8)return;
-    items.push(kind==='input'?{kind,text:'Input',bind:this.program.inputs.find(x=>!items.some(c=>c.bind===x.name))?.name||''}:{kind,text:({heading:'Heading',text:'Description',button:'Run',output:'Results'})[kind]});this.rerender();
+    items.push(kind==='input'?{kind,text:'Input',bind:this.program.inputs.find(x=>!items.some(c=>c.bind===x.name))?.name||''}:['value','table','progress'].includes(kind)?{kind,text:({value:'Value',table:'Records',progress:'Progress'})[kind],bind:'actionResult'}:{kind,text:({heading:'Heading',text:'Description',button:'Run',output:'Results'})[kind]});this.rerender();
    }))));
    out.append(button('Remove interface',()=>{delete this.program.interface;this.rerender();}),button('Refresh preview',()=>this.render()));
    const preview=el('div','card');preview.append(el('div','section','Interface preview (not running)'));renderProgramInterface(preview,this.program,{el,preview:true});out.append(preview);
