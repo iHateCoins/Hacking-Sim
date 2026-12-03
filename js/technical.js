@@ -77,3 +77,10 @@ export function technicalReferences(){
 }
 export function technicalReference(id){return own(SYSTEM_INSTRUCTIONS,id)?SYSTEM_INSTRUCTIONS[id]:null;}
 export function technicalExamples(){return Object.entries(EXAMPLES);}
+
+export function technicalPurposeQuestion(g,p,kind){
+ initTechnical(g);const s=g.s.technical,minute=g.clock.min;
+ const topic=kind==='upgradeRam'||kind==='upgradeCondition'?'resources':kind==='promotion'?'programming':null;
+ if(!topic||s.questions.some(q=>q.author===p.id&&q.topic===topic&&q.minute>=minute-21*DAY))return false;
+ const t=TOPICS[topic];addQuestion(g,p.id,topic,t.title,'I would appreciate a practical GreyOS example or reference.',true);return true;
+}

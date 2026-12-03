@@ -154,3 +154,14 @@ export function socialShareStep(g){
  const author=pool[h('author')%pool.length];
  append(s,author,'This '+ref.kind+' may be of interest to others here.',g.clock.min,{reference:{url:ref.url,title:ref.title}});
 }
+
+export function socialPurposePost(g,p){
+ initSocial(g);const s=g.s.social,minute=g.clock.min;
+ if(!own(s.profiles,p.id))return false;
+ // Public acknowledgement of a real public post; no private contact names or circumstances.
+ const choices=s.posts.filter(x=>x.author!==p.id&&x.minute<=minute&&x.minute>=minute-7*DAY&&x.comments.length<12&&!x.comments.some(c=>c.author===p.id));
+ choices.sort((a,b)=>Number(p.contacts?.includes(b.author)||false)-Number(p.contacts?.includes(a.author)||false)||b.minute-a.minute);
+ const post=choices[0];if(!post)return false;
+ const body=post.reference?'Thanks for sharing this public link.':post.eventKey?'Interested to see how this develops.':'Thanks for starting this discussion.';
+ post.comments.push({author:p.id,body,minute});return true;
+}

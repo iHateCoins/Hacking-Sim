@@ -1,6 +1,7 @@
 import {personalPriority} from './npc-goals.js';
 import {activePurpose,purposeHosts,rememberResearch,researchNote} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
+import {purposefulParticipation} from './npc-public.js';
 import {recentExperienceNote} from './npc-memory.js';
 import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
@@ -167,7 +168,7 @@ export const npcActivityMethods={
     if(dest.net!==net)this.npcNetworkRecord?.(dest.net,net.ip,dest.host,'Public web request',id,minute);
     const host=hostingStatus(this,dest.host);
     if(host.managed&&host.ok&&host.m)this.npcRoutineRecord(host.net,host.m,'HTTP page served · '+dest.host,id,minute);
-    if(directed)rememberResearch(p,minute,dest.host);
+    if(directed){rememberResearch(p,minute,dest.host);purposefulParticipation(this,p,dest.host,minute);}
   },
   npcActivityStep(){
     const now=Math.floor(this.clock.min/STEP)*STEP,a=this.s.audit;

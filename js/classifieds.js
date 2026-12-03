@@ -78,3 +78,11 @@ export function classifiedAction(g,action,f={}){
   const n=add(g,'self',category,title,body);s.postCount++;
   return {ok:true,path:'/listing/'+n.id,message:'Listing published.'};
 }
+
+export function classifiedPurposeNotice(g,p,kind){
+ initClassifieds(g);const s=g.s.classifieds,day=dayOf(g);
+ if(!p.email||!['upgradeRam','upgradeCondition'].includes(kind)||s.notices.some(n=>n.author===p.id&&n.expires>day))return false;
+ const memory=kind==='upgradeRam';
+ add(g,p.id,'wanted',memory?'Computer memory recommendations':'Computer servicing recommendations',memory?'Looking for recommendations on reliable computer memory.':'Looking for recommendations on reliable local computer servicing.');
+ return true;
+}

@@ -153,3 +153,23 @@ balances.sav=5000;const repair=npcHardwareQuote(market,shopper);assert.equal(rep
 assert.equal(npcBuyHardware(market,shopper,repair),true);assert.equal(machine.environment.hardware.condition,100);
 assert.equal(balances.chk,2880);assert.equal(balances.op,2820);
 console.log('M20 hardware purchase checks passed');
+
+import {socialPurposePost} from '../js/social.js';
+import {technicalPurposeQuestion} from '../js/technical.js';
+import {classifiedPurposeNotice} from '../js/classifieds.js';
+import {purposefulParticipation} from '../js/npc-public.js';
+const author={id:'author',full:'Resident Author',age:30,email:'author@mailbox.net',contacts:['friend'],intent:{updated:100,focus:'technology',goals:{technology:{kind:'upgradeRam',status:'active',created:100}}}};
+const pg={clock:{min:120},s:{seed:'m20-public',social:{profiles:{author:{}},posts:[{id:1,author:'friend',body:'Public discussion',minute:100,comments:[],likes:[]}]}},world:{sim:{people:{author,friend:{id:'friend'}},orgs:{}},nets:{},domains:{}}};
+assert.equal(socialPurposePost(pg,author),true);
+assert.equal(pg.s.social.posts[0].comments[0].author,'author');
+assert.equal(socialPurposePost(pg,author),false);
+assert.equal(technicalPurposeQuestion(pg,author,'upgradeRam'),true);
+assert.equal(technicalPurposeQuestion(pg,author,'upgradeRam'),false);
+assert.equal(classifiedPurposeNotice(pg,author,'upgradeRam'),true);
+assert.equal(classifiedPurposeNotice(pg,author,'upgradeRam'),false);
+assert.equal(pg.s.classifieds.notices[0].author,'author');
+assert.equal(JSON.stringify(pg.s.technical).includes('intent'),false);
+assert.equal(purposefulParticipation(pg,author,'stackline.net',0),false);
+assert.equal(purposefulParticipation(pg,{...author},'stackline.net',120),false);
+assert.equal(purposefulParticipation(pg,author,'mailbox.net',120),false);
+console.log('M20 purposeful public participation checks passed');
