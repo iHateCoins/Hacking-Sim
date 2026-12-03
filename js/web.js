@@ -18,6 +18,7 @@ import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialActio
 import { CLASSIFIED_HOST, CATEGORIES, classifiedListings, classifiedAction } from './classifieds.js';
 import { BLOG_HOST, blogSite, blogSites, blogAction } from './blogs.js';
 import { businessPublic, reviewAverage } from './business-public.js';
+import { TECH_HOST, TOPICS, technicalAction, technicalReferences, technicalReference, technicalExamples } from './technical.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -879,4 +880,56 @@ registerSite({
     if(res.ok){game.save();return {goto:BLOG_HOST+res.path};}
     return {goto:BLOG_HOST+'/site/self?err='+encodeURIComponent(res.err)};
   }
+});
+
+ // ===================== Stackline technical community =====================
+registerSite({
+ id:'technical',match:(game,host)=>host===TECH_HOST?{}:null,
+ index(game){
+  const questions=game.s.technical?.questions||[];
+  return [{url:TECH_HOST,title:'Stackline — GreyOS technical community',text:'programming developer studio software hardware technical questions documentation'},
+   ...technicalReferences().flatMap(g=>g.items.map(i=>({url:TECH_HOST+'/reference/'+i.id,title:i.label+' — Stackline reference',text:i.description+' '+i.fields+' '+g.group,snippet:i.description}))),
+   {url:TECH_HOST+'/examples',title:'Developer Studio example projects — Stackline',text:technicalExamples().map(x=>x[1]).join(' ')},
+   ...questions.map(q=>({url:TECH_HOST+'/question/'+q.id,title:q.title+' — Stackline',text:q.body+' '+q.answers.map(a=>a.body).join(' '),snippet:q.body.slice(0,140)}))];
+ },
+ render(game,req){
+  const qs=game.s.technical?.questions||[];
+  const nav=link(TECH_HOST,'Questions')+' · '+link(TECH_HOST+'/reference','Instruction reference')+' · '+link(TECH_HOST+'/examples','Starter projects');
+  const note=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
+  const who=id=>id==='self'?esc(game.p.user)+' (you)':link(DIR_HOST+'/person/'+id,game.world.sim.people[id]?.full||'Resident');
+  const form=(action,label,inner,id=null)=>'<form class="wform" data-action="'+action+'">'+(id===null?'':'<input type="hidden" name="id" value="'+esc(id)+'">')+inner+'<button type="submit">'+esc(label)+'</button></form>';
+  const stamp=m=>esc(C.fmt(m).date+' '+C.fmt(m).time);
+  const message='<label>Message<textarea name="body" maxlength="1200" rows="5" required></textarea></label>';
+  const refLink=id=>id==='examples'?link(TECH_HOST+'/examples','Starter projects'):link(TECH_HOST+'/reference/'+id,technicalReference(id)?.label||'Instruction reference');
+  let body='',title='Stackline';
+  if(req.path==='/reference'){
+   body='<h1>GreyOS instruction reference</h1><p>Use the GreyOS instruction block in Developer Studio. Results are returned through the selected output variable.</p>'+technicalReferences().map(g=>'<h2>'+esc(g.group)+'</h2>'+g.items.map(i=>'<div class="wresult">'+refLink(i.id)+'<p>'+esc(i.description)+'</p></div>').join('')).join('');
+  }else if(req.path.startsWith('/reference/')){
+   const id=req.path.slice(11),i=technicalReference(id);if(!i)return offline(req);
+   title=i.label+' — Stackline';
+   body='<h1>'+esc(i.label)+'</h1><p>'+esc(i.description)+'</p><p class="wdim">Instruction ID: '+esc(id)+'</p><h2>Inputs</h2>'+(i.args.length?'<table class="wtable"><tr><th>Input</th><th>Default</th></tr>'+i.args.map(a=>'<tr><td>'+esc(a[0])+'</td><td>'+esc(a[1])+'</td></tr>').join('')+'</table>':'<p>No inputs.</p>')+'<h2>Result fields</h2><p>'+esc(i.fields)+'</p><p>Check the returned ok field before using the value; errors are returned through the error field.</p>';
+  }else if(req.path==='/examples'){
+   body='<h1>Starter projects</h1><p>Open Developer Studio, select the matching project in Example projects, then choose Load example. Edit, test and save your own copy.</p>'+technicalExamples().map(([id,name])=>'<div class="wart"><h3>'+esc(name)+'</h3><p>'+esc({calculator:'Numeric inputs, calculations and a value display.',monitor:'Read computer resources and display usage indicators.',inventory:'Read installed software using a paginated table.'}[id]||'Editable example project.')+'</p></div>').join('');
+  }else if(req.path.startsWith('/question/')){
+   const q=qs.find(q=>String(q.id)===req.path.slice(10));if(!q)return offline(req);
+   title=q.title+' — Stackline';
+   body='<h1>'+esc(q.title)+'</h1><p class="wdim">'+esc(TOPICS[q.topic].label)+' · '+who(q.author)+' · '+stamp(q.minute)+'</p><p style="white-space:pre-wrap">'+esc(q.body)+'</p><h2>Answers ('+q.answers.length+')</h2>';
+   body+=q.answers.map(a=>'<div class="wart"><p class="wdim">'+who(a.author)+' · '+stamp(a.minute)+(q.accepted===a.id?' · Accepted by author':'')+'</p><p style="white-space:pre-wrap">'+esc(a.body)+'</p>'+(a.guide?'<p>Reference: '+refLink(a.guide)+'</p>':'')+(q.author==='self'&&a.author!=='self'?form('accept',q.accepted===a.id?'Unmark answer':'Mark helpful','<input type="hidden" name="answer" value="'+a.id+'">',q.id):'')+'</div>').join('');
+   if(q.answers.length<10)body+=form('answer','Post answer',message,q.id);
+  }else if(req.path==='/'){
+   const q=(req.query.q||'').trim().toLowerCase().slice(0,100),topic=req.query.topic||'';
+   if(topic&&!Object.hasOwn(TOPICS,topic))return offline(req);
+   const filtered=qs.filter(x=>(!topic||x.topic===topic)&&(!q||(x.title+' '+x.body+' '+x.answers.map(a=>a.body).join(' ')).toLowerCase().includes(q)));
+   body='<div class="whero"><h1>Stackline</h1><p class="wtag">Build something. Learn something.</p></div><p>'+link(TECH_HOST,'All topics')+' · '+Object.entries(TOPICS).map(([id,t])=>link(TECH_HOST+'?topic='+id,t.label)).join(' · ')+'</p><form class="wsearch" data-action="find"><input name="q" value="'+esc(q)+'" placeholder="Search questions"><button type="submit">Search</button></form>'+
+   (filtered.map(x=>'<div class="wresult">'+link(TECH_HOST+'/question/'+x.id,x.title,'wrtitle')+'<p class="wdim">'+esc(TOPICS[x.topic].label)+' · '+who(x.author)+' · '+x.answers.length+' answers'+(x.accepted?' · Helpful answer marked':'')+'</p></div>').join('')||'<p class="wdim">No matching questions.</p>')+
+   '<h2>Ask a question</h2>'+form('ask','Publish question','<label>Topic<select name="topic">'+Object.entries(TOPICS).map(([id,t])=>'<option value="'+id+'">'+esc(t.label)+'</option>').join('')+'</select></label><label>Title<input name="title" maxlength="100" required></label>'+message);
+  }else return offline(req);
+  return page(req,title,chrome('Stackline',note+body,nav));
+ },
+ submit(game,req,action,f){
+  if(action==='find')return {goto:TECH_HOST+'?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
+  const res=technicalAction(game,action,f);
+  if(res.ok){game.save();return {goto:TECH_HOST+res.path};}
+  return {goto:TECH_HOST+'?err='+encodeURIComponent(res.err)};
+ }
 });
