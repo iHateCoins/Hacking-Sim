@@ -16,6 +16,7 @@ import * as D from './data.js';
 import { COMMUNITY_HOST, BOARDS, communityPost } from './community.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
 import { CLASSIFIED_HOST, CATEGORIES, classifiedListings, classifiedAction } from './classifieds.js';
+import { BLOG_HOST, blogSite, blogSites, blogAction } from './blogs.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -106,7 +107,7 @@ registerSite({
   render(game, req) {
     const q = (req.query.q || '').trim();
     const box = `<form data-action="search" class="wsearch"><input name="q" value="${esc(q)}" placeholder="Search the net" autocomplete="off"><button type="submit">Search</button></form>`;
-    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles, classifieds and the news.</p></div>`));
+    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles, classifieds, personal websites and the news.</p></div>`));
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = searchIndex(game).map(e => {
       const hay = (e.title + ' ' + (e.text || '') + ' ' + e.url).toLowerCase();
@@ -156,6 +157,8 @@ registerSite({
         ['Name', esc(p.full)],
         ['Occupation', org ? `${esc(roleName(p))} at ${link(org.domain, org.name)}` : '<span class="wdim">not listed</span>'],
         ['Email', link(mailUrl(p.email), p.email)],
+        ...(socialProfile(game,p.id)?[['Consensus',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
+        ...(blogSite(game,p.id)?[['Website',link(BLOG_HOST+'/site/'+p.id,blogSite(game,p.id).title)]]:[]),
       ];
       return page(req, brand + ' — ' + p.full, chrome(brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
@@ -723,6 +726,7 @@ registerSite({
       else{
         body='<h2>'+esc(p.name)+'</h2><p>'+esc(p.bio)+'</p>';
         if(p.employer)body+='<p>Works at '+link(p.employer.domain,p.employer.name)+'</p>';
+        if(blogSite(game,p.id))body+='<p>'+link(BLOG_HOST+'/site/'+p.id,blogSite(game,p.id).title)+'</p>';
         if(p.player)body+=form('bio','Save public bio',null,textfield('bio','Public bio',160,p.bio));
         else{
           body+='<p>'+link(DIR_HOST+'/person/'+p.id,'GreyPages listing')+'</p>';
@@ -799,5 +803,63 @@ registerSite({
     const res=classifiedAction(game,action,f);
     if(res.ok){game.save();return {goto:CLASSIFIED_HOST+res.path+'?ok='+encodeURIComponent(res.message||'Completed.')};}
     return {goto:CLASSIFIED_HOST+'?err='+encodeURIComponent(res.err)};
+  }
+});
+
+ // ===================== OpenPages personal sites =====================
+registerSite({
+  id:'openpages',match:(game,host)=>host===BLOG_HOST?{}:null,
+  index(game){
+    return [{url:BLOG_HOST,title:'OpenPages personal websites and blogs',text:'personal sites blogs articles journals publishing'},
+      ...blogSites(game).flatMap(s=>[{url:BLOG_HOST+'/site/'+s.id,title:s.title,text:s.name+' '+s.about,snippet:s.about},...s.entries.map(e=>({url:BLOG_HOST+'/site/'+s.id+'/entry/'+e.id,title:e.title+' — '+s.title,text:s.name+' '+e.body,snippet:e.body.slice(0,140)}))])];
+  },
+  render(game,req){
+    const nav=link(BLOG_HOST,'Explore sites')+' · '+link(BLOG_HOST+'/site/self','My website');
+    const note=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
+    const field=(name,label,max,value='',multiline=false)=>'<label>'+esc(label)+(multiline?'<textarea name="'+name+'" maxlength="'+max+'" rows="'+(name==='body'?8:3)+'">'+esc(value)+'</textarea>':'<input name="'+name+'" maxlength="'+max+'" value="'+esc(value)+'" required>')+'</label>';
+    const form=(action,label,inner='',id=null)=>'<form class="wform" data-action="'+action+'">'+(id==null?'':'<input type="hidden" name="id" value="'+esc(id)+'">')+inner+'<button type="submit">'+esc(label)+'</button></form>';
+    const settings=(s)=>field('title','Site title',80,s?.title||'')+field('about','About this website',500,s?.about||'',true);
+    const article=e=>field('title','Article title',80,e?.title||'')+field('body','Article',2000,e?.body||'',true);
+    const stamp=m=>esc(C.fmt(m).long+' '+C.fmt(m).time);
+    const match=req.path.match(/^\/site\/([\w-]+)(?:\/entry\/(\d+))?$/);
+    let body='',title='OpenPages';
+    if(match){
+      const id=match[1],s=blogSite(game,id),mine=id==='self';
+      if(!s&&mine&&!match[2])body='<h1>Create your website</h1><p>Your articles and profile will be public and searchable.</p>'+form('create','Create website',settings());
+      else if(!s)return offline(req);
+      else{
+        title=s.title;
+        body='<h1>'+esc(s.title)+'</h1><p class="wdim">Published by '+(mine?esc(s.name):link(DIR_HOST+'/person/'+s.id,s.name))+' · Since '+stamp(s.created)+'</p><p style="white-space:pre-wrap">'+esc(s.about)+'</p>';
+        if(socialProfile(game,s.id))body+='<p>'+link(SOCIAL_HOST+'/profile/'+s.id,'Consensus profile')+'</p>';
+        if(match[2]){
+          const e=s.entries.find(e=>String(e.id)===match[2]);
+          if(!e)return offline(req);
+          title=e.title+' — '+s.title;
+          body+='<p>'+link(BLOG_HOST+'/site/'+id,'All articles')+'</p><div class="wart"><h2>'+esc(e.title)+'</h2><p class="wdim">'+stamp(e.minute)+(e.updated!=null?' · Edited '+stamp(e.updated):'')+'</p><p style="white-space:pre-wrap">'+esc(e.body)+'</p>';
+          const o=e.orgId&&game.world.sim.orgs[e.orgId];
+          if(o)body+='<p>'+link(o.domain,o.name)+'</p>';
+          if(e.eventKey)body+='<p>'+link(newsHost(game),'Read the Dispatch')+'</p>';
+          body+='</div>';
+          if(mine)body+='<h2>Edit article</h2>'+form('edit','Save changes',article(e),e.id)+form('delete','Delete article','',e.id);
+        }else{
+          if(mine)body+='<h2>Website settings</h2>'+form('settings','Save website',settings(s))+'<h2>Publish an article</h2>'+form('publish','Publish',article());
+          body+='<h2>Articles</h2>'+(s.entries.map(e=>'<div class="wresult">'+link(BLOG_HOST+'/site/'+s.id+'/entry/'+e.id,e.title,'wrtitle')+'<p class="wdim">'+stamp(e.minute)+'</p><p>'+esc(e.body.slice(0,140))+'</p></div>').join('')||'<p class="wdim">No articles yet.</p>');
+        }
+      }
+    }else if(req.path==='/'){
+      const q=(req.query.q||'').trim().toLowerCase().slice(0,100);
+      const all=blogSites(game).filter(s=>!q||(s.title+' '+s.name+' '+s.about).toLowerCase().includes(q)).sort((a,b)=>(b.entries[0]?.minute??b.created)-(a.entries[0]?.minute??a.created)||a.id.localeCompare(b.id));
+      const offset=Math.max(0,Math.min(all.length,Math.floor(Number(req.query.offset)||0)));
+      body='<div class="whero"><h1>OpenPages</h1><p class="wtag">A little corner of the net.</p></div><form class="wsearch" data-action="find"><input name="q" value="'+esc(q)+'" placeholder="Find personal sites"><button type="submit">Search</button></form><p>'+all.length+' websites</p>'+all.slice(offset,30+offset).map(s=>'<div class="wresult">'+link(BLOG_HOST+'/site/'+s.id,s.title,'wrtitle')+'<p class="wdim">'+esc(s.name)+' · '+s.entries.length+' articles</p><p>'+esc(s.about)+'</p></div>').join('');
+      if(offset>0)body+='<p>'+link(BLOG_HOST+'?q='+encodeURIComponent(q)+'&offset='+Math.max(0,offset-30),'Previous')+'</p>';
+      if(offset+30<all.length)body+='<p>'+link(BLOG_HOST+'?q='+encodeURIComponent(q)+'&offset='+(offset+30),'Next')+'</p>';
+    }else return offline(req);
+    return page(req,title,chrome('OpenPages',note+body,nav));
+  },
+  submit(game,req,action,f){
+    if(action==='find')return {goto:BLOG_HOST+'?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
+    const res=blogAction(game,action,f);
+    if(res.ok){game.save();return {goto:BLOG_HOST+res.path};}
+    return {goto:BLOG_HOST+'/site/self?err='+encodeURIComponent(res.err)};
   }
 });

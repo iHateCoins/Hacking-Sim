@@ -18,6 +18,7 @@ import { npcMethods } from './npc.js';
 import { initCommunity, communityStep } from './community.js';
 import { initSocial, socialStep } from './social.js';
 import { initClassifieds, classifiedStep } from './classifieds.js';
+import { initBlogs, blogStep } from './blogs.js';
 import { commerceMethods } from './commerce.js';
 import { cryptoMethods } from './crypto.js';
 import { undergroundMethods } from './underground.js';
@@ -87,9 +88,11 @@ export class Game {
     initCommunity(this);
     initSocial(this);
     initClassifieds(this);
+    initBlogs(this);
     communityStep(this);
     socialStep(this);
     classifiedStep(this);
+    blogStep(this);
   }
 
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
@@ -272,6 +275,7 @@ export class Game {
     communityStep(this);
     socialStep(this);
     classifiedStep(this);
+    blogStep(this);
     this.npcActivityStep();
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();

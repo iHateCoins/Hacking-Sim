@@ -15,16 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Native JavaScript syntax and M17 integration
+      - name: Native JavaScript syntax and full regression
         run: |
           for f in js/*.js; do node --check "$f"; done
-          node tests/m17.mjs
-          node tests/balance.mjs
-          node tests/wifi.mjs
-          node tests/m18.mjs
-          node tests/m18-system.mjs
-      - name: Full existing world regression
-        run: node tests/regression.mjs
+          bash tests/run.sh
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -61,14 +61,14 @@ export const rigMethods={
   },
   rigListings(used){
     const r=this.s.rig,day=Math.floor(this.s.clock.min/DAY);
-    if(r.day!==day){r.day=day;r.sold=[];}
+    const sold=r.day===day?r.sold:[];
     if(!used)return Object.values(PARTS).map(m=>({id:m.id,model:m.id,condition:RIG.full,price:m.price}));
     const rng=new RNG('rebyte:'+this.s.seed+':'+day),people=this.world.sim.order.filter(id=>this.world.sim.people[id]?.accChk),models=rng.shuffle(Object.values(PARTS)),out=[];
     // Always offer a selection of every category; additional listings vary.
     // A guaranteed compatible low-end set, plus rotating higher-tier bargains.
     const budget=['board0','cpu0','ram0DDR3','gpu0','psu0','storage0','case0'].map(id=>PARTS[id]);
     const picks=[...budget,...SLOTS.flatMap(s=>models.filter(m=>m.slot===s).slice(0,3)),...models.slice(0,10)];
-    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;const c=(i<budget.length?rng.int(65,90):rng.int(20,98))*100,seller=rng.pick(people);if(!seller||r.sold.includes(id))continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
+    for(const [i,m] of picks.entries()){const id='used'+day+'-'+i;const c=(i<budget.length?rng.int(65,90):rng.int(20,98))*100,seller=rng.pick(people);if(!seller||sold.includes(id))continue;out.push({id,model:m.id,condition:c,price:Math.max(1,Math.ceil(m.price*(.15+.55*c/RIG.full))),seller});}
     return out;
   },
   rigBuy(used,id){
@@ -77,7 +77,7 @@ export const rigMethods={
     const listing=this.rigListings(used).find(x=>x.id===id);if(!listing||this.p.money<listing.price)return {err:'Unavailable or insufficient funds.'};
     const p=listing.seller&&this.world.sim.people[listing.seller],retailer=Object.values(this.world.sim.orgs).find(o=>o.kind==='tech'&&o.accOp),dst=used?p?.accChk:retailer?.accOp||this.s.fin.extWorld;
     if(!dst||!this.tx(this.p.accChk,dst,listing.price,'Hardware: '+PARTS[listing.model].name))return {err:'Seller unavailable.'};
-    this.rigAdd(listing.model,listing.condition);if(used)this.s.rig.sold.push(id);this.s.rig.revision++;return {ok:true,message:'Component added to Hardware inventory.'};
+    this.rigAdd(listing.model,listing.condition);if(used){const r=this.s.rig,day=Math.floor(this.s.clock.min/DAY);if(r.day!==day){r.day=day;r.sold=[];}r.sold.push(id);}this.s.rig.revision++;return {ok:true,message:'Component added to Hardware inventory.'};
   },
   rigResale(id){const p=this.rigPart(id);return p?Math.max(0,Math.floor(PARTS[p.model].price*.45*p.condition/RIG.full)):0;},
   rigSell(id){
