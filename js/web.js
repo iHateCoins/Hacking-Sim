@@ -96,8 +96,9 @@ export function submit(game, host, action, fields, sessions = {}) {
 }
 
 function searchIndex(game) {
-  let out = [];
-  for (const h of handlers) if (h.index) { try { out = out.concat((h.index(game) || []).map(e=>({...e,category:e.category||categoryFor(h.id,e.url)})).filter(e=>hostingStatus(game,hostOf(e.url)).ok)); } catch { } }
+  let out = [];const availability=new Map();
+  const online=url=>{const host=hostOf(url);if(!availability.has(host))availability.set(host,hostingStatus(game,host).ok);return availability.get(host);};
+  for (const h of handlers) if (h.index) { try { out = out.concat((h.index(game) || []).filter(e=>online(e.url)).map(e=>({...e,category:e.category||categoryFor(h.id,e.url)}))); } catch { } }
   return out;
 }
 
@@ -736,12 +737,12 @@ registerSite({
     const textfield=(name,label,max,value='')=>'<label>'+esc(label)+'<textarea name="'+name+'" maxlength="'+max+'" rows="3">'+esc(value)+'</textarea></label>';
     const who=id=>{const p=socialProfile(game,id);return p?link(SOCIAL_HOST+'/profile/'+p.id,p.name):'Member';};
     const stamp=m=>esc(C.fmt(m).date+' '+C.fmt(m).time);
-    const join=()=>form('join','Create profile',null,textfield('bio','Public bio (optional)',160));
+    const join=(ref=null)=>form('join','Create profile',null,(ref?'<p>Join to share '+link(ref.url,ref.title)+'</p><input type="hidden" name="reference" value="'+esc(ref.url)+'">':'')+textfield('bio','Public bio (optional)',160));
     const postCard=(p,detail=false)=>{
       const org=p.orgId&&game.world.sim.orgs[p.orgId];
       let html='<div class="wart"><p>'+who(p.author)+' <span class="wdim">· '+stamp(p.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(p.body)+'</p>';
       if(org)html+='<p>'+link(org.domain,org.name)+'</p>';
-      if(p.reference){const ref=publicReference(game,p.reference.url);html+='<p>'+(ref?link(ref.url,ref.title):esc(p.reference.title)+' (no longer available)')+'</p>';}
+      if(p.reference){const ref=publicReference(game,p.reference.url);html+='<p>'+(ref?link(ref.url,ref.title):esc(p.reference.title)+' (currently unavailable)')+'</p>';}
       if(p.eventKey)html+='<p>'+link(newsHost(game),'The Dispatch')+'</p>';
       html+='<p class="wdim">'+p.likes.length+' likes · '+link(SOCIAL_HOST+'/post/'+p.id,p.comments.length+' comments')+'</p>';
       if(s.playerJoined)html+=form('like',p.likes.includes('self')?'Unlike':'Like',p.id);
@@ -779,8 +780,8 @@ registerSite({
       const following=req.path==='/following';
       const posts=s.posts.filter(p=>!following||s.following.includes(p.author)||p.author==='self');
       const shared=publicReference(game,req.query.share);
-      const shareFields=shared?'<p>Sharing: '+link(shared.url,shared.title)+'</p><input type="hidden" name="reference" value="'+esc(shared.url)+'">':'';
-      body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,shareFields+textfield('body','Share an update',400)):join())+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
+      const shareFields=req.query.share&&!shared?'<p class="wdim">The shared page is currently unavailable.</p>':shared?'<p>Sharing: '+link(shared.url,shared.title)+'</p><input type="hidden" name="reference" value="'+esc(shared.url)+'">':'';
+      body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,shareFields+textfield('body','Share an update',400)):join(shared))+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
     }else return offline(req);
     return page(req,'Consensus',chrome('Consensus',header+notice+body,nav));
   },

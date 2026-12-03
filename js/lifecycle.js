@@ -4,6 +4,7 @@ import { stampTree } from './fs.js';
 
 import { buildOrg, payFor, bankLimit } from './sim.js';
 import { addOrgNetwork } from './netgen.js';
+import { hostingStep } from './web-hosting.js';
 import * as D from './data.js';
 
 export const lifecycleMethods = {
@@ -123,6 +124,7 @@ export const lifecycleMethods = {
     this._openCommerce(org, r);   // products, prices and market metrics
     const createdNet=addOrgNetwork(this.world,sim,org,this.s.seed);
     for(const m of createdNet.machines)stampTree(m.fs,this.clock.min);
+    if(this.s.webHosting)hostingStep(this,true);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }
 };

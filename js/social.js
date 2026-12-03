@@ -103,7 +103,8 @@ export function socialAction(game,action,f={}){
   const s=game.s.social,minute=game.clock.min,day=Math.floor(minute/DAY);
   if(action==='join'){
     if(!s.playerJoined){s.playerJoined=true;s.playerBio=clean(f.bio,160);}
-    return {ok:true,path:'/profile/self'};
+    const reference=f.reference?publicReference(game,f.reference):null;
+    return {ok:true,path:reference?'?share='+encodeURIComponent(reference.url):'/profile/self'};
   }
   if(!s.playerJoined)return {err:'Create your Consensus profile first.'};
   if(action==='bio'){s.playerBio=clean(f.bio,160);return {ok:true,path:'/profile/self'};}

@@ -46,7 +46,7 @@ export function buildOrg(S, r, kind) {
   const name = orgName(r, kind);
   const base = name.toLowerCase().replace(/[^a-z]+/g, '');
   let domain = `${base}.${def.tld}`, n = 2;
-  const taken = new Set(Object.values(S.orgs).map(o => o.domain));
+  const taken = new Set([...Object.values(S.orgs).map(o => o.domain),...D.MAIL_PROVIDERS,'greple.net','greypages.net','townsquare.net','consensus.net','localpost.net','openpages.net','stackline.net','rebyte.market','circuitdirect.shop','nullx.market','relay.hidden',String(S.town).toLowerCase().replace(/[^a-z0-9]+/g,'')+'.news']);
   while (taken.has(domain)) domain = `${base}${n++}.${def.tld}`;
   const org = {
     id, kind, label: def.label, name, domain,

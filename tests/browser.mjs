@@ -1,5 +1,7 @@
 // Real browser, real Game, disposable save slot. Never touches existing profiles.
 import { Game } from '../js/game.js';
+import { resolve as webResolve } from '../js/web.js';
+import { hostingStatus } from '../js/web-hosting.js';
 import { makeApps, makeExplorer } from '../js/apps.js';
 import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
@@ -33,6 +35,13 @@ try{
  check(!existing.some(x=>x.key===key),'unique temporary save key');
  check(g.homeNet.machines.length===2,'new profile primary computer and router');
  check(g.s.jobs.open.length>0&&g.s.jobs.open.every(j=>g.jobDoable(j)),'starter contracts feasible');
+ const webHost=hostingStatus(g,'consensus.net');
+ check(webHost.ok&&!!g.world.domains['consensus.net'],'M19 server-backed public platform');
+ const online=g.livingOnline;g.livingOnline=()=>true;
+ check(webResolve(g,'consensus.net').body.includes('Think independently. Together.'),'M19 Consensus rendered');
+ check(webResolve(g,'stackline.net/reference/resources').body.includes('Read computer resources'),'M19 live instruction reference');
+ webHost.m.powered=false;check(!webResolve(g,'consensus.net').ok,'M19 powered-off host blocks web page');
+ webHost.m.powered=true;g.livingOnline=online;
  const local=localFileSession(g),path=local.cwd+'/M17 smoke.txt';
  put(local.m.fs,path,file('original',g.p.user,false),g.clock.min);
  let opened=null,openedExecutable=null;

@@ -102,7 +102,7 @@ export class Game {
     blogStep(this);
     businessPublicStep(this);
     technicalStep(this);
-    hostingStep(this);
+    hostingStep(this,true);
     socialShareStep(this);
   }
 

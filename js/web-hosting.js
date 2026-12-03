@@ -1,6 +1,7 @@
 // Virtual hosting registry. DNS, port forwards, services and power are authoritative.
 // Application records remain in their existing subsystems, not duplicate databases.
 import { DAY } from './clock.js';
+import { hostingStatus as checkHosting } from './hosting-status.js';
 import { RNG, fakeHash } from './rng.js';
 import { makePassword } from './sim.js';
 import { baseFS, publicIP } from './netgen.js';
@@ -48,9 +49,12 @@ function installManifest(g,m,host,label,description){
 export function initWebHosting(g){
  if(!g.s.webHosting)g.s.webHosting={day:-1,sites:{}};
 }
-export function hostingStep(g){
+export function hostingStep(g,force=false){
  initWebHosting(g);const s=g.s.webHosting,world=g.world,day=Math.floor(g.clock.min/DAY);
- if(s.day===day)return;s.day=day;
+ if(s.day===day&&!force)return;s.day=day;
+ for(const [host,spec] of Object.entries(s.sites)){
+  if(spec.kind==='organization'&&(world.sim.orgs[spec.orgId]?.domain!==host||!world.nets[spec.ip]))delete s.sites[host];
+ }
  const used=new Set([...(world.used||[]),...Object.keys(world.nets)]);
  for(const [host,label,description] of platforms(g)){
   if(own(s.sites,host))continue;
@@ -81,17 +85,7 @@ export function hostingStep(g){
  }
  world.used=[...used];
 }
-export function hostingStatus(g,host){
- const sites=g.s.webHosting?.sites;
- if(!sites)return {managed:false,ok:true}; // lightweight fixtures, not live saves
- const world=g.world;
- const canonical=own(sites,host)?host:world.nets[host]?.domain;
- if(!canonical||!own(sites,canonical))return {managed:false,ok:true};
- const spec=sites[canonical],net=world.nets[spec.ip],m=net?.machines.find(x=>x.lan===spec.lan);
- const router=net?.machines.find(x=>x.isRouter);
- const ok=!!(net&&m&&router&&world.domains[canonical]===spec.ip&&router.powered!==false&&m.powered!==false&&net.fwd[80]===m.lan&&m.services.some(x=>x.port===80&&x.name==='http')&&spec.path&&getNode(m.fs,spec.path)?.t==='f');
- return {managed:true,ok,host:canonical,net,m};
-}
+export function hostingStatus(g,host){return checkHosting(g,host);}
 export function recordWebVisit(g,status){
  // Do not put URL queries, form values, passwords or session contents into logs.
  if(status.managed&&status.ok&&g.log)g.log(status.m,'HTTP page served · '+status.host);
