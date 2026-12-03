@@ -5,7 +5,7 @@ export async function generate(m,report){
   if(!['wasm','webgpu'].includes(m.backend))throw Error('Unsupported backend');
   if(m.backend==='webgpu'&&!navigator.gpu)throw Error('WebGPU unavailable. Try CPU / WASM.');
   report({type:'stage',stage});
-  if(!runtime)runtime=await import('./runtime/transformers.web.min.js');
+  if(!runtime)runtime=await import('./runtime/transformers.min.js');
   stage='Configure local runtime';report({type:'stage',stage});
   const {pipeline,env}=runtime;
   env.allowLocalModels=true;env.allowRemoteModels=false;

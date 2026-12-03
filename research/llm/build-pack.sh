@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 npm pack @huggingface/transformers@3.8.1 --pack-destination "$tmp" >/dev/null
 tar -xzf "$tmp"/huggingface-transformers-3.8.1.tgz -C "$tmp"
-cp "$tmp/package/dist/transformers.web.min.js" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.mjs" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.wasm" "$out/runtime/"
+cp "$tmp/package/dist/transformers.min.js" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.mjs" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.wasm" "$out/runtime/"
 cp "$tmp/package/LICENSE" "$out/runtime/LICENSE.txt"
 model="$out/models/smollm2-135m"
 revision=b8a5c0f183b78c55955a5364f610c36668b5e681
