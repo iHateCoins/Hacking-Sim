@@ -1,5 +1,5 @@
 import {personalPriority} from './npc-goals.js';
-import {activePurpose,purposeHosts,rememberResearch,researchNote} from './npc-tasks.js';
+import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceApp} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
 import {purposefulParticipation} from './npc-public.js';
 import {recentExperienceNote} from './npc-memory.js';
@@ -47,7 +47,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const total=()=>rows.reduce((n,x)=>n+x.ram,0);
   if(app&&total()>hardware.ram){rows.pop();app=null;}
   let scheduled=null;
-  const scheduledName=financeSlot(seed,net,m,p,minute);
+  const scheduledName=financeSlot(seed,net,m,p,minute)||(home&&m.environment?.packages?.includes('Personal Budget')?purposeFinanceApp(p,minute,app):null);
   if(scheduledName){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
   const cpu=clamp(rows.reduce((n,x)=>n+x.cpu,0)*4/hardware.cores/Math.max(.2,hardware.condition/100),0,1);
   const gpu=hardware.gpu==='Dedicated'?clamp(rows.reduce((n,x)=>n+x.gpu,0),0,1):0;
@@ -210,7 +210,7 @@ export const npcActivityMethods={
             if(snap.app==='Personal Planner'||snap.app==='Mail')adoptNpcSoftware(this,net,m,snap,minute);
             if(snap.app==='Task Board')useNpcSoftware(this,net,m,snap,minute);
           }
-          if(minute%60===0&&snap.scheduled)runNpcFinance(this,net,m,snap.scheduled,minute);
+          if(minute%60===0&&snap.scheduled)runNpcFinance(this,net,m,snap.scheduled,minute,snap.app);
           m.environment.activity={owner,active:snap.active,app:snap.app};
         }
       }

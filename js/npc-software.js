@@ -4,6 +4,7 @@ import {newProgram,literal,variable,serializeProgram,runProgram} from './visual-
 import {getNode,put,file,updateContent} from './fs.js';
 import {hashStr} from './rng.js';
 import {DAY} from './clock.js';
+import {purposeChecklist} from './npc-tasks.js';
 export const TASK_BOARD='Task Board';
 const technical=role=>/admin|engineer|developer|design|technician|it manager/i.test(role||'');
 const owns=(net,m,p)=>!!p&&!net.player&&!m.isRouter&&m.powered!==false&&m.personId===p.id&&m.users.includes(p.login)&&(m.role==='home'||m.role==='staff'&&p.employer===net.orgId);
@@ -75,7 +76,8 @@ export function useNpcSoftware(g,net,m,snap,minute){
  const reportPath=folder+'/'+TASK_BOARD+' checklist.txt',old=getNode(m.fs,reportPath);
  if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcChecklist?.owner!==p.id||old.npcChecklist.hash!==hashStr(old.c)))return false;
  const goal={payoff:'Review upcoming debt payments',save:'Review savings progress',promotion:'Prepare career development notes'}[p.goal?.kind]||'Review priorities for the day';
- const values={task1:m.role==='staff'?'Review assigned work':goal,task2:m.role==='staff'?'Prepare team follow-up':'Check upcoming personal commitments',task3:'Review progress before tomorrow'};
+ const list=m.role==='home'?purposeChecklist(p,minute):null;
+ const values=list?{task1:list[0],task2:list[1],task3:list[2]}:{task1:m.role==='staff'?'Review assigned work':goal,task2:m.role==='staff'?'Prepare team follow-up':'Check upcoming personal commitments',task3:'Review progress before tomorrow'};
  const result=runProgram(pkg.program,null,values);if(!result.ok)return false;
  const content=result.output.join('\n');
  const changed=!old||old.c!==content;

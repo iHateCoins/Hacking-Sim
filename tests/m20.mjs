@@ -173,3 +173,17 @@ assert.equal(purposefulParticipation(pg,author,'stackline.net',0),false);
 assert.equal(purposefulParticipation(pg,{...author},'stackline.net',120),false);
 assert.equal(purposefulParticipation(pg,author,'mailbox.net',120),false);
 console.log('M20 purposeful public participation checks passed');
+
+import {purposeFinanceApp,purposeChecklist} from '../js/npc-tasks.js';
+const planner={intent:{updated:200,focus:'finance',goals:{finance:{kind:'payoff',status:'active',created:200}}}};
+assert.equal(purposeFinanceApp(planner,200,'Personal Planner'),'Personal Budget');
+assert.equal(purposeFinanceApp(planner,200,'Task Board'),'Personal Budget');
+assert.equal(purposeFinanceApp(planner,200,'Browser'),null);
+assert.equal(purposeFinanceApp(planner,199,'Personal Planner'),null);
+assert.equal(purposeChecklist(planner,200)[0],'Review outstanding debt');
+assert.equal(purposeAppBonus('Task Board',planner,false,200),2);
+assert.equal(purposeAppBonus('Task Board',planner,true,200),0);
+planner.intent.goals.finance.status='paused';
+assert.equal(purposeFinanceApp(planner,200,'Task Board'),null);
+assert.equal(purposeChecklist(planner,200),null);
+console.log('M20 goal-driven software checks passed');

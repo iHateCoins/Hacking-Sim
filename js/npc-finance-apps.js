@@ -3,6 +3,7 @@ import {newProgram,literal,variable,runProgram} from './visual-program.js';
 import {getNode,put,file,updateContent} from './fs.js';
 import {hashStr} from './rng.js';
 import {DAY} from './clock.js';
+import {purposeFinanceApp} from './npc-tasks.js';
 export const FINANCE_APPS=['Personal Budget','Business Summary'];
 const accounting=role=>/account|teller|loan|clerk|office/i.test(role||'');
 export function financeAppFor(m,p,net){
@@ -53,12 +54,12 @@ export function financeInputs(g,net,m,name){
  if(!amounts.every(Number.isFinite))return null;
  return {context:String(context).slice(0,240),asOf:String(Math.floor(g.clock.min)),...Object.fromEntries(amounts.map((x,i)=>['amount'+i,x]))};
 }
-export function runNpcFinance(g,net,m,name,minute){
+export function runNpcFinance(g,net,m,name,minute,foreground=null){
  // Routine activity may reconstruct past hourly sessions; do not run a
  // missed financial task with today's ledger and a historical timestamp.
  if(Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
  const p=g.world.sim.people[m.personId];
- if(financeSlot(g.s.seed,net,m,p,minute)!==name)return false;
+ if(financeSlot(g.s.seed,net,m,p,minute)!==name&&!(name==='Personal Budget'&&financeAppFor(m,p,net)===name&&m.powered!==false&&m.environment?.packages?.includes(name)&&m.environment.packages.includes(foreground)&&purposeFinanceApp(p,minute,foreground)===name))return false;
  const day=Math.floor(minute/DAY),prev=m.environment.financeRun;
  if(prev?.owner===p.id&&prev.day===day)return false;
  const home='/home/'+p.login,folder=home+'/Desktop';
