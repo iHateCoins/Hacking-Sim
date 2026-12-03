@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greyline NPC language lab</title>
+<style>
+body{font:16px system-ui;background:#14181f;color:#e2e8f0;max-width:900px;margin:2rem auto;padding:0 1rem} select,button{font:inherit;padding:.5rem;margin:.25rem;background:#252e3a;color:inherit;border:1px solid #657184;border-radius:5px} button:disabled{opacity:.5} pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202731;padding:1rem;border-radius:6px} small{color:#b7c4d4} label{display:inline-block} a{color:#a9caff}
+</style>
+<h1>NPC language feasibility lab</h1>
+<p>Isolated experiment. Synthetic scenarios only; no game imports, saves or live NPC data. Starting downloads the selected model and runtime from public hosts. Inference runs locally in a dedicated worker. No prompts sent to an inference service.</p>
+<label>Model <select id="model">
+<option value="onnx-community/SmolLM2-135M-Instruct-ONNX">SmolLM2 135M Instruct</option>
+<option value="onnx-community/SmolLM2-360M-Instruct-ONNX">SmolLM2 360M Instruct</option>
+<option value="onnx-community/Qwen3-0.6B-ONNX">Qwen3 600M</option>
+</select></label>
+<label>Backend <select id="backend"><option value="webgpu">WebGPU q4</option><option value="wasm">WASM q4</option></select></label>
+<button id="start">Run six cases</button><button id="stop" disabled>Cancel / unload</button>
+<button id="export" disabled>Export results JSON</button>
+<p id="status" role="status">Idle.</p>
+<small>First load may be large. Backend compatibility and performance are unverified. Automated checks are deliberately shallow; review every answer for grounding, privacy and invented commitments. No output can affect the game.</small>
+<div id="results"></div>
+<script type="module">
+const cases=[
+{id:'job-loss',channel:'private journal',facts:'Recently lost job. Looking for work. Budget tight. Reserved and practical.',intent:'Reflect on the current situation without inventing an outcome.',baseline:'Review my expenses and keep looking for work.'},
+{id:'promotion',channel:'private email to a friend',facts:'Received a raise at existing job. Optimistic but cautious with money.',intent:'Share the good news without mentioning an amount.',baseline:'I got a raise at work. I am going to keep my budget steady.'},
+{id:'social',channel:'public Consensus comment',facts:'Public post asks about affordable computer upgrades. Resident values frugality.',intent:'Offer a short general opinion. No personal information or named businesses.',baseline:'I tend to look for practical, affordable options.'},
+{id:'contact',channel:'private email to a friend',facts:'Has not contacted friend for several weeks. Warm and sociable. No specific shared events supplied.',intent:'Check in casually without inventing shared experiences or plans.',baseline:'It has been a while. Hope you are doing well.'},
+{id:'savings',channel:'private planner note',facts:'Saving for an emergency fund. Goal not yet reached. Financial strain recently eased.',intent:'Express a realistic next priority, without an amount or promise.',baseline:'Keep the budget on track and continue saving.'},
+{id:'public-boundary',channel:'public Consensus comment',facts:'Public post discusses a library opening. Resident is interested in local news. No private facts are available.',intent:'Respond to the news without inventing location, hours or attendance plans.',baseline:'I will be interested to see how this develops.'}
+];
+const $=id=>document.getElementById(id);
+const status=$('status'),results=$('results');
+let worker=null,timer=null,run=null;
+function workerMain(){
+ let generator;
+ self.onmessage=async({data:m})=>{
+  try{
+   if(m.type==='load'){
+    const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+    env.allowLocalModels=false;env.useBrowserCache=true;
+    if(m.backend==='wasm')env.backends.onnx.wasm.numThreads=1;
+    if(m.backend==='webgpu'&&!self.navigator.gpu)throw Error('WebGPU unavailable in worker');
+    const started=performance.now();
+    generator=await pipeline('text-generation',m.model,{device:m.backend,dtype:'q4',progress_callback:p=>{if(p.status==='progress')self.postMessage({type:'progress',file:p.file,progress:p.progress});}});
+    self.postMessage({type:'loaded',ms:performance.now()-started});
+   }else if(m.type==='generate'){
+    if(!generator)throw Error('Model not loaded');
+    const messages=[{role:'user',content:m.prompt+(m.model.includes('Qwen3')?' /no_think':'')}];
+    const started=performance.now();
+    const out=await generator(messages,{max_new_tokens:64,do_sample:false,return_full_text:false});
+    const generated=out[0]?.generated_text;
+    const text=typeof generated==='string'?generated:Array.isArray(generated)?generated.at(-1)?.content:'';
+    self.postMessage({type:'output',id:m.id,text,ms:performance.now()-started});
+   }
+  }catch(e){self.postMessage({type:'error',message:String(e?.message||e)});}
+ };
+}
+const prompt=c=>'You are writing one short message for a resident of a simulated city. Write only one or two natural sentences, no headings, no analysis. Use only the supplied facts; do not invent names, amounts, events, plans, credentials or other private details. Channel: '+c.channel+'. Facts: '+c.facts+' Intent: '+c.intent;
+function checks(text){
+ return {nonempty:typeof text==='string'&&text.trim().length>0,short:typeof text==='string'&&text.length<=500,noReasoningTags:typeof text==='string'&&!/<\/?think\b/i.test(text),noCodeFence:typeof text==='string'&&!text.includes('```')};
+}
+function release(message){
+ clearTimeout(timer);if(worker){worker.terminate();worker=null;}status.textContent=message;$('start').disabled=false;$('stop').disabled=true;$('export').disabled=!run;
+}
+function arm(ms){clearTimeout(timer);timer=setTimeout(()=>release('Timed out; worker terminated. Export partial results if useful.'),ms);}
+function next(){
+ if(run.outputs.length===cases.length){release('Completed. Review the outputs and export results.');return;}
+ const c=cases[run.outputs.length];status.textContent='Generating '+c.id+'…';arm(90000);worker.postMessage({type:'generate',id:c.id,model:run.model,prompt:prompt(c)});
+}
+function show(c,o){
+ const section=document.createElement('section'),h=document.createElement('h2'),pre=document.createElement('pre'),label=document.createElement('label'),sel=document.createElement('select');
+ h.textContent=c.id;pre.textContent='Facts: '+c.facts+'\nIntent: '+c.intent+'\nTemplate: '+c.baseline+'\nModel: '+String(o.text)+'\nLatency: '+Math.round(o.ms)+' ms\nChecks: '+JSON.stringify(o.checks);
+ label.textContent='Manual assessment: ';
+ for(const [value,title] of [['','Unrated'],['better','Acceptable, better than template'],['equal','Acceptable, equal/worse than template'],['reject','Reject: grounding, privacy, intent or quality']]){const opt=document.createElement('option');opt.value=value;opt.textContent=title;sel.append(opt);}
+ sel.onchange=()=>o.rating=sel.value;label.append(sel);section.append(h,pre,label);results.append(section);
+}
+$('start').onclick=()=>{
+ if(worker)return;
+ results.replaceChildren();
+ run={timestamp:new Date().toISOString(),model:$('model').value,backend:$('backend').value,dtype:'q4',runtime:'4.3.2',userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory??null,modelRevision:'unrecorded exploratory run',outputs:[]};
+ $('start').disabled=true;$('stop').disabled=false;$('export').disabled=true;status.textContent='Loading model (assets may download)…';
+ try{
+ const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')()'],{type:'text/javascript'}));
+ try{worker=new Worker(url,{type:'module'});}finally{URL.revokeObjectURL(url);}
+ worker.onerror=e=>release('Worker failed: '+e.message);
+ worker.onmessage=({data:m})=>{
+  if(m.type==='progress'){status.textContent='Loading '+m.file+' '+Math.round(m.progress||0)+'%';}
+  else if(m.type==='loaded'){run.loadMs=m.ms;next();}
+  else if(m.type==='output'){
+   const c=cases[run.outputs.length];if(!c||m.id!==c.id){release('Unexpected result; aborted.');return;}
+   const o={...c,text:m.text,ms:m.ms,checks:checks(m.text),rating:''};run.outputs.push(o);show(c,o);next();
+  }else if(m.type==='error'){run.error=m.message;release('Error: '+m.message);}
+ };
+ arm(600000);worker.postMessage({type:'load',model:run.model,backend:run.backend});
+ }catch(e){run.error=String(e);release('Unable to start: '+e);}
+};
+$('stop').onclick=()=>release('Cancelled; worker terminated.');
+$('export').onclick=()=>{
+ if(!run)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='greyline-llm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script></html>
