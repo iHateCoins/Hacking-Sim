@@ -12,8 +12,8 @@ const current=(await store.keys())[0],m=data.get(current);
 const required=['index.html','manifest.webmanifest','pwa.js','build-info.json',...['js','css','assets'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).map(p=>dir+'/'+p))];
 for(const file of required){assert(m.has(root+file),'Missing '+file);readFileSync(new URL('../'+file,import.meta.url));}
 await assert.rejects(dispatch('install'),/already exists/);
-data.set('unrelated',new Map());data.set('greyline-shell:'+root+'old',new Map());
-await dispatch('activate');assert(data.has('unrelated'));assert(!data.has('greyline-shell:'+root+'old'));
+data.set('unrelated',new Map());data.set('greyline-shell:'+root+':old',new Map());
+await dispatch('activate');assert(data.has('unrelated'));assert(!data.has('greyline-shell:'+root+':old'));
 const response=await dispatch('fetch',{request:{method:'GET',url:root+'?test=1',mode:'navigate'}});assert.equal(await response.text(),root+'index.html');
 assert.equal(await dispatch('fetch',{request:{method:'GET',url:'https://other.invalid/test',mode:'cors'}}),undefined);
 assert.equal(await dispatch('fetch',{request:{method:'GET',url:root+'research/llm/lab.html',mode:'navigate'}}),undefined);
