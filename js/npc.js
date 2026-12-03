@@ -10,6 +10,7 @@ import { RNG } from './rng.js';
 import { payFor } from './sim.js';
 import { decisionCandidates, executeDecision } from './npc-decisions.js';
 import { updateIntent, objectiveUtility, recordIntentOutcome } from './npc-goals.js';
+import { observeExperience, rememberDecision, rememberAchievement, experienceUtility } from './npc-memory.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -163,12 +164,13 @@ export const npcMethods = {
   _npcDecide(p, r) {
     this._checkGoal(p, r);
     const stress = this._financialStress(p);
+    observeExperience(p,this.s.clock.min,stress);
     const per = p.persona;
     const need = this._monthlyNeed(p);
     const bal = this.acctBalance(p.accChk);
     const sav = this.acctBalance(p.accSav);
     const {list:acts,add:offer}=decisionCandidates(r);
-    const add=(id,u,run)=>offer(id,objectiveUtility(p,id,u),run);
+    const add=(id,u,run)=>offer(id,experienceUtility(p,id,objectiveUtility(p,id,u),this.s.clock.min),run);
 
     // Save surplus when comfortable and frugal.
     if (stress < 0.35 && bal > need * 2.5) add('save',per.frugality * (1 - stress) * 0.8, () => {
@@ -228,6 +230,7 @@ export const npcMethods = {
 
     const outcome=executeDecision(p,acts,this.s.clock.min);
     recordIntentOutcome(p,outcome);
+    rememberDecision(p,outcome);
     this._checkGoal(p,r,false);
     return outcome;
   },
@@ -237,6 +240,9 @@ export const npcMethods = {
     const completed=updateIntent(this,p,allowNew);
     const notes={payoff:'paid the loan off. never again.',save:'finally hit my savings target. feels good.',promotion:'got a bump at work. earned it.'};
     // Independent seeded stream so goal announcements cannot perturb action selection.
-    for(const kind of completed)if(notes[kind])this._emailContact(p,'good news',notes[kind],new RNG('goal-complete:'+this.s.seed+':'+p.id+':'+kind+':'+this.s.clock.min));
+    for(const kind of completed){
+      rememberAchievement(p,kind,this.s.clock.min);
+      if(notes[kind])this._emailContact(p,'good news',notes[kind],new RNG('goal-complete:'+this.s.seed+':'+p.id+':'+kind+':'+this.s.clock.min));
+    }
   },
 };

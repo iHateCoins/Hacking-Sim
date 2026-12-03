@@ -1,0 +1,65 @@
+// Bounded private resident experience; no global RNG, public data or hidden target access.
+import { DAY } from './clock.js';
+const EVENT_CAP=24, VENDOR_CAP=12, RETENTION=60*DAY, PREFERENCE_TTL=30*DAY, RETRY_TTL=14*DAY;
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+function state(p){return p.experience??={events:[],vendors:[],observed:null};}
+function event(p,minute,kind,detail=null){
+ if(!Number.isFinite(minute))return;
+ const s=state(p);
+ s.events=s.events.filter(e=>e.minute>=minute-RETENTION);
+ s.events.push({minute,kind,detail});
+ if(s.events.length>EVENT_CAP)s.events.splice(0,s.events.length-EVENT_CAP);
+}
+// Compare actual observations, never invent experiences on first observation.
+export function observeExperience(p,minute,stress){
+ const s=state(p),before=s.observed;
+ const now={employer:p.employer||null,salary:Number.isFinite(p.salary)?p.salary:0,strained:before?.strained?stress>.45:stress>=.7};
+ if(before){
+  if(before.employer!==now.employer){
+   event(p,minute,now.employer?(before.employer?'changedJob':'foundJob'):'lostJob');
+  }else if(now.employer&&now.salary>before.salary)event(p,minute,'raise');
+  if(before.strained!==now.strained)event(p,minute,now.strained?'financialStrain':'financialRecovery');
+ }
+ s.observed=now;
+}
+export function rememberDecision(p,result){
+ if(!result?.action||!['applied','blocked'].includes(result.outcome))return;
+ event(p,result.minute,result.outcome==='applied'?'actionApplied':'actionBlocked',result.action);
+}
+export function rememberAchievement(p,kind,minute){
+ if(['save','payoff','employment','promotion','contact','upgradeCondition','upgradeRam'].includes(kind))event(p,minute,'achievement',kind);
+}
+export function experienceUtility(p,id,utility,minute){
+ if(!(utility>0))return utility;
+ // Essential withdrawals remain unaffected. Only recent failed repeat attempts
+ // are penalized; eligibility and the original decision threshold still apply.
+ if(!['borrow','contact','changeJob','findJob'].includes(id))return utility;
+ const latest=p.experience?.events?.findLast(e=>e.detail===id&&['actionBlocked','actionApplied'].includes(e.kind)&&e.minute<=minute);
+ if(latest?.kind!=='actionBlocked')return utility;
+ const decay=clamp(1-(minute-latest.minute)/RETRY_TTL,0,1);
+ return Math.max(0,utility-.08*decay);
+}
+export function rememberPurchase(p,org,satisfaction,minute,tx){
+ if(!p?.id||!org?.id||!tx?.id||!Number.isFinite(satisfaction)||!Number.isFinite(minute))return;
+ if(['clinic','law','bank'].includes(org.kind))return;
+ const s=state(p);s.vendors=s.vendors.filter(v=>v.minute>=minute-PREFERENCE_TTL);
+ const i=s.vendors.findIndex(v=>v.org===org.id),old=i>=0?s.vendors.splice(i,1)[0]:null;
+ const sat=clamp(satisfaction,0,1);
+ // Recency-weighted satisfaction, bounded count and least-recent eviction.
+ const score=old?old.score*.65+sat*.35:sat;
+ s.vendors.push({org:org.id,score,count:Math.min(255,(old?.count||0)+1),minute});
+ if(s.vendors.length>VENDOR_CAP)s.vendors.splice(0,s.vendors.length-VENDOR_CAP);
+}
+export function vendorAffinity(p,org,minute){
+ const v=p.experience?.vendors?.find(x=>x.org===org.id);
+ if(!v||v.minute>minute)return 1;
+ const decay=clamp(1-(minute-v.minute)/PREFERENCE_TTL,0,1);
+ return 1+(clamp(v.score,0,1)-.5)*.24*decay;
+}
+const notes={lostJob:'Adjust plans following the loss of my job.',foundJob:'Settle into the new position.',changedJob:'Get organized after changing jobs.',raise:'Revisit my budget following the pay increase.',financialStrain:'Review expenses after a difficult financial period.',financialRecovery:'Keep the budget on track after recent financial strain.'};
+const achievements={save:'Reached my savings target.',payoff:'Finished paying off outstanding loans.',employment:'Found employment.',promotion:'Reached my salary target.',contact:'Caught up with existing contacts.',upgradeCondition:'Improved my home computer reliability.',upgradeRam:'Reached my computer memory target.'};
+export function recentExperienceNote(p,minute){
+ const e=p.experience?.events?.findLast(x=>x.minute<=minute&&x.minute>=minute-RETENTION&&(Object.hasOwn(notes,x.kind)||x.kind==='achievement'));
+ if(!e)return null;
+ return e.kind==='achievement'?achievements[e.detail]||null:notes[e.kind];
+}

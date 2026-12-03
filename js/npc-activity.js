@@ -1,4 +1,5 @@
 import {personalPriority} from './npc-goals.js';
+import {recentExperienceNote} from './npc-memory.js';
 import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
@@ -119,6 +120,8 @@ export const npcActivityMethods={
       name='Personal plans.txt';
       const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
       lines=['Things to do',personalPriority(p)||goal||'Review upcoming expenses and plans for the week.',contactLine];
+      const recent=recentExperienceNote(p,minute);
+      if(recent)lines.push('Recent: '+recent);
       if(org)lines.push('Work: '+org.name+' — '+(p.role||'staff'));
     }
     const path=folder+'/'+name,old=getNode(m.fs,path);

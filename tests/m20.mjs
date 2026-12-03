@@ -65,3 +65,43 @@ assert.equal(typeof personalPriority(resident)==='string'||personalPriority(resi
 const other={...resident,id:'other',login:'other',intent:null,goal:null};
 updateIntent(g,other);assert.equal(!!other.intent.goals.technology,false);
 console.log('M20 persistent objectives checks passed');
+
+import {observeExperience,rememberDecision,rememberAchievement,experienceUtility,rememberPurchase,vendorAffinity,recentExperienceNote} from '../js/npc-memory.js';
+const learner={id:'learner',employer:'first',salary:50000},day=1440,shop={id:'shop',kind:'retail'};
+observeExperience(learner,day,.2);
+assert.equal(learner.experience.events.length,0);
+observeExperience(learner,2*day,.8);assert.equal(learner.experience.events.at(-1).kind,'financialStrain');
+observeExperience(learner,3*day,.6);assert.equal(learner.experience.events.length,1);
+learner.employer=null;observeExperience(learner,4*day,.2);
+assert.equal(learner.experience.events.some(e=>e.kind==='lostJob'),true);
+assert.equal(learner.experience.events.at(-1).kind,'financialRecovery');
+learner.employer='second';observeExperience(learner,5*day,.2);
+assert.equal(learner.experience.events.at(-1).kind,'foundJob');
+rememberDecision(learner,{action:'borrow',outcome:'blocked',minute:5*day});
+assert.equal(Math.round(experienceUtility(learner,'borrow',.5,5*day)*100),42);
+assert.equal(experienceUtility(learner,'borrow',.5,19*day),.5);
+assert.equal(experienceUtility(learner,'withdraw',.5,5*day),.5);
+assert.equal(experienceUtility(learner,'borrow',0,5*day),0);
+rememberDecision(learner,{action:'borrow',outcome:'applied',minute:6*day});
+assert.equal(experienceUtility(learner,'borrow',.5,6*day),.5);
+rememberAchievement(learner,'save',6*day);
+assert.equal(recentExperienceNote(learner,6*day),'Reached my savings target.');
+assert.equal(recentExperienceNote(learner,70*day),null);
+rememberPurchase(learner,shop,1,6*day,null);assert.equal(vendorAffinity(learner,shop,6*day),1);
+rememberPurchase(learner,shop,1,6*day,{id:'t1'});assert.equal(vendorAffinity(learner,shop,6*day),1.12);
+assert.equal(vendorAffinity(learner,shop,36*day),1);
+rememberPurchase(learner,shop,0,7*day,{id:'t2'});
+assert.equal(learner.experience.vendors[0].count,2);
+assert.equal(learner.experience.vendors[0].score,.65);
+rememberPurchase(learner,{id:'clinic',kind:'clinic'},0,7*day,{id:'t3'});
+assert.equal(learner.experience.vendors.length,1);
+for(let i=0;i<40;i++){
+ rememberAchievement(learner,'save',8*day+i);
+ rememberPurchase(learner,{id:'shop'+i,kind:'retail'},.2,8*day+i,{id:'purchase'+i});
+}
+assert.equal(learner.experience.events.length,24);
+assert.equal(learner.experience.vendors.length,12);
+assert.equal(vendorAffinity(learner,{id:'shop39'},8*day+39)<1,true);
+assert.equal(JSON.stringify(learner.experience).includes('purchase39'),false);
+assert.equal(JSON.parse(JSON.stringify(learner)).experience.vendors.length,12);
+console.log('M20 experience and preference checks passed');

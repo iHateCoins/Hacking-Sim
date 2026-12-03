@@ -8,6 +8,7 @@
 
 import { RNG } from './rng.js';
 import { recordPublicReview } from './business-public.js';
+import { rememberPurchase, vendorAffinity } from './npc-memory.js';
 import * as D from './data.js';
 
 // Product templates by organization kind: [name, category, base price].
@@ -87,13 +88,14 @@ export const commerceMethods = {
         if (price > budget - spent) continue;
         const c = org.commerce;
         const affinity = 1 / Math.pow(Math.max(0.5, c.priceFactor), 0.6 + frugality);
-        opts.push({ org, prod, price, w: (0.3 + c.reputation) * (0.5 + prod.quality) * affinity + 0.01 });
+        opts.push({ org, prod, price, w: ((0.3 + c.reputation) * (0.5 + prod.quality) * affinity + 0.01) * vendorAffinity(buyer,org,this.s.clock.min) });
       }
       if (!opts.length) continue;
       const pick = this._weighted(opts, r);
       const tx = this.tx(buyer.accChk, pick.org.accOp, pick.price, `Purchase: ${pick.prod.name}`);
       if(!tx)continue;
       const satisfaction=this._recordSale(pick.org, pick.price, pick.prod.quality, frugality);
+      if(this.world.sim.people[buyer.id]===buyer)rememberPurchase(buyer,pick.org,satisfaction,this.s.clock.min,tx);
       recordPublicReview(this,buyer,pick.org,pick.prod,satisfaction,tx);
       spent += pick.price; buys++;
     }
