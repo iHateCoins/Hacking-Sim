@@ -20,6 +20,16 @@ jobs:
         run: |
           for f in research/llm/standalone/*.js; do node --check "$f"; done
           bash research/llm/build-pack.sh slm-dist
+      - name: Real Chromium cold offline inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory slm-dist >/tmp/slm-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          node research/llm/smoke.mjs "$browser"
       - uses: actions/upload-artifact@v4
         with:
           name: greyline-slm-pages

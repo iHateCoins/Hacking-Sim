@@ -8,14 +8,14 @@ const presets={
 };
 function preset(){const p=presets[$('scenario').value];if(!p)return;['channel','personality','facts','intent'].forEach((id,i)=>$(id).value=p[i]);}
 $('scenario').onchange=preset;preset();
-let registration=null,ready=false,worker=null,timer=null,pending=null,history=[],info=null;
+let registration=null,ready=false,worker=null,timer=null,pending=null,history=[],info=null,lastStage='Worker startup',directBusy=false,directEngine=null;
 const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?'Installing pack. Keep this page open.':'Offline pack not installed.';return;}
  const channel=new MessageChannel();
  const data=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null);},5000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data);};ctrl.postMessage({type:'status'},[channel.port2]);});
- setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12):'Pack incomplete or unavailable.';
+ setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
 }
 $('check').onclick=()=>inspect();
 $('install').onclick=async()=>{
@@ -24,6 +24,7 @@ $('install').onclick=async()=>{
  try{
   await navigator.storage?.persist?.().catch(()=>false);
   registration=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+  await registration.update().catch(()=>{});
   const watch=w=>w?.addEventListener('statechange',()=>{if(w.state==='redundant'&&!registration.active)$('ready').textContent='Install failed. Check storage, network and reload to retry.';else inspect();});
   watch(registration.installing);registration.addEventListener('updatefound',()=>watch(registration.installing));
   await inspect();
@@ -33,31 +34,42 @@ $('install').onclick=async()=>{
 async function start(){
  try{info=await (await fetch('./metadata.json')).json();$('size').textContent='Pack: '+(info.bytes/1e6).toFixed(1)+' MB · release '+info.release.slice(0,12);}
  catch{$('size').textContent='Pack metadata unavailable.';}
- if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();}
+ if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();if(navigator.onLine)registration?.update().catch(()=>{});}
 }
-function unload(message){clearTimeout(timer);worker?.terminate();worker=null;pending=null;$('status').textContent=message;$('unload').disabled=true;setReady(ready);}
+function unload(message){if(directBusy){$('status').textContent='Direct inference running; close the lab to stop.';return;}directEngine?.dispose().catch(()=>{});clearTimeout(timer);worker?.terminate();worker=null;pending=null;$('status').textContent=message;$('unload').disabled=true;setReady(ready);}
 $('unload').onclick=()=>unload('Model unloaded.');
-$('generate').onclick=()=>{
- if(!ready||pending)return;
- const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value};
+function receive(m){
+ if(!pending)return;
+ if(m.type==='stage'){lastStage=m.stage;$('status').textContent=m.stage+'…';return;}
+ if(m.type==='progress'){$('status').textContent='Model '+(m.status||'loading')+' '+(m.file||'')+' '+(Number.isFinite(m.progress)?Math.round(m.progress)+'%':'');return;}
+ clearTimeout(timer);
+ if(m.type==='error'){unload('Inference failed: '+m.message);return;}
+ if(m.type!=='result')return;
+ $('output').textContent=m.text;
+ $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s';
+ history.push({...pending,text:m.text,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
+ pending=null;setReady(ready);$('export').disabled=false;$('status').textContent='Complete. Model stays loaded for the next response.';
+ $('unload').disabled=false;
+}
+$('generate').onclick=async()=>{
+ if(!ready||pending||directBusy)return;
+ const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:$('execution').value};
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  const prompt='Write one or two short sentences as this resident. Return only the message. Do not invent facts, names, amounts, credentials or commitments. Channel: '+c.channel+'. Personality: '+c.personality+'. Known facts: '+c.facts+'. Intent: '+c.intent;
+ lastStage='Worker startup';
  try{
+  if(c.execution==='direct'){
+   worker?.terminate();worker=null;directBusy=true;$('unload').disabled=true;
+   try{directEngine=await import('./engine.js');const result=await directEngine.generate({backend:c.backend,prompt},receive);directBusy=false;receive(result);}
+   catch(e){directBusy=false;unload('Direct browser startup: '+String(e?.message||e));}
+   return;
+  }
+  if(directEngine){await directEngine.dispose();directEngine=null;}
   if(!worker){
    worker=new Worker('./inference.js',{type:'module'});
-   worker.onerror=e=>unload('Worker failed: '+e.message);
-   worker.onmessage=({data:m})=>{
-    if(!pending)return;
-    if(m.type==='progress'){$('status').textContent='Model '+(m.status||'loading')+' '+(m.file||'')+' '+(Number.isFinite(m.progress)?Math.round(m.progress)+'%':'');return;}
-    clearTimeout(timer);
-    if(m.type==='error'){unload('Inference failed: '+m.message);return;}
-    if(m.type!=='result')return;
-    $('output').textContent=m.text;
-    $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s';
-    history.push({...pending,text:m.text,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
-    pending=null;setReady(ready);$('export').disabled=false;$('status').textContent='Complete. Model stays loaded for the next response.';
-   };
+   worker.onerror=e=>unload('Worker failed at '+lastStage+': '+(e.message||e.type||'no error detail')+'. Try Direct browser mode.');
+   worker.onmessage=({data:m})=>receive(m);
   }
   timer=setTimeout(()=>unload('Inference timed out; model unloaded.'),180000);
   worker.postMessage({type:'generate',backend:c.backend,prompt});

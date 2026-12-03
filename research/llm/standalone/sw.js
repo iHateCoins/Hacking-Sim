@@ -16,7 +16,8 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
    if(data.byteLength!==f.bytes)throw Error('Size mismatch: '+f.path);
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');
    if(digest!==f.sha256)throw Error('Integrity mismatch: '+f.path);
-   await c.put(url,new Response(data,{headers:res.headers,status:200}));
+   const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
+   await c.put(url,new Response(data,{headers,status:200}));
   }
  }catch(e){await caches.delete(key);throw e;}
 })()));
