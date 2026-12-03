@@ -20,6 +20,7 @@ import { BLOG_HOST, blogSite, blogSites, blogAction } from './blogs.js';
 import { businessPublic, reviewAverage } from './business-public.js';
 import { TECH_HOST, TOPICS, technicalAction, technicalReferences, technicalReference, technicalExamples } from './technical.js';
 import * as C from './clock.js';
+import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExcerpt } from './search.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
@@ -42,7 +43,7 @@ function link(url, text, cls) { return `<a class="wl${cls ? ' ' + cls : ''}" dat
 
 function parseUrl(raw) {
   let s = String(raw || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '');
-  let query = {}, qs = '';
+  let query = Object.create(null), qs = '';
   const qi = s.indexOf('?');
   if (qi >= 0) { qs = s.slice(qi + 1); s = s.slice(0, qi); }
   const si = s.indexOf('/');
@@ -89,7 +90,7 @@ export function submit(game, host, action, fields, sessions = {}) {
 
 function searchIndex(game) {
   let out = [];
-  for (const h of handlers) if (h.index) { try { out = out.concat(h.index(game) || []); } catch { } }
+  for (const h of handlers) if (h.index) { try { out = out.concat((h.index(game) || []).map(e=>({...e,category:e.category||categoryFor(h.id,e.url)}))); } catch { } }
   return out;
 }
 
@@ -107,28 +108,38 @@ registerSite({
   id: 'search',
   match: (game, host) => host === SEARCH_HOST ? {} : null,
   render(game, req) {
-    const q = (req.query.q || '').trim();
-    const box = `<form data-action="search" class="wsearch"><input name="q" value="${esc(q)}" placeholder="Search the net" autocomplete="off"><button type="submit">Search</button></form>`;
-    if (!q) return page(req, 'Greple', chrome('Greple', `<div class="whome"><div class="wlogo">greple</div>${box}<p class="wdim">Find businesses, the directory, webmail, community discussions, social profiles, classifieds, personal websites and the news.</p></div>`));
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = searchIndex(game).map(e => {
-      const hay = (e.title + ' ' + (e.text || '') + ' ' + e.url).toLowerCase();
-      let score = 0; for (const t of terms) if (hay.includes(t)) score++;
-      return { e, score };
-    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 25);
-    const results = hits.length ? hits.map(({ e }) =>
-      `<div class="wresult">${link(e.url, e.title, 'wrtitle')}<div class="wrurl">${esc(e.url)}</div><div class="wrsnip">${esc(e.snippet || '')}</div></div>`).join('')
-      : `<p class="wdim">No results for "${esc(q)}".</p>`;
-    return page(req, `${q} — Greple`, chrome('Greple', `${box}<div class="wresults">${results}</div>`));
+    const q=(req.query.q||'').trim().slice(0,200);
+    const category=Object.hasOwn(SEARCH_CATEGORIES,req.query.category)?req.query.category:'all';
+    const sort=req.query.sort==='recent'?'recent':'relevance';
+    const url=(cat=category,order=sort,p=1)=>SEARCH_HOST+'?q='+encodeURIComponent(q)+'&category='+cat+'&sort='+order+'&page='+p;
+    const box='<form data-action="search" class="wsearch"><input name="q" value="'+esc(q)+'" maxlength="200" placeholder="Search the net" autocomplete="off"><input type="hidden" name="category" value="'+category+'"><input type="hidden" name="sort" value="'+sort+'"><button type="submit">Search</button></form>';
+    if(!q){
+      const sites=[[DIR_HOST,'GreyPages'],[COMMUNITY_HOST,'TownSquare'],[SOCIAL_HOST,'Consensus'],[CLASSIFIED_HOST,'LocalPost'],[BLOG_HOST,'OpenPages'],[TECH_HOST,'Stackline'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
+      return page(req,'Greple',chrome('Greple','<div class="whome"><div class="wlogo">greple</div>'+box+'<p class="wdim">Search the public internet.</p><p>'+sites.map(([u,t])=>link(u,t)).join(' · ')+'</p><p class="wdim">Try a name, an exact phrase in quotes, or site:stackline.net.</p></div>'));
+    }
+    const found=rankSearch(searchIndex(game),q,{category,sort});
+    const pages=Math.max(1,Math.ceil(found.total/SEARCH_PAGE_SIZE));
+    const current=Math.max(1,Math.min(pages,Math.floor(Number(req.query.page)||1)));
+    const from=(current-1)*SEARCH_PAGE_SIZE;
+    const tabs=Object.entries(SEARCH_CATEGORIES).map(([id,name])=>id===category?'<strong>'+esc(name)+' ('+(found.counts[id]||0)+')</strong>':link(url(id,sort),name+' ('+(found.counts[id]||0)+')')).join(' · ');
+    const controls='<p>'+tabs+'</p><p class="wdim">Sort: '+(sort==='relevance'?'<strong>Relevance</strong>':link(url(category,'relevance'),'Relevance'))+' · '+(sort==='recent'?'<strong>Newest</strong>':link(url(category,'recent'),'Newest'))+'</p>';
+    const rows=found.results.slice(from,from+SEARCH_PAGE_SIZE).map(e=>'<div class="wresult">'+link(e.url,e.title,'wrtitle')+'<div class="wrurl">'+esc(e.url)+'</div><div class="wdim">'+esc(SEARCH_CATEGORIES[e.category])+(Number.isFinite(e.minute)?' · '+esc(C.fmt(e.minute).long):'')+(e.complete?'':' · Partial match')+'</div><div class="wrsnip">'+esc(resultExcerpt(e,q))+'</div></div>').join('');
+    const pagination=found.total?'<p class="wdim">Showing '+(from+1)+'–'+Math.min(from+SEARCH_PAGE_SIZE,found.total)+' of '+found.total+' results · Page '+current+' of '+pages+'</p><p>'+(current>1?link(url(category,sort,current-1),'Previous')+' · ':'')+(current<pages?link(url(category,sort,current+1),'Next'):'')+'</p>':'<p class="wdim">No results for "'+esc(q)+'". Try fewer terms, another category or a different site.</p>';
+    return page(req,q+' — Greple',chrome('Greple',box+controls+'<div class="wresults">'+rows+pagination+'</div>'));
   },
-  submit(game, req, action, f) { return { goto: SEARCH_HOST + '?q=' + encodeURIComponent((f.q || '').trim()) }; },
+  submit(game,req,action,f){
+    if(action!=='search')return {goto:SEARCH_HOST};
+    const category=Object.hasOwn(SEARCH_CATEGORIES,f.category)?f.category:'all';
+    const sort=f.sort==='recent'?'recent':'relevance';
+    return {goto:SEARCH_HOST+'?q='+encodeURIComponent(String(f.q||'').trim().slice(0,200))+'&category='+category+'&sort='+sort};
+  }
 });
 
 // ===================== directory (white pages) =====================
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [{ url: DIR_HOST, title: 'GreyPages Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }],
+  index: (game) => [{ url: DIR_HOST, title: 'GreyPages Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — GreyPages',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'GreyPages';
@@ -176,8 +187,8 @@ registerSite({
   index: (game) => Object.values(game.world.sim.orgs).filter(o => o.kind !== 'bank').flatMap(o => {
     const pub=businessPublic(game,o.id);
     return [{url:o.domain,title:o.name,snippet:`${o.label} in ${game.world.sim.town}.`,text:`${o.name} ${o.label} ${o.kind} business company`},
-      ...pub.news.map(n=>({url:o.domain+'/news?id='+n.id,title:n.title+' — '+o.name,text:n.body,snippet:n.body.slice(0,140)})),
-      ...(pub.reviews.length?[{url:o.domain+'/reviews',title:'Customer reviews — '+o.name,text:pub.reviews.map(r=>r.product+' '+r.body).join(' '),snippet:pub.reviews.length+' published customer reviews'}]:[])];
+      ...pub.news.map(n=>({url:o.domain+'/news?id='+n.id,title:n.title+' — '+o.name,text:n.body,snippet:n.body.slice(0,140),minute:n.minute})),
+      ...(pub.reviews.length?[{url:o.domain+'/reviews',title:'Customer reviews — '+o.name,text:pub.reviews.map(r=>(game.world.sim.people[r.author]?.full||'Resident')+' '+r.product+' '+r.body).join(' '),snippet:pub.reviews.length+' published customer reviews',minute:pub.reviews[0]?.minute}]:[])];
   }),
   render(game, req) {
     const o = req.ctx.org, sim = game.world.sim;
@@ -497,7 +508,7 @@ function loginPage(req, host, err) {
 registerSite({
   id: 'news',
   match: (game, host) => host === newsHost(game) ? {} : null,
-  index: (game) => [{ url: newsHost(game), title: `The ${game.world.sim.town} Dispatch`, snippet: 'Daily news for ' + game.world.sim.town + '.', text: `news newspaper dispatch ${game.world.sim.town}` }],
+  index: (game) => [{ url: newsHost(game), title: `The ${game.world.sim.town} Dispatch`, snippet: 'Daily news for ' + game.world.sim.town + '.', text: `news newspaper dispatch ${game.world.sim.town}` }, ...(game.s.news||[]).map(e=>({url:newsHost(game)+'/ed/'+e.idx,title:'The '+game.world.sim.town+' Dispatch — '+e.date,text:e.items.map(i=>i.h+' '+i.b).join(' '),snippet:e.items[0]?.b||'',minute:e.idx*C.DAY+C.PAPER_MIN}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = `The ${sim.town} Dispatch`;
@@ -667,7 +678,7 @@ for(const [host,used,name] of [['rebyte.market',true,'ReByte'],['circuitdirect.s
 registerSite({
   id:'community',match:(game,host)=>host===COMMUNITY_HOST?{}:null,
   index(game){
-    return [{url:COMMUNITY_HOST,title:'TownSquare community forums',text:'public discussion town business technology forum computers'},...(game.s.community?.threads||[]).map(t=>({url:COMMUNITY_HOST+'/thread/'+t.id,title:t.title+' — TownSquare',text:t.body+' '+t.author.name+' '+BOARDS[t.board]+' '+t.replies.map(r=>r.body+' '+r.author.name).join(' '),snippet:t.body.slice(0,140)}))];
+    return [{url:COMMUNITY_HOST,title:'TownSquare community forums',text:'public discussion town business technology forum computers'},...(game.s.community?.threads||[]).map(t=>({url:COMMUNITY_HOST+'/thread/'+t.id,title:t.title+' — TownSquare',text:t.body+' '+t.author.name+' '+BOARDS[t.board]+' '+t.replies.map(r=>r.body+' '+r.author.name).join(' '),snippet:t.body.slice(0,140),minute:t.replies.at(-1)?.minute??t.minute}))];
   },
   render(game,req){
     const threads=game.s.community?.threads||[];
@@ -706,8 +717,8 @@ registerSite({
   id:'consensus',match:(game,host)=>host===SOCIAL_HOST?{}:null,
   index(game){
     return [{url:SOCIAL_HOST,title:'Consensus',text:'social network community profiles posts '+SOCIAL_TAGLINE,snippet:SOCIAL_TAGLINE},
-      ...socialProfiles(game).map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Consensus',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
-      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body,snippet:p.body.slice(0,140)}))];
+      ...[...socialProfiles(game),...(socialProfile(game,'self')?[socialProfile(game,'self')]:[])].map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Consensus',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
+      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body+' '+p.comments.map(c=>(socialProfile(game,c.author)?.name||'Member')+' '+c.body).join(' '),snippet:p.body.slice(0,140),minute:p.minute}))];
   },
   render(game,req){
     const s=game.s.social||{posts:[],following:[],playerJoined:false};
@@ -776,7 +787,7 @@ registerSite({
   id:'classifieds',match:(game,host)=>host===CLASSIFIED_HOST?{}:null,
   index(game){
     return [{url:CLASSIFIED_HOST,title:'LocalPost classifieds',text:'local classifieds wanted services community used computers parts',snippet:'Local notices and used hardware listings.'},
-      ...classifiedListings(game).map(n=>({url:CLASSIFIED_HOST+'/listing/'+n.id,title:n.title+' — LocalPost',text:n.body+' '+CATEGORIES[n.category],snippet:n.body.slice(0,140)}))];
+      ...classifiedListings(game).map(n=>({url:CLASSIFIED_HOST+'/listing/'+n.id,title:n.title+' — LocalPost',text:n.body+' '+CATEGORIES[n.category]+' '+(n.author==='self'?game.p.user:game.world.sim.people[n.author]?.full||''),snippet:n.body.slice(0,140),minute:n.minute}))];
   },
   render(game,req){
     const listings=classifiedListings(game);
@@ -829,7 +840,7 @@ registerSite({
   id:'openpages',match:(game,host)=>host===BLOG_HOST?{}:null,
   index(game){
     return [{url:BLOG_HOST,title:'OpenPages personal websites and blogs',text:'personal sites blogs articles journals publishing'},
-      ...blogSites(game).flatMap(s=>[{url:BLOG_HOST+'/site/'+s.id,title:s.title,text:s.name+' '+s.about,snippet:s.about},...s.entries.map(e=>({url:BLOG_HOST+'/site/'+s.id+'/entry/'+e.id,title:e.title+' — '+s.title,text:s.name+' '+e.body,snippet:e.body.slice(0,140)}))])];
+      ...blogSites(game).flatMap(s=>[{url:BLOG_HOST+'/site/'+s.id,title:s.title,text:s.name+' '+s.about,snippet:s.about},...s.entries.map(e=>({url:BLOG_HOST+'/site/'+s.id+'/entry/'+e.id,title:e.title+' — '+s.title,text:s.name+' '+e.body,snippet:e.body.slice(0,140),minute:e.updated??e.minute}))])];
   },
   render(game,req){
     const nav=link(BLOG_HOST,'Explore sites')+' · '+link(BLOG_HOST+'/site/self','My website');
@@ -890,7 +901,7 @@ registerSite({
   return [{url:TECH_HOST,title:'Stackline — GreyOS technical community',text:'programming developer studio software hardware technical questions documentation'},
    ...technicalReferences().flatMap(g=>g.items.map(i=>({url:TECH_HOST+'/reference/'+i.id,title:i.label+' — Stackline reference',text:i.description+' '+i.fields+' '+g.group,snippet:i.description}))),
    {url:TECH_HOST+'/examples',title:'Developer Studio example projects — Stackline',text:technicalExamples().map(x=>x[1]).join(' ')},
-   ...questions.map(q=>({url:TECH_HOST+'/question/'+q.id,title:q.title+' — Stackline',text:q.body+' '+q.answers.map(a=>a.body).join(' '),snippet:q.body.slice(0,140)}))];
+   ...questions.map(q=>({url:TECH_HOST+'/question/'+q.id,title:q.title+' — Stackline',text:q.body+' '+(q.author==='self'?game.p.user:game.world.sim.people[q.author]?.full||'')+' '+q.answers.map(a=>(a.author==='self'?game.p.user:game.world.sim.people[a.author]?.full||'')+' '+a.body).join(' '),snippet:q.body.slice(0,140),minute:q.answers.at(-1)?.minute??q.minute}))];
  },
  render(game,req){
   const qs=game.s.technical?.questions||[];

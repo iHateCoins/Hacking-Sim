@@ -65,3 +65,16 @@ assert(c.s.classifieds.notices.every(n=>n.expires>Math.floor(c.clock.min/1440)))
 assert(blogSites(c).filter(s=>s.id!=='self').every(s=>s.entries.length<=12));
 assert(blogSites(c).length<=121);
 console.log('M19 social, classified and blog tests passed');
+
+import {rankSearch,parseSearch,resultExcerpt} from '../js/search.js';
+const documents=[{url:'stackline.net/reference/resources',title:'Read computer resources',text:'CPU GPU memory',category:'technical',minute:5},{url:'openpages.net/site/p1',title:'Computer notes',text:'computer resources in a report',category:'blog',minute:10},{url:'greypages.net/person/p1',title:'Computer',text:'public resident',category:'people'},{url:'stackline.net/reference/resources',title:'Duplicate',text:'computer resources',category:'technical'}];
+assert.equal(rankSearch(documents,'computer resources').results[0].url,documents[0].url);
+assert.equal(rankSearch(documents,'"computer resources" site:stackline.net').total,1);
+assert.equal(rankSearch(documents,'computer',{category:'people'}).total,1);
+assert.equal(rankSearch(documents,'computer',{sort:'recent'}).results[0].url,documents[1].url);
+assert.equal(rankSearch(documents,'computer resources').results.at(-1).complete,false);
+assert.equal(parseSearch('site:stackline.net').site,'stackline.net');
+assert(resultExcerpt({text:'prefix '.repeat(40)+'rare phrase end'},'"rare phrase"').includes('rare phrase'));
+assert(resolve(c,'greple.net?q=Resident%201&category=people').body.includes('GreyPages'));
+assert(!resolve(c,'greple.net?q=%22PRIVATE%20MAIL%22').body.includes('wrtitle'));
+console.log('M19 Greple search tests passed');
