@@ -1,4 +1,6 @@
 import {personalPriority} from './npc-goals.js';
+import {activePurpose,purposeHosts,rememberResearch,researchNote} from './npc-tasks.js';
+import {hostingStatus} from './hosting-status.js';
 import {recentExperienceNote} from './npc-memory.js';
 import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
@@ -37,7 +39,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
     const pool=packages.filter(x=>x.interactive);
     const preferred=staff?pool.filter(x=>x.work):pool;
     const choices=preferred.length?preferred:pool;
-    app=selectNpcApp(choices,p,staff,r);
+    app=selectNpcApp(choices,p,staff,r,minute);
     if(app)rows.push(make(app));
   }
   const hardware=m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100};
@@ -59,7 +61,7 @@ export const npcActivityMethods={
   npcRoutineSnapshot(net,m,minute){
     if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
     const p=this.world.sim.people[m.personId],env=m.environment;
-    const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,p?.role,p?.goal?.kind,
+    const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,p?.role,p?.goal?.kind,activePurpose(p,minute)?.kind,
       !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,(m.services||[]).length,...(env?.packages||[])];
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
@@ -120,6 +122,8 @@ export const npcActivityMethods={
       name='Personal plans.txt';
       const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
       lines=['Things to do',personalPriority(p)||goal||'Review upcoming expenses and plans for the week.',contactLine];
+      const research=researchNote(p,minute);
+      if(research)lines.push(research);
       const recent=recentExperienceNote(p,minute);
       if(recent)lines.push('Recent: '+recent);
       if(org)lines.push('Work: '+org.name+' — '+(p.role||'staff'));
@@ -144,15 +148,26 @@ export const npcActivityMethods={
     const sim=this.world.sim,p=sim.people[m.personId];
     if(!owns(m,p))return;
     const r=new RNG('npc-browser:'+this.s.seed+':'+p.id+':'+minute);
-    if(!r.chance(.3))return;
+    // Do not retrospectively use today's objectives during catch-up.
+    const purpose=m.role==='home'&&Math.floor(minute/60)===Math.floor(this.clock.min/60)?activePurpose(p,minute):null;
+    if(!r.chance(purpose ? .75 : .3))return;
     const candidates=[p.employer,p.bank,...(p.contacts||[]).map(id=>sim.people[id]?.employer)];
-    const targets=[...new Set(candidates)].map(id=>sim.orgs[id]).filter(o=>o?.domain);
-    const existing=targets.map(o=>({o,net:this.world.nets[this.world.domains?.[o.domain]]})).filter(x=>x.net&&!x.net.player);
+    const available=host=>{
+      const target=this.world.nets[this.world.domains?.[host]];
+      return target&&!target.player&&hostingStatus(this,host).ok?{host,net:target}:null;
+    };
+    const targets=[...new Set(candidates)].map(id=>sim.orgs[id]?.domain).filter(Boolean);
+    const focused=purpose?purposeHosts(p,minute,sim).map(available).filter(Boolean):[];
+    const directed=focused.length>0&&r.chance(.8);
+    const existing=directed?focused:targets.map(available).filter(Boolean);
     if(!existing.length)return;
     const dest=r.pick(existing),id=this.npcEventId(minute,net.ip+':'+m.lan+':browser');
-    this.npcRoutineRecord(net,m,'Browser opened public page | '+dest.o.domain,id,minute);
-    this.npcNetworkRecord?.(net,m.lan,dest.o.domain,'Public web page',id,minute);
-    if(dest.net!==net)this.npcNetworkRecord?.(dest.net,net.ip,dest.o.domain,'Public web request',id,minute);
+    this.npcRoutineRecord(net,m,'Browser opened public page | '+dest.host,id,minute);
+    this.npcNetworkRecord?.(net,m.lan,dest.host,'Public web page',id,minute);
+    if(dest.net!==net)this.npcNetworkRecord?.(dest.net,net.ip,dest.host,'Public web request',id,minute);
+    const host=hostingStatus(this,dest.host);
+    if(host.managed&&host.ok&&host.m)this.npcRoutineRecord(host.net,host.m,'HTTP page served · '+dest.host,id,minute);
+    if(directed)rememberResearch(p,minute,dest.host);
   },
   npcActivityStep(){
     const now=Math.floor(this.clock.min/STEP)*STEP,a=this.s.audit;

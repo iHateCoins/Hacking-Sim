@@ -1,5 +1,6 @@
 // Fictional software catalog and existing ledger-backed tool licenses.
 import { SHOP_ITEMS } from './data.js';
+import { purposeAppBonus } from './npc-tasks.js';
 export const NPC_PACKAGES={
  'GreyOS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
  'GreyOS Server':{cost:[1,.06,0],purpose:'Server environment',kind:'system'},
@@ -54,7 +55,7 @@ export function reconcileNpcPackages(m,person){
 }
 // Relative preferences only; installed packages and normal activity/RAM gates
 // still determine which applications are available.
-export function npcAppWeight(name,person,staff){
+function baseNpcAppWeight(name,person,staff){
  const role=person?.role||'',goal=person?.goal?.kind;
  if(staff){
   if(name==='Ledger Desk')return /account|teller|loan|clerk|office/i.test(role)?4:1;
@@ -66,9 +67,12 @@ export function npcAppWeight(name,person,staff){
  if(!staff&&name==='Personal Planner')return ['payoff','save','promotion'].includes(goal)?3:1;
  return 1;
 }
-export function selectNpcApp(choices,person,staff,rng){
+export function npcAppWeight(name,person,staff,minute=Infinity){
+ return baseNpcAppWeight(name,person,staff)+purposeAppBonus(name,person,staff,minute);
+}
+export function selectNpcApp(choices,person,staff,rng,minute=Infinity){
  if(!choices.length)return null;
- const weights=choices.map(x=>npcAppWeight(x.name,person,staff));
+ const weights=choices.map(x=>npcAppWeight(x.name,person,staff,minute));
  let pick=rng.next()*weights.reduce((a,b)=>a+b,0);
  for(let i=0;i<choices.length;i++){pick-=weights[i];if(pick<0)return choices[i].name;}
  return choices.at(-1).name;
