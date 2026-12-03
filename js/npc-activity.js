@@ -124,7 +124,7 @@ export const npcActivityMethods={
     }else{
       name='Personal plans.txt';
       const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
-      lines=['Things to do',personalPriority(p)||goal||'Review upcoming expenses and plans for the week.',contactLine];
+      lines=['Things to do',personalPriority(p,minute)||goal||'Review upcoming expenses and plans for the week.',contactLine];
       const research=researchNote(p,minute);
       if(research)lines.push(research);
       const recent=recentExperienceNote(p,minute);

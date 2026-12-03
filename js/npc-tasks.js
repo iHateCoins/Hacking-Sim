@@ -1,4 +1,5 @@
 // M20 purposeful activity. Read current private objectives; no new scheduling or fake visits.
+import { hashStr } from './rng.js';
 const PURPOSES=Object.freeze({
  save:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['greple.net','localpost.net']},
  payoff:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['greple.net']},
@@ -8,10 +9,27 @@ const PURPOSES=Object.freeze({
  upgradeCondition:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop','localpost.net','stackline.net']},
  upgradeRam:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop','localpost.net','stackline.net']}
 });
+const goalDomain=kind=>({save:'finance',payoff:'finance',employment:'career',promotion:'career',contact:'social',upgradeRam:'technology',upgradeCondition:'technology'})[kind];
+const validGoal=o=>o?.status==='active'&&Object.hasOwn(PURPOSES,o.kind);
 export function activePurpose(p,minute){
  const s=p?.intent,o=s?.goals?.[s.focus];
- if(!o||o.status!=='active'||!Object.hasOwn(PURPOSES,o.kind)||!Number.isFinite(s.updated)||s.updated>minute)return null;
- return o;
+ if(!s||!Number.isFinite(s.updated)||s.updated>minute)return null;
+ const primary=validGoal(o)?o:null;
+ const other=Object.entries(s.goals||{}).filter(([d,g])=>d!==s.focus&&validGoal(g)).map(([,g])=>g);
+ if(!other.length)return primary;
+ if(!Number.isFinite(minute))return primary||other[0];
+ // A stable minority of hourly activity slots serves secondary objectives.
+ // The underlying goal focus and financial decision scores are unchanged.
+ const slot=Math.floor(minute/60)+hashStr(String(p.id||p.login||'resident'))%97;
+ if(!primary||slot%3===0)return other[Math.floor(slot/3)%other.length];
+ return primary;
+}
+export function researchFor(p,o,minute){
+ if(!o)return null;
+ const domain=goalDomain(o.kind),s=p?.intent;
+ const r=s?.researchByDomain?.[domain]||s?.research;
+ if(!r||r.kind!==o.kind||r.created!==o.created||r.minute>minute||minute-r.minute>30*1440)return null;
+ return r;
 }
 export function purposeAppBonus(name,p,staff,minute){
  if(staff)return 0;
@@ -28,14 +46,18 @@ export function purposeHosts(p,minute,sim){
 export function rememberResearch(p,minute,host){
  const o=activePurpose(p,minute);
  if(!o||typeof host!=='string'||!host)return false;
- // One observation per resident, tied to the actual objective instance.
- p.intent.research={kind:o.kind,created:o.created,minute,host};
+ // Four bounded domain slots retain secondary research when focus changes.
+ const domain=goalDomain(o.kind);if(!domain)return false;
+ const s=p.intent,records=s.researchByDomain??={};
+ const legacy=s.research,oldDomain=goalDomain(legacy?.kind);
+ if(oldDomain&&!records[oldDomain])records[oldDomain]=legacy;
+ const record={kind:o.kind,created:o.created,minute,host};
+ records[domain]=record;s.research=record;
  return true;
 }
 export function researchNote(p,minute){
- const o=activePurpose(p,minute),r=p?.intent?.research;
- if(!o||!r||r.kind!==o.kind||r.created!==o.created||r.minute>minute)return null;
- return 'Recently reviewed: '+r.host+'.';
+ const r=researchFor(p,activePurpose(p,minute),minute);
+ return r?'Recently reviewed: '+r.host+'.':null;
 }
 
 export function purposeFinanceApp(p,minute,app){

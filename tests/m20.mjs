@@ -231,3 +231,19 @@ assert.equal(records,4);
 ag.clock.min+=1440;operator.employer='different';
 assert.equal(npcAdminRoutine(ag,office,workstation,{active:true},ag.clock.min),false);
 console.log('M20 autonomous service review checks passed');
+
+import {researchFor} from '../js/npc-tasks.js';
+const multitask={id:'multi',intent:{updated:0,focus:'finance',goals:{finance:{kind:'save',created:0,status:'active'},technology:{kind:'upgradeRam',created:1,status:'active'},social:{kind:'contact',created:2,status:'active'}}}};
+const purposes=new Set();
+for(let hour=0;hour<24;hour++){
+ const minute=hour*60,o=activePurpose(multitask,minute);purposes.add(o.kind);
+ rememberResearch(multitask,minute,purposeHosts(multitask,minute,{orgs:{}})[0]);
+}
+assert.equal(purposes.size,3);
+assert.equal(Object.keys(multitask.intent.researchByDomain).length,3);
+assert.equal(researchFor(multitask,multitask.intent.goals.technology,1440).host,'rebyte.market');
+assert.equal(researchFor(multitask,multitask.intent.goals.technology,32*1440),null);
+multitask.intent.goals.technology.created=1441;
+assert.equal(researchFor(multitask,multitask.intent.goals.technology,1441),null);
+assert.equal(activePurpose(multitask,Infinity).kind,'save');
+console.log('M20 multi-objective research checks passed');

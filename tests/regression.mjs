@@ -15,6 +15,9 @@ const { Game } = await import(R + 'game.js');
 const W = await import(R + 'world.js');
 const { getNode } = await import(R + 'fs.js');
 const { fakeHash } = await import(R + 'rng.js');
+const { npcHardwareQuote,npcBuyHardware } = await import(R + 'npc-hardware.js');
+const { updateIntent } = await import(R + 'npc-goals.js');
+const { hostingStatus } = await import(R + 'hosting-status.js');
 
 let pass = 0, fail = 0;
 const fails = [];
@@ -64,6 +67,19 @@ function invariants(g, label) {
   }
   // No negative personal balances (issue 4).
   for (const id of sim.order) check(`${label}: balance >= 0`, (sim.people[id].balance || 0) >= 0);
+  // M20: bounded autonomy, valid persisted goal state, and nonnegative savings.
+  for(const id of sim.order){
+    const p=sim.people[id],intent=p.intent,exp=p.experience;
+    check(label+': savings nonnegative',(p.savings||0)>=0,id);
+    if(intent){
+      const domains=['finance','career','social','technology'];
+      check(label+': bounded objective slots',Object.keys(intent.goals).every(k=>domains.includes(k))&&Object.keys(intent.goals).length<=4,id);
+      check(label+': objective status and progress',Object.values(intent.goals).every(o=>['active','paused','completed','superseded'].includes(o.status)&&Number.isFinite(o.progress)&&Number.isFinite(o.target)),id);
+      check(label+': valid primary focus',intent.focus===null||intent.goals[intent.focus]?.status==='active',id);
+      check(label+': bounded research',Object.keys(intent.researchByDomain||{}).length<=4,id);
+    }
+    if(exp)check(label+': bounded experience',exp.events.length<=24&&exp.vendors.length<=12,id);
+  }
   // Domains resolve to live nets only.
   for (const [dom, ip] of Object.entries(g.world.domains)) check(`${label}: domain resolves`, !!g.world.nets[ip], dom);
 }
@@ -200,6 +216,33 @@ function invariants(g, label) {
   check('M17: released desk no longer has departed employee',m.personId!==person.id&&!m.users.includes(person.login));
   check('M17: released work pointer cleared',person.workIp!==net.ip);
   check('M17: released account removed from passwd',!getNode(m.fs,'/etc/passwd').c.includes(person.login+':'));
+}
+
+// M20: exercise the real Game/ledger/host/device boundary, not a mock payment.
+{
+  const g=Game.newGame('autonomy','alpha'),sim=g.world.sim;
+  const p=sim.order.map(id=>sim.people[id]).find(p=>p.age>=20&&p.employer&&g.world.nets[p.homeIp]?.machines.some(m=>m.role==='home'&&m.personId===p.id&&m.environment));
+  check('M20: adult home-computer owner exists',!!p);
+  if(p){
+    const m=g.world.nets[p.homeIp].machines.find(m=>m.role==='home'&&m.personId===p.id);
+    m.environment.hardware.condition=60;
+    g.tx(g.s.fin.extWorld,p.accChk,Math.max(100000,g._monthlyNeed(p)*10),'Test fixture funds');
+    p.intent={priorities:{technology:1},focus:'technology',updated:g.clock.min,goals:{technology:{kind:'upgradeCondition',target:80,created:g.clock.min,status:'active',progress:60}}};
+    const q=npcHardwareQuote(g,p);
+    check('M20: real hosted technology seller quote',!!q);
+    if(q){
+      const seller=sim.orgs[q.orgId],checking=g.acctBalance(p.accChk),cash=g.acctBalance(seller.accOp);
+      check('M20: owned hardware purchase succeeds',npcBuyHardware(g,p,q));
+      check('M20: real balanced ledger transfer',g.acctBalance(p.accChk)===checking-q.price&&g.acctBalance(seller.accOp)===cash+q.price);
+      check('M20: hardware actually improved',m.environment.hardware.condition===100);
+      check('M20: actual objective completion',updateIntent(g,p,false).includes('upgradeCondition'));
+      const copy=new Game(JSON.parse(JSON.stringify(g.s)));
+      const restored=copy.world.sim.people[p.id],device=copy.world.nets[p.homeIp].machines.find(x=>x.lan===m.lan);
+      check('M20: v4 roundtrip preserves hardware and purchase',copy.s.v===4&&device.environment.hardware.condition===100&&restored.intent.lastHardwarePurchase.price===q.price);
+      check('M20: reload cannot duplicate purchase',!npcBuyHardware(copy,restored,q));
+      check('M20: hosted retailer remains available',hostingStatus(copy,seller.domain).ok);
+    }
+  }
 }
 
 // ---- long multi-seed consistency sweep ----

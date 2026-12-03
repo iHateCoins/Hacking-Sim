@@ -1,6 +1,7 @@
 // Private persistent resident objectives. Observations come from authoritative state.
 // Four bounded goal slots; goals retain their targets across changing circumstances.
 import { DAY } from './clock.js';
+import { activePurpose } from './npc-tasks.js';
 export const DOMAINS=Object.freeze(['finance','career','social','technology']);
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const trait=(p,k)=>clamp(p.persona?.[k]??.5);
@@ -113,8 +114,8 @@ export function recordIntentOutcome(p,result){
  const o=p.intent?.goals.social;
  if(o?.status==='active'&&result?.action==='contact'&&result.outcome==='applied')o.progress=Math.min(o.target,o.progress+1);
 }
-export function personalPriority(p){
- const o=p.intent?.goals?.[p.intent.focus];
+export function personalPriority(p,minute=Infinity){
+ const o=activePurpose(p,minute);
  if(o?.status==='active')return {
   save:'Build emergency savings toward the planned target.',
   payoff:'Review outstanding debt and scheduled payments.',
