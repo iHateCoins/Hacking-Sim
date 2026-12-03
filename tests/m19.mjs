@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {communityStep, communityPost} from '../js/community.js';
 import {resolve} from '../js/web.js';
-const make=()=>({s:{seed:'m19-test',events:[{pub:true,m:1,kind:'business',text:'Public opening'},{pub:false,m:2,kind:'business',text:'PRIVATE SECRET'}]},clock:{min:1440},world:{sim:{order:['p1','p2'],people:{p1:{id:'p1',full:'Ada <A>',employer:'o1'},p2:{id:'p2',full:'Ben'}},orgs:{o1:{id:'o1',name:'Tech Shop',domain:'tech.shop',kind:'tech'}},town:'Town'}},p:{user:'Player'},livingOnline:()=>true});
+const make=()=>({s:{seed:'m19-test',events:[{pub:true,m:1,kind:'business',text:'Public opening'},{pub:false,m:2,kind:'business',text:'PRIVATE SECRET'}]},clock:{min:1440},world:{domains:{},nets:{},sim:{order:['p1','p2'],people:{p1:{id:'p1',full:'Ada <A>',employer:'o1'},p2:{id:'p2',full:'Ben'}},orgs:{o1:{id:'o1',name:'Tech Shop',domain:'tech.shop',kind:'tech'}},town:'Town'}},p:{user:'Player'},livingOnline:()=>true});
 const a=make(),b=make();communityStep(a);communityStep(b);
 assert.deepEqual(a.s.community,b.s.community);
 assert.equal(a.s.community.threads.length,3);
