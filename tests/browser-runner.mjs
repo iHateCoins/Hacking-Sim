@@ -37,7 +37,7 @@ try{
   await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
   await call('Page.reload');
   await until("document.getElementById('offline-status')?.textContent.includes('Offline game ready')");
-  await evaluate(`(async()=>{const {Game}=await import('./js/game.js');const g=Game.newGame('pwatest','pwa-browser');g.saveKey=Game.newSlotKey();if(!await g.save())throw Error('Initial save failed');const raw=await Game.exportBackup(g.saveKey);const key=await Game.importBackup(raw);if(key===g.saveKey)throw Error('Overwritten slot');const imported=await Game.load(key);if(!imported||imported.s.seed!==g.s.seed||imported.p.money!==g.p.money)throw Error('Round trip failed');const original=await Game.exportBackup(g.saveKey);if(original!==raw)throw Error('Original changed');let failed=false;try{await Game.importBackup('{}')}catch{failed=true}if(!failed||(await Game.listSaves()).length!==2)throw Error('Bad import modified storage');window.testKeys=[g.saveKey,key];return true;})()`);
+  await evaluate(`(async()=>{const {Game}=await import('./js/game.js');const g=Game.newGame('pwatest','pwa-browser');g.saveKey=Game.newSlotKey();g.s.clock.min+=0.25;if(!await g.save())throw Error('Initial save failed');const raw=await Game.exportBackup(g.saveKey);const key=await Game.importBackup(raw);if(key===g.saveKey)throw Error('Overwritten slot');const imported=await Game.load(key);if(!imported||imported.s.seed!==g.s.seed||imported.p.money!==g.p.money||imported.s.clock.min!==g.s.clock.min)throw Error('Round trip failed');const original=await Game.exportBackup(g.saveKey);if(original!==raw)throw Error('Original changed');let failed=false;try{await Game.importBackup('{}')}catch{failed=true}if(!failed||(await Game.listSaves()).length!==2)throw Error('Bad import modified storage');window.testKeys=[g.saveKey,key];return true;})()`);
   await call('Network.enable');
   await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
   await call('Page.reload');
@@ -46,7 +46,7 @@ try{
   await evaluate("document.querySelector('.profile-sign').click();true");
   await until("document.getElementById('os') && !document.getElementById('os').hidden");
   await evaluate("document.getElementById('start-button').click();document.getElementById('start-logout').click();true");
-  await until("document.getElementById('login') && !document.getElementById('login').hidden");
+  await until("document.getElementById('login') && !document.getElementById('login').hidden && document.querySelectorAll('.profile-sign').length===2");
   await call('Page.reload');
   await until("document.getElementById('offline-status')?.textContent.includes('Offline game ready') && document.querySelectorAll('.profile-sign').length===2");
   console.log('PWA real Chromium: install, activate, backup round trip, reject malformed backup, offline reload, load/save, login/logout and profile persistence passed');

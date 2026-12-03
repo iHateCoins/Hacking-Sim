@@ -150,12 +150,11 @@ export class Game {
   }
   static async importBackup(text){
     const st=decodeBackup(text,SAVE_VER),raw=JSON.stringify(st);
+    const meta={version:SAVE_VER,user:st.player.user,savedAt:Number.isFinite(st.savedAt)?st.savedAt:Date.now(),town:String(st.world.sim.town||''),date:C.fmt(st.clock.min).date,done:st.jobs.done,busted:!!st.busted};
     // Probe the same constructor used by load; persist the original snapshot, not the migrated probe.
     let probe;
-    try{probe=new Game(st);if(!probe.homeNet||probe.p.user!==st.player.user)throw Error('Invalid home');}
+    try{probe=new Game(st);if(!probe.homeNet||probe.p.user!==meta.user)throw Error('Invalid home');}
     catch{throw Error('Backup could not be loaded by this game version.');}
-    const original=JSON.parse(raw);
-    const meta={version:SAVE_VER,user:original.player.user,savedAt:Number.isFinite(original.savedAt)?original.savedAt:Date.now(),town:String(original.world.sim.town||''),date:C.fmt(original.clock.min).date,done:original.jobs.done,busted:!!original.busted};
     const key=Game.newSlotKey();
     await addProfile(key,raw,meta);
     return key;

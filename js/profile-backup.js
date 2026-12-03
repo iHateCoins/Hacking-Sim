@@ -12,10 +12,10 @@ export function decodeBackup(text,saveVersion){
 export function validateState(s,saveVersion){
   const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
   if(!object(s)||s.v!==saveVersion)throw Error('Incompatible save version.');
-  if(typeof s.seed!=='string'||!object(s.player)||!(/^[a-z][a-z0-9_]{1,11}$/i.test(s.player.user||''))||
+  if(typeof s.seed!=='string'||!object(s.player)||typeof s.player.user!=='string'||!(/^[a-z][a-z0-9_]{1,11}$/i.test(s.player.user))||
     !object(s.world)||!object(s.world.nets)||!object(s.world.sim)||!object(s.world.sim.people)||!object(s.world.sim.orgs)||
     typeof s.player.ip!=='string'||!Object.hasOwn(s.world.nets,s.player.ip)||!Array.isArray(s.world.nets[s.player.ip]?.machines)||
-    !object(s.clock)||!Number.isSafeInteger(s.clock.min)||s.clock.min<0||!object(s.jobs)||!Number.isSafeInteger(s.jobs.done)||s.jobs.done<0||
+    !object(s.clock)||!Number.isFinite(s.clock.min)||s.clock.min<0||s.clock.min>1e10||!object(s.jobs)||!Number.isSafeInteger(s.jobs.done)||s.jobs.done<0||
     !Array.isArray(s.jobs.open)||!Array.isArray(s.jobs.active)||!Number.isFinite(s.player.money))
     throw Error('Backup is missing required world data.');
   return s;

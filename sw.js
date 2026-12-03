@@ -1,5 +1,5 @@
 // Greyline offline shell, research branch only. Change RELEASE for EVERY shell update.
-const RELEASE='pwa-002';
+const RELEASE='pwa-003';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;

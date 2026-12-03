@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {encodeBackup,decodeBackup,BACKUP_LIMIT} from '../js/profile-backup.js';
-const s={v:4,seed:'x',player:{user:'ghost',ip:'home',money:20},world:{nets:{home:{machines:[]}},sim:{people:{},orgs:{},town:'Test'}},clock:{min:10},jobs:{done:0,open:[],active:[]}};
+const s={v:4,seed:'x',player:{user:'ghost',ip:'home',money:20},world:{nets:{home:{machines:[]}},sim:{people:{},orgs:{},town:'Test'}},clock:{min:10.25},jobs:{done:0,open:[],active:[]}};
 const raw=JSON.stringify(s),encoded=encodeBackup(raw,4);
 assert.deepEqual(decodeBackup(encoded,4),s);
 assert.throws(()=>decodeBackup(encoded,5),/Incompatible/);
@@ -9,5 +9,6 @@ assert.throws(()=>decodeBackup('{',4),/Invalid/);
 assert.throws(()=>decodeBackup(encoded.replace('"money":20','"money":null'),4),/required/);
 assert.throws(()=>decodeBackup(encoded.replace('"home":{"machines":[]}','"other":{"machines":[]}'),4),/required/);
 assert.throws(()=>decodeBackup(encoded.replace('"seed":"x"','"__proto__":{},"seed":"x"'),4),/Invalid/);
+assert.throws(()=>decodeBackup(encoded.replace('"min":10.25','"min":null'),4),/required/);
 assert.equal(BACKUP_LIMIT,104857600);
 console.log('Profile backup envelope and validation passed');
