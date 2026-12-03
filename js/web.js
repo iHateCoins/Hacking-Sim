@@ -20,6 +20,8 @@ import { BLOG_HOST, blogSite, blogSites, blogAction } from './blogs.js';
 import { businessPublic, reviewAverage } from './business-public.js';
 import { TECH_HOST, TOPICS, technicalAction, technicalReferences, technicalReference, technicalExamples } from './technical.js';
 import * as C from './clock.js';
+import { hostingStatus, recordWebVisit } from './web-hosting.js';
+import { publicReference } from './public-links.js';
 import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExcerpt } from './search.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -72,15 +74,20 @@ export function resolve(game, url, sessions = {}) {
   req.sessions = sessions;
   if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false});
   if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
+  const status=hostingStatus(game,req.host);
+  if(!status.ok)return offline(req);
+  if(status.managed&&status.host!==req.host){req.host=status.host;req.url=status.host+(req.path==='/'?'':req.path)+(req.qs?'?'+req.qs:'');}
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
-    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; return p; }
+    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref)p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Consensus')+'</div>';} return p; }
   }
   return offline(req);
 }
 
 export function submit(game, host, action, fields, sessions = {}) {
   if(!game.livingOnline())return {goto:host};
+  const status=hostingStatus(game,host);if(!status.ok)return {goto:host};
+  if(status.managed)host=status.host;
   for (const h of handlers) {
     const ctx = h.match(game, host);
     if (ctx && h.submit) return h.submit(game, { host, ctx, sessions }, action, fields) || { goto: host };
@@ -90,7 +97,7 @@ export function submit(game, host, action, fields, sessions = {}) {
 
 function searchIndex(game) {
   let out = [];
-  for (const h of handlers) if (h.index) { try { out = out.concat((h.index(game) || []).map(e=>({...e,category:e.category||categoryFor(h.id,e.url)}))); } catch { } }
+  for (const h of handlers) if (h.index) { try { out = out.concat((h.index(game) || []).map(e=>({...e,category:e.category||categoryFor(h.id,e.url)})).filter(e=>hostingStatus(game,hostOf(e.url)).ok)); } catch { } }
   return out;
 }
 
@@ -718,7 +725,7 @@ registerSite({
   index(game){
     return [{url:SOCIAL_HOST,title:'Consensus',text:'social network community profiles posts '+SOCIAL_TAGLINE,snippet:SOCIAL_TAGLINE},
       ...[...socialProfiles(game),...(socialProfile(game,'self')?[socialProfile(game,'self')]:[])].map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Consensus',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
-      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body+' '+p.comments.map(c=>(socialProfile(game,c.author)?.name||'Member')+' '+c.body).join(' '),snippet:p.body.slice(0,140),minute:p.minute}))];
+      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body+' '+(p.reference?.title||'')+' '+p.comments.map(c=>(socialProfile(game,c.author)?.name||'Member')+' '+c.body).join(' '),snippet:p.body.slice(0,140),minute:p.minute}))];
   },
   render(game,req){
     const s=game.s.social||{posts:[],following:[],playerJoined:false};
@@ -734,6 +741,7 @@ registerSite({
       const org=p.orgId&&game.world.sim.orgs[p.orgId];
       let html='<div class="wart"><p>'+who(p.author)+' <span class="wdim">· '+stamp(p.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(p.body)+'</p>';
       if(org)html+='<p>'+link(org.domain,org.name)+'</p>';
+      if(p.reference){const ref=publicReference(game,p.reference.url);html+='<p>'+(ref?link(ref.url,ref.title):esc(p.reference.title)+' (no longer available)')+'</p>';}
       if(p.eventKey)html+='<p>'+link(newsHost(game),'The Dispatch')+'</p>';
       html+='<p class="wdim">'+p.likes.length+' likes · '+link(SOCIAL_HOST+'/post/'+p.id,p.comments.length+' comments')+'</p>';
       if(s.playerJoined)html+=form('like',p.likes.includes('self')?'Unlike':'Like',p.id);
@@ -770,7 +778,9 @@ registerSite({
     }else if(req.path==='/'||req.path==='/following'){
       const following=req.path==='/following';
       const posts=s.posts.filter(p=>!following||s.following.includes(p.author)||p.author==='self');
-      body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,textfield('body','Share an update',400)):join())+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
+      const shared=publicReference(game,req.query.share);
+      const shareFields=shared?'<p>Sharing: '+link(shared.url,shared.title)+'</p><input type="hidden" name="reference" value="'+esc(shared.url)+'">':'';
+      body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,shareFields+textfield('body','Share an update',400)):join())+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
     }else return offline(req);
     return page(req,'Consensus',chrome('Consensus',header+notice+body,nav));
   },

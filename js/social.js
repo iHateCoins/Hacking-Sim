@@ -1,6 +1,7 @@
 // Consensus: public social activity, independent of browser visits.
 // Profiles and posts never publish private correspondence, contacts, balances or aliases.
 import { DAY } from './clock.js';
+import { publicReference, publicReferences } from './public-links.js';
 export const SOCIAL_HOST='consensus.net';
 export const SOCIAL_TAGLINE='Think independently. Together.';
 const MAX_POSTS=180, MAX_FOLLOWS=100, MAX_REACTIONS=60;
@@ -134,6 +135,21 @@ export function socialAction(game,action,f={}){
     post.comments.push({author:'self',body,minute});s.postCount++;
     return {ok:true,path:'/post/'+post.id};
   }
-  const p=append(s,'self',body,minute);s.postCount++;
+  const reference=f.reference?publicReference(game,f.reference):null;
+  if(f.reference&&!reference)return {err:'Shared page is no longer available.'};
+  const p=append(s,'self',body,minute,reference?{reference:{url:reference.url,title:reference.title}}:{});s.postCount++;
   return {ok:true,path:'/post/'+p.id};
+}
+
+export function socialShareStep(g){
+ initSocial(g);const s=g.s.social,day=Math.floor(g.clock.min/DAY);
+ if(s.shareDay===day)return;s.shareDay=day;
+ const recent=publicReferences(g).filter(r=>r.minute>=g.clock.min-3*DAY&&!s.posts.some(p=>p.reference?.url===r.url));
+ const members=Object.keys(s.profiles).filter(id=>g.world.sim.people[id]);
+ if(!recent.length||!members.length)return;
+ const h=k=>hash(g.s.seed+'|public-share|'+day+'|'+k);
+ const ref=recent[h('reference')%recent.length],pool=members.filter(id=>id!==ref.author);
+ if(!pool.length)return;
+ const author=pool[h('author')%pool.length];
+ append(s,author,'This '+ref.kind+' may be of interest to others here.',g.clock.min,{reference:{url:ref.url,title:ref.title}});
 }

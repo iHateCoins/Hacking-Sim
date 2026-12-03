@@ -178,7 +178,7 @@ export const societyMethods = {
     const needy = org.employees.filter(id => !occupied.has(id) && !sim.people[id].workIp);
     let ni = 0;
     for (const m of net.machines) {
-      if (m.isRouter || m.personId != null || ni >= needy.length) continue;
+      if (m.isRouter || m.webDedicated || m.personId != null || ni >= needy.length) continue;
       this.assignWorkstation(net, m, sim.people[needy[ni++]]);
     }
   }
