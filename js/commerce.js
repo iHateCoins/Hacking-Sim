@@ -9,6 +9,7 @@
 import { RNG } from './rng.js';
 import { recordPublicReview } from './business-public.js';
 import { rememberPurchase, vendorAffinity } from './npc-memory.js';
+import { supplierWeight,businessOrder } from './npc-business.js';
 import * as D from './data.js';
 
 // Product templates by organization kind: [name, category, base price].
@@ -143,14 +144,14 @@ export const commerceMethods = {
       const cat = r.pick(B2B_SUPPLY);
       const pool = (suppliersByCat[cat] || []).filter(s => s.id !== buyer.id);
       if (!pool.length) continue;
-      const opts = pool.map(s => ({ org: s, w: 0.3 + s.commerce.reputation }));
+      const opts = pool.map(s => ({ org: s, w: (0.3 + s.commerce.reputation)*supplierWeight(buyer,s) }));
       const supplier = this._weighted(opts, r).org;
       const prod = this.productByCat(supplier, cat);
       const amount = Math.round(this.priceOf(supplier, prod) * (1 + buyer.employees.length * 0.3));
-      if ((buyer.cash || 0) > amount + 2000) {
-        this.tx(buyer.accOp, supplier.accOp, amount, `B2B: ${prod.name}`);
-        this._recordSale(supplier, amount, prod.quality, 0.4);
-        buyer.suppliers = Array.from(new Set([...(buyer.suppliers || []), supplier.id])).slice(-6);
+      const reserve=buyer.operatingPlan?.mode==='conserve'?Math.max(2000,Math.min(buyer.operatingPlan.reserve,4000)):2000;
+      if ((buyer.cash || 0) > amount + reserve) {
+        const tx=this.tx(buyer.accOp, supplier.accOp, amount, `B2B: ${prod.name}`);
+        if(tx){this._recordSale(supplier, amount, prod.quality, 0.4);businessOrder(this,buyer,supplier,prod,amount,tx);}
       }
     }
   },

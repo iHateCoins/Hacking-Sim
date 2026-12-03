@@ -5,6 +5,7 @@
 import { RNG } from './rng.js';
 import { getNode } from './fs.js';
 import { BANKING } from './finance.js';
+import { reviewBusiness,ownerDrawLimit } from './npc-business.js';
 
 // Economy tuning. Daily, per-resident and per-employee amounts.
 export const ECON = {
@@ -116,6 +117,7 @@ export const economyMethods = {
       if (org.cash == null) org.cash = 3000 + org.employees.length * 1500;
       if (!org.accOp) this._openOrgAccount(org, r);
       cash0[org.id] = org.cash;
+      reviewBusiness(this,org,ECON.overheadPerHead,ECON.overheadRent);
     }
 
     this.cryptoStep();        // advance the NullCoin market for the day
@@ -186,7 +188,7 @@ export const economyMethods = {
       // Owners draw surplus as personal income — caps runaway firm cash and makes
       // business owners the town's wealthy (and juicy targets).
       if (org.kind !== 'bank' && org.cash > ECON.drawFloor) {
-        const draw = Math.round((org.cash - ECON.drawFloor) * ECON.drawRate * days);
+        const draw = ownerDrawLimit(org,Math.round((org.cash - ECON.drawFloor) * ECON.drawRate * days),org.cash);
         const owner = org.ownerId && sim.people[org.ownerId];
         if (owner && draw > 0) {
           this.tx(org.accOp, owner.accChk, draw, `Owner draw — ${org.name}`);

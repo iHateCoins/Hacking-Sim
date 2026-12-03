@@ -1,4 +1,5 @@
 import {personalPriority} from './npc-goals.js';
+import {businessPriority} from './npc-business.js';
 import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceApp} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
 import {purposefulParticipation} from './npc-public.js';
@@ -118,7 +119,7 @@ export const npcActivityMethods={
       lines=[staff?org.name+' — project notes':'Personal project notes','Review outstanding changes.','Prepare a list of issues to revisit before the next release.',contactLine];
     }else if(staff){
       name='Work notes.txt';
-      lines=[org.name+' — '+(p.role||'staff'),'Priorities: review pending requests and prepare for the next team discussion.',contactLine];
+      lines=[org.name+' — '+(p.role||'staff'),businessPriority(org,p)||'Priorities: review pending requests and prepare for the next team discussion.',contactLine];
     }else{
       name='Personal plans.txt';
       const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
