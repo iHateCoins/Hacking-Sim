@@ -1,0 +1,142 @@
+// Greyline offline shell, research branch only. Change RELEASE for EVERY shell update.
+const RELEASE='pwa-001';
+const ROOT=new URL(self.registration.scope);
+const PREFIX='greyline-shell:'+ROOT.href+':';
+const CACHE=PREFIX+RELEASE;
+const FILES=[
+  "assets/greyos-wallpaper.svg",
+  "assets/icon-180.png",
+  "assets/icon-192.png",
+  "assets/icon-512.png",
+  "build-info.json",
+  "css/style.css",
+  "index.html",
+  "js/apps.js",
+  "js/audit.js",
+  "js/blogs.js",
+  "js/business-public.js",
+  "js/classifieds.js",
+  "js/clock.js",
+  "js/commands.js",
+  "js/commerce.js",
+  "js/community.js",
+  "js/compute.js",
+  "js/contracts.js",
+  "js/crypto.js",
+  "js/data.js",
+  "js/defense.js",
+  "js/developer-studio.js",
+  "js/economy.js",
+  "js/factions.js",
+  "js/file-access.js",
+  "js/finance.js",
+  "js/fs.js",
+  "js/game.js",
+  "js/hosting-status.js",
+  "js/justice.js",
+  "js/lifecycle.js",
+  "js/living.js",
+  "js/main.js",
+  "js/map.js",
+  "js/netgen.js",
+  "js/news.js",
+  "js/npc-activity.js",
+  "js/npc-admin.js",
+  "js/npc-business.js",
+  "js/npc-decisions.js",
+  "js/npc-devices.js",
+  "js/npc-finance-apps.js",
+  "js/npc-goals.js",
+  "js/npc-hardware.js",
+  "js/npc-memory.js",
+  "js/npc-planner.js",
+  "js/npc-public.js",
+  "js/npc-software.js",
+  "js/npc-tasks.js",
+  "js/npc.js",
+  "js/operations.js",
+  "js/program-app-settings.js",
+  "js/program-examples.js",
+  "js/program-interface.js",
+  "js/program-library.js",
+  "js/program-manager.js",
+  "js/program-observations.js",
+  "js/program-package.js",
+  "js/program-runtime.js",
+  "js/program-schedule.js",
+  "js/program-system.js",
+  "js/program-window.js",
+  "js/public-links.js",
+  "js/resources.js",
+  "js/rig.js",
+  "js/rng.js",
+  "js/search.js",
+  "js/security.js",
+  "js/shell.js",
+  "js/sim.js",
+  "js/social.js",
+  "js/society.js",
+  "js/software-app.js",
+  "js/software.js",
+  "js/storage.js",
+  "js/technical.js",
+  "js/terminal.js",
+  "js/touch-terminal.js",
+  "js/traffic.js",
+  "js/underground.js",
+  "js/visual-program.js",
+  "js/web-hosting.js",
+  "js/web.js",
+  "js/wm.js",
+  "js/world.js",
+  "manifest.webmanifest",
+  "pwa.js"
+];
+const URLS=FILES.map(p=>new URL(p,ROOT).href);
+const KNOWN=new Set(URLS);
+const ENTRY=new URL('index.html',ROOT).href;
+
+// Install all or nothing. Never force-activate across an open game session.
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const existing=await caches.keys();
+  if(existing.includes(CACHE)){
+    // Reusing a release ID must not overwrite a potentially active shell.
+    throw Error('Offline release ID already exists; publish a new release ID');
+  }
+  const cache=await caches.open(CACHE);
+  try{
+    await cache.addAll(URLS.map(url=>new Request(url,{cache:'reload',credentials:'same-origin',redirect:'error'})));
+  }catch(err){await caches.delete(CACHE);throw err;}
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const name of await caches.keys()){
+    if(name.startsWith(PREFIX)&&name!==CACHE)await caches.delete(name);
+  }
+  // No clients.claim(): the initial page must reload into the complete cached release.
+})()));
+self.addEventListener('fetch',e=>{
+  const req=e.request;
+  if(req.method!=='GET')return;
+  const url=new URL(req.url);
+  if(url.origin!==ROOT.origin)return;
+  const entry=req.mode==='navigate'&&(url.pathname===ROOT.pathname||url.pathname===new URL(ENTRY).pathname);
+  const key=entry?ENTRY:url.href;
+  if(!KNOWN.has(key))return;
+  e.respondWith((async()=>{
+    const cache=await caches.open(CACHE);
+    const hit=await cache.match(key);
+    // Don't mix release files with a newer server deployment when cache is damaged.
+    return hit||new Response('Offline release incomplete. Reinstall or deploy a new release.',{status:503,headers:{'Content-Type':'text/plain'}});
+  })());
+});
+self.addEventListener('message',e=>{
+  if(e.data?.type!=='greyline-offline-status'||!e.ports?.[0])return;
+  e.waitUntil((async()=>{
+    const port=e.ports[0];
+    try{
+      const cache=await caches.open(CACHE);
+      const hits=await Promise.all(URLS.map(url=>cache.match(url)));
+      port.postMessage({release:RELEASE,cached:hits.filter(Boolean).length,total:URLS.length,complete:hits.every(Boolean)});
+    }catch{port.postMessage({release:RELEASE,complete:false});}
+  })());
+});

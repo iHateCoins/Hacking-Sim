@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Greyline</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%230e1116%27/%3E%3Cpath d=%27M3 5l3 3-3 3M8 11h5%27 stroke=%27%237ee787%27 stroke-width=%271.6%27 fill=%27none%27/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e1116">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -24,6 +25,12 @@
     </form>
     <p id="login-error" role="status"></p>
     <p class="login-foot">Profiles are stored locally in this browser.</p>
+    <section aria-label="Offline installation" style="margin-top:1rem">
+      <p class="login-foot" id="offline-status" role="status">Checking offline installation…</p>
+      <p class="login-foot" id="offline-storage"></p>
+      <button class="login-primary" type="button" id="offline-check">Check offline files</button>
+      <button class="login-primary" type="button" id="offline-protect">Protect local storage</button>
+    </section>
     <p class="login-foot" id="build-revision">Deployed commit: unavailable (local or unverified build)</p>
   </div>
 </section>
@@ -85,5 +92,6 @@
 })();
 </script>
 <script type="module" src="js/main.js"></script>
+<script type="module" src="pwa.js"></script>
 </body>
 </html>
