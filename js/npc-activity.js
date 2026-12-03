@@ -1,3 +1,4 @@
+import {personalPriority} from './npc-goals.js';
 import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
@@ -117,7 +118,7 @@ export const npcActivityMethods={
     }else{
       name='Personal plans.txt';
       const goal={payoff:'Put extra money toward outstanding debt.',save:'Build up emergency savings.',promotion:'Discuss opportunities for advancement.'}[p.goal?.kind];
-      lines=['Things to do',goal||'Review upcoming expenses and plans for the week.',contactLine];
+      lines=['Things to do',personalPriority(p)||goal||'Review upcoming expenses and plans for the week.',contactLine];
       if(org)lines.push('Work: '+org.name+' — '+(p.role||'staff'));
     }
     const path=folder+'/'+name,old=getNode(m.fs,path);

@@ -4,6 +4,7 @@ import {newProgram,literal,variable,runProgram} from './visual-program.js';
 import {getNode,put,file,updateContent} from './fs.js';
 import {hashStr} from './rng.js';
 import {DAY} from './clock.js';
+import {personalPriority} from './npc-goals.js';
 
 export const NPC_PLANNERS=['Work Planner','Personal Planner'];
 export function npcPlannerPackage(name){
@@ -30,7 +31,7 @@ export function npcPlannerActivity(g,net,m,snap,minute){
  const reportName=pkg.name+' report.txt',reportPath=folder+'/'+reportName,old=getNode(m.fs,reportPath);
  if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcPlanner?.owner!==p.id||old.npcPlanner.hash!==hashStr(old.c)))return false;
  const goal={payoff:'Review outstanding debt and planned payments.',save:'Review progress toward emergency savings.',promotion:'Prepare for a career development discussion.'}[p.goal?.kind];
- const priority=staff?(/account|teller|loan|clerk|office/i.test(p.role||'')?'Review pending account paperwork.':/admin|engineer|developer|design|technician/i.test(p.role||'')?'Review outstanding technical work.':'Review assigned work and upcoming team requests.'):(goal||'Review upcoming expenses and personal plans.');
+ const priority=staff?(/account|teller|loan|clerk|office/i.test(p.role||'')?'Review pending account paperwork.':/admin|engineer|developer|design|technician/i.test(p.role||'')?'Review outstanding technical work.':'Review assigned work and upcoming team requests.'):(personalPriority(p)||goal||'Review upcoming expenses and personal plans.');
  const clip=x=>String(x??'').slice(0,240);
  const values={owner:clip(p.full||p.login),context:clip(staff?org.name+' — '+(p.role||'staff'):org?'Personal plans around work at '+org.name:'Personal plans'),priority,day:String(day)};
  const result=runProgram(pkg.program,null,values);

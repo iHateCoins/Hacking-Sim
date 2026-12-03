@@ -9,6 +9,7 @@
 import { RNG } from './rng.js';
 import { payFor } from './sim.js';
 import { decisionCandidates, executeDecision } from './npc-decisions.js';
+import { updateIntent, objectiveUtility, recordIntentOutcome } from './npc-goals.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -166,7 +167,8 @@ export const npcMethods = {
     const need = this._monthlyNeed(p);
     const bal = this.acctBalance(p.accChk);
     const sav = this.acctBalance(p.accSav);
-    const {list:acts,add}=decisionCandidates(r);
+    const {list:acts,add:offer}=decisionCandidates(r);
+    const add=(id,u,run)=>offer(id,objectiveUtility(p,id,u),run);
 
     // Save surplus when comfortable and frugal.
     if (stress < 0.35 && bal > need * 2.5) add('save',per.frugality * (1 - stress) * 0.8, () => {
@@ -224,23 +226,17 @@ export const npcMethods = {
       return false;
     });
 
-    return executeDecision(p,acts,this.s.clock.min);
+    const outcome=executeDecision(p,acts,this.s.clock.min);
+    recordIntentOutcome(p,outcome);
+    this._checkGoal(p,r,false);
+    return outcome;
   },
 
-  // Personal goals: set from circumstances, checked for completion each decision,
-  // and celebrated (by email) when met.
-  _checkGoal(p, r) {
-    if (!p.goal) {
-      if (!r.chance(0.25 + p.persona.ambition * 0.3)) return;
-      if (this.loansOf(p.id).length) p.goal = { kind: 'payoff' };
-      else if (this.acctBalance(p.accSav) < this._monthlyNeed(p) * 3) p.goal = { kind: 'save', target: Math.round(this._monthlyNeed(p) * 4) };
-      else if (p.employer) p.goal = { kind: 'promotion', base: p.salary || 1 };
-      return;
-    }
-    const g = p.goal; let done = false, note = '';
-    if (g.kind === 'payoff' && !this.loansOf(p.id).length) { done = true; note = 'paid the loan off. never again.'; }
-    else if (g.kind === 'save' && this.acctBalance(p.accSav) >= g.target) { done = true; note = 'finally hit my savings target. feels good.'; }
-    else if (g.kind === 'promotion' && (p.salary || 0) > g.base * 1.1) { done = true; note = 'got a bump at work. earned it.'; }
-    if (done) { this._emailContact(p, 'good news', note, r); p.goal = null; }
+  // Existing financial/career goal messages remain grounded in observed completion.
+  _checkGoal(p, r, allowNew=true) {
+    const completed=updateIntent(this,p,allowNew);
+    const notes={payoff:'paid the loan off. never again.',save:'finally hit my savings target. feels good.',promotion:'got a bump at work. earned it.'};
+    // Independent seeded stream so goal announcements cannot perturb action selection.
+    for(const kind of completed)if(notes[kind])this._emailContact(p,'good news',notes[kind],new RNG('goal-complete:'+this.s.seed+':'+p.id+':'+kind+':'+this.s.clock.min));
   },
 };
