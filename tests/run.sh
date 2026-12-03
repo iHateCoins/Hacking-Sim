@@ -10,4 +10,5 @@ node tests/m18-focused.mjs
 node tests/m18-performance.mjs
 node tests/m18-system.mjs
 node tests/m19.mjs
+node tests/m20.mjs
 node tests/regression.mjs

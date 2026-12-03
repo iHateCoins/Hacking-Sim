@@ -8,6 +8,7 @@
 
 import { RNG } from './rng.js';
 import { payFor } from './sim.js';
+import { decisionCandidates, executeDecision } from './npc-decisions.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -154,7 +155,8 @@ export const npcMethods = {
   _emailContact(p, subj, body, r) {
     if (!p.contacts || !p.contacts.length) return;
     const c = this.world.sim.people[r.pick(p.contacts)];
-    if (c && c.email) this.sendEmail(p.email, c.email, subj, body);
+    if (c && c.email) return this.sendEmail(p.email, c.email, subj, body).ok===true;
+    return false;
   },
 
   _npcDecide(p, r) {
@@ -164,38 +166,40 @@ export const npcMethods = {
     const need = this._monthlyNeed(p);
     const bal = this.acctBalance(p.accChk);
     const sav = this.acctBalance(p.accSav);
-    const acts = [];
-    const add = (u, run) => { if (u > 0) acts.push({ u: u + r.next() * 0.05, run }); };
+    const {list:acts,add}=decisionCandidates(r);
 
     // Save surplus when comfortable and frugal.
-    if (stress < 0.35 && bal > need * 2.5) add(per.frugality * (1 - stress) * 0.8, () => {
-      const amt = Math.round((bal - need * 2) * 0.4); if (amt > 50) this.tx(p.accChk, p.accSav, amt, 'To savings');
+    if (stress < 0.35 && bal > need * 2.5) add('save',per.frugality * (1 - stress) * 0.8, () => {
+      const amt = Math.round((bal - need * 2) * 0.4); return amt > 50 && !!this.tx(p.accChk, p.accSav, amt, 'To savings');
     });
     // Draw from savings under strain.
-    if (stress > 0.5 && sav > 0) add(stress * 0.9, () => {
-      const amt = Math.min(sav, Math.round(need)); if (amt > 0) this.tx(p.accSav, p.accChk, amt, 'From savings');
+    if (stress > 0.5 && sav > 0) add('withdraw',stress * 0.9, () => {
+      const amt = Math.min(sav, Math.round(need)); return amt > 0 && !!this.tx(p.accSav, p.accChk, amt, 'From savings');
     });
     // Cut back spending under strain.
-    if (stress > 0.5 && p.lifestyle > 0.4) add(stress * per.frugality, () => {
+    if (stress > 0.5 && p.lifestyle > 0.4) add('cutSpending',stress * per.frugality, () => {
       p.lifestyle = Math.max(0.3, p.lifestyle - 0.08);
       if (r.chance(0.3)) this._emailContact(p, 'tight month', 'money\'s a bit tight right now, cutting back. don\'t mention it to anyone.', r);
+      return true;
     });
     // Loosen up when comfortable again.
-    if (stress < 0.25 && p.lifestyle < 0.8) add((1 - stress) * (1 - per.frugality) * 0.5, () => {
+    if (stress < 0.25 && p.lifestyle < 0.8) add('raiseSpending',(1 - stress) * (1 - per.frugality) * 0.5, () => {
       p.lifestyle = Math.min(0.85, p.lifestyle + 0.05);
+      return true;
     });
     // Borrow when strained and willing to take the risk.
-    if (stress > 0.55 && p.employer && per.risk > 0.4 && this.loansOf(p.id).length < 2) add(stress * per.risk, () => {
+    if (stress > 0.55 && p.employer && per.risk > 0.4 && this.loansOf(p.id).length < 2) add('borrow',stress * per.risk, () => {
       const loan = this.requestLoan(p.id, Math.round(need * r.int(3, 8)), r);
       if (loan) this.recordEvent('finance', 0, `${p.full} took out a loan.`, false);
+      return !!loan;
     });
     // Reach out socially.
-    if (per.sociability > 0.45 && p.contacts && p.contacts.length) add(per.sociability * 0.4 * (0.5 + r.next() * 0.5), () => {
-      const t = r.pick(SMALL_TALK); this._emailContact(p, t.subj, t.body, r);
+    if (per.sociability > 0.45 && p.contacts && p.contacts.length) add('contact',per.sociability * 0.4 * (0.5 + r.next() * 0.5), () => {
+      const t = r.pick(SMALL_TALK); return this._emailContact(p, t.subj, t.body, r)===true;
     });
     const workingAge = p.age >= 20 && p.age <= 67;
     // Ambitious + unhappy employees look to move.
-    if (workingAge && p.employer && p.satisfaction < 0.4 && per.ambition > 0.5) add(per.ambition * (1 - p.satisfaction) * 0.7, () => {
+    if (workingAge && p.employer && p.satisfaction < 0.4 && per.ambition > 0.5) add('changeJob',per.ambition * (1 - p.satisfaction) * 0.7, () => {
       const dest = this._hiringOrg(p, r);
       if (dest && r.chance(0.6)) {
         const fromName = this.world.sim.orgs[p.employer] ? this.world.sim.orgs[p.employer].name : 'my old job';
@@ -203,22 +207,24 @@ export const npcMethods = {
         p.satisfaction = clamp(p.satisfaction + 0.25, 0.1, 0.95);
         this.recordEvent('labor', 0, `${p.full} left ${fromName} for ${dest.name}.`, false, { org: dest.id });
         this._emailContact(p, 'news', `started at ${dest.name} this week. better pay, fresh start.`, r);
+        return p.employer===dest.id;
       }
+      return false;
     });
     // Ambitious unemployed (of working age) look for work.
-    if (workingAge && !p.employer && (p.jobSearchUntil||0)<=this.s.clock.min && per.ambition > 0.3) add(per.ambition * 0.6, () => {
+    if (workingAge && !p.employer && (p.jobSearchUntil||0)<=this.s.clock.min && per.ambition > 0.3) add('findJob',per.ambition * 0.6, () => {
       const dest = this._hiringOrg(p, r);
       if (dest) {
         this.employPerson(p, dest, r);
         p.satisfaction = clamp(p.satisfaction + 0.2, 0.1, 0.9);
         this.recordEvent('labor', 0, `${dest.name} hired ${p.full} as ${p.role}.`, false, { org: dest.id });
         this._emailContact(p, 'finally', `got hired at ${dest.name}. about time.`, r);
+        return p.employer===dest.id;
       }
+      return false;
     });
 
-    if (!acts.length) return;
-    acts.sort((a, b) => b.u - a.u);
-    if (acts[0].u > 0.25) acts[0].run();
+    return executeDecision(p,acts,this.s.clock.min);
   },
 
   // Personal goals: set from circumstances, checked for completion each decision,
