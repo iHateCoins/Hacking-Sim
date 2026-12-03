@@ -23,6 +23,12 @@
       <div class="login-form-row"><input id="profile-handle" maxlength="12" required pattern="[A-Za-z][A-Za-z0-9_]{1,11}" placeholder="Choose a handle" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="login-primary">Create profile</button></div>
       <small>2–12 characters: letters, numbers, underscore. Start with a letter.</small>
     </form>
+    <section class="profile-backup" aria-label="Local profile backups">
+      <label for="backup-import">Import profile backup</label>
+      <input id="backup-import" type="file" accept=".json,application/json">
+      <a id="backup-download" class="login-primary" hidden>Download backup</a>
+      <p class="login-foot">Export saves to Files before clearing browser data. Import only your own trusted backups. Imports create a separate profile.</p>
+    </section>
     <p id="login-error" role="status"></p>
     <p class="login-foot">Profiles are stored locally in this browser.</p>
     <section aria-label="Offline installation" style="margin-top:1rem">

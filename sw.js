@@ -1,5 +1,5 @@
 // Greyline offline shell, research branch only. Change RELEASE for EVERY shell update.
-const RELEASE='pwa-001';
+const RELEASE='pwa-002';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -55,6 +55,7 @@ const FILES=[
   "js/npc-tasks.js",
   "js/npc.js",
   "js/operations.js",
+  "js/profile-backup.js",
   "js/program-app-settings.js",
   "js/program-examples.js",
   "js/program-interface.js",

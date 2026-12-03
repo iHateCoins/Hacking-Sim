@@ -1,0 +1,43 @@
+name: Greyline PWA research
+on:
+  push:
+    branches: ['research/llm']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/research/llm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and focused offline checks
+        run: |
+          for f in js/*.js sw.js pwa.js; do node --check "$f"; done
+          node tests/pwa.mjs
+          node tests/profile-backup.mjs
+      - name: Real Chromium offline and disposable save round trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/greyline-pwa-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          node tests/browser-runner.mjs "$browser" --pwa
+      - name: Prepare independent static release
+        run: |
+          mkdir -p dist
+          cp -r index.html sw.js pwa.js manifest.webmanifest js css assets dist/
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/build-info.json
+          touch dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: greyline-pwa-research
+          path: dist/
+          retention-days: 30

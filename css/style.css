@@ -552,3 +552,6 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 .program-layout-host{min-width:0;container-type:inline-size;}.program-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;}.program-layout-two{grid-template-columns:repeat(2,minmax(0,1fr));}.program-wide{grid-column:1/-1;}.program-control{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;}.program-control .field:not([type=checkbox]){width:100%;box-sizing:border-box;}.program-control .studio-console{max-height:200px;}.program-control label{display:grid;gap:4px;}.program-control input[type=checkbox]{justify-self:start;}
 @container (max-width:380px){.program-layout-two{grid-template-columns:minmax(0,1fr);}}
+
+/* Research PWA: local backup controls. */
+.profile-backup{display:grid;gap:.5rem;margin-top:.8rem;min-width:0}.profile-backup input{max-width:100%;font:inherit;color:inherit}.profile-backup a{justify-self:start;text-decoration:none}.profile-backup [hidden]{display:none!important}.profile-row .profile-delete{flex-shrink:0}

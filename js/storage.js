@@ -33,3 +33,6 @@ export async function listProfiles(){
   return rows.map(({key,meta})=>({key,...meta}));
 }
 export function removeProfile(key){return transact('readwrite',s=>s.delete(key));}
+
+// Import is insert-only; a collision aborts the transaction instead of overwriting.
+export function addProfile(key,raw,meta){return transact('readwrite',s=>s.add({key,raw,meta}));}

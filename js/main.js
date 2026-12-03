@@ -307,7 +307,27 @@ function hook(entry) {
 
 // ---- login screen / independent local save profiles ----
 function loginError(text = '') { $('login-error').textContent = text; }
+let backupURL=null;
+function clearBackup(){
+  if(backupURL){URL.revokeObjectURL(backupURL);backupURL=null;}
+  const link=$('backup-download');link.hidden=true;link.removeAttribute('href');
+}
+$('backup-import').addEventListener('change',async e=>{
+  const input=e.currentTarget,file=input.files?.[0];input.value='';
+  if(!file||mode!=='login')return;
+  loginError();clearBackup();
+  if(file.size>100*1024*1024)return loginError('Backup exceeds the 100 MiB limit.');
+  if(!confirm('Import this trusted Greyline backup as a new profile? Existing profiles will not be overwritten.'))return;
+  mode='importing';input.disabled=true;
+  try{
+    await Game.importBackup(await file.text());
+    mode='login';await renderLogin();loginError('Backup imported as a new profile.');
+  }catch(err){loginError('Import failed: '+(err?.message||'Storage unavailable.'));}
+  finally{mode='login';input.disabled=false;}
+});
+window.addEventListener('pagehide',clearBackup);
 async function renderLogin() {
+  clearBackup();
   const list = $('save-list'); list.textContent = '';
   let slots;
   try { slots = await Game.listSaves(); }
@@ -351,7 +371,21 @@ async function renderLogin() {
       if(!ok){sign.disabled=!slot.valid;del.disabled=false;return loginError('Could not delete this profile.');}
       loginError(); await renderLogin();
     });
-    row.append(sign, del); list.append(row);
+    const exp=document.createElement('button');exp.className='profile-delete';exp.textContent='Export';exp.setAttribute('aria-label','Export profile '+slot.user);
+    exp.disabled=!slot.valid;
+    exp.addEventListener('click',async()=>{
+      if(mode!=='login')return;
+      mode='exporting';exp.disabled=true;loginError();clearBackup();
+      try{
+        const text=await Game.exportBackup(slot.key);
+        backupURL=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+        const link=$('backup-download');link.href=backupURL;link.download='greyline-'+String(slot.user).replace(/[^a-z0-9_-]/gi,'_')+'-'+new Date().toISOString().slice(0,10)+'.json';link.hidden=false;
+        loginError('Backup prepared. Tap Download backup and save it to Files.');
+        link.focus();
+      }catch(err){loginError('Export failed: '+(err?.message||'Storage unavailable.'));}
+      finally{mode='login';exp.disabled=!slot.valid;}
+    });
+    row.append(sign,exp,del); list.append(row);
   }
 }
 async function saveCurrent() {
@@ -364,6 +398,7 @@ async function saveCurrent() {
   return ok;
 }
 function enterDesktop(game, fresh) {
+  clearBackup();
   greyClipboard.clear();
   g = game; mode = 'play';
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));

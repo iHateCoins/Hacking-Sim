@@ -41,7 +41,8 @@ import { auditMethods } from './audit.js';
 import { npcActivityMethods } from './npc-activity.js';
 import { trafficMethods } from './traffic.js';
 import { softwareMethods } from './software.js';
-import { writeProfile, readProfile, listProfiles, removeProfile } from './storage.js';
+import { writeProfile, readProfile, listProfiles, removeProfile, addProfile } from './storage.js';
+import { encodeBackup, decodeBackup } from './profile-backup.js';
 
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
@@ -140,6 +141,24 @@ export class Game {
       const st=JSON.parse(raw);if(st.v!==SAVE_VER)return null;
       const g=new Game(st);g.saveKey=key;return g;
     }catch{return null;}
+  }
+  static async exportBackup(key){
+    if(!validSlot(key))throw Error('Invalid profile.');
+    const raw=await readProfile(key);
+    if(!raw)throw Error('Saved profile not found.');
+    return encodeBackup(raw,SAVE_VER);
+  }
+  static async importBackup(text){
+    const st=decodeBackup(text,SAVE_VER),raw=JSON.stringify(st);
+    // Probe the same constructor used by load; persist the original snapshot, not the migrated probe.
+    let probe;
+    try{probe=new Game(st);if(!probe.homeNet||probe.p.user!==st.player.user)throw Error('Invalid home');}
+    catch{throw Error('Backup could not be loaded by this game version.');}
+    const original=JSON.parse(raw);
+    const meta={version:SAVE_VER,user:original.player.user,savedAt:Number.isFinite(original.savedAt)?original.savedAt:Date.now(),town:String(original.world.sim.town||''),date:C.fmt(original.clock.min).date,done:original.jobs.done,busted:!!original.busted};
+    const key=Game.newSlotKey();
+    await addProfile(key,raw,meta);
+    return key;
   }
   save(){
     if(this.saveDisabled||!validSlot(this.saveKey))return Promise.resolve(false);
