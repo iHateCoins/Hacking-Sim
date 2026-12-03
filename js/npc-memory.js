@@ -33,7 +33,7 @@ export function experienceUtility(p,id,utility,minute){
  if(!(utility>0))return utility;
  // Essential withdrawals remain unaffected. Only recent failed repeat attempts
  // are penalized; eligibility and the original decision threshold still apply.
- if(!['borrow','contact','changeJob','findJob'].includes(id))return utility;
+ if(!['borrow','contact','changeJob','findJob','upgradeHardware'].includes(id))return utility;
  const latest=p.experience?.events?.findLast(e=>e.detail===id&&['actionBlocked','actionApplied'].includes(e.kind)&&e.minute<=minute);
  if(latest?.kind!=='actionBlocked')return utility;
  const decay=clamp(1-(minute-latest.minute)/RETRY_TTL,0,1);

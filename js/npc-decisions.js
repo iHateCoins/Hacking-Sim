@@ -1,5 +1,5 @@
 // Resident decision boundary. Private state; preserve existing utility and RNG semantics.
-export const ACTIONS=Object.freeze({save:'finance',withdraw:'finance',cutSpending:'finance',raiseSpending:'finance',borrow:'finance',contact:'social',changeJob:'career',findJob:'career'});
+export const ACTIONS=Object.freeze({save:'finance',withdraw:'finance',cutSpending:'finance',raiseSpending:'finance',borrow:'finance',contact:'social',changeJob:'career',findJob:'career',upgradeHardware:'technology'});
 export function decisionCandidates(r){
  const list=[];
  return {list,add(id,utility,run){

@@ -131,3 +131,25 @@ assert.equal(purposeHosts(taskResident,103,{orgs:{bank:{domain:'town.bank'}}})[0
 assert.equal(purposeAppBonus('Personal Planner',taskResident,false,103),3);
 assert.equal(purposeAppBonus('Developer Studio',taskResident,false,103),0);
 console.log('M20 purposeful activity checks passed');
+
+import {npcHardwareQuote,npcBuyHardware} from '../js/npc-hardware.js';
+const shopper={id:'buyer',age:35,login:'buyer',homeIp:'home',accChk:'chk',accSav:'sav',persona:{frugality:.5},intent:{goals:{technology:{kind:'upgradeRam',target:16,created:1,status:'active'}},research:{kind:'upgradeRam',created:1,minute:100}}};
+const machine={role:'home',personId:'buyer',users:['buyer'],lan:'2',environment:{hardware:{ram:4,condition:60}}};
+const seller={id:'vendor',kind:'tech',domain:'vendor.shop',accOp:'op',commerce:{priceFactor:1}};
+const repairProduct={name:'Device repair',quality:.8};
+const balances={chk:10000,sav:1000,op:500};let paid=0,failTx=false;
+const market={clock:{min:200},s:{seed:'m20-hardware'},world:{nets:{home:{ip:'home',machines:[machine]}},sim:{people:{buyer:shopper},orgs:{vendor:seller}}},_financialStress:()=>.1,_monthlyNeed:()=>1000,acct:id=>({owner:{type:id==='op'?'org':'person',id:id==='op'?'vendor':'buyer'}}),acctBalance:id=>balances[id],productByCat:()=>repairProduct,priceOf:()=>120,_recordSale:()=>.8,tx:(a,b,n)=>{if(failTx)return null;balances[a]-=n;balances[b]+=n;paid+=n;return {id:'hardware-tx'};}};
+const q=npcHardwareQuote(market,shopper);assert.equal(q.price,2200);assert.equal(q.researched,true);
+assert.equal(npcBuyHardware(market,shopper,{...q,price:1}),false);
+failTx=true;assert.equal(npcBuyHardware(market,shopper,q),false);assert.equal(machine.environment.hardware.ram,4);
+failTx=false;assert.equal(npcBuyHardware(market,shopper,q),true);
+assert.equal(machine.environment.hardware.ram,16);assert.equal(balances.chk,7800);assert.equal(balances.op,2700);assert.equal(paid,2200);
+assert.equal(npcBuyHardware(market,shopper,q),false);
+shopper.intent.goals.technology={kind:'upgradeCondition',target:80,created:201,status:'active'};
+assert.equal(npcHardwareQuote(market,shopper),null);
+market.clock.min+=14*1440;balances.chk=3000;balances.sav=1000;
+assert.equal(npcHardwareQuote(market,shopper),null);
+balances.sav=5000;const repair=npcHardwareQuote(market,shopper);assert.equal(repair.price,120);
+assert.equal(npcBuyHardware(market,shopper,repair),true);assert.equal(machine.environment.hardware.condition,100);
+assert.equal(balances.chk,2880);assert.equal(balances.op,2820);
+console.log('M20 hardware purchase checks passed');

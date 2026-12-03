@@ -11,6 +11,7 @@ import { payFor } from './sim.js';
 import { decisionCandidates, executeDecision } from './npc-decisions.js';
 import { updateIntent, objectiveUtility, recordIntentOutcome } from './npc-goals.js';
 import { observeExperience, rememberDecision, rememberAchievement, experienceUtility } from './npc-memory.js';
+import { npcHardwareQuote,npcBuyHardware } from './npc-hardware.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -228,6 +229,8 @@ export const npcMethods = {
       return false;
     });
 
+    const quote=npcHardwareQuote(this,p);
+    if(quote)add('upgradeHardware',.35+.35*(p.intent.priorities.technology||0)+(quote.researched?.12:0),()=>npcBuyHardware(this,p,quote));
     const outcome=executeDecision(p,acts,this.s.clock.min);
     recordIntentOutcome(p,outcome);
     rememberDecision(p,outcome);
