@@ -1,0 +1,76 @@
+// Public business news and optional purchase-backed customer reviews.
+// This presentation layer never reads private balances, correspondence or ledger history.
+import { DAY } from './clock.js';
+const MAX_REVIEWS=24, MAX_NEWS=12;
+const clean=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
+const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
+const roll=v=>hash(v)/4294967296;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+export function initBusinessPublic(g){
+  if(!g.s.businessPublic)g.s.businessPublic={day:-1,nextId:1,orgs:{}};
+}
+function stateFor(g,id){
+  initBusinessPublic(g);
+  const s=g.s.businessPublic;
+  if(!Object.hasOwn(s.orgs,id))s.orgs[id]={reviews:[],news:[]};
+  return s.orgs[id];
+}
+export function businessPublic(g,id){
+  return g.s.businessPublic?.orgs?.[id]||{reviews:[],news:[]};
+}
+export function reviewAverage(g,id){
+  const reviews=businessPublic(g,id).reviews;
+  return reviews.length?reviews.reduce((n,r)=>n+r.rating,0)/reviews.length:null;
+}
+const comments={
+  1:['I was disappointed with the value. I would compare other options next time.','The purchase did not meet my expectations.'],
+  2:['There is room for improvement, especially for the price.','I would consider alternatives before buying again.'],
+  3:['Reasonable overall. I would still compare prices.','Adequate for what I needed. Nothing particularly stood out.'],
+  4:['Good overall value for what I needed.','A positive experience. I would consider buying here again.'],
+  5:['Very pleased with the overall value.','This met my expectations particularly well.']
+};
+export function recordPublicReview(g,buyer,org,product,satisfaction,tx){
+  // A review is only generated at the successful purchase boundary.
+  if(!tx?.id||!buyer?.id||!org?.id||org.kind==='clinic'||org.kind==='law'||org.kind==='bank')return;
+  if(!g.world.sim.people[buyer.id]||!g.world.sim.orgs[org.id]||!Number.isFinite(satisfaction))return;
+  const key=g.s.seed+'|review|'+tx.id;
+  const sociability=Number.isFinite(buyer.persona?.sociability)?clamp(buyer.persona.sociability,0,1):.5;
+  if(roll(key)>=.025+.075*sociability)return;
+  const state=stateFor(g,org.id),day=Math.floor(g.clock.min/DAY);
+  if(state.reviews.some(r=>r.author===buyer.id&&Math.floor(r.minute/DAY)>day-7))return;
+  const rating=clamp(Math.round(satisfaction*4)+1,1,5),choices=comments[rating];
+  state.reviews.unshift({id:g.s.businessPublic.nextId++,author:buyer.id,product:clean(product?.name,80),rating,body:choices[hash(key+'|text')%choices.length],minute:g.clock.min});
+  if(state.reviews.length>MAX_REVIEWS)state.reviews.length=MAX_REVIEWS;
+}
+export function businessPublicStep(g){
+  initBusinessPublic(g);
+  const s=g.s.businessPublic,day=Math.floor(g.clock.min/DAY);
+  if(s.day>=day)return;
+  s.day=day;
+  const orgs=g.world.sim.orgs;
+  for(const id of Object.keys(s.orgs))if(!Object.hasOwn(orgs,id))delete s.orgs[id];
+  const events=(g.s.events||[]).filter(e=>e.pub===true&&e.kind==='business'&&e.tags?.org&&orgs[e.tags.org]&&typeof e.text==='string'&&e.m>=Math.max(0,(day-1)*DAY)&&e.m<=g.clock.min);
+  for(const e of events){
+    const org=orgs[e.tags.org];
+    if(org.kind==='bank')continue;
+    const st=stateFor(g,org.id),key=e.m+'|'+e.text;
+    if(st.news.some(n=>n.key===key))continue;
+    // Public reports remain attributed, not represented as invented company statements.
+    st.news.unshift({id:s.nextId++,title:'In the local news',body:clean(e.text,500),minute:e.m,key,source:'dispatch'});
+    if(st.news.length>MAX_NEWS)st.news.length=MAX_NEWS;
+  }
+  // Official announcements derive from actual public-facing catalogue data.
+  const eligible=Object.values(orgs).filter(o=>o.kind!=='bank'&&o.domain&&o.products?.length);
+  if(!eligible.length)return;
+  const sorted=eligible.slice().sort((a,b)=>hash(g.s.seed+'|business-news|'+day+'|'+a.id)-hash(g.s.seed+'|business-news|'+day+'|'+b.id));
+  for(const org of sorted.slice(0,4)){
+    const st=stateFor(g,org.id);
+    if(st.news.some(n=>n.source==='company'&&n.minute>=g.clock.min-7*DAY))continue;
+    const product=org.products[hash(g.s.seed+'|catalogue|'+day+'|'+org.id)%org.products.length];
+    const price=g.priceOf(org,product);
+    const body=clean(product.name,80)+' is currently listed at $'+price+'. Visit our shop page for the current catalogue and prices.';
+    if(st.news.some(n=>n.source==='company'&&n.body===body))continue;
+    st.news.unshift({id:s.nextId++,title:'Catalogue update',body,minute:g.clock.min,source:'company'});
+    if(st.news.length>MAX_NEWS)st.news.length=MAX_NEWS;
+  }
+}

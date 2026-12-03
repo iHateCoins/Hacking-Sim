@@ -17,6 +17,7 @@ import { COMMUNITY_HOST, BOARDS, communityPost } from './community.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
 import { CLASSIFIED_HOST, CATEGORIES, classifiedListings, classifiedAction } from './classifieds.js';
 import { BLOG_HOST, blogSite, blogSites, blogAction } from './blogs.js';
+import { businessPublic, reviewAverage } from './business-public.js';
 import * as C from './clock.js';
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
@@ -171,14 +172,30 @@ registerSite({
 registerSite({
   id: 'business',
   match: (game, host) => { const o = orgForHost(game, host); return (o && o.kind !== 'bank') ? { org: o } : null; },
-  index: (game) => Object.values(game.world.sim.orgs).filter(o => o.kind !== 'bank').map(o => ({
-    url: o.domain, title: o.name, snippet: `${o.label} in ${game.world.sim.town}.`,
-    text: `${o.name} ${o.label} ${o.kind} business company`,
-  })),
+  index: (game) => Object.values(game.world.sim.orgs).filter(o => o.kind !== 'bank').flatMap(o => {
+    const pub=businessPublic(game,o.id);
+    return [{url:o.domain,title:o.name,snippet:`${o.label} in ${game.world.sim.town}.`,text:`${o.name} ${o.label} ${o.kind} business company`},
+      ...pub.news.map(n=>({url:o.domain+'/news?id='+n.id,title:n.title+' — '+o.name,text:n.body,snippet:n.body.slice(0,140)})),
+      ...(pub.reviews.length?[{url:o.domain+'/reviews',title:'Customer reviews — '+o.name,text:pub.reviews.map(r=>r.product+' '+r.body).join(' '),snippet:pub.reviews.length+' published customer reviews'}]:[])];
+  }),
   render(game, req) {
     const o = req.ctx.org, sim = game.world.sim;
     const hasShop = (o.products && o.products.length) || o.kind === 'tech';
-    const nav = link(o.domain, 'Home') + ' · ' + (hasShop ? link(o.domain + '/shop', 'Shop') + ' · ' : '') + link(o.domain + '/team', 'Team') + ' · ' + link(o.domain + '/contact', 'Contact');
+    const nav = link(o.domain, 'Home') + ' · ' + (hasShop ? link(o.domain + '/shop', 'Shop') + ' · ' : '') + link(o.domain + '/team', 'Team') + ' · ' + link(o.domain + '/contact', 'Contact') + ' · ' + link(o.domain+'/news','News') + ' · ' + link(o.domain+'/reviews','Reviews');
+    const pub=businessPublic(game,o.id), avg=reviewAverage(game,o.id);
+    if(req.path==='/news'){
+      const selected=req.query.id?pub.news.filter(n=>String(n.id)===req.query.id):pub.news;
+      if(req.query.id&&!selected.length)return offline(req);
+      const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
+      return page(req,o.name+' — News',chrome(o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
+    }
+    if(req.path==='/reviews'){
+      const rows=pub.reviews.map(r=>{
+        const p=sim.people[r.author];
+        return '<div class="wart"><h3>'+esc(stars(r.rating/5))+' · '+esc(r.product)+'</h3><p class="wdim">'+(p?link(DIR_HOST+'/person/'+p.id,p.full):'Resident')+' · '+esc(C.fmt(r.minute).long)+' · Verified purchase</p><p>'+esc(r.body)+'</p></div>';
+      }).join('');
+      return page(req,o.name+' — Reviews',chrome(o.name,'<h1>Customer reviews</h1>'+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews are optional customer posts; the overall business reputation is calculated separately.</p>'+rows,nav));
+    }
     if (req.path === '/shop' && hasShop) {
       const listings = game.storeListings(o);
       const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
@@ -201,8 +218,8 @@ registerSite({
       return page(req, o.name + ' — Contact', chrome(o.name, `<h1>Contact ${esc(o.name)}</h1><table class="wtable"><tr><th>Web</th><td>${esc(o.domain)}</td></tr><tr><th>Enquiries</th><td>${admin ? link(mailUrl(email), email) : esc(email)}</td></tr>${admin ? `<tr><th>Administrator</th><td>${esc(admin.full)}</td></tr>` : ''}</table>`, nav));
     }
     const blurb = aboutBlurb(o, sim.town);
-    const rep = o.commerce ? `<p class="wdim">Customer rating: ${stars(o.commerce.reputation)}</p>` : '';
-    return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p>${rep}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+    const rep = o.commerce ? `<p class="wdim">Business reputation: ${stars(o.commerce.reputation)}</p>` : '';
+    return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p>${rep}${avg===null?'': '<p>'+link(o.domain+'/reviews',avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent customer reviews')+'</p>'}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
   },
   submit(game, req, action, f) {
     const o = req.ctx.org;

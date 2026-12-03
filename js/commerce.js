@@ -7,6 +7,7 @@
 // same rules. All fictional and in-memory.
 
 import { RNG } from './rng.js';
+import { recordPublicReview } from './business-public.js';
 import * as D from './data.js';
 
 // Product templates by organization kind: [name, category, base price].
@@ -64,6 +65,7 @@ export const commerceMethods = {
     c.day.rev += price; c.day.cust++; c.day.units++;
     const sat = clamp((quality != null ? quality : 0.5) - (c.priceFactor - 1) * (0.5 + frugality), 0, 1);
     c.satisfaction = c.satisfaction * 0.9 + sat * 0.1;
+    return sat;
   },
 
   // ---- individual purchasing ----
@@ -89,8 +91,10 @@ export const commerceMethods = {
       }
       if (!opts.length) continue;
       const pick = this._weighted(opts, r);
-      this.tx(buyer.accChk, pick.org.accOp, pick.price, `Purchase: ${pick.prod.name}`);
-      this._recordSale(pick.org, pick.price, pick.prod.quality, frugality);
+      const tx = this.tx(buyer.accChk, pick.org.accOp, pick.price, `Purchase: ${pick.prod.name}`);
+      if(!tx)continue;
+      const satisfaction=this._recordSale(pick.org, pick.price, pick.prod.quality, frugality);
+      recordPublicReview(this,buyer,pick.org,pick.prod,satisfaction,tx);
       spent += pick.price; buys++;
     }
     return spent;
