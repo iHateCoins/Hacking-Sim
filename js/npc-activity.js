@@ -1,4 +1,5 @@
 import {personalPriority} from './npc-goals.js';
+import {npcAdminRoutine} from './npc-admin.js';
 import {businessPriority} from './npc-business.js';
 import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceApp} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
@@ -82,7 +83,7 @@ export const npcActivityMethods={
     if(!snap.active||m.role!=='staff'||!['Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
     const p=this.world.sim.people[m.personId],org=this.world.sim.orgs[net.orgId];
     if(!owns(m,p)||!org||p.employer!==org.id)return;
-    const servers=net.machines.filter(x=>x!==m&&x.role==='server'&&x.services?.some(s=>['sql','http'].includes(s.name)));
+    const servers=net.machines.filter(x=>x!==m&&x.role==='server'&&x.powered!==false&&x.services?.some(s=>['sql','http'].includes(s.name)));
     if(!servers.length)return;
     const r=new RNG('npc-service:'+this.s.seed+':'+net.ip+':'+m.lan+':'+minute);
     if(!r.chance(.35))return;
@@ -204,6 +205,7 @@ export const npcActivityMethods={
               // A directory reference is not a network connection. It stays in the application log.
             }
             this.npcServiceActivity(net,m,snap,minute);
+            npcAdminRoutine(this,net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
