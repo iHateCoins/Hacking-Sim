@@ -143,7 +143,7 @@ import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const full=process.argv.includes('--full'),extended=process.argv.includes('--extended');
-console.log('Test mode:',full?'full NPC benchmark + recovery':extended?'extended architecture benchmark':'quick two-response offline smoke');
+console.log('Test mode:',full?'V12 city sample + recovery':extended?'V12 extended city sample':'V12 quick two-response offline smoke');
 const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
 const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let startupError='',diagnostics='';chrome.on('error',e=>{startupError=e.message;});chrome.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-8000);});
@@ -189,154 +189,36 @@ try{
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
  if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='QAD-Q4_0'||meta.revision!=='430bea1a9fa4d973ce789c15f15e9ed214846f4f'||meta.model_sha256!=='bb741ebb106d543e9de114b843a3d3d73d51c74b5801e69da2abde821a0cb3e1')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
- if(!full&&!extended){
-  // Minimal real-inference deployment gate: one paired planner test, with actual offline weights.
-  if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
-  await evaluate("document.getElementById('scenario').value='save';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='1024';document.getElementById('batch-tokens').value='64';document.getElementById('output-limit').value='64';document.getElementById('variation').value='liquid';document.getElementById('priority-test').click();true");
-  const status=await until("(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",1200);
-  const journal=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history");
-  if(!status.startsWith('Comparison complete')||journal.length!==2)throw Error('Quick pair failed: '+status);
-  const [v8,v9]=journal;
-  if(v8.promptVersion!=='npc-v8-structured'||v9.promptVersion!=='npc-v9-prioritized'||v9.promptTokens>=v8.promptTokens)throw Error('V9 compression or comparison failed');
-  for(const row of journal){
-   if(!row.text?.trim()||row.identityFailure||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==64||row.cachedPrefixTokens!==0)throw Error('Offline inference mismatch: '+JSON.stringify(row));
-   console.log('Offline pair:',JSON.stringify({mode:row.promptVersion,promptTokens:row.promptTokens,text:row.text,flags:row.flags,generateMs:row.generateMs}));
-  }
-  if(!await evaluate("document.getElementById('cache-test').disabled&&document.getElementById('prefix-cache').disabled&&!document.getElementById('export').disabled"))throw Error('Hybrid safety or export controls failed');
-  await evaluate("document.getElementById('unload').click();true");
-  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
-  console.log('Quick offline pair passed. --extended and --full retain broader inference checks.');
- }else{
-
-  // A real cold offline generation using the pinned release is the deployment gate.
-  if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
-  await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
-  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
-  const output=await evaluate("document.getElementById('output').textContent");
-  const timing=await evaluate("document.getElementById('metrics').textContent");
-  if(!status.startsWith('Complete')||!output.trim()||inspectOutput(output).flags.includes('assistant identity')||!timing.includes('3 actual thread(s) / 3 requested')||!timing.includes('2048 context')||!timing.includes('128 output limit'))throw Error('Quick offline inference failed: '+status+'; '+timing);
-  console.log('Quick offline inference passed:',JSON.stringify({status,output,timing}));
-  // Current refinement gate; prior six-method suite remains preserved in Git.
-  const terminal="(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()";
-  await evaluate("document.getElementById('scenario').value='voice';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('context-tokens').value='1024';document.getElementById('output-limit').value='64';document.getElementById('variation').value='liquid';document.getElementById('final-test').click();true");
-  const finalStatus=await until(terminal,3600);
-  const finalText=await evaluate("document.getElementById('comparison').textContent");
-  console.log('Final prompt comparison:',finalStatus,'\n'+finalText);
-  if(!finalStatus.startsWith('Comparison complete')||finalModes.some(mode=>!finalText.includes(mode.toUpperCase()+' · ')))throw Error(finalStatus);
-  await evaluate("document.getElementById('prompt-mode').value='behavior';document.getElementById('sentence-stop').checked=true;document.getElementById('channels-test').click();true");
-  const channelStatus=await until(terminal,3600);
-  const channels=await evaluate("document.getElementById('comparison').textContent");
-  console.log('V7 channels with stopping:',channelStatus,'\n'+channels);
-  if(!channelStatus.startsWith('Comparison complete')||!channels.includes('Personal planner note / BEHAVIOR'))throw Error(channelStatus);
-  // Run V8 on all four channels and the long Marcus scenario against identical V7 base inputs.
-  await evaluate("document.getElementById('output-limit').value='256';document.getElementById('structured-suite').click();true");
-  const structuredStatus=await until(terminal,3600);
-  const structuredText=await evaluate("document.getElementById('comparison').textContent");
-  console.log('Structured comparison:',structuredStatus,'\n'+structuredText);
-  if(!structuredStatus.startsWith('Comparison complete'))throw Error(structuredStatus);
-  for(const scenario of ['VOICE','RAISE','SOCIAL','SAVE','MARCUS'])for(const mode of ['V7','V8'])if(!structuredText.includes(scenario+' / '+mode+' · '))throw Error('Missing '+scenario+' '+mode);
-  const v8Journal=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history.slice(-10)");
-  if(v8Journal.length!==10||v8Journal.filter(r=>r.promptVersion==='npc-v8-structured').length!==5)throw Error('Structured export missing results');
-  const marcusV8=v8Journal.find(r=>r.scenario==='marcus'&&r.promptMode==='structured');
-  if(!marcusV8?.prompt.includes('Monthly shortfall: $500')||!marcusV8.prompt.includes('son Oliver;'))throw Error('Marcus structured context not included');
-  // Hybrid-state safety: every inference clears the state, cache control is disabled.
-  const disabled=await evaluate("document.getElementById('cache-test').disabled&&document.getElementById('prefix-cache').disabled");
-  if(!disabled)throw Error('Hybrid prefix cache should remain disabled');
-  const journal=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname))");
-  if(!journal||journal.history.length<8||journal.history.some(r=>r.cachedPrefixTokens!==0))throw Error('LFM benchmark journal missing fresh results');
-  console.log('LFM2 fresh-state and journal controls verified');
-  await evaluate("document.getElementById('unload').click();true");
-  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
-  // V9 comprehensive pair is on demand, not a routine deployment cost.
-  await evaluate("document.getElementById('output-limit').value='256';document.getElementById('priority-suite').click();true");
-  const priorityStatus=await until(terminal,3600);
-  const priorityText=await evaluate("document.getElementById('comparison').textContent");
-  if(!priorityStatus.startsWith('Comparison complete'))throw Error(priorityStatus);
-  for(const scenario of ['VOICE','RAISE','SOCIAL','SAVE','MARCUS'])for(const mode of ['V8','V9'])if(!priorityText.includes(scenario+' / '+mode+' · '))throw Error('Missing '+scenario+' '+mode);
-  const latest=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history.slice(-10)");
-  if(latest.length!==10||latest.filter(r=>r.promptVersion==='npc-v9-prioritized').length!==5)throw Error('V9 journal missing results');
-  for(let i=0;i<latest.length;i+=2)if(latest[i+1].promptTokens>=latest[i].promptTokens)throw Error('V9 did not compress '+latest[i].scenario);
-  console.log('V8/V9 comparison:',priorityText);
-  await evaluate("document.getElementById('unload').click();true");
-  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
-  console.log('Extended benchmark complete.');
+ // Current release gate: exercise real V12 city generation and two offline messages.
+ if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
+ if(await evaluate("!!document.getElementById('priority-test')||!!document.getElementById('v11-suite')||!!document.getElementById('prompt-mode')"))throw Error('Retired controls remain visible in active lab');
+ if(!await evaluate("document.getElementById('variation').value==='balanced'&&document.getElementById('threads').value==='6'&&document.getElementById('context-tokens').value==='1024'&&document.getElementById('batch-tokens').value==='64'"))throw Error('Unexpected V12 defaults');
+ await evaluate("document.getElementById('city-seed').value='greyline-v12-check';document.getElementById('city-create').click();true");
+ await until("document.getElementById('city-status').textContent.startsWith('City ready.')",1200);
+ await evaluate("document.getElementById('city-days').value='7';document.getElementById('city-advance').click();true");
+ await until("document.getElementById('city-status').textContent.startsWith('City advanced.')",1200);
+ await evaluate("document.getElementById('threads').value='3';document.getElementById('variation').value='liquid';true");
+ const journal=()=>evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history");
+ for(const channel of ['Private journal','Private email']){
+  await evaluate("document.getElementById('city-channel').value="+JSON.stringify(channel)+";document.getElementById('city-preview').click();true");
+  const packet=await evaluate("JSON.parse(document.getElementById('city-packet').textContent)");
+  if(packet.packet.channel!==channel||!packet.evidence.residentId||packet.evidence.day<7)throw Error('V12 packet preview mismatch');
+  await evaluate("document.getElementById('city-generate').click();true");
+  const status=await until("(()=>{const s=document.getElementById('status').textContent;return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
+  const row=(await journal()).at(-1);
+  if(!status.startsWith('Complete')||!row.text?.trim()||row.identityFailure||row.promptVersion!=='npc-v12-simulation'||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==256||row.cachedPrefixTokens!==0||row.channel!==channel||!row.simulationEvidence)throw Error('V12 offline inference mismatch: '+status+' '+JSON.stringify(row));
+  console.log('V12 offline:',JSON.stringify({channel,promptTokens:row.promptTokens,text:row.text,flags:row.flags,generateMs:row.generateMs}));
+ }
+ if((await journal()).length!==2||!await evaluate("!document.getElementById('export').disabled"))throw Error('V12 journal/export failed');
+ console.log('V12 two-response offline smoke passed');
+ if(extended||full){
+  await evaluate("document.getElementById('city-suite').click();true");
+  const status=await until("(()=>{const s=document.getElementById('compare-progress').textContent;return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",2400);
+  const rows=(await journal()).slice(2);
+  if(!status.startsWith('Comparison complete')||!rows.length||rows.some(r=>r.error||!r.text?.trim()||r.identityFailure||!r.simulationEvidence))throw Error('V12 city sample failed: '+status);
+  console.log('V12 extended city sample passed:',rows.length);
  }
  if(full){
- await evaluate("document.getElementById('threads').value='1';document.getElementById('context-tokens').value='512';document.getElementById('output-limit').value='prompt';true");
- const cases=[
-  ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
-  ['social','Public Consensus comment'],['friend','Private email'],['save','Personal planner note']
- ];
- await evaluate("document.getElementById('variation').value='deterministic';true");
- const results=[];
- for(const [scenario,channel] of cases){
-  await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value="+JSON.stringify(scenario)+";document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value="+JSON.stringify(channel)+";document.getElementById('generate').click();true");
-  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
-  const output=await evaluate("document.getElementById('output').textContent");
-  const timing=await evaluate("document.getElementById('metrics').textContent");
-  const hints=fixtureHints(scenario,channel,output);
-  const flags=inspectOutput(output,{promptMode:'focused',channel}).flags;
-  console.log('NPC v4 case:',JSON.stringify({scenario,channel,status,output,timing,flags,hints}));
-  if(!status.startsWith('Complete')||!output.trim())throw Error('Inference failure: '+status);
-  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity leaked: '+scenario);
-  if(!timing.includes('output tokens'))throw Error('Token metrics missing');
-  results.push({output:output.trim(),flags,hints});
-  if(results.length===1){
-   await evaluate("document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';true");
-   console.log('Single-thread compatibility case passed; remaining comparisons use 3 threads / 2048 context to bound CI time.');
-  }
- }
- if(new Set(results.map(r=>r.output)).size<5)throw Error('Insufficient scenario differentiation');
- console.log('NPC v4 review summary:',JSON.stringify({cases:results.length,unfinished:results.filter(r=>r.flags.includes('unfinished ending')).length,placeholder:results.filter(r=>r.flags.includes('possible placeholder')).length,overlong:results.filter(r=>r.flags.includes('overlong response')).length,fixtureHints:results.filter(r=>r.hints.length).length}));
- // Compare the hardest cases directly with the exact preceding prompt.
- for(const [scenario,channel] of [['raise','Public Consensus comment'],['save','Personal planner note']]){
-  await evaluate("document.getElementById('prompt-mode').value='revised';document.getElementById('scenario').value="+JSON.stringify(scenario)+";document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value="+JSON.stringify(channel)+";document.getElementById('generate').click();true");
-  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
-  if(!status.startsWith('Complete'))throw Error(status);
-  const output=await evaluate("document.getElementById('output').textContent");
-  console.log('NPC v3 comparison:',JSON.stringify({scenario,channel,output,status,hints:fixtureHints(scenario,channel,output),timing:await evaluate("document.getElementById('metrics').textContent")}));
- }
- console.log('Seven offline v4 NPC cases plus two v3 controls passed technical checks; semantic quality requires review.');
- // Hold facts, instructions, channel and runtime constant; vary sampling only.
- await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value='Public Consensus comment';document.getElementById('personality').value='Optimistic';document.getElementById('variation').value='balanced';true");
- const variations=[];
- for(let i=0;i<3;i++){
-  await evaluate("document.getElementById('generate').click();true");
-  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
-  const output=await evaluate("document.getElementById('output').textContent");
-  const timing=await evaluate("document.getElementById('metrics').textContent");
-  if(!status.startsWith('Complete')||!output.trim()||!timing.includes('temperature 0.65'))throw Error('Variation inference failed: '+status);
-  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity leaked during sampling');
-  console.log('Balanced variation:',JSON.stringify({i,output,timing,flags:inspectOutput(output,{promptMode:'focused',channel:'Public Consensus comment'}).flags,hints:fixtureHints('raise','Public Consensus comment',output)}));
-  variations.push(output.trim());
- }
- if(new Set(variations).size<2)throw Error('Sampling failed to produce distinct responses to identical input');
- console.log('Same-input variation verified:',new Set(variations).size,'of',variations.length);
- // User's same-facts mood experiment; log raw output for manual review.
- await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='job';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value='Public Consensus comment';document.getElementById('facts').value='Recently lost job. Looking for get rich quick schemes.';document.getElementById('variation').value='deterministic';true");
- for(const mood of ['Excited','Depressed','Angry']){
-  await evaluate("document.getElementById('personality').value="+JSON.stringify(mood)+";document.getElementById('generate').click();true");
-  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
-  const output=await evaluate("document.getElementById('output').textContent");
-  if(!status.startsWith('Complete')||!output.trim())throw Error('Mood inference failed: '+status);
-  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity in mood case');
-  console.log('Qwen mood case:',JSON.stringify({mood,output,status,timing:await evaluate("document.getElementById('metrics').textContent")}));
- }
- // Verify real multi-thread inference on a controlled, offline, isolated page.
- const isolated=await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'");
- if(!isolated)throw Error('Service-worker navigation did not enable cross-origin isolation');
- await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('prompt-mode').value='focused';document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
- const expandedStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
- const expandedTiming=await evaluate("document.getElementById('metrics').textContent");
- console.log('Expanded profile:',expandedStatus,expandedTiming,await evaluate("document.getElementById('output').textContent"));
- if(!expandedStatus.startsWith('Complete')||!expandedTiming.includes('3 actual thread(s) / 3 requested')||!expandedTiming.includes('2048 context')||!expandedTiming.includes('128 output limit'))throw Error('Expanded profile failed');
- // Reuse the exact owner's Marcus test as an additional synthesis benchmark.
- await evaluate("document.getElementById('scenario').value='marcus';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('prompt-mode').value='focused';document.getElementById('variation').value='creative';document.getElementById('output-limit').value='1024';document.getElementById('generate').click();true");
- const marcusStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
- const marcusOutput=await evaluate("document.getElementById('output').textContent");
- if(!marcusStatus.startsWith('Complete')||!marcusOutput.trim()||inspectOutput(marcusOutput).flags.includes('assistant identity'))throw Error('Marcus case failed: '+marcusStatus);
- console.log('Marcus synthesis case:',JSON.stringify({output:marcusOutput,status:marcusStatus,timing:await evaluate("document.getElementById('metrics').textContent"),hints:{child:/\bOliver\b/i.test(marcusOutput),friend:/\bDaniel\b/i.test(marcusOutput),monthlyShortfall:/\b500\b/.test(marcusOutput)}}));
- // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
  await evaluate("document.getElementById('unload').click();true");
