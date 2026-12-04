@@ -1,5 +1,6 @@
 // Wllama owns its inference worker. Do not nest it in another worker.
 import {buildPrompt,inspectOutput} from './prompts.js';
+import {joinCompletion} from './v11.js';
 import {samplingFor} from './sampling.js';
 import {sentenceBoundary} from './generation-policy.js';
 import {resolveConfig} from './config.js';
@@ -43,7 +44,9 @@ export async function generate(m,report){
    loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }
   const p=buildPrompt(m.context);
-  const maxTokens=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
+  const v11=p.version.startsWith('npc-v11.1-');
+  const requestedMax=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
+  const maxTokens=v11?Math.min(256,requestedMax):requestedMax;
   const actualThreads=llama.getNumThreads();
   const loadedInfo=llama.getLoadedContextInfo();
   if(loadedInfo.metadata?.['general.architecture']!=='lfm2')throw Error('Expected LFM2 architecture');
@@ -55,7 +58,7 @@ export async function generate(m,report){
   if(tokens[0]!==llama.getBOS())throw Error('LFM2 prompt BOS mismatch');
   if(tokens.length+maxTokens+8>actualContext)return {type:'error',message:'Prompt plus output budget exceeds '+actualContext+' tokens. Increase context or shorten input/output.'};
   const cacheRequested=m.context.prefixCache===true;
-  const stopRequested=m.context.sentenceStop===true;
+  const stopRequested=!v11&&m.context.sentenceStop===true;
   let cachedPrefixTokens=0,cacheWarning=null,useCache=false;
   const t=performance.now();
   // Hybrid recurrent/convolution state: partial KV rollback is not yet validated.
@@ -72,7 +75,7 @@ export async function generate(m,report){
   const generateMs=performance.now()-t;
   const raw=String(output??'');
   const accepted=stopAt===null?raw:raw.slice(0,stopAt);
-  const displayedRaw=p.prefix?p.prefix+accepted.trimStart():accepted;
+  const displayedRaw=v11?joinCompletion(p.prefix,accepted):p.prefix?p.prefix+accepted.trimStart():accepted;
   const {text,flags}=inspectOutput(displayedRaw,m.context);
   const stopReason=stopAt!==null?'sentence boundary':sampledTokens>=maxTokens?'output limit':'model end';
   if(stopReason==='output limit')flags.push('output limit reached');
