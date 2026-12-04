@@ -40,7 +40,7 @@ assert.equal(last.simulationEvidence.residentId,chain.first.simulationEvidence.r
 assert.equal(reply.quotedMessage,'Hope things go well. What do you think?');
 for(const c of [diary,email,chain.first,reply,last]){
  const prompt=buildPrompt(c);
- assert.equal(prompt.version,'npc-v12-simulation');
+ assert.equal(prompt.version,'npc-v12.1-simulation');
  assert.equal(prompt.maxTokens,256);
  assert.equal(prompt.prefix,'');
  assert.ok(prompt.formatted.includes(c.contextPacket.writer));
