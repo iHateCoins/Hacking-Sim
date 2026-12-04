@@ -1,6 +1,7 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
 import {completionParts} from './v11.js';
 import {validEmailEnding} from './v12.js';
+import {writingParts,writingFlags} from './v12-writing.js';
 import {voiceSystem,voiceTask} from './v10.js';
 import {responseLength,structuredTask} from './structured.js';
 import {priorityTask,requiredTermHints} from './prioritized.js';
@@ -67,6 +68,10 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='simulation-v12.1'){
+  const p=writingParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v12.1-simulation',prefix:'',maxTokens:256};
+ }
  if(c.promptMode==='simulation-v12'){
   if(!c.contextPacket)throw Error('V12 requires a simulation packet.');
   const p=completionParts(c);
@@ -155,6 +160,7 @@ export function inspectOutput(raw,context={}){
  if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  if(['structured','prioritized'].includes(context.promptMode))flags.push(...requiredTermHints(text,context.requiredTerms));
+ flags.push(...writingFlags(text,context));
  return {text,flags};
 }
 // Benchmark-only diagnostics for the five unchanged synthetic fixtures.
