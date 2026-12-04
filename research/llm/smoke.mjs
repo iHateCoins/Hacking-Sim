@@ -6,11 +6,16 @@ import {resolveConfig} from './standalone/config.js';
 assert.equal(resolveConfig({},false).threads,1);
 assert.equal(resolveConfig({},true).threads,3);
 assert.throws(()=>resolveConfig({contextTokens:123},true));
+assert.equal(resolveConfig({},true).batchTokens,64);
+assert.equal(resolveConfig({batchTokens:128},true).batchTokens,128);
+assert.throws(()=>resolveConfig({batchTokens:100},true));
 import {samplingFor} from './standalone/sampling.js';
 assert.equal(samplingFor('deterministic').top_k,1);
 assert.equal(samplingFor('balanced').temp,0.65);
+assert.equal(samplingFor('precise').temp,0.25);
+assert.deepEqual({...samplingFor('precise'),temp:0.45},samplingFor('restrained'));
 assert.throws(()=>samplingFor('unknown'));
-import { buildPrompt,inspectOutput,fixtureHints,comparisonModes } from './standalone/prompts.js';
+import { buildPrompt,inspectOutput,fixtureHints,comparisonModes,refinementModes } from './standalone/prompts.js';
 const fixture={facts:'Received a raise at existing job.',personality:'Optimistic',intent:'Share the news.',channel:'Public Consensus comment',promptMode:'focused'};
 assert.equal(buildPrompt(fixture).version,'npc-v4');
 assert.equal(buildPrompt({...fixture,promptMode:'revised'}).version,'npc-v3');
@@ -30,6 +35,10 @@ for(const mode of comparisonModes){
  assert.equal(!!p.prefix,mode==='completion');
 }
 assert.equal(new Set(comparisonModes.map(promptMode=>buildPrompt({...fixture,promptMode}).formatted)).size,6);
+const compact=buildPrompt({...fixture,promptMode:'compact'});
+assert.ok(compact.formatted.includes(fixture.facts)&&compact.formatted.includes(fixture.personality)&&compact.formatted.includes(fixture.intent));
+assert.ok(compact.formatted.length<buildPrompt({...fixture,promptMode:'roleplay'}).formatted.length);
+assert.deepEqual(refinementModes,['direct','roleplay','compact']);
 console.log('Prompt policy and diagnostic fixture checks passed');
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -79,7 +88,7 @@ try{
  if(!full){
   // A real cold offline generation using the pinned release is the deployment gate.
   if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
-  await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
+  await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
   const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
   const output=await evaluate("document.getElementById('output').textContent");
   const timing=await evaluate("document.getElementById('metrics').textContent");
@@ -93,6 +102,21 @@ try{
   if(!comparisonStatus.startsWith('Comparison complete'))throw Error(comparisonStatus);
   for(const mode of comparisonModes)if(!comparison.includes(mode.toUpperCase()+' · '))throw Error('Missing prompt comparison: '+mode);
   if(!comparison.includes('first token'))throw Error('Missing first-token timing');
+  // Final refinement tests: identical journal inputs, then compact across distinct audiences.
+  await evaluate("document.getElementById('variation').value='precise';document.getElementById('batch-tokens').value='128';document.getElementById('refine').click();true");
+  const refinementStatus=await until("(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",3600);
+  const refinement=await evaluate("document.getElementById('comparison').textContent");
+  console.log('Three refinements:',refinementStatus,'\n'+refinement);
+  if(!refinementStatus.startsWith('Comparison complete'))throw Error(refinementStatus);
+  for(const mode of refinementModes)if(!refinement.includes(mode.toUpperCase()+' · '))throw Error('Missing refinement '+mode);
+  const metrics=await evaluate("document.getElementById('metrics').textContent");
+  if(!metrics.includes('batch 128 actual / 128 requested')||!metrics.includes('temperature 0.25'))throw Error('Refinement settings mismatch: '+metrics);
+  await evaluate("document.getElementById('prompt-mode').value='compact';document.getElementById('channels-test').click();true");
+  const channelStatus=await until("(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",3600);
+  const channels=await evaluate("document.getElementById('comparison').textContent");
+  console.log('Compact channel comparison:',channelStatus,'\n'+channels);
+  if(!channelStatus.startsWith('Comparison complete'))throw Error(channelStatus);
+  for(const channel of ['Private journal','Private email','Public Consensus comment','Personal planner note'])if(!channels.includes(channel+' / COMPACT'))throw Error('Missing channel '+channel);
   await evaluate("document.getElementById('unload').click();true");
   await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
   console.log('Model unload passed; full intelligence and recovery benchmarks available with --full.');

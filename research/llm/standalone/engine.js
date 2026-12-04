@@ -10,7 +10,7 @@ export async function generate(m,report){
  try{
   if(m.backend!=='wasm')throw Error('Unsupported inference backend');
   const cfg=resolveConfig(m.context,globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined');
-  const key=cfg.threads+':'+cfg.contextTokens;
+  const key=cfg.threads+':'+cfg.contextTokens+':'+cfg.batchTokens;
   if(loaded&&loadedKey!==key)await dispose();
   let loadMs=0;
   if(!loaded){
@@ -37,17 +37,20 @@ export async function generate(m,report){
    }
    const blob=new Blob(parts,{type:'application/octet-stream'});
    if(blob.size!==824178784)throw Error('Unexpected reconstructed Qwen size');
-   step('Initialize Q3_K_M Wllama: '+cfg.threads+' requested thread(s), '+cfg.contextTokens+' context');
-   await llama.loadModel([blob],{n_threads:cfg.threads,n_ctx:cfg.contextTokens,n_batch:64,seed:-1});
+   step('Initialize Q3_K_M Wllama: '+cfg.threads+' requested thread(s), '+cfg.contextTokens+' context, batch '+cfg.batchTokens);
+   await llama.loadModel([blob],{n_threads:cfg.threads,n_ctx:cfg.contextTokens,n_batch:cfg.batchTokens,seed:-1});
    loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }
   const p=buildPrompt(m.context);
   const maxTokens=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
   const actualThreads=llama.getNumThreads();
+  const loadedInfo=llama.getLoadedContextInfo();
+  const actualBatch=loadedInfo.n_batch;
+  const actualContext=loadedInfo.n_ctx;
   const sampling=samplingFor(m.context.variation||'balanced');
   step('Check prompt context');
   const tokens=await llama.tokenize(p.formatted,true);
-  if(tokens.length+maxTokens+8>cfg.contextTokens)return {type:'error',message:'Prompt plus output budget exceeds '+cfg.contextTokens+' tokens. Increase context or shorten input/output.'};
+  if(tokens.length+maxTokens+8>actualContext)return {type:'error',message:'Prompt plus output budget exceeds '+actualContext+' tokens. Increase context or shorten input/output.'};
   step('Generate text');
   const t=performance.now();
   let firstTokenMs=null,lastTokenMs=null,sampledTokens=0;
@@ -62,7 +65,7 @@ export async function generate(m,report){
   const {text,flags}=inspectOutput(displayedRaw,m.context);
   if(!raw.trim()||!text)throw Error('Model returned no text');
   const outputTokens=(await llama.tokenize(text,false)).length;
-  return {type:'result',text,raw,assistantPrefix:p.prefix||'',flags,firstTokenMs,lastTokenMs,sampledTokens,decodeTokPerSec:sampledTokens>1&&lastTokenMs>firstTokenMs?(sampledTokens-1)*1000/(lastTokenMs-firstTokenMs):null,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
+  return {type:'result',text,raw,assistantPrefix:p.prefix||'',flags,firstTokenMs,lastTokenMs,sampledTokens,decodeTokPerSec:sampledTokens>1&&lastTokenMs>firstTokenMs?(sampledTokens-1)*1000/(lastTokenMs-firstTokenMs):null,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,actualBatch,actualContext,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
  }catch(e){
   try{await dispose();}catch{}
   return {type:'error',message:stage+': '+String(e?.message||e)};

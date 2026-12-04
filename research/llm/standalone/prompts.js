@@ -15,6 +15,8 @@ const focusedChannels={
 };
 // Each experimental mode changes prompt framing, not the authoritative facts.
 export const comparisonModes=['focused','direct','examples','roleplay','completion','rewrite'];
+export const refinementModes=['direct','roleplay','compact'];
+const compactFormats={'Private journal':'private diary entry to yourself','Private email':'personal email to another person','Public Consensus comment':'public social comment','Personal planner note':'personal to-do note'};
 const message=(role,text)=>'<|im_start|>'+role+'\n'+text+'<|im_end|>\n';
 const reply='<|im_start|>assistant\n';
 const examples={
@@ -52,6 +54,11 @@ function experiment(mode,facts,personality,intent,channel){
 export function buildPrompt(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='compact'){
+  const system='You are the resident. Keep facts true.';
+  const user='My situation: '+facts+'\nVoice: '+personality+'\nWrite a short '+(compactFormats[channel]||channel)+'. '+intent;
+  return {formatted:message('system',system)+message('user',user)+reply,version:'npc-v6-compact',maxTokens:64};
+ }
  if(c.promptMode==='focused'){
   const system='You write as a resident, not an AI. Facts describe your own life. Write one natural, complete sentence. Use only the facts, plus feelings or intentions. No invented events or names.';
   const user=[
@@ -82,7 +89,7 @@ export function inspectOutput(raw,context={}){
  if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
- if(comparisonModes.includes(context.promptMode)&&words>30)flags.push('overlong response');
+ if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  return {text,flags};
 }
