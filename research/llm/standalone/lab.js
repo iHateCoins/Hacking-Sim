@@ -1,3 +1,4 @@
+import {simulationPacket} from './v11.js';
 import {worldCase,worldCaseCount,selectWorldText} from './v10-world.js';
 import {renderDocument,documentProbe,documentFacts} from './v10.js';
 import {comparisonModes,refinementModes,finalModes} from './prompts.js';
@@ -81,7 +82,7 @@ function persist(inFlight=null){
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('v10-world').disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('v10-world').disabled=!v||!!pending||disposing||comparing;for(const id of ['v11-suite','v11-world','v11-pair'])$(id).disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -200,13 +201,13 @@ $('v10-suite').onclick=()=>{
  const cases=['voice','raise','social','friend','marcus'].map(scenario=>{const preset=presetContext(scenario);return {...fixed,...preset,promptMode:'voice-v10',prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V10 VOICE'};});
  return compareCases(cases,'V10 voice');
 };
-$('v10-world').onclick=async()=>{
+async function connectedWorld(v11=false){
  if(!ready||pending||disposing||comparing)return;
  const fixed=readContext(),prior=[];
  comparing=true;setReady(ready);$('comparison').textContent='';
  try{
   for(let i=0;i<worldCaseCount;i++){
-   const c={...fixed,...worldCase(i,prior)};
+   const c={...fixed,...worldCase(i,prior),...(v11?{promptMode:'completion-v11',v11Fixture:true}:{} )};
    $('compare-progress').textContent='World '+(i+1)+'/'+worldCaseCount+' · '+c.testLabel;
    const ok=await run(c);
    if(!ok){$('compare-progress').textContent='World stopped on inference error; completed results retained.';persist();return;}
@@ -219,6 +220,24 @@ $('v10-world').onclick=async()=>{
   $('compare-progress').textContent='World complete: five generations, no retries. Review factual continuity and voice; export JSON.';
   persist();
  }finally{comparing=false;setReady(ready);}
+};
+$('v10-world').onclick=()=>connectedWorld();
+$('v11-world').onclick=()=>connectedWorld(true);
+$('v11-suite').onclick=()=>{
+ const fixed=readContext();
+ return compareCases(['voice','raise','social','friend','marcus'].map(scenario=>({...fixed,...presetContext(scenario),promptMode:'completion-v11',v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V11 COMPLETION'})),'V11 voice');
+};
+$('v11-pair').onclick=()=>{
+ const fixed=readContext();
+ return compareCases(['direct-v11','completion-v11'].map(promptMode=>({...fixed,...presetContext('friend'),promptMode,v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:'FRIEND / '+promptMode.toUpperCase()})),'V11 opening comparison');
+};
+$('packet-preview').onclick=()=>{
+ const sample={full:'Adrian',persona:{sociability:.3,frugality:.8,ambition:.7},experience:{events:[{minute:1440,kind:'lostJob'},{minute:2880,kind:'financialStrain'}]},intent:{focus:'career',goals:{career:{kind:'employment',status:'active'}}}};
+ const channel=$('packet-channel').value;
+ const packet=simulationPacket(sample,{channel,minute:4320,topic:'computer',recipient:'Nora',relationship:'friend'});
+ const serialized=JSON.stringify(packet);
+ $('packet-output').textContent=JSON.stringify(packet,null,2);
+ $('packet-metrics').textContent=new TextEncoder().encode(serialized).length+' UTF-8 bytes · no model calls';
 };
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume,documentProbe:latestDocumentProbe},null,2)],{type:'application/json'}));
