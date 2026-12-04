@@ -5,6 +5,9 @@ out="${1:-slm-dist}"
 test ! -e "$out" || { echo "Output already exists"; exit 1; }
 mkdir -p "$out/runtime/esm" "$out/models"
 cp research/llm/standalone/* "$out/"
+# V12 uses the production modules, copied unchanged into the isolated offline lab.
+mkdir -p "$out/sim-game"
+cp js/*.js "$out/sim-game/"
 # The previous ONNX outer worker remains in history, not in this release.
 rm -f "$out/inference.js"
 cp assets/icon-192.png "$out/icon.png"
