@@ -18,7 +18,7 @@ export async function generate(m,report){
    if(generator){await generator.dispose();generator=null;}
    stage='Load model / initialize '+m.backend;report({type:'stage',stage});
    const t=performance.now();
-   generator=await pipeline('text-generation','smollm2-135m',{device:m.backend,dtype:'q4',progress_callback:p=>report({type:'progress',status:p.status,file:p.file,progress:p.progress})});
+   generator=await pipeline('text-generation','smollm2-360m',{device:m.backend,dtype:'q4',progress_callback:p=>report({type:'progress',status:p.status,file:p.file,progress:p.progress})});
    backend=m.backend;loadMs=performance.now()-t;
   }
   stage='Generate text';report({type:'stage',stage});
