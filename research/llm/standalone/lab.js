@@ -1,3 +1,4 @@
+import {createResearchCity,advanceResearchCity,citySummary,residentChoices,contactChoices,residentCase,connectedCases} from './v12.js';
 import {simulationPacket} from './v11.js';
 import {worldCase,worldCaseCount,selectWorldText} from './v10-world.js';
 import {renderDocument,documentProbe,documentFacts} from './v10.js';
@@ -52,6 +53,7 @@ function preset(){
  for(const [id,key] of [['identity','identity'],['derived-facts','derivedFacts'],['required-details','requiredDetails'],['response-length','responseLength'],['priority-facts','priorityFacts'],['priority-intent','priorityIntent'],['required-terms','requiredTerms']])$(id).value=s?.[key]??(key==='responseLength'?'auto':'');
 }
 $('scenario').onchange=preset;preset();
+let city=null,cityBusy=false;
 let registration=null,ready=false,timer=null,pending=null,history=[],info=null,lastStage='Wllama startup',engine=null,disposing=false,comparing=false;
 const journalKey='greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname;
 let batchResume=null;
@@ -82,7 +84,7 @@ function persist(inFlight=null){
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('v10-world').disabled=!v||!!pending||disposing||comparing;for(const id of ['v11-suite','v11-world','v11-pair'])$(id).disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
+const setReady=v=>{ready=v;updateCityControls();$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('v10-world').disabled=!v||!!pending||disposing||comparing;for(const id of ['v11-suite','v11-world','v11-pair'])$(id).disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -239,6 +241,100 @@ $('packet-preview').onclick=()=>{
  $('packet-output').textContent=JSON.stringify(packet,null,2);
  $('packet-metrics').textContent=new TextEncoder().encode(serialized).length+' UTF-8 bytes · no model calls';
 };
+// The city is isolated from all normal profiles. It advances only on explicit requests.
+function updateCityControls(){
+ const busy=cityBusy||!!pending||disposing||comparing;
+ $('city-create').disabled=busy;
+ for(const id of ['city-advance','city-resident','city-contact','city-preview'])$(id).disabled=busy||!city;
+ for(const id of ['city-generate','city-suite','city-connected'])$(id).disabled=busy||!city||!ready;
+ if(city&&city.days>=90)$('city-advance').disabled=true;
+}
+function fillOptions(el,items,previous){
+ el.replaceChildren(...items.map(item=>{const o=document.createElement('option');o.value=item.id;o.textContent=item.label;return o;}));
+ if(items.some(x=>x.id===previous))el.value=previous;
+}
+function refreshContacts(){
+ if(!city||!$('city-resident').value)return;
+ const el=$('city-contact'),old=el.value;
+ fillOptions(el,contactChoices(city,$('city-resident').value).map(p=>({id:p.id,label:p.name+' · '+p.relationship})),old);
+}
+function refreshCity(){
+ const s=citySummary(city),el=$('city-resident'),old=el.value;
+ $('city-summary').textContent=JSON.stringify(s,null,2);
+ fillOptions(el,residentChoices(city).map(p=>({id:p.id,label:p.name+' · '+p.events+' recent event(s) · '+p.contacts+' contact(s)'})),old);
+ refreshContacts();$('city-packet').textContent='';
+}
+function cityError(e){$('city-status').textContent='Research city: '+String(e?.message||e);}
+$('city-create').onclick=async()=>{
+ if(cityBusy||pending||disposing||comparing)return;
+ cityBusy=true;updateCityControls();$('city-status').textContent='Creating separate in-memory city…';
+ try{
+  const {Game}=await import('./sim-game/game.js');
+  city=createResearchCity(Game,$('city-seed').value);refreshCity();
+  $('city-status').textContent='City ready. Advance days to observe actual resident events.';
+ }catch(e){cityError(e);}finally{cityBusy=false;updateCityControls();}
+};
+$('city-advance').onclick=async()=>{
+ if(!city||cityBusy||pending||disposing||comparing)return;
+ cityBusy=true;updateCityControls();
+ try{
+  const days=Number($('city-days').value);
+  if(city.days+days>90)throw Error('90-day limit; select fewer days or create a new city.');
+  // Yield between days so a phone can paint progress and process UI events.
+  for(let i=0;i<days;i++){
+   $('city-status').textContent='Advancing '+(i+1)+'/'+days+' days…';
+   await new Promise(resolve=>setTimeout(resolve,0));advanceResearchCity(city,1);
+  }
+  refreshCity();$('city-status').textContent='City advanced. Select a resident with recent events.';
+ }catch(e){cityError(e);refreshCity();}finally{cityBusy=false;updateCityControls();}
+};
+$('city-resident').onchange=()=>{refreshContacts();$('city-packet').textContent='';};
+$('city-contact').onchange=$('city-channel').onchange=()=>{$('city-packet').textContent='';};
+function showCityPacket(c){
+ $('city-packet').textContent=JSON.stringify({packet:c.contextPacket,evidence:c.simulationEvidence,...(c.quotedMessage?{quotedMessage:c.quotedMessage}:{} )},null,2);
+ $('city-status').textContent=new TextEncoder().encode(JSON.stringify(c.contextPacket)).length+' packet bytes · day '+c.simulationEvidence.day+' · no changes to city state from inference';
+}
+function selectedCityCase(){
+ return {...readContext(),...residentCase(city,$('city-resident').value,$('city-channel').value,$('city-contact').value)};
+}
+$('city-preview').onclick=()=>{try{showCityPacket(selectedCityCase());}catch(e){cityError(e);}};
+$('city-generate').onclick=()=>{if(!ready||pending||disposing||comparing||cityBusy)return;try{const c=selectedCityCase();showCityPacket(c);return run(c);}catch(e){cityError(e);}};
+$('city-suite').onclick=()=>{
+ if(!ready||pending||disposing||comparing||cityBusy)return;
+ try{
+  const fixed=readContext(),residents=residentChoices(city),cases=[],used=new Set();
+  const add=(channel,filter)=>{for(const p of residents){if(used.has(p.id)||!filter(p))continue;try{cases.push({...fixed,...residentCase(city,p.id,channel)});used.add(p.id);return;}catch{}}};
+  add('Private journal',p=>p.events>0);
+  add('Private journal',p=>p.events>0);
+  add('Personal planner note',p=>p.events>0);
+  add('Private email',p=>p.contacts>0);
+  add('Public Consensus post',()=>true);
+  if(!cases.length)throw Error('No eligible cases. Advance the city first.');
+  $('city-status').textContent=cases.length+' real resident cases selected; packets exported with each result.';
+  return compareCases(cases,'V12 city');
+ }catch(e){cityError(e);}
+};
+$('city-connected').onclick=async()=>{
+ if(!ready||pending||disposing||comparing||cityBusy)return;
+ let chain;try{chain=connectedCases(city);}catch(e){cityError(e);return;}
+ const fixed=readContext();comparing=true;setReady(ready);$('comparison').textContent='';
+ try{
+  let c=chain.first;
+  for(let i=0;i<3;i++){
+   showCityPacket(c);$('compare-progress').textContent='V12 conversation '+(i+1)+'/3';
+   if(!await run({...fixed,...c})){$('compare-progress').textContent='V12 stopped on inference error; earlier results retained.';return;}
+   const result=history.at(-1),usable=!result.flags.length&&!!result.text.trim();
+   result.worldSource=usable?'model candidate':'structural rejection';result.worldReviewRequired=true;
+   $('comparison').textContent+=(i?'\n\n':'')+c.testLabel+' · '+(result.generateMs/1000).toFixed(2)+' s · '+result.promptTokens+' input tokens\n'+result.text+'\n['+result.worldSource+']'+(usable?'':'\nFlags: '+result.flags.join(', '));
+   persist();
+   if(!usable){$('compare-progress').textContent='V12 conversation stopped on structural rejection; no fabricated reply or retry.';return;}
+   if(i===0)c=chain.next(result.text);
+   if(i===1)c=chain.last(result.text);
+  }
+  $('compare-progress').textContent='V12 conversation complete. Review against exported simulation evidence.';
+ }catch(e){cityError(e);}finally{comparing=false;setReady(ready);}
+};
+updateCityControls();
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume,documentProbe:latestDocumentProbe},null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='greyline-slm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
