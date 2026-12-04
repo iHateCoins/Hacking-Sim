@@ -27,7 +27,7 @@ export function relevantExperience(events,minute,employed,describe){
  return (events||[]).filter(e=>{
   if(!Number.isFinite(e.minute)||e.minute>minute||e.minute<minute-14*DAY||!describe(e))return false;
   const hired=['foundJob','changedJob','raise'].includes(e.kind)||e.kind==='achievement'&&['employment','promotion'].includes(e.detail);
-  if(hired&&!employed||e.kind==='lostJob'&&employed)return false;
+  if((hired&&!employed)||(e.kind==='lostJob'&&employed))return false;
   return true;
  }).sort((a,b)=>b.minute-a.minute);
 }
@@ -68,7 +68,7 @@ export function writingFlags(text,c){
  const other=String(p.recipient||'').split(/\s+/)[0];
  if(name&&other&&name.toLowerCase()!==other.toLowerCase()){
   const n=escapeReg(name);
-  if(new RegExp('^(?:well,?\\s+)?(?:hey|hi|hello|dear|thanks(?: for [^.!?\\n]{1,70})?)[ ,]+ '+n+'\\b'.replace(' ',' '),'i').test(text)||new RegExp('^(?:well,?\\s+)?(?:hey|hi|hello|dear|thanks(?: for [^.!?\\n]{1,70})?)[ ,]+'+n+'\\b','i').test(text))flags.push('possible self-address');
+  if(new RegExp('^(?:well,?\\s+)?(?:hey|hi|hello|dear|thanks(?: for [^.!?\\n]{1,70})?)[ ,]+'+n+'\\b','i').test(text))flags.push('possible self-address');
  }
  return flags;
 }
