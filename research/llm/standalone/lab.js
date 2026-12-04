@@ -60,7 +60,7 @@ function receive(m){
  clearStage();
  $('output').textContent=m.text;
  $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing) · '+pending.variation+' (temperature '+m.sampling.temp+')';
- const identityFailure=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(m.text);
+ const identityFailure=m.flags.includes('assistant identity');
  history.push({...pending,text:m.text,raw:m.raw,flags:m.flags,promptVersion:m.promptVersion,sampling:m.sampling,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
  pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':m.flags.length?'Complete. Review: '+m.flags.join(', ')+'. Model stays loaded.':'Complete. Model stays loaded for the next response.';
  $('unload').disabled=false;

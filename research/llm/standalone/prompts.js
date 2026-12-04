@@ -40,8 +40,9 @@ export function buildPrompt(c){
 export function inspectOutput(raw,context={}){
  const text=String(raw??'').split('<|im_end|>')[0].split('<|im_start|>')[0].split('<|endoftext|>')[0].trim();
  const flags=[];
- if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(text))flags.push('assistant identity');
- if(!/[.!?]["'”’)]?$/.test(text))flags.push('unfinished ending');
+ if(/\b(smollm|hugging face|language model|ai assistant|helpful ai|(?:i am|i'm|my name is) qwen|created by alibaba cloud)\b/i.test(text))flags.push('assistant identity');
+ const tail=text.replace(/[\s"'”’)\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+$/gu,'');
+ if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
  if(context.promptMode==='focused'&&words>30)flags.push('overlong response');

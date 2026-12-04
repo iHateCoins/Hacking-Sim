@@ -17,6 +17,8 @@ assert.ok(inspectOutput('I am feeling',fixture).flags.includes('unfinished endin
 assert.ok(fixtureHints('raise',fixture.channel,'Congratulations on your new salary!').includes('possible speaker inversion'));
 assert.ok(fixtureHints('save','Personal planner note','I am planning ahead.').includes('main subject may be missing'));
 assert.deepEqual(fixtureHints('raise',fixture.channel,'I got a raise at work!'),[]);
+assert.ok(inspectOutput('I am Qwen, created by Alibaba Cloud.').flags.includes('assistant identity'));
+assert.ok(!inspectOutput('I got a raise! 🎉').flags.includes('unfinished ending'));
 console.log('Prompt policy and diagnostic fixture checks passed');
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -57,9 +59,9 @@ try{
  await call('Page.reload');
  await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
  const model=await evaluate("fetch('./metadata.json').then(r=>r.json()).then(m=>m.model)");
- if(model!=='SmolLM2-360M-Instruct')throw Error('Wrong model: '+model);
+ if(model!=='Qwen2.5-0.5B-Instruct')throw Error('Wrong model: '+model);
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
- if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
+ if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='21ef23001f314d0895bd8439b08157c2d4cd9bb7'||meta.model_sha256!=='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
  const cases=[
   ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
@@ -76,7 +78,7 @@ try{
   const flags=inspectOutput(output,{promptMode:'focused',channel}).flags;
   console.log('NPC v4 case:',JSON.stringify({scenario,channel,status,output,timing,flags,hints}));
   if(!status.startsWith('Complete')||!output.trim())throw Error('Inference failure: '+status);
-  if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(output))throw Error('Assistant identity leaked: '+scenario);
+  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity leaked: '+scenario);
   if(!timing.includes('output tokens'))throw Error('Token metrics missing');
   results.push({output:output.trim(),flags,hints});
  }
@@ -100,12 +102,22 @@ try{
   const output=await evaluate("document.getElementById('output').textContent");
   const timing=await evaluate("document.getElementById('metrics').textContent");
   if(!status.startsWith('Complete')||!output.trim()||!timing.includes('temperature 0.65'))throw Error('Variation inference failed: '+status);
-  if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(output))throw Error('Assistant identity leaked during sampling');
+  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity leaked during sampling');
   console.log('Balanced variation:',JSON.stringify({i,output,timing,flags:inspectOutput(output,{promptMode:'focused',channel:'Public Consensus comment'}).flags,hints:fixtureHints('raise','Public Consensus comment',output)}));
   variations.push(output.trim());
  }
  if(new Set(variations).size<2)throw Error('Sampling failed to produce distinct responses to identical input');
  console.log('Same-input variation verified:',new Set(variations).size,'of',variations.length);
+ // User's same-facts mood experiment; log raw output for manual review.
+ await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='job';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value='Public Consensus comment';document.getElementById('facts').value='Recently lost job. Looking for get rich quick schemes.';document.getElementById('variation').value='deterministic';true");
+ for(const mood of ['Excited','Depressed','Angry']){
+  await evaluate("document.getElementById('personality').value="+JSON.stringify(mood)+";document.getElementById('generate').click();true");
+  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
+  const output=await evaluate("document.getElementById('output').textContent");
+  if(!status.startsWith('Complete')||!output.trim())throw Error('Mood inference failed: '+status);
+  if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity in mood case');
+  console.log('Qwen mood case:',JSON.stringify({mood,output,status,timing:await evaluate("document.getElementById('metrics').textContent")}));
+ }
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");

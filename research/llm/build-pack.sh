@@ -26,16 +26,17 @@ docs=[f for f in p.iterdir() if f.is_file() and f.name.lower().startswith(('lice
 if not docs: raise SystemExit('Wllama package lacks top-level license; inspect upstream before publishing')
 for f in docs: shutil.copyfile(f,out/f.name)
 PYLICENSE
-model="$out/models/smollm2-360m-q4_k_m.gguf"
-revision=ab928a97ee49f3a015f35194879f68211291d6ca
-curl --fail --location --retry 3 --max-time 300 "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/$revision/SmolLM2-360M-Instruct-Q4_K_M.gguf" -o "$model"
-echo "2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2  $model" | sha256sum -c -
+model="$out/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+revision=21ef23001f314d0895bd8439b08157c2d4cd9bb7
+curl --fail --location --retry 3 --max-time 300 "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/$revision/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf" -o "$model"
+test "$(wc -c < "$model")" -eq 397808192
+echo "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653  $model" | sha256sum -c -
 curl --fail --location --retry 3 https://www.apache.org/licenses/LICENSE-2.0.txt -o "$out/models/LICENSE.txt"
 cat > "$out/NOTICE.txt" <<'EOF'
 Greyline experimental SLM lab.
-SmolLM2-360M-Instruct: Hugging Face TB, Apache-2.0.
-https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
-GGUF quantization: bartowski/SmolLM2-360M-Instruct-GGUF, revision ab928a97ee49f3a015f35194879f68211291d6ca.
+Qwen2.5-0.5B-Instruct: Qwen, Alibaba Cloud, Apache-2.0.
+https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+GGUF quantization: bartowski/Qwen2.5-0.5B-Instruct-GGUF, revision 21ef23001f314d0895bd8439b08157c2d4cd9bb7.
 Wllama 2.3.7 (llama.cpp WASM): see runtime package license files.
 https://github.com/ngxson/wllama
 https://github.com/ggml-org/llama.cpp
@@ -48,7 +49,7 @@ def entry(f):
  return dict(path=f.relative_to(p).as_posix(),bytes=f.stat().st_size,sha256=hashlib.file_digest(f.open('rb'),'sha256').hexdigest())
 items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file() and f.relative_to(p).as_posix() not in {'reset.html','reset.js'}]
 release=hashlib.sha256(json.dumps(items,sort_keys=True).encode()).hexdigest()
-meta=dict(release=release,model='SmolLM2-360M-Instruct',revision='ab928a97ee49f3a015f35194879f68211291d6ca',runtime='Wllama 2.3.7',wasm_variant='single-thread',context_tokens=512,dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
+meta=dict(release=release,model='Qwen2.5-0.5B-Instruct',revision='21ef23001f314d0895bd8439b08157c2d4cd9bb7',runtime='Wllama 2.3.7',model_source='bartowski/Qwen2.5-0.5B-Instruct-GGUF',model_sha256='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653',wasm_variant='single-thread',context_tokens=512,dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
 (p/'metadata.json').write_text(json.dumps(meta,indent=2))
 items.append(entry(p/'metadata.json'))
 # pack.js itself is loaded as a service-worker import and managed by the browser.

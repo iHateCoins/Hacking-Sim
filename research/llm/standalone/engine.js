@@ -15,11 +15,11 @@ export async function generate(m,report){
    const t=performance.now();
    const wasm=url('./runtime/esm/single-thread/wllama.wasm');
    llama=new Wllama({'single-thread/wllama.wasm':wasm,'multi-thread/wllama.wasm':wasm});
-   step('Read verified GGUF from offline cache');
-   const res=await fetch(url('./models/smollm2-360m-q4_k_m.gguf'));
+   step('Read verified Qwen GGUF from offline cache');
+   const res=await fetch(url('./models/qwen2.5-0.5b-instruct-q4_k_m.gguf'));
    if(!res.ok)throw Error('Model cache read failed: '+res.status);
    const blob=await res.blob();
-   if(!blob.size)throw Error('Empty model file');
+   if(blob.size!==397808192)throw Error('Unexpected Qwen GGUF size: '+blob.size);
    step('Initialize Wllama: single thread, 512-token context');
    await llama.loadModel([blob],{n_threads:1,n_ctx:512,n_batch:64,seed:-1});
    loaded=true;loadMs=performance.now()-t;
