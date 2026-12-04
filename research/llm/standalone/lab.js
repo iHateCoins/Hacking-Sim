@@ -81,7 +81,8 @@ function receive(m){
  if(m.type==='error'){history.push({...pending,error:m.message,at:new Date().toISOString()});if(history.length>50)history.shift();pending=null;clearStage();$('export').disabled=false;persist();return false;}
  if(m.type!=='result')return;
  clearStage();
- $('output').textContent=m.text;$('output').hidden=false;
+ $('output').textContent=m.text;$('output').hidden=comparing;
+ $('metrics').hidden=comparing;
  $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing) · '+pending.variation+' (temperature '+m.sampling.temp+') · '+m.config.actualThreads+' actual thread(s) / '+m.config.requestedThreads+' requested · '+m.config.contextTokens+' context · '+m.config.maxTokens+' output limit · batch '+m.config.actualBatch+' actual / '+m.config.batchTokens+' requested · '+m.promptTokens+' prompt tokens · '+m.sampledTokens+' sampled tokens · first token '+(m.firstTokenMs==null?'n/a':(m.firstTokenMs/1000).toFixed(2)+' s')+' · subsequent decode '+(m.decodeTokPerSec==null?'n/a':m.decodeTokPerSec.toFixed(2)+' tok/s')+' · stop: '+m.stopReason+' · prefix retained '+m.cachedPrefixTokens+' tokens'+(m.cacheWarning?' · '+m.cacheWarning:'');
  const identityFailure=m.flags.includes('assistant identity');
  history.push({...pending,text:m.text,raw:m.raw,stopReason:m.stopReason,cachedPrefixTokens:m.cachedPrefixTokens,cacheWarning:m.cacheWarning,assistantPrefix:m.assistantPrefix,firstTokenMs:m.firstTokenMs,lastTokenMs:m.lastTokenMs,sampledTokens:m.sampledTokens,decodeTokPerSec:m.decodeTokPerSec,flags:m.flags,promptVersion:m.promptVersion,sampling:m.sampling,config:m.config,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
@@ -93,6 +94,7 @@ function readContext(){return {variation:$('variation').value,threads:$('threads
 async function run(c){
  if(cityBusy)return false;
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
+ if(!comparing){$('comparison').hidden=true;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  lastStage='Wllama startup';markStage(lastStage);persist(c);
  try{
