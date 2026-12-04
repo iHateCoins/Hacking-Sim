@@ -1,5 +1,6 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
 import {completionParts} from './v11.js';
+import {validEmailEnding} from './v12.js';
 import {voiceSystem,voiceTask} from './v10.js';
 import {responseLength,structuredTask} from './structured.js';
 import {priorityTask,requiredTermHints} from './prioritized.js';
@@ -66,6 +67,11 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='simulation-v12'){
+  if(!c.contextPacket)throw Error('V12 requires a simulation packet.');
+  const p=completionParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v12-simulation',prefix:'',maxTokens:256};
+ }
  if(['completion-v11','direct-v11'].includes(c.promptMode)){
   const p=completionParts(c);
   return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v11.1-'+(c.promptMode==='completion-v11'?'completion':'direct'),prefix:p.prefix,maxTokens:256};
@@ -142,7 +148,7 @@ export function inspectOutput(raw,context={}){
  const flags=[];
  if(/\b(smollm|hugging face|language model|trained by liquid ai|(?:i am|i'm|my name is) (?:lfm2(?:\.5)?|liquid ai)|ai assistant|helpful ai|(?:i am|i'm|my name is) qwen|created by alibaba cloud)\b/i.test(text))flags.push('assistant identity');
  const tail=text.replace(/[\s"'”’)\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+$/gu,'');
- if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
+ if(!/[.!?]$/.test(tail)&&!validEmailEnding(text,context))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
  if((context.promptMode==='structured'||context.promptMode==='prioritized'||context.promptMode==='voice-v10')&&words>responseLength(context).maxWords)flags.push('overlong response');
