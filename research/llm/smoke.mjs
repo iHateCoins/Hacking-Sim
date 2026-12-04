@@ -42,8 +42,16 @@ try{
  await evaluate("document.getElementById('generate').click();true");
  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
  console.log('Offline worker status:',status);
- console.log(await evaluate("document.getElementById('output').textContent"));
+ const first=await evaluate("document.getElementById('output').textContent");console.log('Job loss:',first);
  if(!status.startsWith('Complete'))throw Error(status);
  if(!await evaluate("!!document.getElementById('output').textContent.trim()"))throw Error('No generated text');
- console.log('Real Chromium cold offline SLM inference passed');
+ await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('generate').click();true");
+ const secondStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
+ const second=await evaluate("document.getElementById('output').textContent");
+ console.log('Pay raise:',second);
+ if(!secondStatus.startsWith('Complete')||!second.trim())throw Error(secondStatus);
+ const identity=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i;
+ if(identity.test(first)||identity.test(second))throw Error('NPC prompt failed: assistant identity output');
+ if(first.trim()===second.trim())throw Error('NPC prompt failed: identical output across different scenarios');
+ console.log('Real Chromium cold offline SLM inference and basic prompt differentiation passed (manual grounding review still required)');
 }finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

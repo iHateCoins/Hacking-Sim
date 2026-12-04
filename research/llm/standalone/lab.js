@@ -47,8 +47,9 @@ function receive(m){
  if(m.type!=='result')return;
  $('output').textContent=m.text;
  $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s';
- history.push({...pending,text:m.text,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
- pending=null;setReady(ready);$('export').disabled=false;$('status').textContent='Complete. Model stays loaded for the next response.';
+ const identityFailure=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(m.text);
+ history.push({...pending,text:m.text,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
+ pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':'Complete. Model stays loaded for the next response.';
  $('unload').disabled=false;
 }
 $('generate').onclick=async()=>{
@@ -56,7 +57,7 @@ $('generate').onclick=async()=>{
  const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:$('execution').value};
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
- const prompt='Write one or two short sentences as this resident. Return only the message. Do not invent facts, names, amounts, credentials or commitments. Channel: '+c.channel+'. Personality: '+c.personality+'. Known facts: '+c.facts+'. Intent: '+c.intent;
+ const prompt='Situation: '+c.facts+' Personality: '+c.personality+'. Write a '+c.channel.toLowerCase()+'. '+c.intent+' One or two sentences. Do not invent details.';
  lastStage='Worker startup';
  try{
   if(c.execution==='direct'){

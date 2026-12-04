@@ -22,7 +22,15 @@ export async function generate(m,report){
    backend=m.backend;loadMs=performance.now()-t;
   }
   stage='Generate text';report({type:'stage',stage});
-  const t=performance.now(),out=await generator([{role:'user',content:m.prompt}],{max_new_tokens:64,do_sample:false,return_full_text:false});
+  const messages=[
+   {role:'system',content:'Write short first-person messages for ordinary residents. Speak as the resident, not as an AI. Use only the given situation. Return the message only.'},
+   {role:'user',content:'Situation: My bicycle needs a repair. I am careful with money. Write a diary entry.'},
+   {role:'assistant',content:'My bike needs fixing. I need to watch what I spend on the repair.'},
+   {role:'user',content:m.prompt}
+  ];
+  // Apply the checkpoint chat template explicitly, avoiding implicit default identity.
+  const formatted=generator.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true});
+  const t=performance.now(),out=await generator(formatted,{max_new_tokens:48,do_sample:false,return_full_text:false,add_special_tokens:false});
   const v=out[0]?.generated_text,text=typeof v==='string'?v:Array.isArray(v)?v.at(-1)?.content:'';
   if(typeof text!=='string'||!text.trim())throw Error('Model returned no text');
   return {type:'result',text,loadMs,generateMs:performance.now()-t};
