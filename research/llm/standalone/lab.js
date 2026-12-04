@@ -225,11 +225,11 @@ $('v10-world').onclick=()=>connectedWorld();
 $('v11-world').onclick=()=>connectedWorld(true);
 $('v11-suite').onclick=()=>{
  const fixed=readContext();
- return compareCases(['voice','raise','social','friend','marcus'].map(scenario=>({...fixed,...presetContext(scenario),promptMode:'completion-v11',v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V11 COMPLETION'})),'V11 voice');
+ return compareCases(['voice','raise','social','friend','marcus'].map(scenario=>({...fixed,...presetContext(scenario),promptMode:'completion-v11',v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V11.1 COMPLETION'})),'V11.1 voice');
 };
 $('v11-pair').onclick=()=>{
  const fixed=readContext();
- return compareCases(['direct-v11','completion-v11'].map(promptMode=>({...fixed,...presetContext('friend'),promptMode,v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:'FRIEND / '+promptMode.toUpperCase()})),'V11 opening comparison');
+ return compareCases(['direct-v11','completion-v11'].map(promptMode=>({...fixed,...presetContext('friend'),promptMode,v11Fixture:true,prefixCache:false,sentenceStop:false,testLabel:'FRIEND / '+promptMode.toUpperCase()})),'V11.1 opening comparison');
 };
 $('packet-preview').onclick=()=>{
  const sample={full:'Adrian',persona:{sociability:.3,frugality:.8,ambition:.7},experience:{events:[{minute:1440,kind:'lostJob'},{minute:2880,kind:'financialStrain'}]},intent:{focus:'career',goals:{career:{kind:'employment',status:'active'}}}};
