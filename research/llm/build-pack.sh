@@ -22,7 +22,7 @@ find "$out/runtime/esm" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d
 python3 - "$tmp/package" "$out/runtime" <<'PYLICENSE'
 import pathlib,sys,shutil
 p=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2])
-docs=[f for f in p.iterdir() if f.is_file() and f.name.lower().startswith(('license','notice','copying'))]
+docs=[f for f in p.iterdir() if f.is_file() and f.name.lower().startswith(('license','licence','notice','copying'))]
 if not docs: raise SystemExit('Wllama package lacks top-level license; inspect upstream before publishing')
 for f in docs: shutil.copyfile(f,out/f.name)
 PYLICENSE
