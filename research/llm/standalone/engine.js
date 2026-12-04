@@ -44,7 +44,7 @@ export async function generate(m,report){
    loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }
   const p=buildPrompt(m.context);
-  const v11=p.version.startsWith('npc-v11.1-')||p.version==='npc-v12-simulation';
+  const v11=p.version.startsWith('npc-v11.1-')||p.version==='npc-v12-simulation'||p.version==='npc-v12.1-simulation';
   const requestedMax=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
   const maxTokens=v11?Math.min(256,requestedMax):requestedMax;
   const actualThreads=llama.getNumThreads();
@@ -65,10 +65,12 @@ export async function generate(m,report){
   // All generations start fresh; retain the metric schema for Qwen comparisons.
   if(cacheRequested)cacheWarning='Prefix reuse disabled for LFM2 hybrid state.';
   step('Generate text');
-  let firstTokenMs=null,lastTokenMs=null,sampledTokens=0,stopAt=null;
+  let firstTokenMs=null,lastTokenMs=null,sampledTokens=0,stopAt=null,maxTokenGapMs=0,stallCount=0;
+  const visibilityAtStart=typeof document==='undefined'?null:document.visibilityState;
   const output=await llama.createCompletion(p.formatted,{nPredict:maxTokens,sampling,useCache,onNewToken:(_token,_piece,currentText,control)=>{
    const elapsed=performance.now()-t;
    if(firstTokenMs===null)firstTokenMs=elapsed;
+   if(lastTokenMs!==null){const gap=elapsed-lastTokenMs;maxTokenGapMs=Math.max(maxTokenGapMs,gap);if(gap>=2000)stallCount++;}
    lastTokenMs=elapsed;sampledTokens++;
    if(stopRequested&&!p.prefix){const boundary=sentenceBoundary(currentText,m.context.channel,p.maxSentences);if(boundary!==null){stopAt=boundary;control.abortSignal();}}
   }});
@@ -81,7 +83,7 @@ export async function generate(m,report){
   if(stopReason==='output limit')flags.push('output limit reached');
   if(!raw.trim()||!text)throw Error('Model returned no text');
   const outputTokens=(await llama.tokenize(text,false)).length;
-  return {type:'result',text,raw,stopReason,cacheRequested,cachedPrefixTokens,cacheWarning,stopRequested,assistantPrefix:p.prefix||'',flags,firstTokenMs,lastTokenMs,sampledTokens,decodeTokPerSec:sampledTokens>1&&lastTokenMs>firstTokenMs?(sampledTokens-1)*1000/(lastTokenMs-firstTokenMs):null,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,actualBatch,actualContext,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
+  return {type:'result',text,raw,stopReason,cacheRequested,cachedPrefixTokens,cacheWarning,stopRequested,assistantPrefix:p.prefix||'',flags,performanceDiagnostics:{maxTokenGapMs,stallCount,visibilityAtStart,visibilityAtEnd:typeof document==='undefined'?null:document.visibilityState},firstTokenMs,lastTokenMs,sampledTokens,decodeTokPerSec:sampledTokens>1&&lastTokenMs>firstTokenMs?(sampledTokens-1)*1000/(lastTokenMs-firstTokenMs):null,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,actualBatch,actualContext,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
  }catch(e){
   try{await dispose();}catch{}
   return {type:'error',message:stage+': '+String(e?.message||e)};
