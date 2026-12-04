@@ -18,24 +18,27 @@ mkdir "$tmp/ort"
 npm pack "onnxruntime-web@$ort_version" --pack-destination "$tmp/ort" >/dev/null
 tar -xzf "$tmp/ort"/onnxruntime-web-*.tgz -C "$tmp/ort"
 cp "$tmp/ort/package/dist/ort-wasm-simd-threaded.mjs" "$tmp/ort/package/dist/ort-wasm-simd-threaded.wasm" "$out/runtime/"
-# This dev npm tarball omits license documents. Prefer its exact source
-# revision; the v1.22.0 release documents are a provisional fallback
-# and require a redistribution audit before production.
-ort_source=$(npm view "onnxruntime-web@$ort_version" gitHead 2>/dev/null || true)
-if ! [[ "$ort_source" =~ ^[0-9a-f]{40}$ ]]; then ort_source=89f8206ba4; fi
-for doc in LICENSE ThirdPartyNotices.txt; do
- target="$out/runtime/ONNX-$doc"
- if test -f "$tmp/ort/package/$doc"; then
-  cp "$tmp/ort/package/$doc" "$target"
-  printf '%s: npm tarball %s\n' "$doc" "$ort_version" >> "$out/runtime/ONNX-notice-sources.txt"
- elif curl --fail --location --retry 2 --max-time 30 "https://raw.githubusercontent.com/microsoft/onnxruntime/$ort_source/$doc" -o "$target"; then
-  printf '%s: upstream %s\n' "$doc" "$ort_source" >> "$out/runtime/ONNX-notice-sources.txt"
- else
-  curl --fail --location --retry 2 --max-time 30 "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/$doc" -o "$target"
-  printf '%s: v1.22.0 release reference only; exact dev-build notices require audit\n' "$doc" >> "$out/runtime/ONNX-notice-sources.txt"
- fi
- test -s "$target"
-done
+# The dev npm tarball lacks license documents and its source URLs returned 404.
+# Use an immutable, checksum-verified official release wheel for reference
+# notices only. Never install, import or execute its native binaries.
+wheel="$tmp/ort-reference.whl"
+curl --fail --location --retry 3 --max-time 120 "https://files.pythonhosted.org/packages/8c/60/16d219b8868cc8e8e51a68519873bdb9f5f24af080b62e917a13fff9989b/onnxruntime-1.22.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl" -o "$wheel"
+echo "6964a975731afc19dc3418fad8d4e08c48920144ff590149429a5ebe0d15fb3c  $wheel" | sha256sum -c -
+python3 - "$wheel" "$out/runtime" <<'PYNOTICE'
+import pathlib,sys,zipfile
+out=pathlib.Path(sys.argv[2])
+with zipfile.ZipFile(sys.argv[1]) as z:
+ for doc in ('LICENSE','ThirdPartyNotices.txt'):
+  matches=[n for n in z.namelist() if pathlib.PurePosixPath(n).name.lower() in {doc.lower(),doc.lower()+'.txt'}]
+  if not matches:
+   raise SystemExit('Reference release missing '+doc+'; available notices: '+str([n for n in z.namelist() if 'license' in n.lower() or 'notice' in n.lower()]))
+  chosen=sorted(matches,key=lambda n:(n.count('/'),n))[0]
+  data=z.read(chosen)
+  if not data: raise SystemExit('Empty document: '+chosen)
+  (out/('ONNX-'+doc)).write_bytes(data)
+  print('Reference notice:',chosen)
+(out/'ONNX-notice-sources.txt').write_text('Reference only: official onnxruntime 1.22.0 Linux wheel, verified SHA-256 6964a975731afc19dc3418fad8d4e08c48920144ff590149429a5ebe0d15fb3c. Not the exact development WASM build; third-party notice inventory requires audit before production.\\n')
+PYNOTICE
 cp "$tmp/package/LICENSE" "$out/runtime/LICENSE.txt"
 model="$out/models/smollm2-360m"
 revision=fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9
