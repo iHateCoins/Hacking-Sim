@@ -29,12 +29,12 @@ self.addEventListener('fetch',event=>{
  const u=new URL(r.url);
  const target=r.mode==='navigate'&&u.origin===root.origin&&(u.pathname===root.pathname||u.pathname===new URL(entry).pathname)?entry:u.href;
  if(!known.has(target))return;
- event.respondWith((async()=>{const c=await caches.open(key);return await c.match(target)||new Response('SLM pack incomplete; reinstall this release.',{status:503});})());
+ event.respondWith((async()=>{return await caches.match(target,{cacheName:key})||new Response('SLM pack incomplete; reinstall this release.',{status:503});})());
 });
 self.addEventListener('message',event=>{
  if(event.data?.type!=='status'||!event.ports?.[0])return;
  event.waitUntil((async()=>{
-  const c=await caches.open(key),hits=await Promise.all(paths.map(x=>c.match(x)));
+  const hits=await Promise.all(paths.map(x=>caches.match(x,{cacheName:key})));
   event.ports[0].postMessage({complete:hits.every(Boolean),count:hits.filter(Boolean).length,total:paths.length,release:PACK.release});
  })());
 });

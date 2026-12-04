@@ -57,4 +57,21 @@ try{
  if(identity.test(first)||identity.test(second))throw Error('NPC prompt failed: assistant identity output');
  if(first.trim()===second.trim())throw Error('NPC prompt failed: identical output across different scenarios');
  console.log('Real Chromium cold offline SLM inference and basic prompt differentiation passed (manual grounding review still required)');
+ // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
+ await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
+ await evaluate("document.getElementById('reset').click();true").catch(()=>{});
+ await until("!!document.getElementById('confirm-reset')");
+ await evaluate("document.getElementById('confirm-reset').click();true");
+ await until("document.getElementById('reset-status')?.textContent.startsWith('Reset complete.')");
+ const verified=await evaluate("(async()=>{const root=new URL('./',location.href).href;const keys=await caches.keys();return {labCaches:keys.filter(k=>k.startsWith('greyline-slm:'+root+':')).length,labRegistrations:(await navigator.serviceWorker.getRegistrations()).filter(r=>r.scope===root).length,unrelatedCache:keys.includes('greyline-main-regression-sentinel'),unrelatedStorage:localStorage.getItem('greyline-main-regression-sentinel')};})()");
+ if(verified.labCaches||verified.labRegistrations||!verified.unrelatedCache||verified.unrelatedStorage!=='keep')throw Error('Reset isolation failed: '+JSON.stringify(verified));
+ console.log('Scoped offline reset verified:',JSON.stringify(verified));
+ await call('Page.navigate',{url:'http://127.0.0.1:8765/?fresh=1'});
+ await until("document.getElementById('ready')?.textContent==='Offline pack not installed.'");
+ await evaluate("document.getElementById('install').click();true");
+ await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
+ await call('Page.reload');
+ await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
+ console.log('Fresh reinstall after reset passed');
 }finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

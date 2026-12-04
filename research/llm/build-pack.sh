@@ -63,7 +63,7 @@ import pathlib,sys,hashlib,json
 p=pathlib.Path(sys.argv[1])
 def entry(f):
  return dict(path=f.relative_to(p).as_posix(),bytes=f.stat().st_size,sha256=hashlib.file_digest(f.open('rb'),'sha256').hexdigest())
-items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file()]
+items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file() and f.relative_to(p).as_posix() not in {'reset.html','reset.js'}]
 release=hashlib.sha256(json.dumps(items,sort_keys=True).encode()).hexdigest()
 meta=dict(release=release,model='SmolLM2-360M-Instruct',revision='fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9',runtime='3.8.1',wasm_variant='non-JSEP CPU',dtype='q4',bytes=sum(x['bytes'] for x in items))
 (p/'metadata.json').write_text(json.dumps(meta,indent=2))

@@ -22,6 +22,7 @@ async function inspect(){
  setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
 }
 $('check').onclick=()=>inspect();
+$('reset').onclick=()=>{if(directBusy){$('status').textContent='Close this lab to stop direct inference, then open the reset page.';return;}unload('Opening lab reset…');location.assign('./reset.html');};
 $('install').onclick=async()=>{
  if(!navigator.serviceWorker||!isSecureContext){$('ready').textContent='HTTPS or localhost is required.';return;}
  $('install').disabled=true;
