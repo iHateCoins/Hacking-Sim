@@ -14,9 +14,9 @@ npm pack @wllama/wllama@2.3.7 --pack-destination "$tmp" >/dev/null
 tar -xzf "$tmp"/wllama-wllama-2.3.7.tgz -C "$tmp"
 test -s "$tmp/package/esm/index.js"
 test -s "$tmp/package/esm/single-thread/wllama.wasm"
-# Preserve the ESM layout, including local imports. Omit the unused multi-thread WASM.
+# Preserve both WASM builds and the ESM layout.
 cp -R "$tmp/package/esm/." "$out/runtime/esm/"
-rm -rf "$out/runtime/esm/multi-thread"
+test -s "$out/runtime/esm/multi-thread/wllama.wasm"
 find "$out/runtime/esm" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.ts.map' \) -delete
 # Preserve the actual package's license(s) rather than substitute another version.
 python3 - "$tmp/package" "$out/runtime" <<'PYLICENSE'
@@ -45,11 +45,22 @@ EOF
 python3 - "$out" <<'PY'
 import pathlib,sys,hashlib,json
 p=pathlib.Path(sys.argv[1])
+# Verify the original GGUF above, then package ordered transport chunks.
+model=p/'models/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+chunks=[]
+with model.open('rb') as src:
+ while data:=src.read(16*1024*1024):
+  path=p/'models'/f'chunk-{len(chunks):03d}.bin'
+  path.write_bytes(data)
+  chunks.append(dict(path=path.relative_to(p).as_posix(),bytes=len(data)))
+assert sum(x['bytes'] for x in chunks)==397808192
+model.unlink()
+(p/'models/chunks.json').write_text(json.dumps(dict(bytes=397808192,chunks=chunks)))
 def entry(f):
  return dict(path=f.relative_to(p).as_posix(),bytes=f.stat().st_size,sha256=hashlib.file_digest(f.open('rb'),'sha256').hexdigest())
 items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file() and f.relative_to(p).as_posix() not in {'reset.html','reset.js'}]
 release=hashlib.sha256(json.dumps(items,sort_keys=True).encode()).hexdigest()
-meta=dict(release=release,model='Qwen2.5-0.5B-Instruct',revision='21ef23001f314d0895bd8439b08157c2d4cd9bb7',runtime='Wllama 2.3.7',model_source='bartowski/Qwen2.5-0.5B-Instruct-GGUF',model_sha256='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653',wasm_variant='single-thread',context_tokens=512,dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
+meta=dict(release=release,model='Qwen2.5-0.5B-Instruct',revision='21ef23001f314d0895bd8439b08157c2d4cd9bb7',runtime='Wllama 2.3.7',model_source='bartowski/Qwen2.5-0.5B-Instruct-GGUF',model_sha256='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653',wasm_variant='single-and-multi-thread',context_tokens=512,context_options=[512,1024,2048,4096,8192,16384,32768],model_transport='16MiB chunks',dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
 (p/'metadata.json').write_text(json.dumps(meta,indent=2))
 items.append(entry(p/'metadata.json'))
 # pack.js itself is loaded as a service-worker import and managed by the browser.

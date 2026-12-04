@@ -1,46 +1,65 @@
 // Wllama owns its inference worker. Do not nest it in another worker.
 import {buildPrompt,inspectOutput} from './prompts.js';
 import {samplingFor} from './sampling.js';
-let llama=null,loaded=false;
+import {resolveConfig} from './config.js';
+let llama=null,loaded=false,loadedKey=null;
 const url=p=>new URL(p,import.meta.url).href;
 export async function generate(m,report){
  let stage='Import Wllama';
  const step=s=>{stage=s;report({type:'stage',stage});};
  try{
-  if(m.backend!=='wasm')throw Error('Only single-thread CPU inference is enabled.');
+  if(m.backend!=='wasm')throw Error('Unsupported inference backend');
+  const cfg=resolveConfig(m.context,globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined');
+  const key=cfg.threads+':'+cfg.contextTokens;
+  if(loaded&&loadedKey!==key)await dispose();
   let loadMs=0;
   if(!loaded){
    step('Import Wllama');
    const {Wllama}=await import('./runtime/esm/index.js');
    const t=performance.now();
    const wasm=url('./runtime/esm/single-thread/wllama.wasm');
-   llama=new Wllama({'single-thread/wllama.wasm':wasm,'multi-thread/wllama.wasm':wasm});
+   llama=new Wllama({'single-thread/wllama.wasm':wasm,'multi-thread/wllama.wasm':url('./runtime/esm/multi-thread/wllama.wasm')});
    step('Read verified Qwen GGUF from offline cache');
-   const res=await fetch(url('./models/qwen2.5-0.5b-instruct-q4_k_m.gguf'));
-   if(!res.ok)throw Error('Model cache read failed: '+res.status);
-   const blob=await res.blob();
-   if(blob.size!==397808192)throw Error('Unexpected Qwen GGUF size: '+blob.size);
-   step('Initialize Wllama: single thread, 512-token context');
-   await llama.loadModel([blob],{n_threads:1,n_ctx:512,n_batch:64,seed:-1});
-   loaded=true;loadMs=performance.now()-t;
+   const manifestResponse=await fetch(url('./models/chunks.json'));
+   if(!manifestResponse.ok)throw Error('Model chunk manifest unavailable');
+   const manifest=await manifestResponse.json();
+   if(manifest.bytes!==397808192||!Array.isArray(manifest.chunks)||manifest.chunks.length!==24)throw Error('Invalid model chunk manifest');
+   const parts=[];
+   for(let i=0;i<manifest.chunks.length;i++){
+    const part=manifest.chunks[i];
+    if(part.path!=='models/chunk-'+String(i).padStart(3,'0')+'.bin')throw Error('Unexpected chunk order');
+    step('Read verified Qwen chunk '+(i+1)+'/'+manifest.chunks.length);
+    const res=await fetch(url('./'+part.path));
+    if(!res.ok)throw Error('Model chunk read failed: '+part.path+' '+res.status);
+    const blob=await res.blob();
+    if(blob.size!==part.bytes||blob.size>16*1024*1024)throw Error('Unexpected Qwen chunk size');
+    parts.push(blob);
+   }
+   const blob=new Blob(parts,{type:'application/octet-stream'});
+   if(blob.size!==397808192)throw Error('Unexpected reconstructed Qwen size');
+   step('Initialize Wllama: '+cfg.threads+' requested thread(s), '+cfg.contextTokens+' context');
+   await llama.loadModel([blob],{n_threads:cfg.threads,n_ctx:cfg.contextTokens,n_batch:64,seed:-1});
+   loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }
   const p=buildPrompt(m.context);
+  const maxTokens=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
+  const actualThreads=llama.getNumThreads();
   const sampling=samplingFor(m.context.variation||'balanced');
   step('Check prompt context');
   const tokens=await llama.tokenize(p.formatted,true);
-  if(tokens.length+p.maxTokens+8>512)return {type:'error',message:'Prompt is too long for the 512-token context. Shorten facts or intent and retry.'};
+  if(tokens.length+maxTokens+8>cfg.contextTokens)return {type:'error',message:'Prompt plus output budget exceeds '+cfg.contextTokens+' tokens. Increase context or shorten input/output.'};
   step('Generate text');
   const t=performance.now();
-  const output=await llama.createCompletion(p.formatted,{nPredict:p.maxTokens,sampling});
+  const output=await llama.createCompletion(p.formatted,{nPredict:maxTokens,sampling});
   const generateMs=performance.now()-t;
   const raw=String(output??'');
   const {text,flags}=inspectOutput(raw,m.context);
   if(!text)throw Error('Model returned no text');
   const outputTokens=(await llama.tokenize(text,false)).length;
-  return {type:'result',text,raw,flags,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,loadMs,generateMs};
+  return {type:'result',text,raw,flags,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
  }catch(e){
   try{await dispose();}catch{}
   return {type:'error',message:stage+': '+String(e?.message||e)};
  }
 }
-export async function dispose(){const instance=llama;llama=null;loaded=false;if(instance)await instance.exit();}
+export async function dispose(){const instance=llama;llama=null;loaded=false;loadedKey=null;if(instance)await instance.exit();}

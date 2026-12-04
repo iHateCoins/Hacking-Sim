@@ -13,10 +13,13 @@ const presets={
 function preset(){const p=presets[$('scenario').value];if(!p)return;['channel','personality','facts','intent'].forEach((id,i)=>$(id).value=p[i]);}
 $('scenario').onchange=preset;preset();
 let registration=null,ready=false,timer=null,pending=null,history=[],info=null,lastStage='Wllama startup',engine=null,disposing=false;
+let installMessage='';
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
+function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
 const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
- if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?'Installing pack. Keep this page open.':'Offline pack not installed.';return;}
+ if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
  const channel=new MessageChannel();
  const data=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null);},5000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data);};ctrl.postMessage({type:'status'},[channel.port2]);});
  setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
@@ -28,15 +31,17 @@ $('install').onclick=async()=>{
  $('install').disabled=true;
  try{
   await navigator.storage?.persist?.().catch(()=>false);
+  const existing=await navigator.serviceWorker.getRegistration('./');
   registration=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
-  await registration.update().catch(()=>{});
-  const watch=w=>w?.addEventListener('statechange',()=>{if(w.state==='redundant'&&!registration.active)$('ready').textContent='Install failed. Check storage, network and reload to retry.';else inspect();});
+  if(existing?.active&&!registration.installing)await registration.update().catch(()=>{});
+  const watch=w=>w?.addEventListener('statechange',()=>{if(w.state==='redundant'&&!registration.active)$('ready').textContent=installMessage.startsWith('Install failed:')?installMessage:'Install failed. Check storage, network and reload to retry.';else inspect();});
   watch(registration.installing);registration.addEventListener('updatefound',()=>watch(registration.installing));
   await inspect();
  }catch(e){$('ready').textContent='Install failed: '+e.message;}
  finally{$('install').disabled=false;}
 };
 async function start(){
+ showCapabilities();
  try{info=await (await fetch('./metadata.json')).json();$('size').textContent=info.model+' · Pack: '+(info.bytes/1e6).toFixed(1)+' MB · release '+info.release.slice(0,12);}
  catch{$('size').textContent='Pack metadata unavailable.';}
  if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();if(navigator.onLine)registration?.update().catch(()=>{});}
@@ -59,20 +64,20 @@ function receive(m){
  if(m.type!=='result')return;
  clearStage();
  $('output').textContent=m.text;
- $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing) · '+pending.variation+' (temperature '+m.sampling.temp+')';
+ $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing) · '+pending.variation+' (temperature '+m.sampling.temp+') · '+m.config.actualThreads+' actual thread(s) / '+m.config.requestedThreads+' requested · '+m.config.contextTokens+' context · '+m.config.maxTokens+' output limit';
  const identityFailure=m.flags.includes('assistant identity');
- history.push({...pending,text:m.text,raw:m.raw,flags:m.flags,promptVersion:m.promptVersion,sampling:m.sampling,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
+ history.push({...pending,text:m.text,raw:m.raw,flags:m.flags,promptVersion:m.promptVersion,sampling:m.sampling,config:m.config,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
  pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':m.flags.length?'Complete. Review: '+m.flags.join(', ')+'. Model stays loaded.':'Complete. Model stays loaded for the next response.';
  $('unload').disabled=false;
 }
 $('generate').onclick=async()=>{
  if(!ready||pending||disposing)return;
- const c={scenario:$('scenario').value,promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:'wllama-internal-worker'};
+ const c={scenario:$('scenario').value,promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,backend:$('backend').value,execution:'wllama-internal-worker'};
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  lastStage='Wllama startup';markStage(lastStage);
  try{
-  timer=setTimeout(()=>{if(pending){markStage(lastStage+' (timed out)');pending=null;setReady(false);location.reload();}},180000);
+  timer=setTimeout(()=>{if(pending){markStage(lastStage+' (timed out)');pending=null;setReady(false);location.reload();}},600000);
   engine=await import('./engine.js');
   receive(await engine.generate({backend:c.backend,context:c},receive));
  }catch(e){pending=null;clearStage();unload('Unable to start: '+String(e?.message||e));}

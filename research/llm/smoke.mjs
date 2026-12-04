@@ -2,6 +2,10 @@
 // Use real wall time, not --virtual-time-budget (IndexedDB is asynchronous).
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import {resolveConfig} from './standalone/config.js';
+assert.equal(resolveConfig({},false).threads,1);
+assert.equal(resolveConfig({},true).threads,3);
+assert.throws(()=>resolveConfig({contextTokens:123},true));
 import {samplingFor} from './standalone/sampling.js';
 assert.equal(samplingFor('deterministic').top_k,1);
 assert.equal(samplingFor('balanced').temp,0.65);
@@ -48,9 +52,9 @@ try{
  const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
  const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- const until=async(expression)=>{for(let i=0;i<720;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression);};
+ const until=async(expression)=>{for(let i=0;i<2400;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; page='+JSON.stringify(await evaluate("({ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,isolated:crossOriginIsolated})").catch(()=>null))+'; browser errors='+JSON.stringify(errors.slice(-15)));};
  await call('Page.navigate',{url:'http://127.0.0.1:8765/'});
- await until("!!document.getElementById('install')");
+ await until("!!document.getElementById('install')&&!!document.getElementById('install').onclick");
  await evaluate("document.getElementById('install').click();true");
  await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
  await call('Page.reload');
@@ -63,6 +67,7 @@ try{
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
  if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='21ef23001f314d0895bd8439b08157c2d4cd9bb7'||meta.model_sha256!=='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
+ await evaluate("document.getElementById('threads').value='1';document.getElementById('context-tokens').value='512';document.getElementById('output-limit').value='prompt';true");
  const cases=[
   ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
   ['social','Public Consensus comment'],['friend','Private email'],['save','Personal planner note']
@@ -118,6 +123,14 @@ try{
   if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity in mood case');
   console.log('Qwen mood case:',JSON.stringify({mood,output,status,timing:await evaluate("document.getElementById('metrics').textContent")}));
  }
+ // Verify real multi-thread inference on a controlled, offline, isolated page.
+ const isolated=await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'");
+ if(!isolated)throw Error('Service-worker navigation did not enable cross-origin isolation');
+ await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('prompt-mode').value='focused';document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
+ const expandedStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
+ const expandedTiming=await evaluate("document.getElementById('metrics').textContent");
+ console.log('Expanded profile:',expandedStatus,expandedTiming,await evaluate("document.getElementById('output').textContent"));
+ if(!expandedStatus.startsWith('Complete')||!expandedTiming.includes('3 actual thread(s) / 3 requested')||!expandedTiming.includes('2048 context')||!expandedTiming.includes('128 output limit'))throw Error('Expanded profile failed');
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
