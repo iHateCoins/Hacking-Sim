@@ -43,7 +43,7 @@ $('install').onclick=async()=>{
 };
 async function start(){
  showCapabilities();
- try{info=await (await fetch('./metadata.json')).json();$('size').textContent=info.model+' · Pack: '+(info.bytes/1e6).toFixed(1)+' MB · release '+info.release.slice(0,12);}
+ try{info=await (await fetch('./metadata.json')).json();$('size').textContent=info.model+' · '+info.dtype+' · Pack: '+(info.bytes/1e6).toFixed(1)+' MB · release '+info.release.slice(0,12);}
  catch{$('size').textContent='Pack metadata unavailable.';}
  if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();if(navigator.onLine)registration?.update().catch(()=>{});}
 }

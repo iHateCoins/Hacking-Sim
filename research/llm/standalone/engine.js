@@ -23,7 +23,7 @@ export async function generate(m,report){
    const manifestResponse=await fetch(url('./models/chunks.json'));
    if(!manifestResponse.ok)throw Error('Model chunk manifest unavailable');
    const manifest=await manifestResponse.json();
-   if(manifest.bytes!==986048768||!Array.isArray(manifest.chunks)||manifest.chunks.length!==59)throw Error('Invalid model chunk manifest');
+   if(manifest.bytes!==824178784||!Array.isArray(manifest.chunks)||manifest.chunks.length!==50)throw Error('Invalid model chunk manifest');
    const parts=[];
    for(let i=0;i<manifest.chunks.length;i++){
     const part=manifest.chunks[i];
@@ -32,12 +32,12 @@ export async function generate(m,report){
     const res=await fetch(url('./'+part.path));
     if(!res.ok)throw Error('Model chunk read failed: '+part.path+' '+res.status);
     const blob=await res.blob();
-    if(blob.size!==part.bytes||blob.size!==Math.min(16*1024*1024,986048768-i*16*1024*1024))throw Error('Unexpected Qwen chunk size');
+    if(blob.size!==part.bytes||blob.size!==Math.min(16*1024*1024,824178784-i*16*1024*1024))throw Error('Unexpected Qwen chunk size');
     parts.push(blob);
    }
    const blob=new Blob(parts,{type:'application/octet-stream'});
-   if(blob.size!==986048768)throw Error('Unexpected reconstructed Qwen size');
-   step('Initialize Wllama: '+cfg.threads+' requested thread(s), '+cfg.contextTokens+' context');
+   if(blob.size!==824178784)throw Error('Unexpected reconstructed Qwen size');
+   step('Initialize Q3_K_M Wllama: '+cfg.threads+' requested thread(s), '+cfg.contextTokens+' context');
    await llama.loadModel([blob],{n_threads:cfg.threads,n_ctx:cfg.contextTokens,n_batch:64,seed:-1});
    loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }

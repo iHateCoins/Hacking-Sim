@@ -67,7 +67,7 @@ try{
  const model=await evaluate("fetch('./metadata.json').then(r=>r.json()).then(m=>m.model)");
  if(model!=='Qwen2.5-1.5B-Instruct')throw Error('Wrong model: '+model);
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
- if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3'||meta.model_sha256!=='1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
+ if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q3_K_M'||meta.revision!=='f18b87341f974b7a03263f2d538fce20b3321d43'||meta.model_sha256!=='7437ad04011a14fb890074cc783df4c1d537197942337353a824ff7e6115ef9b')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
  if(!full){
   // A real cold offline generation using the pinned release is the deployment gate.
