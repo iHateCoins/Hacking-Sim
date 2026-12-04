@@ -189,12 +189,12 @@ function priorityPair(fixed){
 }
 $('priority-test').onclick=()=>compareCases(priorityPair(readContext()),'V8/V9 context compression');
 $('priority-suite').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save','marcus'].flatMap(scenario=>priorityPair({...fixed,...presetContext(scenario)})),'V8/V9 channel and Marcus');};
-let documentId=0;
+let documentId=0,latestDocumentProbe=null;
 $('doc-next').onclick=()=>{
  const doc=renderDocument({seed:42,id:documentId++,type:$('doc-type').value,style:$('doc-style').value,facts:documentFacts});
  $('doc-output').textContent=doc.filename+'\n\n'+doc.text;
 };
-$('doc-probe').onclick=()=>{try{const r=documentProbe();$('doc-metrics').textContent=r.checked+' checked · '+r.unique+' distinct documents · '+r.elapsedMs.toFixed(1)+' ms · '+r.modelCalls+' model calls · '+Object.entries(r.byType).map(([k,v])=>k+': '+v).join(', ');}catch(e){$('doc-metrics').textContent='FAIL: '+e.message;}};
+$('doc-probe').onclick=()=>{try{const r=latestDocumentProbe=documentProbe();$('doc-metrics').textContent=r.checked+' checked · '+r.unique+' distinct documents · '+r.elapsedMs.toFixed(1)+' ms · '+r.modelCalls+' model calls · '+Object.entries(r.byType).map(([k,v])=>k+': '+v).join(', ');}catch(e){$('doc-metrics').textContent='FAIL: '+e.message;}};
 $('v10-suite').onclick=()=>{
  const fixed=readContext();
  const cases=['voice','raise','social','friend','marcus'].map(scenario=>{const preset=presetContext(scenario);return {...fixed,...preset,promptMode:'voice-v10',prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V10 VOICE'};});
@@ -221,7 +221,7 @@ $('v10-world').onclick=async()=>{
  }finally{comparing=false;setReady(ready);}
 };
 $('export').onclick=()=>{
- const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume},null,2)],{type:'application/json'}));
+ const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume,documentProbe:latestDocumentProbe},null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='greyline-slm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 window.addEventListener('pagehide',()=>{engine?.dispose().catch(()=>{});});
