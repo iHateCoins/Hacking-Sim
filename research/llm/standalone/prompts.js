@@ -1,5 +1,6 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
 import {responseLength,structuredTask} from './structured.js';
+import {priorityTask,requiredTermHints} from './prioritized.js';
 const clean=s=>String(s??'').replace(/<\|[^|\n]{1,80}\|>/g,'').trim();
 const channelRules={
  'Private journal':'Write a diary entry to yourself. No greeting or recipient. Reflect on your own situation.',
@@ -63,6 +64,18 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='prioritized'){
+  const length=responseLength(c);
+  const system='Write as the resident in first person. Keep facts true; no invented events or decisions. Return only the message.';
+  const curated=clean(c.priorityFacts),task=clean(c.priorityIntent);
+  const user=[
+   [clean(c.identity),personality].filter(Boolean).join('. '),
+   curated||[facts,clean(c.derivedFacts)].filter(Boolean).join('\n'),
+   priorityTask(c)+' Use '+length.range+'.',
+   task||[intent,c.requiredDetails?'Mention: '+clean(c.requiredDetails):''].filter(Boolean).join(' ')
+  ].filter(Boolean).join('\n');
+  return {formatted:message('system',system)+message('user',user)+reply,version:'npc-v9-prioritized',maxTokens:length.maxTokens,maxSentences:length.maxSentences};
+ }
  if(c.promptMode==='structured'){
   const length=responseLength(c);
   const system='You are the resident, not an assistant. Speak in first person using your own voice. Keep supplied facts, names, amounts and timing true. Do not invent events or decisions. Write only the message, no headings or placeholders.';
@@ -121,9 +134,10 @@ export function inspectOutput(raw,context={}){
  if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
- if(context.promptMode==='structured'&&words>responseLength(context).maxWords)flags.push('overlong response');
+ if((context.promptMode==='structured'||context.promptMode==='prioritized')&&words>responseLength(context).maxWords)flags.push('overlong response');
  if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
+ if(['structured','prioritized'].includes(context.promptMode))flags.push(...requiredTermHints(text,context.requiredTerms));
  return {text,flags};
 }
 // Benchmark-only diagnostics for the five unchanged synthetic fixtures.

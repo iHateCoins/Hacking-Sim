@@ -67,12 +67,27 @@ assert.equal(v8.maxSentences,4);
 assert.equal(responseLength({channel:'Public Consensus comment'}).maxSentences,1);
 assert.equal(buildPrompt({...v8Fixture,promptMode:'behavior'}).formatted,buildPrompt({...fixture,promptMode:'behavior'}).formatted);
 assert.equal(sentenceBoundary('I have enough for rent. I will call Daniel. Oliver needs me. Next', 'Private journal',4),null);
+import {requiredTermHints,prioritizedModes} from './standalone/prioritized.js';
+assert.deepEqual(prioritizedModes,['structured','prioritized']);
+const v9Fixture={...v8Fixture,priorityFacts:'Unemployed. $500 monthly shortfall. Baby Oliver. Daniel works in computer repair.',priorityIntent:'Mention $500, Oliver and Daniel as a possible contact.',requiredTerms:'$500\nOliver\nDaniel'};
+const v9=buildPrompt({...v9Fixture,promptMode:'prioritized'});
+assert.equal(v9.version,'npc-v9-prioritized');
+assert.ok(v9.formatted.includes(v9Fixture.priorityFacts)&&v9.formatted.includes(v9Fixture.priorityIntent));
+assert.ok(!v9.formatted.includes(v9Fixture.derivedFacts));
+assert.equal(v9.maxSentences,v8.maxSentences);
+assert.ok(buildPrompt({...v8Fixture,promptMode:'prioritized'}).formatted.includes(budget));
+assert.deepEqual(requiredTermHints("Oliver and Daniel. We're short 500 dollars.",v9Fixture.requiredTerms),[]);
+assert.deepEqual(requiredTermHints('Oliver and Daniel. $5,000.',v9Fixture.requiredTerms),['required wording missing: $500']);
+assert.deepEqual(requiredTermHints('Oliver and Daniela. $500.',v9Fixture.requiredTerms),['required wording missing: Daniel']);
+assert.deepEqual(requiredTermHints('$3,200 saved. Emergency fund.', '$3200\nemergency fund'),[]);
+assert.ok(inspectOutput('Oliver and Daniel.',{...v9Fixture,promptMode:'prioritized'}).flags.includes('required wording missing: $500'));
 console.log('Prompt policy and diagnostic fixture checks passed');
+if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const full=process.argv.includes('--full');
-console.log('Test mode:',full?'full NPC benchmark + recovery':'quick offline multithread smoke');
+const full=process.argv.includes('--full'),extended=process.argv.includes('--extended');
+console.log('Test mode:',full?'full NPC benchmark + recovery':extended?'extended architecture benchmark':'quick two-response offline smoke');
 const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
 const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let startupError='',diagnostics='';chrome.on('error',e=>{startupError=e.message;});chrome.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-8000);});
@@ -118,7 +133,25 @@ try{
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
  if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='QAD-Q4_0'||meta.revision!=='430bea1a9fa4d973ce789c15f15e9ed214846f4f'||meta.model_sha256!=='bb741ebb106d543e9de114b843a3d3d73d51c74b5801e69da2abde821a0cb3e1')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
- if(!full){
+ if(!full&&!extended){
+  // Minimal real-inference deployment gate: one paired planner test, with actual offline weights.
+  if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
+  await evaluate("document.getElementById('scenario').value='save';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='1024';document.getElementById('batch-tokens').value='64';document.getElementById('output-limit').value='64';document.getElementById('variation').value='liquid';document.getElementById('priority-test').click();true");
+  const status=await until("(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",1200);
+  const journal=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history");
+  if(!status.startsWith('Comparison complete')||journal.length!==2)throw Error('Quick pair failed: '+status);
+  const [v8,v9]=journal;
+  if(v8.promptVersion!=='npc-v8-structured'||v9.promptVersion!=='npc-v9-prioritized'||v9.promptTokens>=v8.promptTokens)throw Error('V9 compression or comparison failed');
+  for(const row of journal){
+   if(!row.text?.trim()||row.identityFailure||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==64||row.cachedPrefixTokens!==0)throw Error('Offline inference mismatch: '+JSON.stringify(row));
+   console.log('Offline pair:',JSON.stringify({mode:row.promptVersion,promptTokens:row.promptTokens,text:row.text,flags:row.flags,generateMs:row.generateMs}));
+  }
+  if(!await evaluate("document.getElementById('cache-test').disabled&&document.getElementById('prefix-cache').disabled&&!document.getElementById('export').disabled"))throw Error('Hybrid safety or export controls failed');
+  await evaluate("document.getElementById('unload').click();true");
+  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+  console.log('Quick offline pair passed. --extended and --full retain broader inference checks.');
+ }else{
+
   // A real cold offline generation using the pinned release is the deployment gate.
   if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
   await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
@@ -158,8 +191,21 @@ try{
   console.log('LFM2 fresh-state and journal controls verified');
   await evaluate("document.getElementById('unload').click();true");
   await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
-  console.log('Model unload passed; full intelligence and recovery benchmarks available with --full.');
- }else{
+  // V9 comprehensive pair is on demand, not a routine deployment cost.
+  await evaluate("document.getElementById('output-limit').value='256';document.getElementById('priority-suite').click();true");
+  const priorityStatus=await until(terminal,3600);
+  const priorityText=await evaluate("document.getElementById('comparison').textContent");
+  if(!priorityStatus.startsWith('Comparison complete'))throw Error(priorityStatus);
+  for(const scenario of ['VOICE','RAISE','SOCIAL','SAVE','MARCUS'])for(const mode of ['V8','V9'])if(!priorityText.includes(scenario+' / '+mode+' · '))throw Error('Missing '+scenario+' '+mode);
+  const latest=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history.slice(-10)");
+  if(latest.length!==10||latest.filter(r=>r.promptVersion==='npc-v9-prioritized').length!==5)throw Error('V9 journal missing results');
+  for(let i=0;i<latest.length;i+=2)if(latest[i+1].promptTokens>=latest[i].promptTokens)throw Error('V9 did not compress '+latest[i].scenario);
+  console.log('V8/V9 comparison:',priorityText);
+  await evaluate("document.getElementById('unload').click();true");
+  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+  console.log('Extended benchmark complete.');
+ }
+ if(full){
  await evaluate("document.getElementById('threads').value='1';document.getElementById('context-tokens').value='512';document.getElementById('output-limit').value='prompt';true");
  const cases=[
   ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],

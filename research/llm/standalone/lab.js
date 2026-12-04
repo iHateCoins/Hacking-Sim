@@ -1,5 +1,6 @@
 import {comparisonModes,refinementModes,finalModes} from './prompts.js';
 import {monthlyBudget,structuredModes} from './structured.js';
+import {prioritizedModes} from './prioritized.js';
 const $=id=>document.getElementById(id);
 const crashKey='greyline-slm:inference-stage:'+location.pathname;
 function markStage(stage){try{sessionStorage.setItem(crashKey,stage);}catch{}}
@@ -26,15 +27,26 @@ const extras={
  friend:{requiredDetails:'Check in with my friend'},
  save:{requiredDetails:'Emergency fund goal; next step toward saving'}
 };
+// V9 consciously omits unrelated background; explicit editable replacements.
+const priorityPresets={
+ voice:{priorityFacts:"Lost my job. We're $800 short per month. New job offer would cover bills but I'd miss evenings with my daughter. Not accepted.",priorityIntent:"Vent about the unfair choice. Mention $800, my daughter and the still-undecided offer.",requiredTerms:'$800\ndaughter'},
+ shortvoice:{priorityFacts:"Lost my job. We're $800 short per month. New job offer would cover bills but I'd miss evenings with my daughter. Not accepted.",priorityIntent:"Vent about the unfair choice. Mention $800, my daughter and the still-undecided offer.",requiredTerms:'$800\ndaughter'},
+ marcus:{priorityFacts:"Household shortfall: $500/month. Savings: $3,200. Baby son Oliver. Friend Daniel works in computer repair; I have five years of computer repair experience. Logistics interview next Tuesday.",priorityIntent:"Reflect on money and job options. Mention $500, Oliver and Daniel as a possible employment contact.",requiredTerms:'$500\nOliver\nDaniel'},
+ job:{priorityFacts:"Lost my job. Looking for work. Tight budget.",priorityIntent:"Reflect on job loss without claiming an outcome."},
+ raise:{priorityFacts:"I received a raise at my existing job.",priorityIntent:"Share my good news, no amount or promotion.",requiredTerms:'raise'},
+ social:{priorityFacts:"Public post: What are some affordable computer upgrades?",priorityIntent:"Recommend a specific budget upgrade without naming businesses or disclosing private details."},
+ friend:{priorityFacts:"Haven't contacted my friend for several weeks.",priorityIntent:"Check in, without inventing plans or shared experiences."},
+ save:{priorityFacts:"Saving for an emergency fund, not reached yet. Financial pressure recently eased.",priorityIntent:"Give one realistic next step for the emergency fund, no amount or promise.",requiredTerms:'emergency fund'}
+};
 function presetContext(scenario){
  const p=presets[scenario];if(!p)return null;
  const [channel,personality,facts,intent]=p;
- return {scenario,channel,personality,facts,intent,identity:'',derivedFacts:'',requiredDetails:'',responseLength:'auto',...extras[scenario]};
+ return {scenario,channel,personality,facts,intent,identity:'',derivedFacts:'',requiredDetails:'',responseLength:'auto',priorityFacts:'',priorityIntent:'',requiredTerms:'',...extras[scenario],...priorityPresets[scenario]};
 }
 function preset(){
  const s=presetContext($('scenario').value);
  if(s){['channel','personality','facts','intent'].forEach(id=>$(id).value=s[id]);}
- for(const [id,key] of [['identity','identity'],['derived-facts','derivedFacts'],['required-details','requiredDetails'],['response-length','responseLength']])$(id).value=s?.[key]??(key==='responseLength'?'auto':'');
+ for(const [id,key] of [['identity','identity'],['derived-facts','derivedFacts'],['required-details','requiredDetails'],['response-length','responseLength'],['priority-facts','priorityFacts'],['priority-intent','priorityIntent'],['required-terms','requiredTerms']])$(id).value=s?.[key]??(key==='responseLength'?'auto':'');
 }
 $('scenario').onchange=preset;preset();
 let registration=null,ready=false,timer=null,pending=null,history=[],info=null,lastStage='Wllama startup',engine=null,disposing=false,comparing=false;
@@ -67,7 +79,7 @@ function persist(inFlight=null){
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -122,7 +134,7 @@ function receive(m){
  $('unload').disabled=false;persist();
  return true;
 }
-function readContext(){return {scenario:$('scenario').value,identity:$('identity').value.slice(0,240),derivedFacts:$('derived-facts').value.slice(0,4000),requiredDetails:$('required-details').value.slice(0,4000),responseLength:$('response-length').value,promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,batchTokens:$('batch-tokens').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,prefixCache:false,sentenceStop:$('sentence-stop').checked,backend:$('backend').value,execution:'wllama-internal-worker'};}
+function readContext(){return {scenario:$('scenario').value,identity:$('identity').value.slice(0,240),derivedFacts:$('derived-facts').value.slice(0,4000),requiredDetails:$('required-details').value.slice(0,4000),responseLength:$('response-length').value,priorityFacts:$('priority-facts').value.slice(0,120000),priorityIntent:$('priority-intent').value.slice(0,4000),requiredTerms:$('required-terms').value.slice(0,1000),promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,batchTokens:$('batch-tokens').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,prefixCache:false,sentenceStop:$('sentence-stop').checked,backend:$('backend').value,execution:'wllama-internal-worker'};}
 async function run(c){
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
@@ -170,6 +182,11 @@ function structuredPair(fixed){
 }
 $('structured-test').onclick=()=>compareCases(structuredPair(readContext()),'V7/V8 prompt and context');
 $('structured-suite').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save','marcus'].flatMap(scenario=>structuredPair({...fixed,...presetContext(scenario)})),'V7/V8 channel and Marcus');};
+function priorityPair(fixed){
+ return prioritizedModes.map(promptMode=>({...fixed,promptMode,prefixCache:false,sentenceStop:false,testLabel:fixed.scenario.toUpperCase()+' / '+(promptMode==='structured'?'V8':'V9')}));
+}
+$('priority-test').onclick=()=>compareCases(priorityPair(readContext()),'V8/V9 context compression');
+$('priority-suite').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save','marcus'].flatMap(scenario=>priorityPair({...fixed,...presetContext(scenario)})),'V8/V9 channel and Marcus');};
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume},null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='greyline-slm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
