@@ -32,7 +32,7 @@ export async function generate(m,report){
   const output=await llama.createCompletion(p.formatted,{nPredict:p.maxTokens,sampling:{temp:0,top_k:1,top_p:1,penalty_repeat:1.1}});
   const generateMs=performance.now()-t;
   const raw=String(output??'');
-  const {text,flags}=inspectOutput(raw);
+  const {text,flags}=inspectOutput(raw,m.context);
   if(!text)throw Error('Model returned no text');
   const outputTokens=(await llama.tokenize(text,false)).length;
   return {type:'result',text,raw,flags,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,loadMs,generateMs};
