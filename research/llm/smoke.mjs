@@ -207,7 +207,7 @@ try{
   await evaluate("document.getElementById('city-generate').click();true");
   const status=await until("(()=>{const s=document.getElementById('status').textContent;return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
   const row=(await journal()).at(-1);
-  if(!status.startsWith('Complete')||!row.text?.trim()||row.identityFailure||row.promptVersion!=='npc-v12-simulation'||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==256||row.cachedPrefixTokens!==0||row.channel!==channel||!row.simulationEvidence)throw Error('V12 offline inference mismatch: '+status+' '+JSON.stringify(row));
+  if(!status.startsWith('Complete')||!row.text?.trim()||row.identityFailure||row.promptVersion!=='npc-v12.1-simulation'||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==256||row.cachedPrefixTokens!==0||row.channel!==channel||!row.simulationEvidence)throw Error('V12 offline inference mismatch: '+status+' '+JSON.stringify(row));
   console.log('V12 offline:',JSON.stringify({channel,promptTokens:row.promptTokens,text:row.text,flags:row.flags,generateMs:row.generateMs}));
  }
  if((await journal()).length!==2||!await evaluate("!document.getElementById('export').disabled"))throw Error('V12 journal/export failed');
