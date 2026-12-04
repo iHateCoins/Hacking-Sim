@@ -2,6 +2,10 @@
 // Use real wall time, not --virtual-time-budget (IndexedDB is asynchronous).
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import {samplingFor} from './standalone/sampling.js';
+assert.equal(samplingFor('deterministic').top_k,1);
+assert.equal(samplingFor('balanced').temp,0.65);
+assert.throws(()=>samplingFor('unknown'));
 import { buildPrompt,inspectOutput,fixtureHints } from './standalone/prompts.js';
 const fixture={facts:'Received a raise at existing job.',personality:'Optimistic',intent:'Share the news.',channel:'Public Consensus comment',promptMode:'focused'};
 assert.equal(buildPrompt(fixture).version,'npc-v4');
@@ -61,6 +65,7 @@ try{
   ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
   ['social','Public Consensus comment'],['friend','Private email'],['save','Personal planner note']
  ];
+ await evaluate("document.getElementById('variation').value='deterministic';true");
  const results=[];
  for(const [scenario,channel] of cases){
   await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value="+JSON.stringify(scenario)+";document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value="+JSON.stringify(channel)+";document.getElementById('generate').click();true");
@@ -86,6 +91,21 @@ try{
   console.log('NPC v3 comparison:',JSON.stringify({scenario,channel,output,status,hints:fixtureHints(scenario,channel,output),timing:await evaluate("document.getElementById('metrics').textContent")}));
  }
  console.log('Seven offline v4 NPC cases plus two v3 controls passed technical checks; semantic quality requires review.');
+ // Hold facts, instructions, channel and runtime constant; vary sampling only.
+ await evaluate("document.getElementById('prompt-mode').value='focused';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value='Public Consensus comment';document.getElementById('personality').value='Optimistic';document.getElementById('variation').value='balanced';true");
+ const variations=[];
+ for(let i=0;i<3;i++){
+  await evaluate("document.getElementById('generate').click();true");
+  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
+  const output=await evaluate("document.getElementById('output').textContent");
+  const timing=await evaluate("document.getElementById('metrics').textContent");
+  if(!status.startsWith('Complete')||!output.trim()||!timing.includes('temperature 0.65'))throw Error('Variation inference failed: '+status);
+  if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(output))throw Error('Assistant identity leaked during sampling');
+  console.log('Balanced variation:',JSON.stringify({i,output,timing,flags:inspectOutput(output,{promptMode:'focused',channel:'Public Consensus comment'}).flags,hints:fixtureHints('raise','Public Consensus comment',output)}));
+  variations.push(output.trim());
+ }
+ if(new Set(variations).size<2)throw Error('Sampling failed to produce distinct responses to identical input');
+ console.log('Same-input variation verified:',new Set(variations).size,'of',variations.length);
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
