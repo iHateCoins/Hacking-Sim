@@ -62,7 +62,7 @@ function recentFacts(city,p){
  const context=[];
  if(e)context.push('Recent experience (day '+Math.floor(e.minute/DAY)+'): '+observation(e));
  if(org)context.push('Current job: '+safe(p.role||'employee',60).replaceAll('_',' ')+' at '+safe(org.name,80)+'.');
- else context.push('Current employment: unemployed.');
+ else context.push('Current employment: not currently employed.');
  return {context,event:e?{kind:e.kind,minute:e.minute,day:Math.floor(e.minute/DAY),description:observation(e)}:null};
 }
 function makeCase(city,p,packet,source,quotedMessage='',quotedSpeaker=''){
@@ -84,8 +84,11 @@ export function residentCase(city,id,channel,contactId){
  }
  if(channel==='Private email'){
   const q=contact(city,p,contactId),relationship=relation(sim,p,q);
-  const packet={channel,writer:p.full,recipient:q.full,relationship,voice:residentVoice(p),context:['I know '+q.full+' as a '+relationship+'.'],purpose:'Check in with '+q.full+'.'};
-  return makeCase(city,p,packet,{kind:'email',recipientId:q.id,relationship});
+  const event=recent(p,minute)[0];
+  // A selected private check-in can disclose the writer's own broad recent experience.
+  // No exact balances, private correspondence or another resident's circumstances.
+  const packet={channel,writer:p.full,recipient:q.full,relationship,voice:residentVoice(p),context:['I know '+q.full+' as a '+relationship+'.',...(event?[observation(event)]:[])],purpose:event?'Share a little personal news and check in with '+q.full+'.':'Check in with '+q.full+'.'};
+  return makeCase(city,p,packet,{kind:'email',recipientId:q.id,relationship,event:event?{kind:event.kind,minute:event.minute,description:observation(event)}:null});
  }
  if(channel==='Public Consensus post'){
   const post=(g.s.social?.posts||[]).find(x=>x.author===p.id&&typeof x.body==='string'&&x.body.trim());
