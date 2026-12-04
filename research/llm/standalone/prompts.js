@@ -13,8 +13,64 @@ const focusedChannels={
  'Public Consensus comment':'My public social media comment. Use my perspective; answer the topic or share my own news.',
  'Personal planner note':'My to-do note. State my next step toward the goal.'
 };
-export function buildPrompt(c){
+// Each experimental mode changes prompt framing, not the authoritative facts.
+export const comparisonModes=['focused','direct','examples','roleplay','completion','rewrite'];
+export const refinementModes=['direct','roleplay','compact'];
+export const finalModes=['roleplay','compact','behavior'];
+export const behaviorSystem='Speak as the resident in first person. Keep facts true. No invented events or decisions. Everyday words. Message only; no greeting, heading or placeholders.';
+const behaviorFormats={
+ 'Private journal':'Express a private thought in two casual sentences.',
+ 'Private email':'Tell the recipient your own news in two casual sentences.',
+ 'Public Consensus comment':'Reply to the topic in one casual sentence.',
+ 'Personal planner note':'State your next priority in one sentence.'
+};
+const compactFormats={'Private journal':'private diary entry to yourself','Private email':'personal email to another person','Public Consensus comment':'public social comment','Personal planner note':'personal to-do note'};
+const message=(role,text)=>'<|im_start|>'+role+'\n'+text+'<|im_end|>\n';
+const reply='<|im_start|>assistant\n';
+const examples={
+ 'Private journal': ['Car broke down. Repair costs $600. Payday is Friday.','Dry, sarcastic','Vent about the repair.','Fantastic. My car picked a great week to ask for six hundred bucks.'],
+ 'Private email': ['A package arrived two days early.','Warm, casual','Tell a friend the good news.','Good news, my package showed up two days early!'],
+ 'Public Consensus comment': ['The local bus service added a weekend route.','Upbeat, conversational','Share an opinion about the new route.','Nice to see a weekend route finally on the schedule.'],
+ 'Personal planner note': ['My desk is cluttered. I have an hour free tomorrow.','Practical, direct','Plan a next step.','Clear the desk tomorrow while I have an hour free.']
+};
+function experiment(mode,facts,personality,intent,channel){
+ const task='Facts: '+facts+'\nVoice: '+personality+'\nPurpose: '+intent;
+ const format=focusedChannels[channel]||channel;
+ const common='Write as the person described. Preserve facts, including who did what and whether it has happened. Express feelings or possibilities, never invent a decision. Return only the message.';
+ let system=common,user='',history='',prefix='';
+ if(mode==='direct'){
+  system='Write a natural first-person '+channel.toLowerCase()+'. Keep the facts true. Output only the message.';
+  user=task+'\nWrite 1–2 short sentences in this voice.';
+ }else if(mode==='examples'){
+  const e=examples[channel]||examples['Private journal'];
+  system=common+' Match the requested voice, not the example facts. Examples are unrelated to the current person.';
+  history=message('user','Format: '+channel+'\nFacts: '+e[0]+'\nVoice: '+e[1]+'\nPurpose: '+e[2]) + message('assistant',e[3]);
+  user='New person, unrelated to the example.\nFormat: '+format+'\n'+task+'\nWrite 1–2 short sentences.';
+ }else if(mode==='roleplay'){
+  system='You are an ordinary resident writing in your own voice. Your circumstances: '+facts+'\nYour speaking style: '+personality+'\nStay in character. Keep established facts true; do not invent actions or outcomes.';
+  user='You are writing '+format+'\nYour purpose: '+intent+'\nWrite the actual message now, in 1–2 short sentences. No explanation.';
+ }else if(mode==='completion'){
+  system=common;
+  user='Complete the start of my '+channel.toLowerCase()+'. '+format+'\n'+task+'\nContinue naturally for 1–2 short sentences.';
+  prefix=channel==='Personal planner note'?'Next, ':'I ';
+ }else if(mode==='rewrite'){
+  system='You are a style editor. Rewrite the source facts as a short first-person message. Keep their meaning, including positive versus negative, past versus future, and undecided versus decided. Do not add facts. Output only the rewritten message.';
+  user='Source: '+facts+'\nVoice to use: '+personality+'\nAudience: '+format+'\nEmphasis: '+intent+'\nRewrite in 1–2 short sentences.';
+ }else throw Error('Unknown experimental prompt mode');
+ return {formatted:message('system',system)+history+message('user',user)+reply+prefix,version:'npc-v5-'+mode,maxTokens:64,prefix};
+}
+function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
+ if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='behavior'){
+  const user='My facts: '+facts+'\nVoice: '+personality+'\n'+(behaviorFormats[channel]||'Write two casual sentences.')+' '+intent;
+  return {formatted:message('system',behaviorSystem)+message('user',user)+reply,version:'npc-v7-behavior',maxTokens:64,systemPrefix:message('system',behaviorSystem)};
+ }
+ if(c.promptMode==='compact'){
+  const system='You are the resident. Keep facts true.';
+  const user='My situation: '+facts+'\nVoice: '+personality+'\nWrite a short '+(compactFormats[channel]||channel)+'. '+intent;
+  return {formatted:message('system',system)+message('user',user)+reply,version:'npc-v6-compact',maxTokens:64};
+ }
  if(c.promptMode==='focused'){
   const system='You write as a resident, not an AI. Facts describe your own life. Write one natural, complete sentence. Use only the facts, plus feelings or intentions. No invented events or names.';
   const user=[
@@ -37,14 +93,20 @@ export function buildPrompt(c){
  ].join('\n');
  return {formatted:'<|im_start|>system\n'+system+'<|im_end|>\n<|im_start|>user\n'+user+'<|im_end|>\n<|im_start|>assistant\n',version:baseline?'baseline':'npc-v3',maxTokens:baseline?48:64};
 }
+// Liquid AI text-only chat format: explicit BOS, exactly one assistant turn.
+export function buildPrompt(c){
+ const p=buildChatML(c);
+ return {...p,formatted:'<|startoftext|>'+p.formatted,...(p.systemPrefix?{systemPrefix:'<|startoftext|>'+p.systemPrefix}:{})};
+}
 export function inspectOutput(raw,context={}){
  const text=String(raw??'').split('<|im_end|>')[0].split('<|im_start|>')[0].split('<|endoftext|>')[0].trim();
  const flags=[];
- if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(text))flags.push('assistant identity');
- if(!/[.!?]["'”’)]?$/.test(text))flags.push('unfinished ending');
+ if(/\b(smollm|hugging face|language model|trained by liquid ai|(?:i am|i'm|my name is) (?:lfm2(?:\.5)?|liquid ai)|ai assistant|helpful ai|(?:i am|i'm|my name is) qwen|created by alibaba cloud)\b/i.test(text))flags.push('assistant identity');
+ const tail=text.replace(/[\s"'”’)\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+$/gu,'');
+ if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
- if(context.promptMode==='focused'&&words>30)flags.push('overlong response');
+ if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  return {text,flags};
 }

@@ -3,23 +3,46 @@ const root=new URL(self.registration.scope);
 const key='greyline-slm:'+root.href+':'+PACK.release;
 const paths=PACK.files.map(x=>new URL(x.path,root).href),known=new Set(paths);
 const entry=new URL('index.html',root).href;
+async function report(message){
+ console.log('[SLM install]',message);
+ for(const client of await self.clients.matchAll({includeUncontrolled:true,type:'window'})){
+  if(client.url.startsWith(root.href))client.postMessage({type:'install-status',message});
+ }
+}
 self.addEventListener('install',event=>event.waitUntil((async()=>{
- if((await caches.keys()).includes(key))throw Error('Release ID already exists');
  const c=await caches.open(key);
+ const previous=(await caches.keys()).filter(name=>name.startsWith('greyline-slm:'+root.href+':')&&name!==key);
+ let reused=0,downloaded=0;
+ async function verified(res,f){if(!res?.ok||res.type==='opaque')return null;const data=await res.arrayBuffer();if(data.byteLength!==f.bytes)return null;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');return digest===f.sha256?data:null;}
  try{
+  let i=0;
   for(const f of PACK.files){
+   await report('Installing '+(++i)+'/'+PACK.files.length+': '+f.path);
    const url=new URL(f.path,root).href;
-   const res=await fetch(new Request(url,{cache:'reload',redirect:'error'}));
-   if(!res.ok||res.type==='opaque')throw Error('Download failed: '+f.path);
-   // Validate the model and runtime bytes before trusting this release. One file at a time.
-   const data=await res.arrayBuffer();
-   if(data.byteLength!==f.bytes)throw Error('Size mismatch: '+f.path);
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');
-   if(digest!==f.sha256)throw Error('Integrity mismatch: '+f.path);
+   let res=null,data=null;
+   // Revalidate same-scope previous bytes against this release, never trust path alone.
+   for(const cacheName of previous){
+    const candidate=await caches.match(url,{cacheName});
+    if(!candidate)continue;
+    try{const checked=await verified(candidate,f);if(checked){res=candidate;data=checked;reused++;break;}}catch{}
+   }
+   if(!data){
+    res=await fetch(new Request(url,{cache:'reload',redirect:'error'}));
+    data=await verified(res,f);
+    if(!data)throw Error('Download or integrity verification failed: '+f.path);
+    downloaded++;
+   }
    const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
+   headers.set('Cross-Origin-Resource-Policy','same-origin');
+   if(url===entry){
+    headers.set('Cross-Origin-Opener-Policy','same-origin');
+    headers.set('Cross-Origin-Embedder-Policy','require-corp');
+   }
    await c.put(url,new Response(data,{headers,status:200}));
   }
- }catch(e){await caches.delete(key);throw e;}
+  await c.put(new URL('__install-report.json',root).href,new Response(JSON.stringify({reused,downloaded}),{headers:{'content-type':'application/json'}}));
+  await report('Pack verified: '+reused+' reused, '+downloaded+' downloaded. Close and reopen or reload to activate.');
+ }catch(e){await report('Install failed: '+String(e?.message||e)).catch(()=>{});await caches.delete(key);throw e;}
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const name of await caches.keys())if(name.startsWith('greyline-slm:'+root.href+':')&&name!==key)await caches.delete(name);
@@ -29,12 +52,15 @@ self.addEventListener('fetch',event=>{
  const u=new URL(r.url);
  const target=r.mode==='navigate'&&u.origin===root.origin&&(u.pathname===root.pathname||u.pathname===new URL(entry).pathname)?entry:u.href;
  if(!known.has(target))return;
- event.respondWith((async()=>{return await caches.match(target,{cacheName:key})||new Response('SLM pack incomplete; reinstall this release.',{status:503});})());
+ event.respondWith((async()=>await caches.match(target,{cacheName:key})||new Response('SLM pack incomplete; reinstall this release.',{status:503}))());
 });
 self.addEventListener('message',event=>{
  if(event.data?.type!=='status'||!event.ports?.[0])return;
  event.waitUntil((async()=>{
-  const hits=await Promise.all(paths.map(x=>caches.match(x,{cacheName:key})));
-  event.ports[0].postMessage({complete:hits.every(Boolean),count:hits.filter(Boolean).length,total:paths.length,release:PACK.release});
+  const hits=[];
+  for(const path of paths)hits.push(!!await caches.match(path,{cacheName:key}));
+  const stats=await caches.match(new URL('__install-report.json',root).href,{cacheName:key});
+  const install=stats?await stats.json():null;
+  event.ports[0].postMessage({install,complete:hits.every(Boolean),count:hits.filter(Boolean).length,total:paths.length,release:PACK.release});
  })());
 });

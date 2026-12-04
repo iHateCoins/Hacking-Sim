@@ -1,0 +1,9 @@
+# LFM2.5 1.2B Instruct — official QAD-Q4_0 experiment
+
+Owner requested replacement of Smol on research/llm. Previous Smol commit b1258ebaf50f635c2c2e494e8b62806cbc9ebffe remains recoverable. V7 benchmark lab ported from Qwen 59c70a094ed999d97a3254709f88bc66b2a3d5c0; Qwen and main untouched. Legacy Smol docs and ONNX files are historical; build-pack.sh excludes old inference.js. The active lab is standalone/index.html.
+
+- Source: LiquidAI/LFM2.5-1.2B-Instruct-GGUF, 430bea1a9fa4d973ce789c15f15e9ed214846f4f, official LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf, 695755488 bytes, 42 transport chunks, SHA256 bb741ebb106d543e9de114b843a3d3d73d51c74b5801e69da2abde821a0cb3e1.
+- Wllama 2.3.7 retained: its pinned llama.cpp submodule 4abef75f2cf2eee75eb5083b30a94cf981587394 lists lfm2 support. Real WASM load and generation must pass before Pages deploys. Explicit LFM start-of-text token and ChatML text turns; no tools, no thinking mode. Engine checks BOS and model architecture.
+- Liquid recommended temp .1, top-k 50, repeat penalty 1.05, top-p 1; old sampling presets retained. V7, v6, original roleplay and fixtures unchanged except required BOS. Hybrid state rollback not verified, so prefix reuse disabled; every generation clears state. Sentence stop optional. Batch64/1024/6 threads UI baseline, actual mobile compatibility unknown.
+- LFM Open License v1.0 copied verbatim from pinned source, attribution in NOTICE and UI; commercial use limitation applies at $10M annual revenue threshold. Model itself unmodified, chunked for transport only.
+- Quick smoke: verifies model pin, license install, valid/corrupt cache reuse, cold offline generation, final prompt comparison, 4-channel stopping, fresh-state guard and journal. Prior model results not included in new model's session journal. No production gameplay changes.

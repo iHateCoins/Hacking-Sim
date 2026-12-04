@@ -19,7 +19,7 @@ button.onclick=async()=>{
   const keys=await ownKeys();
   for(const k of keys)await caches.delete(k);
   // Clear only this lab's best-effort crash markers.
-  try{for(const path of [root.pathname,new URL('index.html',root).pathname])sessionStorage.removeItem('greyline-slm:inference-stage:'+path);}catch{}
+  try{for(const path of [root.pathname,new URL('index.html',root).pathname])sessionStorage.removeItem('greyline-slm:inference-stage:'+path);sessionStorage.removeItem('greyline-slm:lfm25:benchmark-journal:'+root.pathname);}catch{}
   if((await ownKeys()).length||(await ownRegistrations()).length)throw Error('Lab storage was recreated. Close other lab windows and retry.');
   status.textContent='Reset complete. '+keys.length+' offline cache(s) deleted. 0 lab caches remaining; lab service worker unregistered. Main game data untouched.';
   back.hidden=false;
