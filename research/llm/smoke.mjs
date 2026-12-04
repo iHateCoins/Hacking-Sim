@@ -199,6 +199,7 @@ try{
  await until("document.getElementById('city-status').textContent.startsWith('City advanced.')",1200);
  await evaluate("document.getElementById('threads').value='3';document.getElementById('variation').value='liquid';true");
  const journal=()=>evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history");
+ await evaluate("(()=>{const el=document.getElementById('city-resident');const option=[...el.options].find(o=>/· [1-9][0-9]* contact/.test(o.textContent));if(!option)throw Error('No resident with contact');el.value=option.value;el.dispatchEvent(new Event('change'));return true;})()");
  for(const channel of ['Private journal','Private email']){
   await evaluate("document.getElementById('city-channel').value="+JSON.stringify(channel)+";document.getElementById('city-preview').click();true");
   const packet=await evaluate("JSON.parse(document.getElementById('city-packet').textContent)");
