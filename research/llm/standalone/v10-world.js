@@ -29,6 +29,7 @@ export function selectWorldText(index,result){
  const raw=String(result?.text??'').trim();
  const flags=Array.isArray(result?.flags)?result.flags:[];
  // Structural screening only. No semantic accuracy claim; human review remains necessary.
- const fallback=!raw||flags.length>0||raw.length>500;
+ const naturalLength=String(result?.promptVersion||'').startsWith('npc-v11.1-');
+ const fallback=!raw||flags.length>0||(!naturalLength&&raw.length>500);
  return {text:fallback?e.fallback:raw,source:fallback?'procedural fallback':'model candidate',reviewRequired:!fallback};
 }
