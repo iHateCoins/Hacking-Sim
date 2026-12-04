@@ -16,6 +16,14 @@ const focusedChannels={
 // Each experimental mode changes prompt framing, not the authoritative facts.
 export const comparisonModes=['focused','direct','examples','roleplay','completion','rewrite'];
 export const refinementModes=['direct','roleplay','compact'];
+export const finalModes=['roleplay','compact','behavior'];
+export const behaviorSystem='Speak as the resident in first person. Keep facts true. No invented events or decisions. Everyday words. Message only; no greeting, heading or placeholders.';
+const behaviorFormats={
+ 'Private journal':'Express a private thought in two casual sentences.',
+ 'Private email':'Tell the recipient your own news in two casual sentences.',
+ 'Public Consensus comment':'Reply to the topic in one casual sentence.',
+ 'Personal planner note':'State your next priority in one sentence.'
+};
 const compactFormats={'Private journal':'private diary entry to yourself','Private email':'personal email to another person','Public Consensus comment':'public social comment','Personal planner note':'personal to-do note'};
 const message=(role,text)=>'<|im_start|>'+role+'\n'+text+'<|im_end|>\n';
 const reply='<|im_start|>assistant\n';
@@ -54,6 +62,10 @@ function experiment(mode,facts,personality,intent,channel){
 export function buildPrompt(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='behavior'){
+  const user='My facts: '+facts+'\nVoice: '+personality+'\n'+(behaviorFormats[channel]||'Write two casual sentences.')+' '+intent;
+  return {formatted:message('system',behaviorSystem)+message('user',user)+reply,version:'npc-v7-behavior',maxTokens:64,systemPrefix:message('system',behaviorSystem)};
+ }
  if(c.promptMode==='compact'){
   const system='You are the resident. Keep facts true.';
   const user='My situation: '+facts+'\nVoice: '+personality+'\nWrite a short '+(compactFormats[channel]||channel)+'. '+intent;
@@ -89,7 +101,7 @@ export function inspectOutput(raw,context={}){
  if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
- if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact')&&words>30)flags.push('overlong response');
+ if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  return {text,flags};
 }

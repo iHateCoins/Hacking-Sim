@@ -11,18 +11,27 @@ async function report(message){
 }
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const c=await caches.open(key);
+ const previous=(await caches.keys()).filter(name=>name.startsWith('greyline-slm:'+root.href+':')&&name!==key);
+ let reused=0,downloaded=0;
+ async function verified(res,f){if(!res?.ok||res.type==='opaque')return null;const data=await res.arrayBuffer();if(data.byteLength!==f.bytes)return null;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');return digest===f.sha256?data:null;}
  try{
   let i=0;
   for(const f of PACK.files){
    await report('Installing '+(++i)+'/'+PACK.files.length+': '+f.path);
    const url=new URL(f.path,root).href;
-   const res=await fetch(new Request(url,{cache:'reload',redirect:'error'}));
-   if(!res.ok||res.type==='opaque')throw Error('Download failed: '+f.path+' ('+res.status+')');
-   // Each model transport chunk is at most 16 MiB. Avoid a full GGUF allocation here.
-   const data=await res.arrayBuffer();
-   if(data.byteLength!==f.bytes)throw Error('Size mismatch: '+f.path);
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');
-   if(digest!==f.sha256)throw Error('Integrity mismatch: '+f.path);
+   let res=null,data=null;
+   // Revalidate same-scope previous bytes against this release, never trust path alone.
+   for(const cacheName of previous){
+    const candidate=await caches.match(url,{cacheName});
+    if(!candidate)continue;
+    try{const checked=await verified(candidate,f);if(checked){res=candidate;data=checked;reused++;break;}}catch{}
+   }
+   if(!data){
+    res=await fetch(new Request(url,{cache:'reload',redirect:'error'}));
+    data=await verified(res,f);
+    if(!data)throw Error('Download or integrity verification failed: '+f.path);
+    downloaded++;
+   }
    const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
    headers.set('Cross-Origin-Resource-Policy','same-origin');
    if(url===entry){
@@ -31,7 +40,8 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
    }
    await c.put(url,new Response(data,{headers,status:200}));
   }
-  await report('Pack verified. Close and reopen or reload to activate.');
+  await c.put(new URL('__install-report.json',root).href,new Response(JSON.stringify({reused,downloaded}),{headers:{'content-type':'application/json'}}));
+  await report('Pack verified: '+reused+' reused, '+downloaded+' downloaded. Close and reopen or reload to activate.');
  }catch(e){await report('Install failed: '+String(e?.message||e)).catch(()=>{});await caches.delete(key);throw e;}
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -49,6 +59,8 @@ self.addEventListener('message',event=>{
  event.waitUntil((async()=>{
   const hits=[];
   for(const path of paths)hits.push(!!await caches.match(path,{cacheName:key}));
-  event.ports[0].postMessage({complete:hits.every(Boolean),count:hits.filter(Boolean).length,total:paths.length,release:PACK.release});
+  const stats=await caches.match(new URL('__install-report.json',root).href,{cacheName:key});
+  const install=stats?await stats.json():null;
+  event.ports[0].postMessage({install,complete:hits.every(Boolean),count:hits.filter(Boolean).length,total:paths.length,release:PACK.release});
  })());
 });
