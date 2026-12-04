@@ -1,15 +1,21 @@
 // V10: synthetic simulation snapshots only. No real account access or model calls.
-const hash=s=>{let h=2166136261;for(const c of String(s)){h=Math.imul(h^c.codePointAt(0),16777619);}return h>>>0;};
+const hash=s=>{let h=2166136261;for(const c of String(s)){h=Math.imul(h^c.codePointAt(0),16777619);}h=Math.imul(h^(h>>>16),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);return (h^(h>>>16))>>>0;};
 const pick=(a,key)=>a[hash(key)%a.length];
 const catalog={
  bank:{fields:['account','password'],names:['bank_notes','personal','accounts','reminder','money','login_notes','reference','important'],labels:['Bank details','Online banking','Bank reference','Money stuff','For later'],keys:['Account','Account number'],values:['Password','PW']},
  work:{fields:['username','password'],names:['work_notes','desk_notes','reference','login','reminder','office','work','setup'],labels:['Work login','Office account','Work reference','Desk notes','For tomorrow'],keys:['Username','User'],values:['Password','PW']},
  personal:{fields:['username','password'],names:['personal','accounts','notes','login','reminder','reference','misc','important'],labels:['Personal login','Account notes','My login','Reference','For later'],keys:['Username','User'],values:['Password','PW']}
 };
+// All facts are snapshots; never reinterpret or normalize their values.
+export const documentFacts=Object.freeze({account:'SIM-80429163',username:'sim-resident',password:'SimOnly-42',item:'Used keyboard',total:'$24.50',shift:'Tuesday 09:00–17:00',location:'North workshop',name:'Daniel',phone:'SIM-555-0142'});
+catalog.receipt={fields:['item','total'],names:['receipt','shopping','expenses','purchase','records','budget','orders','misc'],labels:['Purchase record','Shopping notes','Expenses','Receipt','For my budget'],keys:['Item','Purchase'],values:['Total','Paid']};
+catalog.schedule={fields:['shift','location'],names:['schedule','work_week','calendar','week','notes','shift','planner','reminder'],labels:['Work schedule','This week','Shift note','Calendar','Work reminder'],keys:['Shift','Time'],values:['Location','Site']};
+catalog.contact={fields:['name','phone'],names:['contacts','phone','directory','notes','address_book','reference','personal','people'],labels:['Contact notes','Phone book','Contact','For later','People'],keys:['Name','Contact'],values:['Phone','Number']};
+export const documentTypes=Object.freeze(Object.keys(catalog));
 const styles={
- organized:['Keep this with my records.','Reference copy.','For my own reference.','File with the other notes.'],
- casual:['Leaving this here for now.','Need to tidy these notes.','Just a note to myself.','Keeping this handy.'],
- forgetful:['So I don’t forget.','I should remember this.','Putting it here for later.','Need to keep track of this.']
+ organized:['Keep this with my records.','Reference copy.','For my own reference.','File with the other notes.','Reference information below.','Keep a copy here.','Personal record.','For easy reference.'],
+ casual:['Leaving this here for now.','Need to tidy these notes.','Just a note to myself.','Keeping this handy.','Anyway, here it is.','Leaving a copy here.','Might need this later.','A quick note.'],
+ forgetful:['So I don’t forget.','I should remember this.','Putting it here for later.','Need to keep track of this.','Better write it down.','Hope I remember where this is.','Leaving myself a reminder.','Note for future me.']
 };
 export function renderDocument({seed,id,type,facts,style='casual',store=true}){
  if(!store)return null;
@@ -30,15 +36,15 @@ export function voiceTask(c){
  return tasks[c.channel]||'Write in my own voice.';
 }
 export function documentProbe(){
- const start=performance.now(),unique=new Set();let checked=0;
- for(const type of Object.keys(catalog))for(let i=0;i<1000;i++){
-  const facts={account:'SIM-80429163',username:'sim-resident',password:'SimOnly-42'};
-  const input={seed:42,id:i,type,facts,style:i%2?'organized':'forgetful'};
+ const start=performance.now(),unique=new Set(),byType={};let checked=0;
+ for(const type of documentTypes){const variants=new Set();for(let i=0;i<1000;i++){
+  const facts=documentFacts;
+  const input={seed:42,id:i,type,facts,style:Object.keys(styles)[i%3]};
   const doc=renderDocument(input);
   if(JSON.stringify(doc)!==JSON.stringify(renderDocument(input))||!catalog[type].fields.every(k=>doc.text.includes(facts[k])))throw Error('Document invariant failed');
   if(renderDocument({...input,store:false})!==null)throw Error('Storage policy failed');
   if(!assembleDocument(doc,'My note.').text.startsWith(doc.text))throw Error('Assembly invariant failed');
-  unique.add(type+':'+doc.filename+':'+doc.text);checked++;
- }
- return {checked,unique:unique.size,elapsedMs:performance.now()-start,modelCalls:0};
+  const key=doc.filename+':'+doc.text;variants.add(key);unique.add(type+':'+key);checked++;
+ }byType[type]=variants.size;}
+ return {checked,unique:unique.size,byType,elapsedMs:performance.now()-start,modelCalls:0};
 }
