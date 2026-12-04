@@ -18,8 +18,24 @@ mkdir "$tmp/ort"
 npm pack "onnxruntime-web@$ort_version" --pack-destination "$tmp/ort" >/dev/null
 tar -xzf "$tmp/ort"/onnxruntime-web-*.tgz -C "$tmp/ort"
 cp "$tmp/ort/package/dist/ort-wasm-simd-threaded.mjs" "$tmp/ort/package/dist/ort-wasm-simd-threaded.wasm" "$out/runtime/"
-cp "$tmp/ort/package/LICENSE" "$out/runtime/ONNX-LICENSE.txt"
-if test -f "$tmp/ort/package/ThirdPartyNotices.txt"; then cp "$tmp/ort/package/ThirdPartyNotices.txt" "$out/runtime/ONNX-ThirdPartyNotices.txt"; fi
+# This dev npm tarball omits license documents. Prefer its exact source
+# revision; the v1.22.0 release documents are a provisional fallback
+# and require a redistribution audit before production.
+ort_source=$(npm view "onnxruntime-web@$ort_version" gitHead 2>/dev/null || true)
+if ! [[ "$ort_source" =~ ^[0-9a-f]{40}$ ]]; then ort_source=89f8206ba4; fi
+for doc in LICENSE ThirdPartyNotices.txt; do
+ target="$out/runtime/ONNX-$doc"
+ if test -f "$tmp/ort/package/$doc"; then
+  cp "$tmp/ort/package/$doc" "$target"
+  printf '%s: npm tarball %s\n' "$doc" "$ort_version" >> "$out/runtime/ONNX-notice-sources.txt"
+ elif curl --fail --location --retry 2 --max-time 30 "https://raw.githubusercontent.com/microsoft/onnxruntime/$ort_source/$doc" -o "$target"; then
+  printf '%s: upstream %s\n' "$doc" "$ort_source" >> "$out/runtime/ONNX-notice-sources.txt"
+ else
+  curl --fail --location --retry 2 --max-time 30 "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/$doc" -o "$target"
+  printf '%s: v1.22.0 release reference only; exact dev-build notices require audit\n' "$doc" >> "$out/runtime/ONNX-notice-sources.txt"
+ fi
+ test -s "$target"
+done
 cp "$tmp/package/LICENSE" "$out/runtime/LICENSE.txt"
 model="$out/models/smollm2-360m"
 revision=fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9
@@ -34,7 +50,7 @@ Greyline experimental SLM lab.
 SmolLM2-360M-Instruct: Hugging Face TB, Apache-2.0.
 https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
 ONNX conversion: onnx-community/SmolLM2-360M-Instruct-ONNX, revision fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9.
-Transformers.js 3.8.1 and included ONNX Runtime Web components: see runtime/LICENSE.txt and upstream distribution notices.
+Transformers.js 3.8.1 and included ONNX Runtime Web components: see runtime/LICENSE.txt, runtime/ONNX-LICENSE, runtime/ONNX-ThirdPartyNotices.txt and runtime/ONNX-notice-sources.txt. Exact development-build notice coverage requires review.
 https://github.com/huggingface/transformers.js
 https://github.com/microsoft/onnxruntime
 Experimental redistribution; preserve upstream notices. Verify final release license inventory before public distribution.
