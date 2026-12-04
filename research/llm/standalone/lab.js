@@ -141,6 +141,7 @@ function receive(m){
 }
 function readContext(){return {scenario:$('scenario').value,identity:$('identity').value.slice(0,240),derivedFacts:$('derived-facts').value.slice(0,4000),requiredDetails:$('required-details').value.slice(0,4000),responseLength:$('response-length').value,priorityFacts:$('priority-facts').value.slice(0,120000),priorityIntent:$('priority-intent').value.slice(0,4000),requiredTerms:$('required-terms').value.slice(0,1000),promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,batchTokens:$('batch-tokens').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,prefixCache:false,sentenceStop:$('sentence-stop').checked,backend:$('backend').value,execution:'wllama-internal-worker'};}
 async function run(c){
+ if(cityBusy)return false;
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  lastStage='Wllama startup';markStage(lastStage);persist(c);
@@ -156,7 +157,7 @@ async function run(c){
 $('generate').onclick=()=>{if(ready&&!pending&&!disposing&&!comparing)return run(readContext());};
 // Each suite snapshots settings before running; no concurrent inference or silent retries.
 async function compareCases(cases,label,{append=false,batches=false}={}){
- if(!ready||pending||disposing||comparing)return;
+ if(!ready||pending||disposing||comparing||cityBusy)return;
  if(cases.some(c=>!c.facts.trim()||!c.intent.trim())){$('status').textContent='Enter known facts and an intent.';return;}
  comparing=true;setReady(ready);if(!append)$('comparison').textContent='';
  try{
@@ -204,7 +205,7 @@ $('v10-suite').onclick=()=>{
  return compareCases(cases,'V10 voice');
 };
 async function connectedWorld(v11=false){
- if(!ready||pending||disposing||comparing)return;
+ if(!ready||pending||disposing||comparing||cityBusy)return;
  const fixed=readContext(),prior=[];
  comparing=true;setReady(ready);$('comparison').textContent='';
  try{
