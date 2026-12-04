@@ -10,7 +10,16 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 npm pack @huggingface/transformers@3.8.1 --pack-destination "$tmp" >/dev/null
 tar -xzf "$tmp"/huggingface-transformers-3.8.1.tgz -C "$tmp"
-cp "$tmp/package/dist/transformers.min.js" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.mjs" "$tmp/package/dist/ort-wasm-simd-threaded.jsep.wasm" "$out/runtime/"
+cp "$tmp/package/dist/transformers.min.js" "$out/runtime/"
+# Match the ONNX runtime dependency of the pinned Transformers.js bundle.
+ort_version=$(node -p "require(process.argv[1]).dependencies['onnxruntime-web']" "$tmp/package/package.json")
+test "$ort_version" = "1.22.0-dev.20250409-89f8206ba4"
+mkdir "$tmp/ort"
+npm pack "onnxruntime-web@$ort_version" --pack-destination "$tmp/ort" >/dev/null
+tar -xzf "$tmp/ort"/onnxruntime-web-*.tgz -C "$tmp/ort"
+cp "$tmp/ort/package/dist/ort-wasm-simd-threaded.mjs" "$tmp/ort/package/dist/ort-wasm-simd-threaded.wasm" "$out/runtime/"
+cp "$tmp/ort/package/LICENSE" "$out/runtime/ONNX-LICENSE.txt"
+if test -f "$tmp/ort/package/ThirdPartyNotices.txt"; then cp "$tmp/ort/package/ThirdPartyNotices.txt" "$out/runtime/ONNX-ThirdPartyNotices.txt"; fi
 cp "$tmp/package/LICENSE" "$out/runtime/LICENSE.txt"
 model="$out/models/smollm2-360m"
 revision=fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9
@@ -37,7 +46,7 @@ def entry(f):
  return dict(path=f.relative_to(p).as_posix(),bytes=f.stat().st_size,sha256=hashlib.file_digest(f.open('rb'),'sha256').hexdigest())
 items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file()]
 release=hashlib.sha256(json.dumps(items,sort_keys=True).encode()).hexdigest()
-meta=dict(release=release,model='SmolLM2-360M-Instruct',revision='fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9',runtime='3.8.1',dtype='q4',bytes=sum(x['bytes'] for x in items))
+meta=dict(release=release,model='SmolLM2-360M-Instruct',revision='fe7c7db4c8921c9e3fa1c65cfd296fb3b1b1a8f9',runtime='3.8.1',wasm_variant='non-JSEP CPU',dtype='q4',bytes=sum(x['bytes'] for x in items))
 (p/'metadata.json').write_text(json.dumps(meta,indent=2))
 items.append(entry(p/'metadata.json'))
 # pack.js itself is loaded as a service-worker import and managed by the browser.

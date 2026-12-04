@@ -1,4 +1,8 @@
 const $=id=>document.getElementById(id);
+const crashKey='greyline-slm:inference-stage:'+location.pathname;
+function markStage(stage){try{sessionStorage.setItem(crashKey,stage);}catch{}}
+function clearStage(){try{sessionStorage.removeItem(crashKey);}catch{}}
+try{const previous=sessionStorage.getItem(crashKey);if(previous)$('status').textContent='Previous inference interrupted at: '+previous+'. No automatic retry.';}catch{}
 const presets={
  job:['Private journal','Reserved, practical, frugal','Recently lost job. Looking for work. Budget tight.','Reflect on the situation without inventing an outcome.'],
  raise:['Private email','Optimistic, cautious with money','Received a raise at existing job.','Share the good news without mentioning an amount.'],
@@ -36,15 +40,16 @@ async function start(){
  catch{$('size').textContent='Pack metadata unavailable.';}
  if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();if(navigator.onLine)registration?.update().catch(()=>{});}
 }
-function unload(message){if(directBusy){$('status').textContent='Direct inference running; close the lab to stop.';return;}directEngine?.dispose().catch(()=>{});clearTimeout(timer);worker?.terminate();worker=null;pending=null;$('status').textContent=message;$('unload').disabled=true;setReady(ready);}
+function unload(message){if(directBusy){$('status').textContent='Direct inference running; close the lab to stop.';return;}directEngine?.dispose().catch(()=>{});clearStage();clearTimeout(timer);worker?.terminate();worker=null;pending=null;$('status').textContent=message;$('unload').disabled=true;setReady(ready);}
 $('unload').onclick=()=>unload('Model unloaded.');
 function receive(m){
  if(!pending)return;
- if(m.type==='stage'){lastStage=m.stage;$('status').textContent=m.stage+'…';return;}
- if(m.type==='progress'){$('status').textContent='Model '+(m.status||'loading')+' '+(m.file||'')+' '+(Number.isFinite(m.progress)?Math.round(m.progress)+'%':'');return;}
+ if(m.type==='stage'){lastStage=m.stage;markStage(m.stage);$('status').textContent=m.stage+'…';return;}
+ if(m.type==='progress'){markStage('Model '+(m.status||'loading')+' '+(m.file||''));$('status').textContent='Model '+(m.status||'loading')+' '+(m.file||'')+' '+(Number.isFinite(m.progress)?Math.round(m.progress)+'%':'');return;}
  clearTimeout(timer);
  if(m.type==='error'){unload('Inference failed: '+m.message);return;}
  if(m.type!=='result')return;
+ clearStage();
  $('output').textContent=m.text;
  $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s';
  const identityFailure=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(m.text);
@@ -58,7 +63,7 @@ $('generate').onclick=async()=>{
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  const prompt='Situation: '+c.facts+' Personality: '+c.personality+'. Write a '+c.channel.toLowerCase()+'. '+c.intent+' One or two sentences. Do not invent details.';
- lastStage='Worker startup';
+ lastStage='Worker startup';markStage(lastStage);
  try{
   if(c.execution==='direct'){
    worker?.terminate();worker=null;directBusy=true;$('unload').disabled=true;

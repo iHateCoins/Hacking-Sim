@@ -2,8 +2,7 @@ let runtime=null,generator=null,backend=null;
 export async function generate(m,report){
  let stage='Import inference library';
  try{
-  if(!['wasm','webgpu'].includes(m.backend))throw Error('Unsupported backend');
-  if(m.backend==='webgpu'&&!navigator.gpu)throw Error('WebGPU unavailable. Try CPU / WASM.');
+  if(m.backend!=='wasm')throw Error('This diagnostic release supports CPU / WASM only.');
   report({type:'stage',stage});
   if(!runtime)runtime=await import('./runtime/transformers.min.js');
   stage='Configure local runtime';report({type:'stage',stage});
@@ -11,7 +10,7 @@ export async function generate(m,report){
   env.allowLocalModels=true;env.allowRemoteModels=false;
   env.localModelPath=new URL('./models/',import.meta.url).href;
   env.useBrowserCache=false;
-  env.backends.onnx.wasm.wasmPaths=new URL('./runtime/',import.meta.url).href;
+  env.backends.onnx.wasm.wasmPaths={mjs:new URL('./runtime/ort-wasm-simd-threaded.mjs',import.meta.url).href,wasm:new URL('./runtime/ort-wasm-simd-threaded.wasm',import.meta.url).href};
   env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
   let loadMs=0;
   if(!generator||backend!==m.backend){
