@@ -137,6 +137,7 @@ assert.ok(m11.user.includes('Oliver is my baby son')&&m11.user.includes('Daniel 
 console.log('V11 packet and completion checks passed');
 console.log('V10 procedural checks:',probe);
 console.log('Prompt policy and diagnostic fixture checks passed');
+await import('./v12-check.mjs');
 if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
