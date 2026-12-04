@@ -29,7 +29,13 @@ export function renderDocument({seed,id,type,facts,style='casual',store=true}){
  return {id,type,filename:choose(spec.names,'filename')+'.txt',text};
 }
 // Hybrid assembly: factual section is rendered independently of model prose.
-export function assembleDocument(doc,prose=''){if(!doc)return null;return {...doc,text:doc.text+(String(prose).trim()?'\n\nPersonal note:\n'+String(prose).trim():'')};}
+export function assembleDocument(doc,reviewedProse=''){
+ if(!doc)return null;
+ // Credentials are wholly procedural. Other records may append reviewed non-authoritative prose.
+ if(['bank','work','personal'].includes(doc.type))return {...doc};
+ const note=String(reviewedProse).trim();
+ return {...doc,text:doc.text+(note?'\n\nPersonal note:\n'+note:'')};
+}
 export const voiceSystem='Write as the resident, in first person. Express feelings and opinions naturally. Keep supplied events true. Do not invent actions or outcomes. Output only the message.';
 export function voiceTask(c){
  const tasks={'Private journal':'Private diary; reflect on my own life.','Private email':'Personal email to another person; my news is mine.','Public Consensus post':'Public post about my own news.','Public Consensus comment':'Reply to the other person’s public post; do not claim their news as mine.','Personal planner note':'My intended next step, not a completed action.'};
@@ -43,7 +49,9 @@ export function documentProbe(){
   const doc=renderDocument(input);
   if(JSON.stringify(doc)!==JSON.stringify(renderDocument(input))||!catalog[type].fields.every(k=>doc.text.includes(facts[k])))throw Error('Document invariant failed');
   if(renderDocument({...input,store:false})!==null)throw Error('Storage policy failed');
-  if(!assembleDocument(doc,'My note.').text.startsWith(doc.text))throw Error('Assembly invariant failed');
+  const assembled=assembleDocument(doc,'My note.');
+  if(!assembled.text.startsWith(doc.text))throw Error('Assembly invariant failed');
+  if(['bank','work','personal'].includes(type)&&assembled.text!==doc.text)throw Error('Credential document must be procedural only');
   const key=doc.filename+':'+doc.text;variants.add(key);unique.add(type+':'+key);checked++;
  }byType[type]=variants.size;}
  return {checked,unique:unique.size,byType,elapsedMs:performance.now()-start,modelCalls:0};
