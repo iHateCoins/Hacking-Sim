@@ -81,6 +81,17 @@ assert.deepEqual(requiredTermHints('Oliver and Daniel. $5,000.',v9Fixture.requir
 assert.deepEqual(requiredTermHints('Oliver and Daniela. $500.',v9Fixture.requiredTerms),['required wording missing: Daniel']);
 assert.deepEqual(requiredTermHints('$3,200 saved. Emergency fund.', '$3200\nemergency fund'),[]);
 assert.ok(inspectOutput('Oliver and Daniel.',{...v9Fixture,promptMode:'prioritized'}).flags.includes('required wording missing: $500'));
+import {documentProbe,renderDocument,assembleDocument} from './standalone/v10.js';
+const probe=documentProbe();
+assert.equal(probe.checked,3000);
+assert.equal(probe.modelCalls,0);
+assert.ok(probe.unique>100);
+assert.throws(()=>renderDocument({seed:1,id:1,type:'bank',facts:{account:'SIM-1'}}));
+const v10=buildPrompt({...v9Fixture,promptMode:'voice-v10'});
+assert.equal(v10.version,'npc-v10-voice');
+assert.ok(v10.formatted.includes(v9Fixture.priorityFacts));
+assert.ok(buildPrompt({...fixture,promptMode:'voice-v10'}).formatted.includes('do not claim their news as mine'));
+console.log('V10 procedural checks:',probe);
 console.log('Prompt policy and diagnostic fixture checks passed');
 if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
