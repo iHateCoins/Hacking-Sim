@@ -1,8 +1,28 @@
 // Focused V12 policy + real simulation smoke, no model calls or normal profile writes.
 import assert from 'node:assert/strict';
 import {createResearchCity,advanceResearchCity,citySummary,residentChoices,contactChoices,residentCase,connectedCases,validEmailEnding} from './standalone/v12.js';
+import {writingProfile,relativeDate,relevantExperience,publicTopic,writingFlags} from './standalone/v12-writing.js';
 import {buildPrompt,inspectOutput} from './standalone/prompts.js';
 globalThis.localStorage??={getItem(){return null;},setItem(){throw Error('Unexpected research storage write');},removeItem(){throw Error('Unexpected research storage removal');}};
+// Regression fixtures derived from the V12 day-14/day-42 mobile export failure types.
+const day=1440;
+assert.equal(relativeDate(42*day,40*day),'2 days ago');
+assert.equal(relativeDate(42*day,41*day),'yesterday');
+assert.equal(relativeDate(42*day,42*day),'today');
+const historical=[{kind:'achievement',detail:'employment',minute:24*day},{kind:'foundJob',minute:41*day},{kind:'lostJob',minute:42*day},{kind:'raise',minute:43*day}];
+assert.deepEqual(relevantExperience(historical,42*day,false,()=>true).map(e=>e.kind),['lostJob']);
+assert.deepEqual(relevantExperience(historical,42*day,true,()=>true).map(e=>e.kind),['foundJob']);
+assert.equal(publicTopic({body:'This discussion may be of interest to others here.'}),null);
+assert.equal(publicTopic({body:'This article may be of interest to others here.',reference:{title:'Choosing useful desktop applications'}}).kind,'shared-title');
+assert.equal(publicTopic({body:'What useful local websites have you discovered lately?'}).kind,'post-body');
+const wctx={promptMode:'simulation-v12.1',channel:'Public Consensus comment',contextPacket:{writer:'Parker York',recipient:'Gus Patel'}};
+assert.ok(writingFlags('Well, thanks for the kind words, Parker.',wctx).includes('possible self-address'));
+assert.ok(!writingFlags('Thanks for the kind words, Gus.',wctx).length);
+assert.ok(writingFlags('Lost my job. What about you? How have you been lately?',{...wctx,channel:'Private journal'}).includes('possible private-note audience mismatch'));
+const styles=Array.from({length:400},(_,i)=>writingProfile('greyline-v12','p'+i));
+assert.equal(new Set(styles.map(x=>x.id)).size,8);
+assert.ok(new Set(styles.map(x=>x.description)).size>=16);
+assert.deepEqual(writingProfile('greyline-v12','p18'),writingProfile('greyline-v12','p18'));
 const {Game}=await import('../../js/game.js');
 const city=createResearchCity(Game,'greyline-v12-check');
 const start=citySummary(city);
@@ -19,6 +39,9 @@ const before=JSON.stringify(city.g.s);
 const diary=residentCase(city,p.id,'Private journal');
 assert.equal(diary.contextPacket.writer,p.name);
 assert.equal(diary.simulationEvidence.residentId,p.id);
+assert.match(diary.contextPacket.context[0],/^Author/);
+assert.ok(!diary.contextPacket.context.some(x=>/\(day \d+\)/.test(x)));
+assert.deepEqual(diary.simulationEvidence.writingProfile,writingProfile(city.seed,p.id));
 if(p.events>0){
  const e=diary.simulationEvidence.source.event;
  assert.ok(e&&e.minute<=end.minute);
@@ -38,12 +61,18 @@ const chain=connectedCases(city),reply=chain.next('Hope things go well. What do 
 assert.ok(city.g.world.sim.people[chain.first.simulationEvidence.residentId].contacts.includes(reply.simulationEvidence.residentId));
 assert.equal(last.simulationEvidence.residentId,chain.first.simulationEvidence.residentId);
 assert.equal(reply.quotedMessage,'Hope things go well. What do you think?');
+assert.equal(chain.first.simulationEvidence.source.postId,reply.simulationEvidence.source.postId);
+assert.equal(chain.first.simulationEvidence.source.postId,last.simulationEvidence.source.postId);
+assert.equal(chain.first.simulationEvidence.writingProfile.id,last.simulationEvidence.writingProfile.id);
+assert.ok(chain.first.simulationEvidence.source.publicTopic.length>=20);
+assert.ok(!/^This (article|discussion) may be of interest/i.test(chain.first.simulationEvidence.source.publicTopic));
 for(const c of [diary,email,chain.first,reply,last]){
  const prompt=buildPrompt(c);
  assert.equal(prompt.version,'npc-v12.1-simulation');
  assert.equal(prompt.maxTokens,256);
  assert.equal(prompt.prefix,'');
- assert.ok(prompt.formatted.includes(c.contextPacket.writer));
+ assert.ok(prompt.formatted.includes('Author (you): '+c.contextPacket.writer));
+ if(c.contextPacket.recipient)assert.ok(prompt.formatted.includes('Recipient (not you): '+c.contextPacket.recipient));
  assert.ok(!Object.hasOwn(c.contextPacket,'mail'));
  assert.ok(!Object.hasOwn(c.contextPacket,'accSav'));
  assert.ok(!Object.hasOwn(c.contextPacket,'homePw'));
