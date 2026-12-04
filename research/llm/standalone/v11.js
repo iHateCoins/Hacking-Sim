@@ -68,7 +68,7 @@ export function completionParts(c){
  if(!own(formats,p.channel))throw Error('Unsupported V11 channel');
  const context=(Array.isArray(p.context)?p.context:[]).slice(0,4).map(s=>short(s,240)).filter(Boolean);
  const recipient=short(p.recipient,64),relationship=short(p.relationship,24);
- const lines=[short(p.writer,64)?'Writer: '+short(p.writer,64):'',recipient||relationship?'To: '+[recipient,relationship].filter(Boolean).join(' / '):'','Voice: '+short(p.voice,120),...context.map(s=>'Context: '+s),c.quotedMessage?'Previous message by '+short(c.quotedSpeaker,64)+' (quoted conversation): '+JSON.stringify(short(c.quotedMessage,c.promptMode==='simulation-v12'?700:240)):'','Purpose: '+short(p.purpose,120),'Continue this '+formats[p.channel].toLowerCase()+'.'];
+ const lines=[short(p.writer,64)?'Writer: '+short(p.writer,64):'',recipient||relationship?'To: '+[recipient,relationship].filter(Boolean).join(' / '):'','Voice: '+short(p.voice,120),...context.map(s=>'Context: '+s),c.quotedMessage?'Previous message by '+short(c.quotedSpeaker,64)+(c.promptMode==='simulation-v12'?' (quoted conversation): ':': ')+JSON.stringify(short(c.quotedMessage,c.promptMode==='simulation-v12'?700:240)):'','Purpose: '+short(p.purpose,120),'Continue this '+formats[p.channel].toLowerCase()+'.'];
  const opening=String(p.opening??(p.channel==='Private email'?(recipient?'Hey '+recipient+', ':'Hey, '):'')).replace(/[\r\n]/g,' ').slice(0,80);
  return {system:'Complete the resident’s message in their voice. Use true context as background. Write the message itself.',user:lines.filter(Boolean).join('\n'),prefix:c.promptMode==='completion-v11'?opening:''};
 }
