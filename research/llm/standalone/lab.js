@@ -85,7 +85,7 @@ function receive(m){
  $('metrics').hidden=comparing;
  $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing) · '+pending.variation+' (temperature '+m.sampling.temp+') · '+m.config.actualThreads+' actual thread(s) / '+m.config.requestedThreads+' requested · '+m.config.contextTokens+' context · '+m.config.maxTokens+' output limit · batch '+m.config.actualBatch+' actual / '+m.config.batchTokens+' requested · '+m.promptTokens+' prompt tokens · '+m.sampledTokens+' sampled tokens · first token '+(m.firstTokenMs==null?'n/a':(m.firstTokenMs/1000).toFixed(2)+' s')+' · subsequent decode '+(m.decodeTokPerSec==null?'n/a':m.decodeTokPerSec.toFixed(2)+' tok/s')+' · stop: '+m.stopReason+' · prefix retained '+m.cachedPrefixTokens+' tokens'+(m.cacheWarning?' · '+m.cacheWarning:'');
  const identityFailure=m.flags.includes('assistant identity');
- history.push({...pending,text:m.text,raw:m.raw,stopReason:m.stopReason,cachedPrefixTokens:m.cachedPrefixTokens,cacheWarning:m.cacheWarning,assistantPrefix:m.assistantPrefix,firstTokenMs:m.firstTokenMs,lastTokenMs:m.lastTokenMs,sampledTokens:m.sampledTokens,decodeTokPerSec:m.decodeTokPerSec,flags:m.flags,promptVersion:m.promptVersion,sampling:m.sampling,config:m.config,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
+ history.push({...pending,text:m.text,raw:m.raw,stopReason:m.stopReason,cachedPrefixTokens:m.cachedPrefixTokens,cacheWarning:m.cacheWarning,assistantPrefix:m.assistantPrefix,firstTokenMs:m.firstTokenMs,lastTokenMs:m.lastTokenMs,sampledTokens:m.sampledTokens,decodeTokPerSec:m.decodeTokPerSec,flags:m.flags,performanceDiagnostics:m.performanceDiagnostics,promptVersion:m.promptVersion,sampling:m.sampling,config:m.config,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
  pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':m.flags.length?'Complete. Review: '+m.flags.join(', ')+'. Model stays loaded.':'Complete. Model stays loaded for the next response.';
  $('unload').disabled=false;persist();
  return true;
@@ -192,8 +192,8 @@ $('city-generate').onclick=()=>{if(!ready||pending||disposing||comparing||cityBu
 $('city-suite').onclick=()=>{
  if(!ready||pending||disposing||comparing||cityBusy)return;
  try{
-  const fixed=readContext(),residents=residentChoices(city),cases=[],used=new Set();
-  const add=(channel,filter)=>{for(const p of residents){if(used.has(p.id)||!filter(p))continue;try{cases.push({...fixed,...residentCase(city,p.id,channel)});used.add(p.id);return;}catch{}}};
+  const fixed=readContext(),residents=residentChoices(city),cases=[],used=new Set(),styles=new Set(),events=new Set();
+  const add=(channel,filter)=>{const ranked=residents.filter(p=>!used.has(p.id)&&filter(p)).sort((a,b)=>Number(styles.has(a.style))-Number(styles.has(b.style))||Number(events.has(a.eventKind))-Number(events.has(b.eventKind))||b.events-a.events);for(const p of ranked){try{cases.push({...fixed,...residentCase(city,p.id,channel)});used.add(p.id);styles.add(p.style);if(p.eventKind)events.add(p.eventKind);return;}catch{}}};
   add('Private journal',p=>p.events>0);
   add('Private journal',p=>p.events>0);
   add('Personal planner note',p=>p.events>0);
@@ -201,7 +201,7 @@ $('city-suite').onclick=()=>{
   add('Public Consensus post',()=>true);
   if(!cases.length)throw Error('No eligible cases. Advance the city first.');
   $('city-status').textContent=cases.length+' real resident cases selected; packets exported with each result.';
-  return compareCases(cases,'V12 city');
+  return compareCases(cases,'V12.1 city');
  }catch(e){cityError(e);}
 };
 $('city-connected').onclick=async()=>{
