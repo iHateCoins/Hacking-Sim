@@ -12,8 +12,8 @@ const presets={
 };
 function preset(){const p=presets[$('scenario').value];if(!p)return;['channel','personality','facts','intent'].forEach((id,i)=>$(id).value=p[i]);}
 $('scenario').onchange=preset;preset();
-let registration=null,ready=false,worker=null,timer=null,pending=null,history=[],info=null,lastStage='Worker startup',directBusy=false,directEngine=null;
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending;};
+let registration=null,ready=false,timer=null,pending=null,history=[],info=null,lastStage='Wllama startup',engine=null,disposing=false;
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?'Installing pack. Keep this page open.':'Offline pack not installed.';return;}
@@ -22,7 +22,7 @@ async function inspect(){
  setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
 }
 $('check').onclick=()=>inspect();
-$('reset').onclick=()=>{if(directBusy){$('status').textContent='Close this lab to stop direct inference, then open the reset page.';return;}unload('Opening lab reset…');location.assign('./reset.html');};
+$('reset').onclick=()=>{clearStage();location.assign('./reset.html');};
 $('install').onclick=async()=>{
  if(!navigator.serviceWorker||!isSecureContext){$('ready').textContent='HTTPS or localhost is required.';return;}
  $('install').disabled=true;
@@ -41,14 +41,21 @@ async function start(){
  catch{$('size').textContent='Pack metadata unavailable.';}
  if(navigator.serviceWorker){registration=await navigator.serviceWorker.getRegistration('./');navigator.serviceWorker.addEventListener('controllerchange',inspect);await inspect();if(navigator.onLine)registration?.update().catch(()=>{});}
 }
-function unload(message){if(directBusy){$('status').textContent='Direct inference running; close the lab to stop.';return;}directEngine?.dispose().catch(()=>{});clearStage();clearTimeout(timer);worker?.terminate();worker=null;pending=null;$('status').textContent=message;$('unload').disabled=true;setReady(ready);}
+async function unload(message){
+ clearStage();clearTimeout(timer);
+ if(pending){pending=null;setReady(false);location.reload();return;}
+ disposing=true;setReady(ready);$('unload').disabled=true;
+ try{await engine?.dispose();engine=null;$('status').textContent=message;}
+ catch(e){$('status').textContent='Unload failed; reload the lab: '+String(e?.message||e);}
+ finally{disposing=false;setReady(ready);}
+}
 $('unload').onclick=()=>unload('Model unloaded.');
 function receive(m){
  if(!pending)return;
  if(m.type==='stage'){lastStage=m.stage;markStage(m.stage);$('status').textContent=m.stage+'…';return;}
  if(m.type==='progress'){markStage('Model '+(m.status||'loading')+' '+(m.file||''));$('status').textContent='Model '+(m.status||'loading')+' '+(m.file||'')+' '+(Number.isFinite(m.progress)?Math.round(m.progress)+'%':'');return;}
  clearTimeout(timer);
- if(m.type==='error'){unload('Inference failed: '+m.message);return;}
+ if(m.type==='error'){pending=null;clearStage();unload('Inference failed: '+m.message);return;}
  if(m.type!=='result')return;
  clearStage();
  $('output').textContent=m.text;
@@ -59,32 +66,21 @@ function receive(m){
  $('unload').disabled=false;
 }
 $('generate').onclick=async()=>{
- if(!ready||pending||directBusy)return;
- const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:$('execution').value};
+ if(!ready||pending||disposing)return;
+ const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:'wllama-internal-worker'};
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
  const prompt='Situation: '+c.facts+' Personality: '+c.personality+'. Write a '+c.channel.toLowerCase()+'. '+c.intent+' One or two sentences. Do not invent details.';
- lastStage='Worker startup';markStage(lastStage);
+ lastStage='Wllama startup';markStage(lastStage);
  try{
-  if(c.execution==='direct'){
-   worker?.terminate();worker=null;directBusy=true;$('unload').disabled=true;
-   try{directEngine=await import('./engine.js');const result=await directEngine.generate({backend:c.backend,prompt},receive);directBusy=false;receive(result);}
-   catch(e){directBusy=false;unload('Direct browser startup: '+String(e?.message||e));}
-   return;
-  }
-  if(directEngine){await directEngine.dispose();directEngine=null;}
-  if(!worker){
-   worker=new Worker('./inference.js',{type:'module'});
-   worker.onerror=e=>unload('Worker failed at '+lastStage+': '+(e.message||e.type||'no error detail')+'. Try Direct browser mode.');
-   worker.onmessage=({data:m})=>receive(m);
-  }
-  timer=setTimeout(()=>unload('Inference timed out; model unloaded.'),180000);
-  worker.postMessage({type:'generate',backend:c.backend,prompt});
- }catch(e){unload('Unable to start: '+e.message);}
+  timer=setTimeout(()=>{if(pending){markStage(lastStage+' (timed out)');pending=null;setReady(false);location.reload();}},180000);
+  engine=await import('./engine.js');
+  receive(await engine.generate({backend:c.backend,prompt},receive));
+ }catch(e){pending=null;clearStage();unload('Unable to start: '+String(e?.message||e));}
 };
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history},null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='greyline-slm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-window.addEventListener('pagehide',()=>{worker?.terminate();worker=null;});
+window.addEventListener('pagehide',()=>{engine?.dispose().catch(()=>{});});
 start().catch(e=>$('ready').textContent='Initialization failed: '+e.message);

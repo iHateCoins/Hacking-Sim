@@ -41,10 +41,12 @@ try{
  await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
  const model=await evaluate("fetch('./metadata.json').then(r=>r.json()).then(m=>m.model)");
  if(model!=='SmolLM2-360M-Instruct')throw Error('Wrong model: '+model);
- console.log('Model under test:',model);
+ const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
+ if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
+ console.log('Model under test:',model,meta.runtime,meta.dtype);
  await evaluate("document.getElementById('generate').click();true");
  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
- console.log('Offline worker status:',status);
+ console.log('Offline Wllama status:',status);
  const first=await evaluate("document.getElementById('output').textContent");console.log('Job loss:',first);console.log('Job loss timing:',await evaluate("document.getElementById('metrics').textContent"));
  if(!status.startsWith('Complete'))throw Error(status);
  if(!await evaluate("!!document.getElementById('output').textContent.trim()"))throw Error('No generated text');
