@@ -67,8 +67,8 @@ function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
  if(['completion-v11','direct-v11'].includes(c.promptMode)){
-  const length=responseLength(c),p=completionParts(c);
-  return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v11-'+(c.promptMode==='completion-v11'?'completion':'direct'),prefix:p.prefix,maxTokens:length.maxTokens,maxSentences:length.maxSentences};
+  const p=completionParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v11.1-'+(c.promptMode==='completion-v11'?'completion':'direct'),prefix:p.prefix,maxTokens:256};
  }
  if(c.promptMode==='voice-v10'){
   const length=responseLength(c);
@@ -145,7 +145,7 @@ export function inspectOutput(raw,context={}){
  if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
- if((context.promptMode==='structured'||context.promptMode==='prioritized'||context.promptMode==='voice-v10'||context.promptMode==='completion-v11'||context.promptMode==='direct-v11')&&words>responseLength(context).maxWords)flags.push('overlong response');
+ if((context.promptMode==='structured'||context.promptMode==='prioritized'||context.promptMode==='voice-v10')&&words>responseLength(context).maxWords)flags.push('overlong response');
  if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  if(['structured','prioritized'].includes(context.promptMode))flags.push(...requiredTermHints(text,context.requiredTerms));
