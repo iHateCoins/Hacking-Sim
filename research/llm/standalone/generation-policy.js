@@ -1,6 +1,6 @@
 // Conservative English sentence heuristic: wait for whitespace after punctuation.
-export function sentenceBoundary(text,channel){
- const target=channel==='Public Consensus comment'||channel==='Personal planner note'?1:2;
+export function sentenceBoundary(text,channel,maxSentences){
+ const target=maxSentences??(channel==='Public Consensus comment'||channel==='Personal planner note'?1:2);
  let count=0,start=0;
  for(const match of text.matchAll(/[.!?]+["'”’)]*(?=\s)/gu)){
   const end=match.index+match[0].length;

@@ -54,6 +54,19 @@ assert.equal(sentenceBoundary('I lost my job today. ', 'Private journal'),null);
 assert.ok(sentenceBoundary('I lost my job today. I need a break. Next','Private journal')>0);
 assert.equal(matchingPrefix([1,2,3,4],[1,2,3,9],2),2);
 assert.equal(matchingPrefix([1,2,3],[1,2,3],99),2);
+import {monthlyBudget,responseLength,structuredModes} from './standalone/structured.js';
+assert.deepEqual(structuredModes,['behavior','structured']);
+const budget=monthlyBudget({income:2400,expenses:2900,savings:3200});
+assert.ok(budget.includes('Monthly shortfall: $500')&&budget.includes('Savings: $3,200'));
+assert.throws(()=>monthlyBudget({income:2400,expenses:-1,savings:3200}));
+const v8Fixture={...fixture,scenario:'marcus',identity:'Marcus',derivedFacts:budget,requiredDetails:'Oliver; Daniel; $500 monthly shortfall',responseLength:'auto'};
+const v8=buildPrompt({...v8Fixture,promptMode:'structured'});
+assert.equal(v8.version,'npc-v8-structured');
+assert.ok(v8.formatted.includes('Oliver; Daniel; $500 monthly shortfall')&&v8.formatted.includes(budget));
+assert.equal(v8.maxSentences,4);
+assert.equal(responseLength({channel:'Public Consensus comment'}).maxSentences,1);
+assert.equal(buildPrompt({...v8Fixture,promptMode:'behavior'}).formatted,buildPrompt({...fixture,promptMode:'behavior'}).formatted);
+assert.equal(sentenceBoundary('I have enough for rent. I will call Daniel. Oliver needs me. Next', 'Private journal',4),null);
 console.log('Prompt policy and diagnostic fixture checks passed');
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -126,6 +139,17 @@ try{
   const channels=await evaluate("document.getElementById('comparison').textContent");
   console.log('V7 channels with stopping:',channelStatus,'\n'+channels);
   if(!channelStatus.startsWith('Comparison complete')||!channels.includes('Personal planner note / BEHAVIOR'))throw Error(channelStatus);
+  // Run V8 on all four channels and the long Marcus scenario against identical V7 base inputs.
+  await evaluate("document.getElementById('output-limit').value='256';document.getElementById('structured-suite').click();true");
+  const structuredStatus=await until(terminal,3600);
+  const structuredText=await evaluate("document.getElementById('comparison').textContent");
+  console.log('Structured comparison:',structuredStatus,'\n'+structuredText);
+  if(!structuredStatus.startsWith('Comparison complete'))throw Error(structuredStatus);
+  for(const scenario of ['VOICE','RAISE','SOCIAL','SAVE','MARCUS'])for(const mode of ['V7','V8'])if(!structuredText.includes(scenario+' / '+mode+' · '))throw Error('Missing '+scenario+' '+mode);
+  const v8Journal=await evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history.slice(-10)");
+  if(v8Journal.length!==10||v8Journal.filter(r=>r.promptVersion==='npc-v8-structured').length!==5)throw Error('Structured export missing results');
+  const marcusV8=v8Journal.find(r=>r.scenario==='marcus'&&r.promptMode==='structured');
+  if(!marcusV8?.prompt.includes('Monthly shortfall: $500')||!marcusV8.prompt.includes('son Oliver;'))throw Error('Marcus structured context not included');
   // Hybrid-state safety: every inference clears the state, cache control is disabled.
   const disabled=await evaluate("document.getElementById('cache-test').disabled&&document.getElementById('prefix-cache').disabled");
   if(!disabled)throw Error('Hybrid prefix cache should remain disabled');

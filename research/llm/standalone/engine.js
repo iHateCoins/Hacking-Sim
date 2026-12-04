@@ -67,7 +67,7 @@ export async function generate(m,report){
    const elapsed=performance.now()-t;
    if(firstTokenMs===null)firstTokenMs=elapsed;
    lastTokenMs=elapsed;sampledTokens++;
-   if(stopRequested&&!p.prefix){const boundary=sentenceBoundary(currentText,m.context.channel);if(boundary!==null){stopAt=boundary;control.abortSignal();}}
+   if(stopRequested&&!p.prefix){const boundary=sentenceBoundary(currentText,m.context.channel,p.maxSentences);if(boundary!==null){stopAt=boundary;control.abortSignal();}}
   }});
   const generateMs=performance.now()-t;
   const raw=String(output??'');

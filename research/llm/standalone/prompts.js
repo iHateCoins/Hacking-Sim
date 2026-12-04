@@ -1,4 +1,5 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
+import {responseLength,structuredTask} from './structured.js';
 const clean=s=>String(s??'').replace(/<\|[^|\n]{1,80}\|>/g,'').trim();
 const channelRules={
  'Private journal':'Write a diary entry to yourself. No greeting or recipient. Reflect on your own situation.',
@@ -62,6 +63,20 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='structured'){
+  const length=responseLength(c);
+  const system='You are the resident, not an assistant. Speak in first person using your own voice. Keep supplied facts, names, amounts and timing true. Do not invent events or decisions. Write only the message, no headings or placeholders.';
+  const user=[
+   c.identity?'Identity: '+clean(c.identity):'',
+   'Voice: '+personality,
+   'Known facts: '+facts,
+   c.derivedFacts?'Precomputed facts: '+clean(c.derivedFacts):'',
+   c.requiredDetails?'Must mention naturally: '+clean(c.requiredDetails):'',
+   'Purpose: '+intent,
+   'Task: '+structuredTask(c)+' Use '+length.range+'.'
+  ].filter(Boolean).join('\n');
+  return {formatted:message('system',system)+message('user',user)+reply,version:'npc-v8-structured',maxTokens:length.maxTokens,maxSentences:length.maxSentences};
+ }
  if(c.promptMode==='behavior'){
   const user='My facts: '+facts+'\nVoice: '+personality+'\n'+(behaviorFormats[channel]||'Write two casual sentences.')+' '+intent;
   return {formatted:message('system',behaviorSystem)+message('user',user)+reply,version:'npc-v7-behavior',maxTokens:64,systemPrefix:message('system',behaviorSystem)};
@@ -106,6 +121,7 @@ export function inspectOutput(raw,context={}){
  if(!/[.!?]$/.test(tail))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
+ if(context.promptMode==='structured'&&words>responseLength(context).maxWords)flags.push('overlong response');
  if((comparisonModes.includes(context.promptMode)||context.promptMode==='compact'||context.promptMode==='behavior')&&words>30)flags.push('overlong response');
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  return {text,flags};

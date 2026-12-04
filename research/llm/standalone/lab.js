@@ -1,4 +1,5 @@
 import {comparisonModes,refinementModes,finalModes} from './prompts.js';
+import {monthlyBudget,structuredModes} from './structured.js';
 const $=id=>document.getElementById(id);
 const crashKey='greyline-slm:inference-stage:'+location.pathname;
 function markStage(stage){try{sessionStorage.setItem(crashKey,stage);}catch{}}
@@ -14,7 +15,27 @@ const presets={
  friend:['Private email','Warm, sociable','Has not contacted friend for several weeks.','Check in without inventing shared experiences or plans.'],
  save:['Personal planner note','Organized, determined','Saving for an emergency fund. Goal not reached. Financial strain recently eased.','Express a realistic next priority without an amount or promise.']
 };
-function preset(){const p=presets[$('scenario').value];if(!p)return;['channel','personality','facts','intent'].forEach((id,i)=>$(id).value=p[i]);}
+// V8 extras are deliberately separate; old prompts keep the exact original facts and task.
+const extras={
+ voice:{identity:'Adrian, unemployed father',requiredDetails:'$800 monthly shortfall; job offer would pay bills but cost evenings with my daughter; offer not accepted'},
+ shortvoice:{identity:'Adrian, unemployed father',requiredDetails:'$800 monthly shortfall; job offer would cover bills but cost evenings with my daughter; offer not accepted'},
+ marcus:{identity:'Marcus, 34, unemployed father',derivedFacts:monthlyBudget({income:2400,expenses:1100+1800,savings:3200}),requiredDetails:'$500 monthly shortfall; son Oliver; Daniel as a possible employment contact at the computer repair business'},
+ job:{requiredDetails:'Lost my job; looking for work'},
+ raise:{requiredDetails:'I received a raise at my existing job'},
+ social:{requiredDetails:'A specific affordable computer upgrade suggestion'},
+ friend:{requiredDetails:'Check in with my friend'},
+ save:{requiredDetails:'Emergency fund goal; next step toward saving'}
+};
+function presetContext(scenario){
+ const p=presets[scenario];if(!p)return null;
+ const [channel,personality,facts,intent]=p;
+ return {scenario,channel,personality,facts,intent,identity:'',derivedFacts:'',requiredDetails:'',responseLength:'auto',...extras[scenario]};
+}
+function preset(){
+ const s=presetContext($('scenario').value);
+ if(s){['channel','personality','facts','intent'].forEach(id=>$(id).value=s[id]);}
+ for(const [id,key] of [['identity','identity'],['derived-facts','derivedFacts'],['required-details','requiredDetails'],['response-length','responseLength']])$(id).value=s?.[key]??(key==='responseLength'?'auto':'');
+}
 $('scenario').onchange=preset;preset();
 let registration=null,ready=false,timer=null,pending=null,history=[],info=null,lastStage='Wllama startup',engine=null,disposing=false,comparing=false;
 const journalKey='greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname;
@@ -46,7 +67,7 @@ function persist(inFlight=null){
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -101,7 +122,7 @@ function receive(m){
  $('unload').disabled=false;persist();
  return true;
 }
-function readContext(){return {scenario:$('scenario').value,promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,batchTokens:$('batch-tokens').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,prefixCache:false,sentenceStop:$('sentence-stop').checked,backend:$('backend').value,execution:'wllama-internal-worker'};}
+function readContext(){return {scenario:$('scenario').value,identity:$('identity').value.slice(0,240),derivedFacts:$('derived-facts').value.slice(0,4000),requiredDetails:$('required-details').value.slice(0,4000),responseLength:$('response-length').value,promptMode:$('prompt-mode').value,variation:$('variation').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,120000),intent:$('intent').value.slice(0,4000),threads:$('threads').value,batchTokens:$('batch-tokens').value,contextTokens:$('context-tokens').value,outputLimit:$('output-limit').value,prefixCache:false,sentenceStop:$('sentence-stop').checked,backend:$('backend').value,execution:'wllama-internal-worker'};}
 async function run(c){
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
@@ -140,9 +161,15 @@ async function compareCases(cases,label,{append=false,batches=false}={}){
 $('compare').onclick=()=>{const fixed=readContext();return compareCases(comparisonModes.map(promptMode=>({...fixed,promptMode})),'original prompt');};
 $('refine').onclick=()=>{const fixed=readContext();return compareCases(refinementModes.map(promptMode=>({...fixed,promptMode})),'refinement');};
 $('batch-test').onclick=()=>{const fixed=readContext();return compareCases([32,64,128,256,512].map(batchTokens=>({...fixed,batchTokens:String(batchTokens),variation:'deterministic',prefixCache:false,sentenceStop:false,testLabel:'BATCH '+batchTokens})),'batch',{batches:true});};
-$('channels-test').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save'].map(scenario=>{const [channel,personality,facts,intent]=presets[scenario];return {...fixed,scenario,channel,personality,facts,intent,testLabel:channel+' / '+fixed.promptMode.toUpperCase()};}),'channel');};
+$('channels-test').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save'].map(scenario=>{const preset=presetContext(scenario);return {...fixed,...preset,testLabel:preset.channel+' / '+fixed.promptMode.toUpperCase()};}),'channel');};
 $('resume-batch').onclick=()=>{if(batchResume?.length)return compareCases(batchResume,'remaining batch',{append:true,batches:true});};
 $('final-test').onclick=()=>{const fixed=readContext();return compareCases(finalModes.map(promptMode=>({...fixed,promptMode,prefixCache:false,sentenceStop:false})),'final prompt');};
+// V7 ignores the new fields; V8 uses them. Compare the full context strategy, not just wording.
+function structuredPair(fixed){
+ return structuredModes.map(promptMode=>({...fixed,promptMode,prefixCache:false,sentenceStop:false,testLabel:fixed.scenario.toUpperCase()+' / '+(promptMode==='behavior'?'V7':'V8')}));
+}
+$('structured-test').onclick=()=>compareCases(structuredPair(readContext()),'V7/V8 prompt and context');
+$('structured-suite').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save','marcus'].flatMap(scenario=>structuredPair({...fixed,...presetContext(scenario)})),'V7/V8 channel and Marcus');};
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume},null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='greyline-slm-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
