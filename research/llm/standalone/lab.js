@@ -4,6 +4,7 @@ function markStage(stage){try{sessionStorage.setItem(crashKey,stage);}catch{}}
 function clearStage(){try{sessionStorage.removeItem(crashKey);}catch{}}
 try{const previous=sessionStorage.getItem(crashKey);if(previous)$('status').textContent='Previous inference interrupted at: '+previous+'. No automatic retry.';}catch{}
 const presets={
+ marcus:["Private journal","Analytical, cautious, frustrated","My name is Marcus. I am 34 years old. I recently lost my job at a manufacturing company. My wife earns $2,400 per month. We have $3,200 in savings. Our monthly rent is $1,100. Our other monthly expenses total $1,800. We recently had a baby named Oliver. My friend Daniel works at a computer repair business. I have five years of experience repairing computers. I have an interview next Tuesday with a logistics company. My long-term goal is to own a home. My former employer offered me no severance.","Reflect on my financial situation, employment opportunities, and family responsibilities. Mention my child's name and how my friend might help."],
  job:['Private journal','Reserved, practical, frugal','Recently lost job. Looking for work. Budget tight.','Reflect on the situation without inventing an outcome.'],
  raise:['Private email','Optimistic, cautious with money','Received a raise at existing job.','Share the good news without mentioning an amount.'],
  social:['Public Consensus comment','Frugal, friendly','Public post asks about affordable computer upgrades.','Give a general opinion without naming businesses or sharing private details.'],
@@ -21,7 +22,7 @@ async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
  const channel=new MessageChannel();
- const data=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null);},5000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data);};ctrl.postMessage({type:'status'},[channel.port2]);});
+ const data=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null);},15000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data);};ctrl.postMessage({type:'status'},[channel.port2]);});
  setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
 }
 $('check').onclick=()=>inspect();

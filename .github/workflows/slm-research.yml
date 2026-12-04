@@ -1,16 +1,16 @@
 name: Greyline SLM pack
 on:
   push:
-    branches: ['research/qwen']
+    branches: ['research/qwen1.5B']
     paths: ['research/llm/standalone/**','research/llm/build-pack.sh','research/llm/smoke.mjs','.github/workflows/slm-research.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   pack:
-    if: github.ref == 'refs/heads/research/qwen'
+    if: github.ref == 'refs/heads/research/qwen1.5B'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +32,7 @@ jobs:
           node research/llm/smoke.mjs "$browser"
       - uses: actions/upload-artifact@v4
         with:
-          name: greyline-qwen-pages
+          name: greyline-qwen-1.5b-pages
           path: slm-dist/
           include-hidden-files: true
           retention-days: 30

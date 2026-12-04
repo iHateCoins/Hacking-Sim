@@ -26,17 +26,17 @@ docs=[f for f in p.iterdir() if f.is_file() and f.name.lower().startswith(('lice
 if not docs: raise SystemExit('Wllama package lacks top-level license; inspect upstream before publishing')
 for f in docs: shutil.copyfile(f,out/f.name)
 PYLICENSE
-model="$out/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
-revision=21ef23001f314d0895bd8439b08157c2d4cd9bb7
-curl --fail --location --retry 3 --max-time 300 "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/$revision/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf" -o "$model"
-test "$(wc -c < "$model")" -eq 397808192
-echo "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653  $model" | sha256sum -c -
+model="$out/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+revision=ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3
+curl --fail --location --retry 3 --max-time 900 "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/$revision/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf" -o "$model"
+test "$(wc -c < "$model")" -eq 986048768
+echo "1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370  $model" | sha256sum -c -
 curl --fail --location --retry 3 https://www.apache.org/licenses/LICENSE-2.0.txt -o "$out/models/LICENSE.txt"
 cat > "$out/NOTICE.txt" <<'EOF'
 Greyline experimental SLM lab.
-Qwen2.5-0.5B-Instruct: Qwen, Alibaba Cloud, Apache-2.0.
-https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
-GGUF quantization: bartowski/Qwen2.5-0.5B-Instruct-GGUF, revision 21ef23001f314d0895bd8439b08157c2d4cd9bb7.
+Qwen2.5-1.5B-Instruct: Qwen, Alibaba Cloud, Apache-2.0.
+https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+GGUF quantization: bartowski/Qwen2.5-1.5B-Instruct-GGUF, revision ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3.
 Wllama 2.3.7 (llama.cpp WASM): see runtime package license files.
 https://github.com/ngxson/wllama
 https://github.com/ggml-org/llama.cpp
@@ -46,25 +46,28 @@ python3 - "$out" <<'PY'
 import pathlib,sys,hashlib,json
 p=pathlib.Path(sys.argv[1])
 # Verify the original GGUF above, then package ordered transport chunks.
-model=p/'models/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+model=p/'models/qwen2.5-1.5b-instruct-q4_k_m.gguf'
 chunks=[]
 with model.open('rb') as src:
  while data:=src.read(16*1024*1024):
   path=p/'models'/f'chunk-{len(chunks):03d}.bin'
   path.write_bytes(data)
   chunks.append(dict(path=path.relative_to(p).as_posix(),bytes=len(data)))
-assert sum(x['bytes'] for x in chunks)==397808192
+assert sum(x['bytes'] for x in chunks)==986048768
 model.unlink()
-(p/'models/chunks.json').write_text(json.dumps(dict(bytes=397808192,chunks=chunks)))
+(p/'models/chunks.json').write_text(json.dumps(dict(bytes=986048768,chunks=chunks)))
 def entry(f):
  return dict(path=f.relative_to(p).as_posix(),bytes=f.stat().st_size,sha256=hashlib.file_digest(f.open('rb'),'sha256').hexdigest())
 items=[entry(f) for f in sorted(p.rglob('*')) if f.is_file() and f.relative_to(p).as_posix() not in {'reset.html','reset.js'}]
 release=hashlib.sha256(json.dumps(items,sort_keys=True).encode()).hexdigest()
-meta=dict(release=release,model='Qwen2.5-0.5B-Instruct',revision='21ef23001f314d0895bd8439b08157c2d4cd9bb7',runtime='Wllama 2.3.7',model_source='bartowski/Qwen2.5-0.5B-Instruct-GGUF',model_sha256='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653',wasm_variant='single-and-multi-thread',context_tokens=512,context_options=[512,1024,2048,4096,8192,16384,32768],model_transport='16MiB chunks',dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
+meta=dict(release=release,model='Qwen2.5-1.5B-Instruct',revision='ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3',runtime='Wllama 2.3.7',model_source='bartowski/Qwen2.5-1.5B-Instruct-GGUF',model_sha256='1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370',wasm_variant='single-and-multi-thread',context_tokens=512,context_options=[512,1024,2048,4096,8192,16384,32768],model_transport='16MiB chunks',dtype='Q4_K_M',bytes=sum(x['bytes'] for x in items))
 (p/'metadata.json').write_text(json.dumps(meta,indent=2))
 items.append(entry(p/'metadata.json'))
 # pack.js itself is loaded as a service-worker import and managed by the browser.
 (p/'pack.js').write_text('const PACK='+json.dumps(dict(release=release,files=items))+';\n')
 (p/'.nojekyll').touch()
+total=sum(f.stat().st_size for f in p.rglob('*') if f.is_file())
+if total>1_000_000_000: raise SystemExit(f'Pack exceeds conservative 1 GB Pages limit: {total} bytes')
 print(json.dumps(meta))
+print(f'Full Pages site: {total} bytes; {len(chunks)} model chunks')
 PY

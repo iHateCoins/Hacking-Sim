@@ -63,9 +63,9 @@ try{
  await call('Page.reload');
  await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
  const model=await evaluate("fetch('./metadata.json').then(r=>r.json()).then(m=>m.model)");
- if(model!=='Qwen2.5-0.5B-Instruct')throw Error('Wrong model: '+model);
+ if(model!=='Qwen2.5-1.5B-Instruct')throw Error('Wrong model: '+model);
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
- if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='21ef23001f314d0895bd8439b08157c2d4cd9bb7'||meta.model_sha256!=='6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
+ if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3'||meta.model_sha256!=='1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
  await evaluate("document.getElementById('threads').value='1';document.getElementById('context-tokens').value='512';document.getElementById('output-limit').value='prompt';true");
  const cases=[
@@ -86,6 +86,10 @@ try{
   if(inspectOutput(output).flags.includes('assistant identity'))throw Error('Assistant identity leaked: '+scenario);
   if(!timing.includes('output tokens'))throw Error('Token metrics missing');
   results.push({output:output.trim(),flags,hints});
+  if(results.length===1){
+   await evaluate("document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';true");
+   console.log('Single-thread compatibility case passed; remaining comparisons use 3 threads / 2048 context to bound CI time.');
+  }
  }
  if(new Set(results.map(r=>r.output)).size<5)throw Error('Insufficient scenario differentiation');
  console.log('NPC v4 review summary:',JSON.stringify({cases:results.length,unfinished:results.filter(r=>r.flags.includes('unfinished ending')).length,placeholder:results.filter(r=>r.flags.includes('possible placeholder')).length,overlong:results.filter(r=>r.flags.includes('overlong response')).length,fixtureHints:results.filter(r=>r.hints.length).length}));
@@ -131,6 +135,12 @@ try{
  const expandedTiming=await evaluate("document.getElementById('metrics').textContent");
  console.log('Expanded profile:',expandedStatus,expandedTiming,await evaluate("document.getElementById('output').textContent"));
  if(!expandedStatus.startsWith('Complete')||!expandedTiming.includes('3 actual thread(s) / 3 requested')||!expandedTiming.includes('2048 context')||!expandedTiming.includes('128 output limit'))throw Error('Expanded profile failed');
+ // Reuse the exact owner's Marcus test as an additional synthesis benchmark.
+ await evaluate("document.getElementById('scenario').value='marcus';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('prompt-mode').value='focused';document.getElementById('variation').value='creative';document.getElementById('output-limit').value='1024';document.getElementById('generate').click();true");
+ const marcusStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
+ const marcusOutput=await evaluate("document.getElementById('output').textContent");
+ if(!marcusStatus.startsWith('Complete')||!marcusOutput.trim()||inspectOutput(marcusOutput).flags.includes('assistant identity'))throw Error('Marcus case failed: '+marcusStatus);
+ console.log('Marcus synthesis case:',JSON.stringify({output:marcusOutput,status:marcusStatus,timing:await evaluate("document.getElementById('metrics').textContent"),hints:{child:/\bOliver\b/i.test(marcusOutput),friend:/\bDaniel\b/i.test(marcusOutput),monthlyShortfall:/\b500\b/.test(marcusOutput)}}));
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
