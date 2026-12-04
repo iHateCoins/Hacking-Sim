@@ -50,13 +50,19 @@ export async function generate(m,report){
   if(tokens.length+maxTokens+8>cfg.contextTokens)return {type:'error',message:'Prompt plus output budget exceeds '+cfg.contextTokens+' tokens. Increase context or shorten input/output.'};
   step('Generate text');
   const t=performance.now();
-  const output=await llama.createCompletion(p.formatted,{nPredict:maxTokens,sampling});
+  let firstTokenMs=null,lastTokenMs=null,sampledTokens=0;
+  const output=await llama.createCompletion(p.formatted,{nPredict:maxTokens,sampling,useCache:false,onNewToken:()=>{
+   const elapsed=performance.now()-t;
+   if(firstTokenMs===null)firstTokenMs=elapsed;
+   lastTokenMs=elapsed;sampledTokens++;
+  }});
   const generateMs=performance.now()-t;
   const raw=String(output??'');
-  const {text,flags}=inspectOutput(raw,m.context);
-  if(!text)throw Error('Model returned no text');
+  const displayedRaw=p.prefix?p.prefix+raw.trimStart():raw;
+  const {text,flags}=inspectOutput(displayedRaw,m.context);
+  if(!raw.trim()||!text)throw Error('Model returned no text');
   const outputTokens=(await llama.tokenize(text,false)).length;
-  return {type:'result',text,raw,flags,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
+  return {type:'result',text,raw,assistantPrefix:p.prefix||'',flags,firstTokenMs,lastTokenMs,sampledTokens,decodeTokPerSec:sampledTokens>1&&lastTokenMs>firstTokenMs?(sampledTokens-1)*1000/(lastTokenMs-firstTokenMs):null,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,sampling,config:{...cfg,actualThreads,maxTokens,isolated:globalThis.crossOriginIsolated===true},loadMs,generateMs};
  }catch(e){
   try{await dispose();}catch{}
   return {type:'error',message:stage+': '+String(e?.message||e)};

@@ -10,7 +10,7 @@ import {samplingFor} from './standalone/sampling.js';
 assert.equal(samplingFor('deterministic').top_k,1);
 assert.equal(samplingFor('balanced').temp,0.65);
 assert.throws(()=>samplingFor('unknown'));
-import { buildPrompt,inspectOutput,fixtureHints } from './standalone/prompts.js';
+import { buildPrompt,inspectOutput,fixtureHints,comparisonModes } from './standalone/prompts.js';
 const fixture={facts:'Received a raise at existing job.',personality:'Optimistic',intent:'Share the news.',channel:'Public Consensus comment',promptMode:'focused'};
 assert.equal(buildPrompt(fixture).version,'npc-v4');
 assert.equal(buildPrompt({...fixture,promptMode:'revised'}).version,'npc-v3');
@@ -23,6 +23,13 @@ assert.ok(fixtureHints('save','Personal planner note','I am planning ahead.').in
 assert.deepEqual(fixtureHints('raise',fixture.channel,'I got a raise at work!'),[]);
 assert.ok(inspectOutput('I am Qwen, created by Alibaba Cloud.').flags.includes('assistant identity'));
 assert.ok(!inspectOutput('I got a raise! 🎉').flags.includes('unfinished ending'));
+for(const mode of comparisonModes){
+ const p=buildPrompt({...fixture,promptMode:mode});
+ assert.ok(p.formatted.includes(fixture.facts)&&p.formatted.includes(fixture.personality)&&p.formatted.includes(fixture.intent));
+ assert.equal(p.maxTokens,64);
+ assert.equal(!!p.prefix,mode==='completion');
+}
+assert.equal(new Set(comparisonModes.map(promptMode=>buildPrompt({...fixture,promptMode}).formatted)).size,6);
 console.log('Prompt policy and diagnostic fixture checks passed');
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -78,6 +85,14 @@ try{
   const timing=await evaluate("document.getElementById('metrics').textContent");
   if(!status.startsWith('Complete')||!output.trim()||inspectOutput(output).flags.includes('assistant identity')||!timing.includes('3 actual thread(s) / 3 requested')||!timing.includes('2048 context')||!timing.includes('128 output limit'))throw Error('Quick offline inference failed: '+status+'; '+timing);
   console.log('Quick offline inference passed:',JSON.stringify({status,output,timing}));
+  // Run the exact owner voice fixture through all prompt methods at the observed stable context.
+  await evaluate("document.getElementById('scenario').value='voice';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('context-tokens').value='1024';document.getElementById('output-limit').value='128';document.getElementById('variation').value='restrained';document.getElementById('compare').click();true");
+  const comparisonStatus=await until("(()=>{const s=document.getElementById('compare-progress')?.textContent||'';return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",3600);
+  const comparison=await evaluate("document.getElementById('comparison').textContent");
+  console.log('Prompt methods comparison:',comparisonStatus,'\n'+comparison);
+  if(!comparisonStatus.startsWith('Comparison complete'))throw Error(comparisonStatus);
+  for(const mode of comparisonModes)if(!comparison.includes(mode.toUpperCase()+' · '))throw Error('Missing prompt comparison: '+mode);
+  if(!comparison.includes('first token'))throw Error('Missing first-token timing');
   await evaluate("document.getElementById('unload').click();true");
   await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
   console.log('Model unload passed; full intelligence and recovery benchmarks available with --full.');
