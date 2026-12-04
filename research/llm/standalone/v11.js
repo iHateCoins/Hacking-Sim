@@ -72,3 +72,14 @@ export function completionParts(c){
  const opening=String(p.opening??(p.channel==='Private email'?(recipient?'Hey '+recipient+', ':'Hey, '):'')).replace(/[\r\n]/g,' ').slice(0,80);
  return {system:'Complete the resident’s message in their voice. Use true context as background. Write the message itself.',user:lines.filter(Boolean).join('\n'),prefix:c.promptMode==='completion-v11'?opening:''};
 }
+
+// Repair only punctuation at the generated greeting seam. Raw suffix is retained by engine.
+export function joinCompletion(prefix,suffix){
+ const body=String(suffix??'').trimStart();
+ if(!prefix)return body;
+ if(/^Hey(?: [^,\n]+)?, $/.test(prefix)&&/^[!,.]/.test(body)){
+  const mark=body[0]==='!'?'!':',';
+  return prefix.trimEnd().slice(0,-1)+mark+' '+body.replace(/^[!,.]+\s*/,'');
+ }
+ return prefix+body;
+}
