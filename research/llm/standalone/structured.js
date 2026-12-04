@@ -3,7 +3,7 @@ export const structuredModes=['behavior','structured'];
 const lengths={brief:{range:'one sentence',maxSentences:1,maxWords:30,maxTokens:64},standard:{range:'two or three sentences',maxSentences:3,maxWords:65,maxTokens:112},extended:{range:'two to four sentences',maxSentences:4,maxWords:100,maxTokens:160}};
 export function responseLength(c){
  const requested=c.responseLength||'auto';
- const key=requested==='auto'?(c.scenario==='marcus'?'extended':c.channel==='Public Consensus comment'||c.channel==='Personal planner note'?'brief':'standard'):requested;
+ const key=requested==='auto'?(c.scenario==='marcus'?'extended':c.channel==='Public Consensus comment'||c.channel==='Public Consensus post'||c.channel==='Personal planner note'?'brief':'standard'):requested;
  return lengths[key]||lengths.standard;
 }
 // Integer dollars from explicitly provided fixture data. Do not parse free text or assume other income.
