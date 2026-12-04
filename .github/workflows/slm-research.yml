@@ -4,6 +4,11 @@ on:
     branches: ['research/qwen1.5B']
     paths: ['research/llm/standalone/**','research/llm/build-pack.sh','research/llm/smoke.mjs','.github/workflows/slm-research.yml']
   workflow_dispatch:
+    inputs:
+      full_benchmark:
+        description: 'Run all NPC quality cases and recovery tests'
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -29,7 +34,11 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
-          node research/llm/smoke.mjs "$browser"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.full_benchmark }}" == "true" ]]; then
+            node research/llm/smoke.mjs "$browser" --full
+          else
+            node research/llm/smoke.mjs "$browser"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: greyline-qwen-1.5b-pages

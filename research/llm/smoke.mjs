@@ -27,6 +27,8 @@ console.log('Prompt policy and diagnostic fixture checks passed');
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+const full=process.argv.includes('--full');
+console.log('Test mode:',full?'full NPC benchmark + recovery':'quick offline multithread smoke');
 const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
 const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let startupError='',diagnostics='';chrome.on('error',e=>{startupError=e.message;});chrome.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-8000);});
@@ -52,7 +54,7 @@ try{
  const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
  const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- const until=async(expression)=>{for(let i=0;i<2400;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; page='+JSON.stringify(await evaluate("({ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,isolated:crossOriginIsolated})").catch(()=>null))+'; browser errors='+JSON.stringify(errors.slice(-15)));};
+ const until=async(expression,maxPolls=2400)=>{for(let i=0;i<maxPolls;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; page='+JSON.stringify(await evaluate("({url:location.href,title:document.title,ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,reset:document.getElementById('reset-status')?.textContent,isolated:crossOriginIsolated})").catch(()=>null))+'; browser errors='+JSON.stringify(errors.slice(-15)));};
  await call('Page.navigate',{url:'http://127.0.0.1:8765/'});
  await until("!!document.getElementById('install')&&!!document.getElementById('install').onclick");
  await evaluate("document.getElementById('install').click();true");
@@ -67,6 +69,19 @@ try{
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
  if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M'||meta.revision!=='ec7a7a1a4d6ff0f562a01d41672912bacd9a56b3'||meta.model_sha256!=='1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
+ if(!full){
+  // A real cold offline generation using the pinned release is the deployment gate.
+  if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
+  await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('threads').value='3';document.getElementById('context-tokens').value='2048';document.getElementById('output-limit').value='128';document.getElementById('variation').value='deterministic';document.getElementById('generate').click();true");
+  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
+  const output=await evaluate("document.getElementById('output').textContent");
+  const timing=await evaluate("document.getElementById('metrics').textContent");
+  if(!status.startsWith('Complete')||!output.trim()||inspectOutput(output).flags.includes('assistant identity')||!timing.includes('3 actual thread(s) / 3 requested')||!timing.includes('2048 context')||!timing.includes('128 output limit'))throw Error('Quick offline inference failed: '+status+'; '+timing);
+  console.log('Quick offline inference passed:',JSON.stringify({status,output,timing}));
+  await evaluate("document.getElementById('unload').click();true");
+  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+  console.log('Model unload passed; full intelligence and recovery benchmarks available with --full.');
+ }else{
  await evaluate("document.getElementById('threads').value='1';document.getElementById('context-tokens').value='512';document.getElementById('output-limit').value='prompt';true");
  const cases=[
   ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
@@ -144,10 +159,14 @@ try{
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
+ await evaluate("document.getElementById('unload').click();true");
+ await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+ console.log('Model explicitly unloaded before recovery navigation');
  await evaluate("document.getElementById('reset').click();true").catch(()=>{});
- await until("!!document.getElementById('confirm-reset')");
+ await until("!!document.getElementById('confirm-reset')&&!!document.getElementById('confirm-reset').onclick",240);
  await evaluate("document.getElementById('confirm-reset').click();true");
- await until("document.getElementById('reset-status')?.textContent.startsWith('Reset complete.')");
+ const resetStatus=await until("(()=>{const s=document.getElementById('reset-status')?.textContent||'';return /^(Reset complete|Reset not confirmed)/.test(s)?s:false})()",480);
+ if(!resetStatus.startsWith('Reset complete.'))throw Error(resetStatus);
  const verified=await evaluate("(async()=>{const root=new URL('./',location.href).href;const keys=await caches.keys();return {labCaches:keys.filter(k=>k.startsWith('greyline-slm:'+root+':')).length,labRegistrations:(await navigator.serviceWorker.getRegistrations()).filter(r=>r.scope===root).length,unrelatedCache:keys.includes('greyline-main-regression-sentinel'),unrelatedStorage:localStorage.getItem('greyline-main-regression-sentinel')};})()");
  if(verified.labCaches||verified.labRegistrations||!verified.unrelatedCache||verified.unrelatedStorage!=='keep')throw Error('Reset isolation failed: '+JSON.stringify(verified));
  console.log('Scoped offline reset verified:',JSON.stringify(verified));
@@ -158,4 +177,5 @@ try{
  await call('Page.reload');
  await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
  console.log('Fresh reinstall after reset passed');
+ }
 }finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}

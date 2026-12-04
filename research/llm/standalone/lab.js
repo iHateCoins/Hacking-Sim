@@ -17,7 +17,7 @@ let registration=null,ready=false,timer=null,pending=null,history=[],info=null,l
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing;};
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing;$('reset').disabled=!!pending||disposing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -26,7 +26,7 @@ async function inspect(){
  setReady(!!data?.complete);$('ready').textContent=data?.complete?'Offline ready · '+data.count+'/'+data.total+' files · '+data.release.slice(0,12)+(registration?.waiting?' · Update installed; close all lab windows and reopen.':''):registration?.installing?'Installing updated pack…':'Pack incomplete or unavailable.';
 }
 $('check').onclick=()=>inspect();
-$('reset').onclick=()=>{clearStage();location.assign('./reset.html');};
+$('reset').onclick=async()=>{if(pending||disposing)return;clearStage();disposing=true;setReady(ready);$('unload').disabled=true;$('status').textContent='Unloading model before recovery…';try{await engine?.dispose();engine=null;}catch(e){console.warn('Unload before reset failed:',e);}finally{location.assign('./reset.html');}};
 $('install').onclick=async()=>{
  if(!navigator.serviceWorker||!isSecureContext){$('ready').textContent='HTTPS or localhost is required.';return;}
  $('install').disabled=true;
