@@ -108,7 +108,7 @@ async function run(c){
 async function compareCases(cases,label){
  if(!ready||pending||disposing||comparing||cityBusy)return;
  if(cases.some(c=>!c.facts.trim()||!c.intent.trim())){$('status').textContent='Enter known facts and an intent.';return;}
- comparing=true;setReady(ready);$('comparison').textContent='';$('comparison').hidden=false;$('comparison').hidden=false;
+ comparing=true;setReady(ready);$('comparison').textContent='';$('comparison').hidden=false;
  try{
   for(const [i,c] of cases.entries()){
    const name=c.testLabel||c.promptMode.toUpperCase();
@@ -205,7 +205,7 @@ $('city-suite').onclick=()=>{
 $('city-connected').onclick=async()=>{
  if(!ready||pending||disposing||comparing||cityBusy)return;
  let chain;try{chain=connectedCases(city);}catch(e){cityError(e);return;}
- const fixed=readContext();comparing=true;setReady(ready);$('comparison').textContent='';
+ const fixed=readContext();comparing=true;setReady(ready);$('comparison').textContent='';$('comparison').hidden=false;
  try{
   let c=chain.first;
   for(let i=0;i<3;i++){
