@@ -57,10 +57,10 @@ export function contactChoices(city,id){
  const p=resident(city,id),sim=city.g.world.sim;
  return (p.contacts||[]).filter(i=>i!==p.id&&sim.people[i]?.age>=18).map(i=>({id:i,name:sim.people[i].full,relationship:relation(sim,p,sim.people[i])}));
 }
-function ownEvent(p,e,minute){return 'Author’s past event ('+relativeDate(minute,e.minute)+'): '+observation(e);}
+function ownEvent(p,e,minute){return 'Author’s own experience ('+relativeDate(minute,e.minute)+'): '+observation(e);}
 function currentEmployment(p,sim){const org=sim.orgs[p.employer];return org?'Author’s current job: '+safe(p.role||'employee',60).replaceAll('_',' ')+' at '+safe(org.name,80)+'.':'Author is currently unemployed.';}
 function recentFacts(city,p){
- const g=city.g,sim=g.world.sim,minute=g.clock.min,org=sim.orgs[p.employer];
+ const g=city.g,sim=g.world.sim,minute=g.clock.min;
  const e=recent(p,minute)[0];
  const context=[currentEmployment(p,sim)];
  if(e)context.push(ownEvent(p,e,minute));
@@ -113,11 +113,11 @@ export function connectedCases(city){
   const relationship=relation(sim,q,p);
   const next=prior=>{
    const packet={channel:'Public Consensus comment',writer:q.full,recipient:p.full,relationship,context:['Public topic: '+a.simulationEvidence.source.publicTopic],purpose:'Reply naturally to '+p.full+' on their post.'};
-   return makeCase(city,q,packet,{kind:'public-comment',recipientId:p.id,relationship,postId:a.simulationEvidence.source.postId},prior,p.full);
+   return makeCase(city,q,packet,{kind:'public-comment',recipientId:p.id,relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind},prior,p.full);
   };
   const last=prior=>{
    const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,relationship:relation(sim,p,q),context:['Public topic: '+a.simulationEvidence.source.publicTopic],purpose:'Reply to '+q.full+' in the same conversation.'};
-   return makeCase(city,p,packet,{kind:'public-reply',recipientId:q.id,relationship:packet.relationship,postId:a.simulationEvidence.source.postId},prior,q.full);
+   return makeCase(city,p,packet,{kind:'public-reply',recipientId:q.id,relationship:packet.relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind},prior,q.full);
   };
   return {first:a,next,last,fallback:a.simulationEvidence.source.publicTopic};
  }
@@ -130,7 +130,7 @@ export function validEmailEnding(text,context){
  const sign=lines.at(-1),writer=String(context.contextPacket?.writer||context.identity||'').trim();
  if(!writer)return false;
  const known=[writer,writer.split(/\s+/)[0]];
- if(!known.includes(sign))return false;
+ if(!known.some(n=>n.toLowerCase()===sign.toLowerCase()))return false;
  const preceding=lines.at(-2);
  return /^(?:best|regards|best regards|take care|thanks|thank you|cheers|sincerely|yours|love|talk soon)[,!]?$/i.test(preceding)||/[.!?]$/.test(preceding);
 }
