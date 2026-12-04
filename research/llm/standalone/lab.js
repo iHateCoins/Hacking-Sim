@@ -1,4 +1,5 @@
-import {renderDocument,documentProbe} from './v10.js';
+import {worldCase,worldCaseCount,selectWorldText} from './v10-world.js';
+import {renderDocument,documentProbe,documentFacts} from './v10.js';
 import {comparisonModes,refinementModes,finalModes} from './prompts.js';
 import {monthlyBudget,structuredModes} from './structured.js';
 import {prioritizedModes} from './prioritized.js';
@@ -80,7 +81,7 @@ function persist(inFlight=null){
 let installMessage='';
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='install-status'){installMessage=e.data.message;$('ready').textContent=installMessage;}});
 function showCapabilities(){const isolated=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer!=='undefined';$('capability').textContent=isolated?'Shared memory available; multiple threads can be tested.':'Shared memory unavailable on this page; inference falls back to one thread. Reload after installation.';}
-const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
+const setReady=v=>{ready=v;$('generate').disabled=!v||!!pending||disposing||comparing;$('compare').disabled=!v||!!pending||disposing||comparing;$('refine').disabled=!v||!!pending||disposing||comparing;$('batch-test').disabled=!v||!!pending||disposing||comparing;$('channels-test').disabled=!v||!!pending||disposing||comparing;$('final-test').disabled=!v||!!pending||disposing||comparing;$('structured-test').disabled=!v||!!pending||disposing||comparing;$('structured-suite').disabled=!v||!!pending||disposing||comparing;$('v10-suite').disabled=!v||!!pending||disposing||comparing;$('v10-world').disabled=!v||!!pending||disposing||comparing;$('priority-test').disabled=!v||!!pending||disposing||comparing;$('priority-suite').disabled=!v||!!pending||disposing||comparing;$('cache-test').disabled=true;$('resume-batch').disabled=!v||!!pending||disposing||comparing||!batchResume?.length;$('reset').disabled=!!pending||disposing||comparing;};
 async function inspect(){
  const ctrl=navigator.serviceWorker?.controller;setReady(false);
  if(!ctrl){$('ready').textContent=registration?.active?'Pack installed. Close/reopen or reload this page to activate.':registration?.installing?(installMessage||'Installing pack. Keep this page open.'):'Offline pack not installed.';return;}
@@ -190,14 +191,34 @@ $('priority-test').onclick=()=>compareCases(priorityPair(readContext()),'V8/V9 c
 $('priority-suite').onclick=()=>{const fixed=readContext();return compareCases(['voice','raise','social','save','marcus'].flatMap(scenario=>priorityPair({...fixed,...presetContext(scenario)})),'V8/V9 channel and Marcus');};
 let documentId=0;
 $('doc-next').onclick=()=>{
- const doc=renderDocument({seed:42,id:documentId++,type:$('doc-type').value,style:$('doc-style').value,facts:{account:'SIM-80429163',username:'sim-resident',password:'SimOnly-42'}});
+ const doc=renderDocument({seed:42,id:documentId++,type:$('doc-type').value,style:$('doc-style').value,facts:documentFacts});
  $('doc-output').textContent=doc.filename+'\n\n'+doc.text;
 };
-$('doc-probe').onclick=()=>{try{const r=documentProbe();$('doc-metrics').textContent=r.checked+' checked · '+r.unique+' distinct documents · '+r.elapsedMs.toFixed(1)+' ms · '+r.modelCalls+' model calls';}catch(e){$('doc-metrics').textContent='FAIL: '+e.message;}};
+$('doc-probe').onclick=()=>{try{const r=documentProbe();$('doc-metrics').textContent=r.checked+' checked · '+r.unique+' distinct documents · '+r.elapsedMs.toFixed(1)+' ms · '+r.modelCalls+' model calls · '+Object.entries(r.byType).map(([k,v])=>k+': '+v).join(', ');}catch(e){$('doc-metrics').textContent='FAIL: '+e.message;}};
 $('v10-suite').onclick=()=>{
  const fixed=readContext();
  const cases=['voice','raise','social','friend','marcus'].map(scenario=>{const preset=presetContext(scenario);return {...fixed,...preset,promptMode:'voice-v10',prefixCache:false,sentenceStop:false,testLabel:scenario.toUpperCase()+' / V10 VOICE'};});
  return compareCases(cases,'V10 voice');
+};
+$('v10-world').onclick=async()=>{
+ if(!ready||pending||disposing||comparing)return;
+ const fixed=readContext(),prior=[];
+ comparing=true;setReady(ready);$('comparison').textContent='';
+ try{
+  for(let i=0;i<worldCaseCount;i++){
+   const c={...fixed,...worldCase(i,prior)};
+   $('compare-progress').textContent='World '+(i+1)+'/'+worldCaseCount+' · '+c.testLabel;
+   const ok=await run(c);
+   if(!ok){$('compare-progress').textContent='World stopped on inference error; completed results retained.';persist();return;}
+   const result=history.at(-1),chosen=selectWorldText(i,result);
+   prior.push(chosen.text);
+   Object.assign(result,{worldAccepted:chosen.text,worldSource:chosen.source,worldReviewRequired:chosen.reviewRequired});
+   $('comparison').textContent+=(i?'\n\n':'')+c.testLabel+' · '+(result.generateMs/1000).toFixed(2)+' s · '+result.promptTokens+' input tokens\n'+chosen.text+'\n['+chosen.source+']'+(result.flags.length?'\nRaw: '+result.text+'\nFlags: '+result.flags.join(', '):'');
+   persist();
+  }
+  $('compare-progress').textContent='World complete: five generations, no retries. Review factual continuity and voice; export JSON.';
+  persist();
+ }finally{comparing=false;setReady(ready);}
 };
 $('export').onclick=()=>{
  const url=URL.createObjectURL(new Blob([JSON.stringify({pack:info,userAgent:navigator.userAgent,outputs:history,remainingBatches:batchResume},null,2)],{type:'application/json'}));
