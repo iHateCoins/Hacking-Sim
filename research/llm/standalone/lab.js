@@ -59,23 +59,22 @@ function receive(m){
  if(m.type!=='result')return;
  clearStage();
  $('output').textContent=m.text;
- $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s';
+ $('metrics').textContent='Model load: '+(m.loadMs/1000).toFixed(2)+' s · Generation: '+(m.generateMs/1000).toFixed(2)+' s · '+m.outputTokens+' output tokens · '+(m.outputTokens/(m.generateMs/1000)).toFixed(2)+' tok/s (incl. prompt processing)';
  const identityFailure=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(m.text);
- history.push({...pending,text:m.text,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
- pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':'Complete. Model stays loaded for the next response.';
+ history.push({...pending,text:m.text,raw:m.raw,flags:m.flags,promptVersion:m.promptVersion,prompt:m.prompt,promptTokens:m.promptTokens,outputTokens:m.outputTokens,identityFailure,loadMs:m.loadMs,generateMs:m.generateMs,at:new Date().toISOString()});if(history.length>50)history.shift();
+ pending=null;setReady(ready);$('export').disabled=false;$('status').textContent=identityFailure?'Complete. Rejected: model identity leaked into NPC response.':m.flags.length?'Complete. Review: '+m.flags.join(', ')+'. Model stays loaded.':'Complete. Model stays loaded for the next response.';
  $('unload').disabled=false;
 }
 $('generate').onclick=async()=>{
  if(!ready||pending||disposing)return;
- const c={channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:'wllama-internal-worker'};
+ const c={scenario:$('scenario').value,promptMode:$('prompt-mode').value,channel:$('channel').value,personality:$('personality').value.slice(0,180),facts:$('facts').value.slice(0,700),intent:$('intent').value.slice(0,240),backend:$('backend').value,execution:'wllama-internal-worker'};
  if(!c.facts.trim()||!c.intent.trim()){$('status').textContent='Enter known facts and an intent.';return;}
  pending=c;setReady(ready);$('unload').disabled=false;$('output').textContent='';$('metrics').textContent='';$('status').textContent='Loading or generating locally…';
- const prompt='Situation: '+c.facts+' Personality: '+c.personality+'. Write a '+c.channel.toLowerCase()+'. '+c.intent+' One or two sentences. Do not invent details.';
  lastStage='Wllama startup';markStage(lastStage);
  try{
   timer=setTimeout(()=>{if(pending){markStage(lastStage+' (timed out)');pending=null;setReady(false);location.reload();}},180000);
   engine=await import('./engine.js');
-  receive(await engine.generate({backend:c.backend,prompt},receive));
+  receive(await engine.generate({backend:c.backend,context:c},receive));
  }catch(e){pending=null;clearStage();unload('Unable to start: '+String(e?.message||e));}
 };
 $('export').onclick=()=>{

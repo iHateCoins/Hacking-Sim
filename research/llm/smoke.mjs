@@ -44,21 +44,29 @@ try{
  const meta=await evaluate("fetch('./metadata.json').then(r=>r.json())");
  if(meta.runtime!=='Wllama 2.3.7'||meta.context_tokens!==512||meta.dtype!=='Q4_K_M')throw Error('Wrong runtime or model configuration: '+JSON.stringify(meta));
  console.log('Model under test:',model,meta.runtime,meta.dtype);
- await evaluate("document.getElementById('generate').click();true");
- const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
- console.log('Offline Wllama status:',status);
- const first=await evaluate("document.getElementById('output').textContent");console.log('Job loss:',first);console.log('Job loss timing:',await evaluate("document.getElementById('metrics').textContent"));
- if(!status.startsWith('Complete'))throw Error(status);
- if(!await evaluate("!!document.getElementById('output').textContent.trim()"))throw Error('No generated text');
- await evaluate("document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('generate').click();true");
- const secondStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
- const second=await evaluate("document.getElementById('output').textContent");
- console.log('Pay raise:',second);console.log('Pay raise timing:',await evaluate("document.getElementById('metrics').textContent"));
- if(!secondStatus.startsWith('Complete')||!second.trim())throw Error(secondStatus);
- const identity=/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i;
- if(identity.test(first)||identity.test(second))throw Error('NPC prompt failed: assistant identity output');
- if(first.trim()===second.trim())throw Error('NPC prompt failed: identical output across different scenarios');
- console.log('Real Chromium cold offline SLM inference and basic prompt differentiation passed (manual grounding review still required)');
+ const cases=[
+  ['job','Private journal'],['raise','Private email'],['raise','Public Consensus comment'],['raise','Private journal'],
+  ['social','Public Consensus comment'],['friend','Private email'],['save','Personal planner note']
+ ];
+ const results=[];
+ for(const [scenario,channel] of cases){
+  await evaluate("document.getElementById('scenario').value="+JSON.stringify(scenario)+";document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value="+JSON.stringify(channel)+";document.getElementById('generate').click();true");
+  const status=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Worker failed|Inference failed|Unable|Inference timed)/.test(s)?s:false})()");
+  const output=await evaluate("document.getElementById('output').textContent");
+  const timing=await evaluate("document.getElementById('metrics').textContent");
+  console.log('NPC case:',JSON.stringify({scenario,channel,status,output,timing}));
+  if(!status.startsWith('Complete')||!output.trim())throw Error('Inference failure: '+status);
+  if(/\b(smollm|hugging face|language model|ai assistant|helpful ai)\b/i.test(output))throw Error('Assistant identity leaked: '+scenario);
+  if(!timing.includes('output tokens'))throw Error('Token metrics missing');
+  results.push(output.trim());
+ }
+ if(new Set(results).size<5)throw Error('Insufficient scenario differentiation');
+ // Original instructions retained as an A/B control, not a quality gate.
+ await evaluate("document.getElementById('prompt-mode').value='baseline';document.getElementById('scenario').value='raise';document.getElementById('scenario').dispatchEvent(new Event('change'));document.getElementById('channel').value='Public Consensus comment';document.getElementById('generate').click();true");
+ const baselineStatus=await until("(()=>{const s=document.getElementById('status')?.textContent||'';return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()");
+ if(!baselineStatus.startsWith('Complete'))throw Error(baselineStatus);
+ console.log('Baseline pay raise public:',await evaluate("document.getElementById('output').textContent"));
+ console.log('Seven offline NPC cases plus baseline passed technical checks; semantic quality requires review.');
  // Restore network, seed an unrelated cache and storage marker, and exercise the real recovery UI.
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");

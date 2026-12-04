@@ -1,7 +1,7 @@
 // Wllama owns its inference worker. Do not nest it in another worker.
+import {buildPrompt,inspectOutput} from './prompts.js';
 let llama=null,loaded=false;
 const url=p=>new URL(p,import.meta.url).href;
-const clean=s=>String(s).replace(/<\|(?:im_start|im_end|endoftext)\|>/g,'');
 export async function generate(m,report){
  let stage='Import Wllama';
  const step=s=>{stage=s;report({type:'stage',stage});};
@@ -23,14 +23,19 @@ export async function generate(m,report){
    await llama.loadModel([blob],{n_threads:1,n_ctx:512,n_batch:64});
    loaded=true;loadMs=performance.now()-t;
   }
-  // SmolLM2 ChatML template, with explicit system role. No unrelated example.
-  const prompt='<|im_start|>system\nWrite short first-person messages for ordinary residents. Speak as the resident, not as an AI. Use only the given situation. Return the message only.<|im_end|>\n<|im_start|>user\n'+clean(m.prompt)+'<|im_end|>\n<|im_start|>assistant\n';
+  const p=buildPrompt(m.context);
+  step('Check prompt context');
+  const tokens=await llama.tokenize(p.formatted,true);
+  if(tokens.length+p.maxTokens+8>512)return {type:'error',message:'Prompt is too long for the 512-token context. Shorten facts or intent and retry.'};
   step('Generate text');
   const t=performance.now();
-  const output=await llama.createCompletion(prompt,{nPredict:48,sampling:{temp:0,top_k:1,top_p:1,penalty_repeat:1.1}});
-  const text=String(output??'').split('<|im_end|>')[0].split('<|im_start|>')[0].trim();
+  const output=await llama.createCompletion(p.formatted,{nPredict:p.maxTokens,sampling:{temp:0,top_k:1,top_p:1,penalty_repeat:1.1}});
+  const generateMs=performance.now()-t;
+  const raw=String(output??'');
+  const {text,flags}=inspectOutput(raw);
   if(!text)throw Error('Model returned no text');
-  return {type:'result',text,loadMs,generateMs:performance.now()-t};
+  const outputTokens=(await llama.tokenize(text,false)).length;
+  return {type:'result',text,raw,flags,promptVersion:p.version,promptTokens:tokens.length,outputTokens,prompt:p.formatted,loadMs,generateMs};
  }catch(e){
   try{await dispose();}catch{}
   return {type:'error',message:stage+': '+String(e?.message||e)};
