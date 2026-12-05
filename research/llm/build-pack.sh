@@ -25,8 +25,7 @@ def replace(path, pairs):
  f.write_text(s)
 replace('js/storage.js',[("const DB='greyline.profiles'","const DB='greyline.research.v14.profiles'")])
 replace('js/main.js',[
- ("const game = Game.newGame(h);","const game = Game.newGame(h);\n    seedDigitalHistory(game, v14fs);"),
- ("renderLogin();\n", "renderLogin();\n") ])
+ ("const game = Game.newGame(h);","const game = Game.newGame(h);\n    seedDigitalHistory(game, v14fs);") ])
 main=p/'js/main.js'
 with main.open('a') as f:
  f.write("""
