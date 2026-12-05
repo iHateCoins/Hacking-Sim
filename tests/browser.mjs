@@ -2,7 +2,7 @@
 import { Game } from '../js/game.js';
 import { resolve as webResolve } from '../js/web.js';
 import { hostingStatus } from '../js/web-hosting.js';
-import { makeApps, makeExplorer, makeNotepad } from '../js/apps.js';
+import { makeApps, makeExplorer, makeNotepad, makeWritingMonitor } from '../js/apps.js';
 import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
@@ -103,6 +103,12 @@ try{
  check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
  mailApp.draft=null;mailApp.refresh();
  g.livingOnline=online;
+ const monitorData={ready:true,enabled:true,active:false,backend:'webgpu',budget:60,revision:1,events:[{minute:g.clock.min,slot:'0:p1',id:'p1',name:'Test resident',kind:'email',phase:'Published',text:'Example generated message'}]};
+ check(!apps.some(a=>a.id==='writing-monitor'),'SLM monitor hidden in ordinary play');
+ const monitor=makeWritingMonitor({...os,writingSnapshot:()=>monitorData,devSpeed:n=>g.timeScale=n}),monitorBody=mount(monitor);
+ check(monitorBody.textContent.includes('Test resident')&&monitorBody.textContent.includes('Published')&&monitorBody.textContent.includes('Example generated message'),'Developer monitor displays writing lifecycle details');
+ button(monitorBody,'Accelerated (90×)').click();check(g.timeScale===90,'Developer monitor can accelerate time');
+ button(monitorBody,'Normal speed (SLM)').click();check(g.timeScale===1,'Developer monitor can restore inference-compatible normal speed');
  // Touch assistance tests use actual command metadata and real DOM events.
  let enabled=false,submitted=0,allowed=true,valid=true;
  const clip=new GreyClipboard();

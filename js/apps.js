@@ -270,6 +270,32 @@ export function makeNotepad(os,id='notepad'){
   };
 }
 
+// Developer-only display. No simulation decisions or persistent state.
+export function makeWritingMonitor(os){
+  return {
+    id:'writing-monitor',title:'SLM Monitor',glyph:GLYPHS.resources,size:[680,510],
+    mount(body){body.classList.add('app');this.bar=el('div','toolbar');this.head=el('div','section');this.list=el('div','list cards');body.append(this.bar,this.head,this.list);this.bar.append(btn('Normal speed (SLM)',()=>{os.devSpeed?.(1);this.refresh();}),btn('Accelerated (90×)',()=>{os.devSpeed?.(90);this.refresh();}));},
+    liveUpdate(){this.refresh();},
+    refresh(){
+      const s=os.writingSnapshot?.();if(!s){this.head.textContent='Waiting for the local writing session.';return;}
+      const status=(s.ready?'Model installed':'Model unavailable')+' · '+(s.enabled?'Enabled':'Disabled')+' · '+(s.active?'Generating':s.fault?'Paused: '+s.fault:'Idle')+' · '+(s.backend||'auto')+' · '+s.budget+'% budget · '+os.g.timeScale+'× game speed';
+      this.head.textContent=status+(os.g.timeScale!==1?' · Generation requires normal speed.':'');
+      if(this.lastEvent===s.revision)return;this.lastEvent=s.revision;
+      const scroll=this.list.scrollTop,atEnd=this.list.scrollHeight-this.list.clientHeight-scroll<30;
+      this.list.textContent='';
+      for(const e of s.events){
+        const line=el('div','card');
+        line.append(el('div','card-title',fmt(e.minute).time+' · '+e.name+' · '+e.kind+' · '+e.phase),el('div','dim','Day '+(Math.floor(e.minute/1440)+1)+' · '+e.slot+(e.ms!=null?' · '+(e.ms/1000).toFixed(2)+'s':'')+(e.backend?' · '+e.backend:'')));
+        if(e.flags?.length)line.append(el('div','warn',e.flags.join('; ')));
+        if(e.text||e.context){const details=el('details');details.append(el('summary','','Inspect context / text'));if(e.context)details.append(el('pre','slm-detail',JSON.stringify(e.context,null,2)));if(e.text)details.append(el('div','msg',e.text));line.append(details);}
+        this.list.append(line);
+      }
+      if(!s.events.length)this.list.append(el('div','dim','No writing activity recorded in this session.'));
+      this.list.scrollTop=atEnd?this.list.scrollHeight:scroll;
+    },
+  };
+}
+
 export function makeApps(os) {
   const files=makeExplorer(os);
 
@@ -1043,6 +1069,7 @@ export function makeApps(os) {
     }
   };
   const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
   return all;

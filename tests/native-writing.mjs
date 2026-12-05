@@ -39,12 +39,15 @@ console.log('Native writing integration: new-city-only history, legacy profile p
  const city=Game.newGame('native','v15-mail-clock');city.saveDisabled=true;
  seedDigitalHistory(city,fs);
  const body='Hello, I hope things are going well. How has your week been?';
- const writer=new LiveWriting(city,{fs,generate:async()=>({type:'result',text:body,flags:[]})});
+ const monitorEvents=[];
+ const writer=new LiveWriting(city,{fs,generate:async()=>({type:'result',text:body,flags:[]}),onEvent:e=>monitorEvents.push(e)});
  writer.enable(true);writer.pulse({allowed:false});
  const st=settings(city),slot=st.slots.find(r=>r.kind==='email');assert.ok(slot);
  st.slots=[slot];slot.due=city.clock.min+120;
  writer.pulse({allowed:true});await writer.active;
  assert.equal(slot.draft?.text,body);
+ assert.deepEqual(monitorEvents.map(e=>e.phase),['Generating','Accepted']);
+ assert.equal(monitorEvents[1].text,body);
  const start=city.clock.min;
  city.timeScale=0;city.advanceClock(1);assert.equal(city.clock.min,start);
  writer.pulse({allowed:false});assert.equal(slot.status,'pending');
@@ -52,6 +55,8 @@ console.log('Native writing integration: new-city-only history, legacy profile p
  city.timeScale=1;city.advanceClock(1.01);city.timeScale=0;
  assert.ok(city.clock.min>=slot.due);
  writer.pulse({allowed:false});assert.equal(slot.status,'slm');
+ assert.deepEqual(monitorEvents.map(e=>e.phase),['Generating','Accepted','Published']);
+ assert.ok(monitorEvents.every(e=>e.slot===slot.key));
  const mailCheck=g=>{
   const p=g.world.sim.people[slot.id],q=g.world.sim.people[slot.recipientId];
   assert.equal(p.sent.filter(m=>m.t>=slot.due&&m.to===q.email&&m.body===body).length,1);

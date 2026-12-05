@@ -9,7 +9,7 @@ import {PARTS as writingParts} from './rig.js';
 import {hostingStatus as writingHosting} from './hosting-status.js';
 import {publishResidentWriting} from './social.js';
 import {seedDigitalHistory} from '../local-writing/v14-content.js';
-import {installLiveWriting} from '../local-writing/live.js';
+import {installLiveWriting,writingMonitorSnapshot} from '../local-writing/live.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
@@ -41,6 +41,8 @@ touchMedia.addEventListener?.('change',refreshTouch);
 
 const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
 const os = {
+  devMode:location.hash==='#dev',writingSnapshot:writingMonitorSnapshot,
+  devSpeed(value){if(location.hash==='#dev'&&g&&[1,90].includes(value))g.timeScale=value;},
   get g() { return mode === 'play' ? g : null; },
   wm,
   shell() { return activeTerm && activeTerm.shell; },
@@ -248,6 +250,8 @@ function status() {
   for(const w of Object.values(wm.wins))if(w.open&&w.app.resourceKind==='playerApp')w.app.refresh();
   const programsWindow=wm.wins.programs;
   if(programsWindow?.open&&!programsWindow.min)programsWindow.app.liveUpdate();
+  const monitorWindow=wm.wins['writing-monitor'];
+  if(monitorWindow?.open&&!monitorWindow.min)monitorWindow.app.liveUpdate();
   const studioWindow=wm.wins.developer;
   if(studioWindow?.open)studioWindow.app.liveUpdate();
   for (const t of terminals) {

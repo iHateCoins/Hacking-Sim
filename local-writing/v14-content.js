@@ -164,11 +164,12 @@ function publish(g,fs,devices,r,c,body,sources){
 }
 // Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
 export class LiveWriting{
- constructor(g,{fs,sources={},generate=null,clock=()=>performance.now(),promptMode=finalMode}){
-  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};this.review=[];this.promptMode=promptMode;
+ constructor(g,{fs,sources={},generate=null,clock=()=>performance.now(),promptMode=finalMode,onEvent=null}){
+  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};this.review=[];this.promptMode=promptMode;this.onEvent=onEvent;
  }
  snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice(),metrics:metricSummary(this.metrics)};}
  reviewSamples(){return this.review.slice();}
+ emit(r,phase,detail={}){if(!this.onEvent)return;try{this.onEvent({minute:this.g.clock.min,slot:r.key,id:r.id,name:this.g.world.sim.people[r.id]?.full||r.id,kind:r.kind,phase,...detail});}catch{}}
  enable(value){const s=state(this.g);s.enabled=!!value;this.generation++;this.fault='';}
  setThreads(value){const s=state(this.g);if([1,2,3,4,6].includes(value)){s.threads=value;this.generation++;this.fault='';}}
  stop(){this.generation++;}
@@ -184,10 +185,11 @@ export class LiveWriting{
    const c=resolve(g,r,this.sources),d=r.draft;delete r.draft;
    let ok=false;
    if(d&&c&&(signature(c)===d.signature||(!c.quotedMessage&&JSON.stringify([c.identity,c.contextPacket,c.simulationEvidence.source])===d.signature)))ok=publish(g,this.fs,this.devices,r,c,d.text,this.sources);
-   if(ok){r.status='slm';s.lastSlm[r.id]=s.day;s.lastAny[r.id]=s.day;continue;}
+   if(ok){r.status='slm';s.lastSlm[r.id]=s.day;s.lastAny[r.id]=s.day;this.emit(r,'Published',{text:d.text});continue;}
    if(proc<cap&&c&&publish(g,this.fs,this.devices,r,c,proceduralFallback(c),this.sources)){
     r.status='procedural';proc++;s.lastAny[r.id]=s.day;
    }else r.status='missed';
+   if(d)this.emit(r,'Draft not published',{flags:[r.status==='procedural'?'Procedural fallback':'Context or target unavailable']});
   }
   if(!allowed||!this.generate||this.active||this.fault)return;
   // Skip already imminent slots; procedural publishing handles those independently.
@@ -197,25 +199,26 @@ export class LiveWriting{
   const c=resolve(g,r,this.sources),corrective=r.retry===true;r.tried=true;r.retry=false;
   if(!c)return;
   const start=this.clock(),epoch=this.generation,day=s.day;
-  s.attempted++;
+  s.attempted++;this.emit(r,corrective?'Retrying':'Generating',{context:c.contextPacket});
   this.active=(async()=>{
    try{
     const result=await this.generate({...c,promptMode:this.promptMode,corrective},s.threads);
-    if(s.day!==day||this.generation!==epoch||!s.enabled)return;
-    if(result?.type==='error'){recordMetric(this.metrics,result,this.clock()-start);this.fault=result.message||'Inference failed';return;}
+    if(s.day!==day||this.generation!==epoch||!s.enabled){this.emit(r,'Cancelled');return;}
+    if(result?.type==='error'){recordMetric(this.metrics,result,this.clock()-start);this.fault=result.message||'Inference failed';this.emit(r,'Error',{flags:[this.fault],ms:this.clock()-start});return;}
     const fresh=resolve(g,r,this.sources);
     const stale=r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c);
     const flags=[...new Set([...(result?.flags||[]),...(['post','comment'].includes(r.kind)&&String(result?.text??'').trim().length>400?['public body exceeds limit']:[]),...immersionFlags(result?.text),...(this.promptMode===finalMode?finalFlags(result?.text,c):this.promptMode==='simulation-v14.3.1'?refinedFlags(result?.text,c):groundedFlags(result?.text,c)),...([finalMode,'simulation-v14.3.1'].includes(this.promptMode)&&repeatFlag(result?.text,c.channel,this.review)?['near-duplicate recent draft']:[]),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
     recordMetric(this.metrics,{...result,flags},this.clock()-start);
     this.review.push({day,slot:r.key,kind:r.kind,channel:c.channel,context:c.contextPacket,quotedMessage:c.quotedMessage||'',source:c.simulationEvidence.source,text:String(result?.text??'').slice(0,2400),flags,corrective,acceptedDraft:flags.length===0,backend:result?.backend??null,promptVersion:result?.promptVersion??null,generateMs:result?.generateMs??null});
     if(this.review.length>128)this.review.shift();
+    this.emit(r,flags.length?'Rejected':'Accepted',{text:String(result?.text??'').slice(0,2400),flags,ms:this.clock()-start,backend:result?.backend});
     if(flags.length){s.rejected++;s.reasons??={};for(const flag of flags)s.reasons[flag]=(s.reasons[flag]||0)+1;
      if(!stale&&!corrective&&r.due-g.clock.min>=lead*2)r.retry=true;
      return;
     }
     s.acceptedDrafts=(s.acceptedDrafts??0)+1;
     r.draft={text:result.text.trim().slice(0,2400),signature:signature(c)};
-   }catch(e){if(this.generation===epoch)this.fault=String(e?.message||e);}
+   }catch(e){if(this.generation===epoch){this.fault=String(e?.message||e);this.emit(r,'Error',{flags:[this.fault]});}}
    finally{if(s.day===day)s.busyMs+=Math.max(0,this.clock()-start);this.active=null;}
   })();
  }

@@ -571,3 +571,5 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .mail-pane {flex:1;min-height:0;}
 .mail-field {display:flex;flex-direction:column;gap:3px;margin:8px 0;}
 .mail-field textarea {min-height:110px;resize:vertical;}
+
+.slm-detail {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;}

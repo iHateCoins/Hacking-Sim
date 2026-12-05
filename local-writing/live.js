@@ -3,6 +3,11 @@ import {LiveWriting,settings} from './v14-content.js';
 import {effectiveBudget,metricSummary} from './v14-policy.js';
 const $=id=>document.getElementById(id);
 let runtime=null,engine=null,engineKind=null,modelReady=false,loading=false,last=performance.now(),goodTicks=0,lastRender=0,nextAt=0,actualBackend='',lastResult=null,autoFailed=false,inFlight=false,needsDispose=false,fallbackCount=0,maxTimerGapMs=0,slowTicks=0,effective=0;
+let monitorEvents=[],monitorRevision=0;
+export function writingMonitorSnapshot(){
+ if(location.hash!=='#dev'||!runtime)return null;
+ const s=runtime.snapshot();return {ready:modelReady,enabled:s.enabled,active:s.active,fault:s.fault,backend:actualBackend||hardwareSettings(runtime.g).backend,budget:effective||hardwareSettings(runtime.g).budget,revision:monitorRevision,events:monitorEvents.slice()};
+}
 function hardwareSettings(g){const s=settings(g);if(!s.hardware){s.hardware={backend:'auto',budget:0};s.threads=2;}return s.hardware;}
 function budgetFor(session,backend){const g=session.g,h=hardwareSettings(g),m=metricSummary(session.metrics),snap=session.snapshot();return h.budget||effectiveBudget({backend,pending:Math.max(1,snap.pending-snap.prepared),remainingMs:Math.max(1,((Math.floor(g.clock.min/1440)+1)*1440-g.clock.min)*1000),meanMs:m.meanMs,acceptance:m.acceptance});}
 const render=(g)=>{
@@ -57,7 +62,8 @@ export function installLiveWriting({getGame,fs,sources,save}){
  const attach=g=>{
   if((runtime?.g??null)===g)return;
   if(runtime){runtime.stop();needsDispose=!!engine||inFlight;}
-  runtime=g?new LiveWriting(g,{fs,sources,generate}):null;if(g){const fresh=!g.s.v14Writing;const s=settings(g);hardwareSettings(g);if(fresh)s.autoEnableOnInstall=true;if(s.autoEnableOnInstall&&modelReady){runtime.enable(true);delete s.autoEnableOnInstall;}}nextAt=0;actualBackend='';lastResult=null;autoFailed=false;fallbackCount=0;maxTimerGapMs=0;slowTicks=0;effective=0;
+  monitorEvents=[];monitorRevision++;
+  runtime=g?new LiveWriting(g,{fs,sources,generate,onEvent:event=>{if(runtime?.g!==g||location.hash!=='#dev')return;monitorEvents.push(event);if(monitorEvents.length>160)monitorEvents.shift();monitorRevision++;}}):null;if(g){const fresh=!g.s.v14Writing;const s=settings(g);hardwareSettings(g);if(fresh)s.autoEnableOnInstall=true;if(s.autoEnableOnInstall&&modelReady){runtime.enable(true);delete s.autoEnableOnInstall;}}nextAt=0;actualBackend='';lastResult=null;autoFailed=false;fallbackCount=0;maxTimerGapMs=0;slowTicks=0;effective=0;
  };
  const refreshPack=async()=>{await checkPack();const g=getGame();attach(g);if(g&&modelReady&&settings(g).autoEnableOnInstall){runtime.enable(true);delete settings(g).autoEnableOnInstall;save();}render(g);};
  refreshPack();
