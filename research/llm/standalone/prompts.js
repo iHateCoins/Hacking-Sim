@@ -1,5 +1,5 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
-import {refinedParts,refinedFlags} from './v14-quality.js';
+import {refinedParts,refinedFlags,finalParts,finalFlags,finalPlannerEnding,finalMode} from './v14-quality.js';
 import {groundedParts,groundedFlags} from './v14-policy.js';
 import {completionParts} from './v11.js';
 import {validEmailEnding} from './v12.js';
@@ -70,6 +70,10 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode===finalMode){
+  const p=finalParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v14.3.2-final',prefix:p.prefix,maxTokens:256};
+ }
  if(c.promptMode==='simulation-v14.3.1'){
   const p=refinedParts(c);
   return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v14.3.1-refined',prefix:p.prefix,maxTokens:256};
@@ -171,7 +175,7 @@ export function inspectOutput(raw,context={}){
  const flags=[];
  if(/\b(smollm|hugging face|language model|trained by liquid ai|(?:i am|i'm|my name is) (?:lfm2(?:\.5)?|liquid ai)|ai assistant|helpful ai|(?:i am|i'm|my name is) qwen|created by alibaba cloud)\b/i.test(text))flags.push('assistant identity');
  const tail=text.replace(/[\s"'”’)\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+$/gu,'');
- if(!/[.!?]$/.test(tail)&&!validEmailEnding(text,context)&&!validPlannerEnding(text,context))flags.push('unfinished ending');
+ if(!/[.!?]$/.test(tail)&&!validEmailEnding(text,context)&&!validPlannerEnding(text,context)&&!(context.promptMode===finalMode&&finalPlannerEnding(text,context)))flags.push('unfinished ending');
  if(/\[[^\]\n]{1,80}\]|\{[^}\n]{1,80}\}|<[^>\n]{1,80}>/.test(text))flags.push('possible placeholder');
  const words=text.split(/\s+/).filter(Boolean).length;
  if((context.promptMode==='structured'||context.promptMode==='prioritized'||context.promptMode==='voice-v10')&&words>responseLength(context).maxWords)flags.push('overlong response');
@@ -181,6 +185,7 @@ export function inspectOutput(raw,context={}){
  flags.push(...writingFlags(text,context));
  if(context.promptMode==='simulation-v14.2')flags.push(...groundedFlags(text,context));
  if(context.promptMode==='simulation-v14.3.1')flags.push(...refinedFlags(text,context));
+ if(context.promptMode===finalMode)flags.push(...finalFlags(text,context));
  return {text,flags};
 }
 // Benchmark-only diagnostics for the five unchanged synthetic fixtures.
