@@ -43,7 +43,7 @@ $('run').onclick=async()=>{
     let r;
     try{r=await engine.generate({backend,context:{...cases[i],promptMode:policy,threads,variation:count===3?'liquid':'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/'+cases.length+' · '+m.stage;});}
     finally{clearInterval(monitor);}
-    if(count!==3&&policy==='simulation-v14.3.1'&&r.type==='result'&&repeatFlag(r.text,cases[i].channel,reviewHistory))r.flags=[...new Set([...(r.flags||[]),'near-duplicate recent draft'])];
+    if(count!==3&&['simulation-v14.3.1','simulation-v14.3.2'].includes(policy)&&r.type==='result'&&repeatFlag(r.text,cases[i].channel,reviewHistory))r.flags=[...new Set([...(r.flags||[]),'near-duplicate recent draft'])];
     if(r.type==='result')reviewHistory.push({channel:cases[i].channel,text:r.text,acceptedDraft:!r.flags?.length});
     rows.push({...r,policy,suite:count,reviewId:cases[i].reviewId??null,channel:cases[i].channel,context:cases[i].contextPacket,quotedMessage:cases[i].quotedMessage||'',source:cases[i].simulationEvidence.source,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
     $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.channel+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
@@ -60,7 +60,7 @@ $('run').onclick=async()=>{
  finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;$('suite').disabled=false;$('policy').disabled=false;}
 };
 $('export').onclick=()=>{
- const blob=new Blob([JSON.stringify({version:'V14.3.1',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3.1-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const blob=new Blob([JSON.stringify({version:'V14.3.2',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3.2-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 probe();
