@@ -138,6 +138,7 @@ console.log('V11 packet and completion checks passed');
 console.log('V10 procedural checks:',probe);
 console.log('Prompt policy and diagnostic fixture checks passed');
 await import('./v12-check.mjs');
+await import('./v13-check.mjs');
 if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -200,18 +201,24 @@ try{
  await evaluate("document.getElementById('threads').value='3';document.getElementById('variation').value='liquid';true");
  const journal=()=>evaluate("JSON.parse(sessionStorage.getItem('greyline-slm:lfm25:benchmark-journal:'+new URL('./',location.href).pathname)).history");
  await evaluate("(()=>{const el=document.getElementById('city-resident');const option=[...el.options].find(o=>/· [1-9][0-9]* contact/.test(o.textContent));if(!option)throw Error('No resident with contact');el.value=option.value;el.dispatchEvent(new Event('change'));return true;})()");
- for(const channel of ['Private journal','Private email']){
+ for(const channel of ['Private journal']){
   await evaluate("document.getElementById('city-channel').value="+JSON.stringify(channel)+";document.getElementById('city-preview').click();true");
   const packet=await evaluate("JSON.parse(document.getElementById('city-packet').textContent)");
   if(packet.packet.channel!==channel||!packet.evidence.residentId||packet.evidence.day<7)throw Error('V12 packet preview mismatch');
   await evaluate("document.getElementById('city-generate').click();true");
   const status=await until("(()=>{const s=document.getElementById('status').textContent;return /^(Complete|Inference failed|Unable)/.test(s)?s:false})()",1200);
   const row=(await journal()).at(-1);
-  if(!status.startsWith('Complete')||!row.text?.trim()||row.identityFailure||row.promptVersion!=='npc-v12.2-simulation'||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==256||row.cachedPrefixTokens!==0||row.channel!==channel||!row.simulationEvidence)throw Error('V12 offline inference mismatch: '+status+' '+JSON.stringify(row));
+  if(!status.startsWith('Complete')||!row.text?.trim()||row.identityFailure||row.promptVersion!=='npc-v13-scheduled'||row.config.actualThreads!==3||row.config.actualBatch!==64||row.config.maxTokens!==256||row.cachedPrefixTokens!==0||row.channel!==channel||!row.simulationEvidence)throw Error('V12 offline inference mismatch: '+status+' '+JSON.stringify(row));
   console.log('V12 offline:',JSON.stringify({channel,promptTokens:row.promptTokens,text:row.text,flags:row.flags,generateMs:row.generateMs}));
  }
+ if(!await evaluate("!document.getElementById('queue-run').disabled"))throw Error('No queued requests after advancing actual city');
+ await evaluate("document.getElementById('queue-run').click();document.getElementById('queue-stop').click();true");
+ const queueStatus=await until("(()=>{const s=document.getElementById('queue-progress').textContent;return /^(Queue paused|Queue batch complete|Inference failed|Queue stopped|No eligible|Paused because)/.test(s)?s:false})()",1200);
+ const scheduled=(await journal()).at(-1);
+ if(!queueStatus.startsWith('Queue paused')||scheduled.promptVersion!=='npc-v13-scheduled'||scheduled.error||!scheduled.text?.trim()||!scheduled.queueRequestId||!scheduled.queueOutcome||!['generated','fallback'].includes(scheduled.queueOutcome.disposition))throw Error('Scheduled offline inference failed: '+queueStatus+' '+JSON.stringify(scheduled));
+ console.log('V13 scheduled offline:',JSON.stringify({channel:scheduled.channel,reason:scheduled.queueOutcome.reason,generateMs:scheduled.generateMs}));
  if((await journal()).length!==2||!await evaluate("!document.getElementById('export').disabled"))throw Error('V12 journal/export failed');
- console.log('V12 two-response offline smoke passed');
+ console.log('V13 two-response offline smoke passed (one manual, one scheduled)');
  if(extended||full){
   await evaluate("document.getElementById('city-suite').click();true");
   const status=await until("(()=>{const s=document.getElementById('compare-progress').textContent;return /^(Comparison complete|Comparison stopped)/.test(s)?s:false})()",2400);
