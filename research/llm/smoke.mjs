@@ -145,7 +145,8 @@ import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const full=process.argv.includes('--full'),extended=process.argv.includes('--extended');
-console.log('Test mode:',full?'V12 city sample + recovery':extended?'V12 extended city sample':'V12 quick two-response offline smoke');
+const quick=!full&&!extended;
+console.log('Test mode:',full?'Extended lab + recovery':extended?'Extended lab inference':'V14 quick playable offline smoke (one real generation)');
 const profile=await mkdtemp(join(tmpdir(),'greyline-browser-'));
 const chrome=spawn(process.argv[2],['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let startupError='',diagnostics='';chrome.on('error',e=>{startupError=e.message;});chrome.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-8000);});
@@ -153,25 +154,50 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
 try{
  let page;
- for(let i=0;i<300;i++){
+ for(let i=0;i<100;i++){
   if(startupError||chrome.exitCode!==null)break;
   try{const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];if(!/^\d+$/.test(port))throw Error('Port pending');page=(await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json()).find(p=>p.type==='page');if(page)break;}catch{}
   await sleep(200);
  }
  if(!page)throw Error('Chrome debugging page unavailable: '+startupError+'\n'+diagnostics);
  ws=new WebSocket(page.webSocketDebuggerUrl);
- await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Timed out opening browser WebSocket')),10000);
+  ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+  ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('Browser WebSocket failed'));},{once:true});
+ });
  let seq=0;const pending=new Map(),errors=[];
  ws.addEventListener('message',event=>{
   const msg=JSON.parse(event.data);
-  if(msg.id&&pending.has(msg.id)){const {resolve,reject}=pending.get(msg.id);pending.delete(msg.id);if(msg.error)reject(Error(msg.error.message));else resolve(msg.result);}
+  if(msg.id&&pending.has(msg.id)){const {resolve,reject,timer}=pending.get(msg.id);clearTimeout(timer);pending.delete(msg.id);if(msg.error)reject(Error(msg.error.message));else resolve(msg.result);}
   if(msg.method==='Runtime.exceptionThrown'){const d=msg.params.exceptionDetails;errors.push(d.exception?.description||d.text);}
   if(msg.method==='Log.entryAdded'&&msg.params.entry.level==='error')errors.push(msg.params.entry.text);
  });
- const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+ const failPending=reason=>{for(const [id,p] of pending){clearTimeout(p.timer);p.reject(Error(reason));pending.delete(id);}};
+ ws.addEventListener('close',()=>failPending('Browser connection closed'));
+ ws.addEventListener('error',()=>failPending('Browser connection failed'));
+ chrome.once('exit',()=>failPending('Chromium exited'));
+ const call=(method,params={})=>new Promise((resolve,reject)=>{
+  const id=++seq;
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method+' '+String(params.expression||params.url||'').slice(0,200)));},15000);
+  pending.set(id,{resolve,reject,timer});
+  try{ws.send(JSON.stringify({id,method,params}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
+ });
  await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
  const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- const until=async(expression,maxPolls=2400)=>{for(let i=0;i<maxPolls;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; page='+JSON.stringify(await evaluate("({url:location.href,title:document.title,ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,reset:document.getElementById('reset-status')?.textContent,isolated:crossOriginIsolated})").catch(()=>null))+'; browser errors='+JSON.stringify(errors.slice(-15)));};
+ const until=async(expression,maxPolls=2400)=>{
+  const limit=quick?Math.min(maxPolls*250,120000):Math.min(maxPolls*250,600000);
+  const end=Date.now()+limit;let lastError='',nextLog=Date.now()+10000;
+  while(Date.now()<end){
+   try{const value=await evaluate(expression);if(value)return value;}
+   catch(e){lastError=String(e?.message||e);if(/CDP timeout|Browser connection|Chromium exited/.test(lastError))throw e;}
+   if(Date.now()>=nextLog){console.log('Still checking:',expression.slice(0,140),lastError);nextLog=Date.now()+10000;}
+   await sleep(250);
+  }
+  const page=await evaluate("({url:location.href,title:document.title,ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,gameStatus:document.getElementById('v14-status')?.textContent,loginError:document.getElementById('login-error')?.textContent,isolated:crossOriginIsolated})").catch(()=>null);
+  throw Error('Timed out: '+expression+'; last error='+lastError+'; page='+JSON.stringify(page)+'; browser errors='+JSON.stringify(errors.slice(-15)));
+ };
+ console.log('Phase: open lab and verify installation');
  await call('Page.navigate',{url:'http://127.0.0.1:8765/'});
  await until("!!document.getElementById('install')&&!!document.getElementById('install').onclick");
  // Simulate an older scoped release: one valid chunk and one same-length corrupt chunk.
@@ -195,6 +221,8 @@ try{
  if(!await evaluate("crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'"))throw Error('Offline page lacks shared memory');
  if(await evaluate("!!document.getElementById('priority-test')||!!document.getElementById('v11-suite')||!!document.getElementById('prompt-mode')"))throw Error('Retired controls remain visible in active lab');
  if(!await evaluate("document.getElementById('variation').value==='balanced'&&document.getElementById('threads').value==='6'&&document.getElementById('context-tokens').value==='1024'&&document.getElementById('batch-tokens').value==='64'"))throw Error('Unexpected V12 defaults');
+ if(!quick){
+ console.log('Phase: extended lab inference');
  await evaluate("document.getElementById('city-seed').value='greyline-v12-check';document.getElementById('city-create').click();true");
  await until("document.getElementById('city-status').textContent.startsWith('City ready.')",1200);
  await evaluate("document.getElementById('city-days').value='7';document.getElementById('city-advance').click();true");
@@ -227,6 +255,7 @@ try{
   if(!status.startsWith('Comparison complete')||!rows.length||rows.some(r=>r.error||!r.text?.trim()||r.identityFailure||!r.simulationEvidence))throw Error('V12 city sample failed: '+status);
   console.log('V12 extended city sample passed:',rows.length);
  }
+ }
  if(full){
  await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await evaluate("caches.open('greyline-main-regression-sentinel').then(c=>c.put('/sentinel',new Response('keep'))).then(()=>{localStorage.setItem('greyline-main-regression-sentinel','keep');return true;})");
@@ -252,23 +281,27 @@ try{
 
  // V14 playable edition: actual offline navigation, disposable profile and real worker publication.
  // #dev exposes the existing debug handle; the fixture freezes time only to set a generous deadline.
- if(!full){
-  await evaluate("document.getElementById('unload').click();true");
-  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+ if(quick){
+  // No lab model was loaded in quick mode, so navigation cannot depend on its worker teardown.
+  console.log('Phase: navigate to cold playable game (offline)');
   await call('Page.navigate',{url:'http://127.0.0.1:8765/game/index.html#dev'});
-  await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",480);
+  await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
+  console.log('Phase: create disposable game profile');
   await evaluate("document.getElementById('profile-handle').value='v14smoke';document.getElementById('new-profile').requestSubmit();true");
-  await until("!!window.__greyline?.s.v14History&&!document.getElementById('v14-enable').disabled",1200);
+  await until("!!window.__greyline?.s.v14History&&!document.getElementById('v14-enable').disabled",160);
+  console.log('Phase: configure real local inference');
   await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const t=document.getElementById('v14-threads');t.value='3';t.dispatchEvent(new Event('change'));const e=document.getElementById('v14-enable');e.checked=true;e.dispatchEvent(new Event('change'));return true;})()");
   await until("window.__greyline.s.v14Writing?.slots?.length>0",240);
-  await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const r=s.slots.find(r=>r.kind==='email');if(!r)throw Error('No email fixture');r.due=g.clock.min+120;s.slots=[r];g.timeScale=1;return true;})()");
-  await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots[0].draft||s.rejected>0||s.slots[0].status!=='pending';})()",1200);
+  await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const r=s.slots.find(r=>r.kind==='email');if(!r)throw Error('No email fixture');r.due=g.clock.min+180;s.slots=[r];g.timeScale=1;return true;})()");
+  console.log('Phase: one real playable generation');
+  await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots[0].draft||s.rejected>0||s.slots[0].status!=='pending'||document.getElementById('v14-status').textContent.includes('paused:');})()",480);
   const before=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing,r=s.slots[0];return {attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs,minute:g.clock.min,due:r.due,draft:!!r.draft};})()");
-  if(before.attempted!==1||before.busyMs<=0)throw Error('Playable worker did not complete: '+JSON.stringify(before));
+  if(before.attempted!==1||before.busyMs<=0||(!before.draft&&!before.rejected))throw Error('Playable worker did not complete: '+JSON.stringify(before)+' '+await evaluate("document.getElementById('v14-status').textContent"));
+  console.log('Phase: verify timed publication',JSON.stringify(before));
   await evaluate("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots[0];if(g.clock.min<r.due)g.advanceClock(r.due-g.clock.min);return true;})()");
-  const published=await until("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots[0];if(r.status==='pending')return false;const p=g.world.sim.people[r.id],q=g.world.sim.people[r.recipientId];return {status:r.status,delivered:p.sent.some(m=>m.t>=r.due&&m.to===q.email&&q.mail.some(n=>n.t===m.t&&n.from===p.email&&n.body===m.body))};})()",240);
+  const published=await until("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots[0];if(r.status==='pending')return false;const p=g.world.sim.people[r.id],q=g.world.sim.people[r.recipientId];return {status:r.status,delivered:p.sent.some(m=>m.t>=r.due&&m.to===q.email&&q.mail.some(n=>n.t===m.t&&n.from===p.email&&n.body===m.body))};})()",80);
   if(!['slm','procedural'].includes(published.status)||!published.delivered)throw Error('Playable publication failed: '+JSON.stringify(published));
   console.log('V14 real offline worker + timed publication:',JSON.stringify({before,published}));
  }
 
-}finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+}finally{console.log('Phase: close test browser');ws?.close();chrome.kill('SIGKILL');await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100}).catch(e=>console.warn('Temporary profile cleanup:',e.message));}
