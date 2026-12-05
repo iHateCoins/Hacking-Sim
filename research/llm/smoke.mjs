@@ -140,6 +140,20 @@ console.log('Prompt policy and diagnostic fixture checks passed');
 await import('./v12-check.mjs');
 await import('./v13-check.mjs');
 await import('./v14-check.mjs');
+// Exercise the actual service worker route resolver in both root and Pages subdirectory scopes.
+const {runInNewContext}=await import('node:vm');
+const {readFileSync}=await import('node:fs');
+const swSource=readFileSync(new URL('./standalone/sw.js',import.meta.url),'utf8');
+for(const scope of ['https://example.test/','https://example.test/greyhack-research/']){
+ const ctx={URL,importScripts(){},PACK:{release:'fixture',files:[]},self:{registration:{scope},addEventListener(){}}};
+ runInNewContext(swSource+'\nthis.resolveRoute=cachedTarget;',ctx);
+ for(const path of ['game/','game/index.html','game/index.html#dev','game/index.html?test=1#dev']){
+  assert.equal(ctx.resolveRoute({mode:'navigate',url:new URL(path,scope).href}),new URL('game/index.html',scope).href);
+ }
+ assert.equal(ctx.resolveRoute({mode:'navigate',url:new URL('index.html?test=1',scope).href}),new URL('index.html',scope).href);
+ assert.equal(ctx.resolveRoute({mode:'cors',url:new URL('engine.js?test=1',scope).href}),new URL('engine.js?test=1',scope).href);
+}
+console.log('V14 offline navigation routes passed (root and Pages subdirectory)');
 if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -284,9 +298,14 @@ try{
  if(quick){
   // No lab model was loaded in quick mode, so navigation cannot depend on its worker teardown.
   console.log('Phase: navigate to cold playable game (offline)');
-  await call('Page.navigate',{url:'http://127.0.0.1:8765/game/index.html#dev'});
+  const cachedGame=await evaluate("(async()=>{const u=new URL('game/index.html',location.href);const r=await fetch(u);return {url:r.url,status:r.status,coop:r.headers.get('Cross-Origin-Opener-Policy'),coep:r.headers.get('Cross-Origin-Embedder-Policy'),title:(await r.text()).includes('Greyline — V14.0 research')};})()");
+  console.log('Offline game entry response:',JSON.stringify(cachedGame));
+  if(cachedGame.status!==200||!cachedGame.title||cachedGame.coop!=='same-origin'||cachedGame.coep!=='require-corp')throw Error('Cached game entry invalid: '+JSON.stringify(cachedGame));
+  // Follow the real UI link with no fragment. Only set the debug hash once the document is loaded.
+  await evaluate("(()=>{const a=document.querySelector('a[href=\"game/index.html\"]');if(!a)throw Error('Playable link missing');a.click();return true;})()").catch(e=>{if(!/Execution context was destroyed|Cannot find context/.test(e.message))throw e;});
   await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
   console.log('Phase: create disposable game profile');
+  await evaluate("history.replaceState(null,'','#dev');true");
   await evaluate("document.getElementById('profile-handle').value='v14smoke';document.getElementById('new-profile').requestSubmit();true");
   await until("!!window.__greyline?.s.v14History&&!document.getElementById('v14-enable').disabled",160);
   console.log('Phase: configure real local inference');
