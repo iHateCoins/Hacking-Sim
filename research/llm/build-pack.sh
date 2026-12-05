@@ -8,6 +8,50 @@ cp research/llm/standalone/* "$out/"
 # V12 uses the production modules, copied unchanged into the isolated offline lab.
 mkdir -p "$out/sim-game"
 cp js/*.js "$out/sim-game/"
+
+# V14 playable edition shares the verified model pack but has an isolated save database.
+# Do not register a second, overlapping service worker. The lab controls the entire pack.
+mkdir -p "$out/game"
+cp -r index.html js css assets "$out/game/"
+python3 - "$out/game" "$(git rev-parse HEAD)" <<'PYGAME'
+import pathlib,sys,json
+p=pathlib.Path(sys.argv[1])
+def replace(path, pairs):
+ f=p/path
+ s=f.read_text()
+ for old,new in pairs:
+  if s.count(old)!=1: raise SystemExit(f'Unexpected V14 integration anchor: {path} {old[:80]}')
+  s=s.replace(old,new)
+ f.write_text(s)
+replace('js/storage.js',[("const DB='greyline.profiles'","const DB='greyline.research.v14.profiles'")])
+replace('js/main.js',[
+ ("const game = Game.newGame(h);","const game = Game.newGame(h);\n    seedDigitalHistory(game, v14fs);"),
+ ("renderLogin();\n", "renderLogin();\n") ])
+main=p/'js/main.js'
+with main.open('a') as f:
+ f.write("""
+import * as v14fs from './fs.js';
+import {NPC_PACKAGES as v14packages} from './software.js';
+import {PARTS as v14parts} from './rig.js';
+import {hostingStatus as v14hosting} from './hosting-status.js';
+import {seedDigitalHistory} from '../../v14-content.js';
+import {installLiveWriting} from '../../v14-live.js';
+installLiveWriting({getGame:()=>mode==='play'?g:null,fs:v14fs,sources:{packages:v14packages,parts:v14parts,hostingStatus:v14hosting},save:()=>saveCurrent()});
+""")
+replace('index.html',[
+ ('<title>Greyline</title>','<title>Greyline — V14.0 research</title>'),
+ ('<link rel="manifest" href="manifest.webmanifest">','<link rel="manifest" href="../manifest.webmanifest">'),
+ ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.0 research</h1>'),
+ ('<p class="login-sub">Select a local profile to sign in.</p>','<p class="login-sub">Separate research saves. Start a new city or import a backup. Local model installation is optional.</p><p><a href="../index.html">Research lab / install local model</a></p>'),
+ ('Checking offline installation…','Use the research lab to install or update the shared offline pack.'),
+ ('<button class="login-primary" type="button" id="offline-check">Check offline files</button>',''),
+ ('<button class="login-primary" type="button" id="offline-protect">Protect local storage</button>',''),
+ ('<p id="start-error" role="status"></p>','<label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label><label class="touch-setting" for="v14-threads">Local model threads<select id="v14-threads"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>6</option></select></label><p id="v14-status" role="status">Local writing off.</p><button id="v14-export">Export coverage diagnostics</button><p id="start-error" role="status"></p>'),
+ ('<script type="module" src="pwa.js"></script>','')
+ ])
+(p/'build-info.json').write_text(json.dumps({'commit':sys.argv[2]}))
+PYGAME
+
 # The previous ONNX outer worker remains in history, not in this release.
 rm -f "$out/inference.js"
 cp assets/icon-192.png "$out/icon.png"
