@@ -1,6 +1,6 @@
 // Greyline native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
-const RELEASE='v15-native-002';
+const RELEASE='v15-native-003';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;

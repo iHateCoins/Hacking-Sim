@@ -18,7 +18,7 @@ async function checkPack(){
   const registration=await navigator.serviceWorker?.getRegistration(new URL('./',location.href).href);
   const expected=new URL('./',location.href).href;
   if(!registration||registration.scope!==expected||!navigator.serviceWorker.controller||!crossOriginIsolated)return;
-  // The parent verified pack includes the model, both WASM variants and game.
+  // The native worker independently verifies the pinned model and runtime assets.
   const c=new MessageChannel();
   const result=await new Promise(resolve=>{
    const timer=setTimeout(()=>resolve(null),15000);
@@ -62,7 +62,7 @@ export function installLiveWriting({getGame,fs,sources,save}){
  const refreshPack=async()=>{await checkPack();const g=getGame();attach(g);if(g&&modelReady&&settings(g).autoEnableOnInstall){runtime.enable(true);delete settings(g).autoEnableOnInstall;save();}render(g);};
  refreshPack();
  navigator.serviceWorker?.addEventListener('controllerchange',refreshPack);
- navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='greyline-model-ready')refreshPack();});
+ navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='greyline-model-ready'||e.data?.type==='greyline-model-failed')refreshPack();if(e.data?.type==='greyline-model-installing'){modelReady=false;runtime?.stop();needsDispose=!!engine||inFlight;}});
  window.addEventListener('pagehide',()=>{runtime?.stop();});
  $('v14-enable').addEventListener('change',()=>{
   const g=getGame();if(!g)return;attach(g);
@@ -86,7 +86,7 @@ export function installLiveWriting({getGame,fs,sources,save}){
   const now=performance.now(),dt=now-last;last=now;
   goodTicks=dt<450?Math.min(3,goodTicks+1):0;
   const g=getGame();attach(g);
-  if((needsDispose||!g||!settings(g).enabled)&&!inFlight&&!loading){needsDispose=false;if(engine){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}}
+  if((needsDispose||!g||!modelReady||!settings(g).enabled)&&!inFlight&&!loading){needsDispose=false;if(engine){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}}
   if(!g){render(null);return;}
   maxTimerGapMs=Math.max(maxTimerGapMs,dt);if(dt>=450)slowTicks++;
   const s=settings(g);

@@ -21,6 +21,7 @@ jobs:
           node tests/pwa.mjs
           node tests/profile-backup.mjs
           node tests/native-writing.mjs
+          node tests/model-cache.mjs
       - name: Real Chromium offline and disposable save round trip
         shell: bash
         run: |
