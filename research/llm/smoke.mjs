@@ -141,6 +141,7 @@ await import('./v12-check.mjs');
 await import('./v13-check.mjs');
 await import('./v14-check.mjs');
 await import('./v14.2-check.mjs');
+await import('./v14.3-check.mjs');
 const {observedOffload}=await import('./standalone/engine-v4.js');
 assert.equal(observedOffload(['ggml_backend_webgpu: adapter found','load_tensors: offloaded 17/17 layers to GPU']),17);
 assert.equal(observedOffload(['WebGPU supported','offloaded 0/17 layers to GPU']),0);
@@ -304,12 +305,12 @@ try{
  if(quick){
   // No lab model was loaded in quick mode, so navigation cannot depend on its worker teardown.
   console.log('Phase: navigate to cold playable game (offline)');
-  const cachedGame=await evaluate("(async()=>{const u=new URL('game/index.html',location.href);const r=await fetch(u);return {url:r.url,status:r.status,coop:r.headers.get('Cross-Origin-Opener-Policy'),coep:r.headers.get('Cross-Origin-Embedder-Policy'),title:(await r.text()).includes('Greyline — V14.2 research')};})()");
+  const cachedGame=await evaluate("(async()=>{const u=new URL('game/index.html',location.href);const r=await fetch(u);return {url:r.url,status:r.status,coop:r.headers.get('Cross-Origin-Opener-Policy'),coep:r.headers.get('Cross-Origin-Embedder-Policy'),title:(await r.text()).includes('Greyline — V14.3 research')};})()");
   console.log('Offline game entry response:',JSON.stringify(cachedGame));
   if(cachedGame.status!==200||!cachedGame.title||cachedGame.coop!=='same-origin'||cachedGame.coep!=='require-corp')throw Error('Cached game entry invalid: '+JSON.stringify(cachedGame));
   // Follow the real UI link with no fragment. Only set the debug hash once the document is loaded.
   await evaluate("(()=>{const a=document.querySelector('a[href=\"game/index.html\"]');if(!a)throw Error('Playable link missing');a.click();return true;})()").catch(e=>{if(!/Execution context was destroyed|Cannot find context/.test(e.message))throw e;});
-  await until("document.title.includes('V14.2')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
+  await until("document.title.includes('V14.3')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
   console.log('Phase: wait for playable module initialization');
   await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('profile-count')?.textContent.includes('profile')",160);
   console.log('Phase: create disposable game profile');
