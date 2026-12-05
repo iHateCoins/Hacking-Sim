@@ -12,7 +12,7 @@ const render=(g)=>{
 async function checkPack(){
  modelReady=false;
  try{
-  const registration=await navigator.serviceWorker?.getRegistration(new URL('./',location.href));
+  const registration=await navigator.serviceWorker?.getRegistration(new URL('./',location.href).href);
   const expected=new URL('../',location.href).href;
   if(!registration||registration.scope!==expected||!navigator.serviceWorker.controller||!crossOriginIsolated)return;
   // The parent verified pack includes the model, both WASM variants and game.
@@ -64,8 +64,8 @@ export function installLiveWriting({getGame,fs,sources,save}){
   const s=settings(g);
   try{
    // Real foreground timer health: suppress new jobs on slow ticks, not fixed post-generation delays.
-   runtime.pulse({allowed:modelReady&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
-  }catch(e){runtime.fault=String(e?.message||e);runtime.enable(false);console.warn('V14 writing paused',e);}
+   runtime.pulse({allowed:modelReady&&!loading&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
+  }catch(e){runtime.enable(false);runtime.fault=String(e?.message||e);console.warn('V14 writing paused',e);}
   if(!s.enabled&&!runtime.active&&engine&&!loading){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}
   if(now-lastRender>1000){lastRender=now;render(g);}
  },250);
