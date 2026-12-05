@@ -78,14 +78,14 @@ const briefRules={
  'Private journal':'Private diary; reflect for yourself.',
  'Personal planner note':'Personal reminder or task list; plans, not completed actions.',
  'Private email':'Start a new email, not a reply.',
- 'Public Consensus post':'Write your own public post.',
+ 'Public Consensus post':'Start your own public post, not a reply.',
  'Public Consensus comment':'Reply to the quoted message; contribute something new.'
 };
 export function briefWritingParts(c){
  const p=c.contextPacket;
  if(!p||!Object.hasOwn(briefRules,p.channel))throw Error('V12.2 requires a simulation packet.');
- const lines=['Author (you): '+clean(p.writer,64),p.recipient?'Recipient (not you): '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')':'','Style: '+clean(p.voice,160),...p.context.slice(0,5).map(x=>clean(x,220)),c.quotedMessage?'Message from '+clean(c.quotedSpeaker,64)+' (quote): '+JSON.stringify(clean(c.quotedMessage,700)):'',p.attitude?'Approach: '+clean(p.attitude,80):'',p.channel==='Private email'&&c.quotedMessage?'Reply to this email.':briefRules[p.channel],p.channel==='Private email'&&!c.quotedMessage?'Share your news; check in.':p.channel==='Public Consensus post'&&c.simulationEvidence?.source?.topicKind==='shared-title'?'React to the title only.':''];
- return {system:'Write as this resident, not an assistant. Keep facts, timing and identities true; ordinary flavor is fine.',user:lines.filter(Boolean).join('\n')};
+ const lines=['Author (you): '+clean(p.writer,64),p.recipient?'Recipient (not you): '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')':'','Style: '+clean(p.voice,160),...p.context.slice(0,5).map(x=>clean(x,220)),c.quotedMessage?'Message from '+clean(c.quotedSpeaker,64)+' (quote): '+JSON.stringify(clean(c.quotedMessage,700)):'',p.attitude?'Approach: '+clean(p.attitude,80):'',p.channel==='Private email'&&c.quotedMessage?'Reply to this email.':briefRules[p.channel],p.channel==='Private email'&&!c.quotedMessage?'Share your news; check in. No invented correspondence.':p.channel.startsWith('Public ')&&c.simulationEvidence?.source?.topicKind==='shared-title'?'Only the linked title is known.':''];
+ return {system:'Write as this resident, not an assistant. Keep facts, timing and identities true. Invent flavor, not history.',user:lines.filter(Boolean).join('\n')};
 }
 // Natural list endings are allowed, but a dangling marker or unfinished phrase is not.
 export function validPlannerEnding(text,c){
