@@ -60,7 +60,7 @@ export function writingParts(c){
 }
 const escapeReg=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 export function writingFlags(text,c){
- if(!['simulation-v12.1','simulation-v12.2'].includes(c.promptMode))return [];
+ if(!['simulation-v12.1','simulation-v12.2','simulation-v13'].includes(c.promptMode))return [];
  const p=c.contextPacket||{},flags=[];
  if(['Private journal','Personal planner note'].includes(c.channel)&&/^(?:hey there|hello|hi there)\b|\b(?:thanks for (?:reading|listening)|what about you|how have you been lately)\b/i.test(text))flags.push('possible private-note audience mismatch');
  // Conservative direct-address check only; ordinary mentions of the author's name are allowed.
@@ -84,12 +84,12 @@ const briefRules={
 export function briefWritingParts(c){
  const p=c.contextPacket;
  if(!p||!Object.hasOwn(briefRules,p.channel))throw Error('V12.2 requires a simulation packet.');
- const lines=['Author (you): '+clean(p.writer,64),p.recipient?'Recipient (not you): '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')':'','Style: '+clean(p.voice,160),...p.context.slice(0,5).map(x=>clean(x,220)),c.quotedMessage?'Message from '+clean(c.quotedSpeaker,64)+' (quote): '+JSON.stringify(clean(c.quotedMessage,700)):'',p.attitude?'Approach: '+clean(p.attitude,80):'',p.channel==='Private email'&&c.quotedMessage?'Reply to this email.':briefRules[p.channel],p.channel==='Private email'&&!c.quotedMessage?'Share your news; check in. No invented correspondence.':p.channel.startsWith('Public ')&&c.simulationEvidence?.source?.topicKind==='shared-title'?'Only the linked title is known.':''];
- return {system:'Write as this resident, not an assistant. Keep facts, timing and identities true. Invent flavor, not history.',user:lines.filter(Boolean).join('\n')};
+ const lines=['Author (you): '+clean(p.writer,64),p.recipient?'Recipient (not you): '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')':'','Style: '+clean(p.voice,160),...p.context.slice(0,5).map(x=>clean(x,220)),c.quotedMessage?'Message from '+clean(c.quotedSpeaker,64)+' (quote): '+JSON.stringify(clean(c.quotedMessage,700)):'',p.attitude?'Approach: '+clean(p.attitude,80):'',p.channel==='Private email'&&c.quotedMessage?'Reply to this email.':c.promptMode==='simulation-v13'&&p.channel==='Personal planner note'?'Write a practical task list or reminder to yourself, not a diary or speech. Plans, not completed actions.':briefRules[p.channel],p.channel==='Private email'&&!c.quotedMessage?'Share your news; check in. No invented correspondence.':p.channel.startsWith('Public ')&&c.simulationEvidence?.source?.topicKind==='shared-title'?'Only the linked title is known.':''];
+ return {system:'Write as this resident, not an assistant. Keep facts, timing and identities true. Invent flavor, not history.'+(c.promptMode==='simulation-v13'?' Use only supplied game brands and sites.':''),user:lines.filter(Boolean).join('\n')};
 }
 // Natural list endings are allowed, but a dangling marker or unfinished phrase is not.
 export function validPlannerEnding(text,c){
- if(c.promptMode!=='simulation-v12.2'||c.channel!=='Personal planner note')return false;
+ if(!['simulation-v12.2','simulation-v13'].includes(c.promptMode)||c.channel!=='Personal planner note')return false;
  const lines=text.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  if(!lines.length||!lines.every(s=>/^(?:[-*•]|\d+[.)])\s+\S/.test(s)))return false;
  const last=lines.at(-1).replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim();
