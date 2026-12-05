@@ -42,9 +42,9 @@ document.getElementById('new-profile').dataset.ready='true';
 document.getElementById('new-profile').querySelector('button[type=submit]').disabled=false;
 """)
 replace('index.html',[
- ('<title>Greyline</title>','<title>Greyline — V14.3 research</title>'),
+ ('<title>Greyline</title>','<title>Greyline — V14.3.1 research</title>'),
  ('<link rel="manifest" href="manifest.webmanifest">','<link rel="manifest" href="../manifest.webmanifest">'),
- ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.3 research</h1>'),
+ ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.3.1 research</h1>'),
  ('<button type="submit" class="login-primary">Create profile</button>','<button type="submit" class="login-primary" disabled>Create profile</button>'),
  ('<p class="login-sub">Select a local profile to sign in.</p>','<p class="login-sub">Separate research saves. Start a new city or import a backup. Local model installation is optional.</p><p><a href="../index.html">Research lab / install local model</a></p>'),
  ('Checking offline installation…','Use the research lab to install or update the shared offline pack.'),
