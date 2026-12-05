@@ -77,8 +77,8 @@ export function installLiveWriting({getGame,fs,sources,save}){
  });
  $('v14-export').addEventListener('click',()=>{
   const g=getGame();if(!g||!runtime)return;
-  const blob=new Blob([JSON.stringify({version:'V14.2',hardware:{...hardwareSettings(g),effectiveBudget:effective,actualBackend,lastResult,fallbackCount,maxTimerGapMs,slowTicks,hardwareConcurrency:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,userAgent:navigator.userAgent},seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot()},null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.2-coverage.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const blob=new Blob([JSON.stringify({version:'V14.3',hardware:{...hardwareSettings(g),effectiveBudget:effective,actualBackend,lastResult,fallbackCount,maxTimerGapMs,slowTicks,hardwareConcurrency:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,userAgent:navigator.userAgent},seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot(),reviewSamples:runtime.reviewSamples()},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3-coverage.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
  setInterval(()=>{
   const now=performance.now(),dt=now-last;last=now;
