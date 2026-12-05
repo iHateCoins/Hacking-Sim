@@ -1,0 +1,60 @@
+name: Publish Greyline production
+on:
+  push:
+    branches: [main]
+    paths: ['index.html','js/**','css/**','assets/**','local-writing/**','sw.js','pwa.js','model-cache.js','manifest.webmanifest','scripts/build-*.sh','scripts/verify-local-model.py','.github/workflows/pages-production.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: greyline-production-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/configure-pages@v5
+      - uses: actions/cache@v4
+        with:
+          path: .model-assets
+          key: greyline-model-lfm25-qad-430bea1-wllama2.3.7-4.0.0-v1
+      - name: Focused production checks
+        run: |
+          for f in js/*.js local-writing/*.js sw.js pwa.js model-cache.js; do node --check "$f"; done
+          node tests/pwa.mjs
+          node tests/profile-backup.mjs
+          node tests/native-writing.mjs
+          node tests/model-cache.mjs
+      - name: Build verified production site
+        run: |
+          if ! python3 scripts/verify-local-model.py .model-assets; then
+            rm -rf .model-assets
+            bash scripts/build-local-model.sh .model-assets
+          fi
+          bash scripts/build-game.sh dist .model-assets production
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish production site
+        id: deployment
+        uses: actions/deploy-pages@v4

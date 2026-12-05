@@ -1,12 +1,14 @@
 # Greyline
 
-A single-player hacking sim in the spirit of Grey Hack. Runs in the browser, no build step, no dependencies.
+A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the normal game shell can be served directly. V15 adds optional, entirely local NPC writing via a verified model pack.
 
 ## Play on GitHub Pages
 
-1. Push this folder to the root of a repo.
-2. Settings → Pages → Source: "Deploy from a branch", branch `main`, folder `/ (root)`.
-3. Open `https://<you>.github.io/<repo>/`.
+1. Set Settings → Pages → Build and deployment → Source to **GitHub Actions** for the production repository.
+2. Publish from `main` using the **Publish Greyline production** workflow. It builds the static site with the pinned, verified local model assets; it does not put the large model binaries in Git.
+3. Open `https://<you>.github.io/<repo>/`. Reload once after the offline shell is installed, then use the login-screen model installer. The game can be played without the model. The original profile database is retained; export a trusted backup before upgrading.
+
+See [V15 integration notes](research/llm/V15.md) for local builds, model licensing, isolated preview saves, and release validation.
 
 To run locally, serve the folder (ES modules don't load from `file://`):
 

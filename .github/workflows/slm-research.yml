@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 259de7ec1f9a37c58a520035f32854c657872cd9 # Frozen V14.3.2 research build
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
