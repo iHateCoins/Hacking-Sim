@@ -2,7 +2,7 @@ name: Greyline SLM pack
 on:
   push:
     branches: ['research/llm']
-    paths: ['research/llm/standalone/**','research/llm/build-pack.sh','research/llm/smoke.mjs','.github/workflows/slm-research.yml']
+    paths: ['research/llm/standalone/**','research/llm/build-pack.sh','research/llm/smoke.mjs','research/llm/*-check.mjs','.github/workflows/slm-research.yml']
   workflow_dispatch:
     inputs:
       full_benchmark:
