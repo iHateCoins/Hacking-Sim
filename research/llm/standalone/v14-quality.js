@@ -21,7 +21,7 @@ export function refinedParts(c){
  if(p.channel==='Public Consensus comment'){
   const topic=clean(source.publicTopic||facts[0]||c.quotedMessage,220).replace(/^Public topic: /,'').replace(/^Shared public link title: /,'');
   const linked=source.topicKind==='shared-title';
-  return {system:'Write a casual public comment, not advice to the writer. Address the actual topic with one specific opinion, suggestion or question. No generic praise or filler. Do not invent facts or claim to have read a link.',user:['Topic: '+topic,linked?'Only the title is known.':'Post (quoted text): '+JSON.stringify(clean(c.quotedMessage,300)),...facts.slice(1,3),style,'Add one concrete thought about '+topic,correction].filter(Boolean).join('\n'),prefix:''};
+  return {system:'Write a casual public comment, not advice to the writer. Address the actual topic with one specific opinion, suggestion or question. No generic praise or filler. Do not invent facts or claim to have read a link.',user:['Topic: '+topic,linked?'Only the title is known.':'Post (quoted text): '+JSON.stringify(clean(c.quotedMessage,300)),...facts.slice(1,3),style,'Write one specific comment now.',correction].filter(Boolean).join('\n'),prefix:''};
  }
  const base=groundedParts(c);
  return {...base,user:base.user+(timing?'\n'+timing:''),prefix:''};
@@ -48,7 +48,7 @@ export function refinedFlags(text,c){
   if(source.event&&/\b(?:your (?:pay raise|salary target|new job)|congratulations on (?:your|the))\b/i.test(t))flags.push('possible recipient event inversion');
  }
  const age=eventAge(c);
- if(age!==null&&((age!==0&&/\b(?:today|this morning|just got|just found|just reached)\b/i.test(t))||(age!==1&&/\byesterday\b/i.test(t))||(age>=7&&/\bthis week\b/i.test(t))))flags.push('unsupported event timing');
+ if(c.channel==='Private email'&&age!==null&&((age!==0&&/\b(?:just got|just found|just reached|got (?:a|my) (?:raise|new job) today)\b/i.test(t))||(age!==1&&/\byesterday\b/i.test(t))||(age>=7&&/\bthis week\b/i.test(t))))flags.push('unsupported event timing');
  if(c.channel==='Public Consensus comment'){
   const topic=source.publicTopic||c.quotedMessage||'';
   const group=topicGroups.find(([re])=>re.test(topic));
