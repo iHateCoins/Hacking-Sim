@@ -28,7 +28,54 @@ try{
  });
  const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
- if(process.argv.includes('--pwa')){
+ if(process.argv.includes('--v15-model')){
+  const base='http://127.0.0.1:8765/';
+  const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  const until=async(expression,seconds=60)=>{for(let i=0;i<seconds*4;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; '+errors.slice(-8).join('\n'));};
+  const modelStatus="(async()=>{const c=new MessageChannel();const s=await new Promise(resolve=>{c.port1.onmessage=e=>resolve(e.data);navigator.serviceWorker.controller.postMessage({type:'greyline-model-status'},[c.port2]);});c.port1.close();return s;})()";
+  console.log('V15: install native shell without model');
+  await call('Page.navigate',{url:base});
+  await until("document.getElementById('new-profile')?.dataset.ready==='true'");
+  await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
+  await call('Page.reload');
+  await until("crossOriginIsolated&&document.getElementById('offline-status')?.textContent.includes('Offline game ready')");
+  await until("!document.getElementById('model-install')?.disabled");
+  const initial=await evaluate(modelStatus);if(initial.complete)throw Error('Fresh profile unexpectedly has model');
+  await evaluate("document.getElementById('model-install').click();true");
+  await until("document.getElementById('model-status')?.textContent.includes('Local model verified')||document.getElementById('model-status')?.textContent.includes('Installation failed')",240);
+  const installed=await evaluate(modelStatus);
+  if(!installed.complete)throw Error('Model install failed: '+await evaluate("document.getElementById('model-status').textContent"));
+  console.log('V15: installed',JSON.stringify(installed));
+  await call('Network.enable');
+  await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  await call('Page.reload');
+  await until("crossOriginIsolated&&document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('model-status')?.textContent.includes('Local NPC writing ready')");
+  if(!(await evaluate(modelStatus)).complete)throw Error('Model cache not retained offline');
+  console.log('V15: offline shell and model reopened');
+  // Real login flow; a disposable debug city gives a controlled publication deadline.
+  await evaluate("history.replaceState(null,'','#dev');document.getElementById('profile-handle').value='v15smoke';document.getElementById('new-profile').requestSubmit();true");
+  await until("!!window.__greyline?.s.v14History&&document.getElementById('v14-enable')?.checked");
+  if(!await evaluate("document.getElementById('v14-backend').value==='auto'&&document.getElementById('v14-budget').value==='0'&&document.getElementById('v14-threads').value==='2'"))throw Error('Default local writing settings incorrect');
+  await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return true;})()");
+  await until("window.__greyline.s.v14Writing?.slots?.length>0");
+  await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const slots=s.slots.filter(r=>r.kind==='email'&&!r.tried).slice(0,3);if(slots.length!==3)throw Error('No suitable mail fixtures');const due=Math.min((s.day+1)*1440-1,g.clock.min+300);if(due-g.clock.min<90)throw Error('Insufficient fixture deadline');slots.forEach((r,i)=>r.due=due+i*.01);s.slots=slots;g.timeScale=1;return true;})()");
+  console.log('V15: real offline V4 CPU generation in native desktop');
+  await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots.some(r=>r.draft)||s.rejected>=3||document.getElementById('v14-status').textContent.includes('paused:');})()",180);
+  const before=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;g.timeScale=0;return {attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs,accepted:s.slots.filter(r=>r.draft).length,status:document.getElementById('v14-status').textContent};})()");
+  if(before.attempted<1||before.busyMs<=0||before.accepted<1)throw Error('No acceptable real draft: '+JSON.stringify(before));
+  await evaluate("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots.find(r=>r.draft);g.advanceClock(Math.max(0,r.due-g.clock.min));return true;})()");
+  const published=await until("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots.find(r=>r.status==='slm');if(!r)return false;const p=g.world.sim.people[r.id],q=g.world.sim.people[r.recipientId],mail=p.sent.find(m=>m.t>=r.due&&m.to===q.email&&q.mail.some(n=>n.t===m.t&&n.from===p.email&&n.body===m.body));return mail?{id:r.id,recipientId:r.recipientId,minute:mail.t,body:mail.body,day:g.s.v14Writing.day,key:r.key,history:g.s.v14History}:false;})()",30);
+  console.log('V15: real SLM mail published',JSON.stringify({attempted:before.attempted,accepted:before.accepted,day:published.day}));
+  const expected=JSON.stringify(published);
+  await evaluate("document.getElementById('start-button').click();document.getElementById('start-logout').click();true");
+  await until("document.getElementById('login')&&!document.getElementById('login').hidden&&document.querySelectorAll('.profile-sign').length===1");
+  const restored=await evaluate("(async()=>{const e="+expected+";const {Game}=await import('./js/game.js');const slot=(await Game.listSaves())[0],g=await Game.load(slot.key),p=g.world.sim.people[e.id],q=g.world.sim.people[e.recipientId];return {sent:p.sent.filter(m=>m.t===e.minute&&m.to===q.email&&m.body===e.body).length,received:q.mail.filter(m=>m.t===e.minute&&m.from===p.email&&m.body===e.body).length,history:JSON.stringify(g.s.v14History)===JSON.stringify(e.history),saved:g.s.v14Writing.slots.some(r=>r.key===e.key&&r.status==='slm'),hardware:g.s.v14Writing.hardware};})()");
+  if(restored.sent!==1||restored.received!==1||!restored.history||!restored.saved||restored.hardware.backend!=='wasm4')throw Error('Native save round trip failed: '+JSON.stringify(restored));
+  await evaluate("document.querySelector('.profile-sign').click();true");
+  await until("!!window.__greyline&&!document.getElementById('os').hidden");
+  if(!(await evaluate(modelStatus)).complete)throw Error('Offline model lost on profile reload');
+  console.log('V15 native release: verified model install, offline reload, automatic defaults, real SLM publication, durable save and profile reload passed');
+ }else if(process.argv.includes('--pwa')){
   const base='http://127.0.0.1:8765/';
   const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   const until=async(expression)=>{for(let i=0;i<240;i++){try{if(await evaluate(expression))return;}catch{}await sleep(250);}throw Error('Timed out: '+expression);};

@@ -1,0 +1,78 @@
+name: Greyline V15 integration
+on:
+  push:
+    branches: ['research/llm']
+    paths: ['local-writing/**','model-cache.js','sw.js','pwa.js','index.html','js/**','scripts/build-*.sh','scripts/verify-local-model.py','tests/browser-runner.mjs','tests/model-cache.mjs','tests/native-writing.mjs','.github/workflows/v15-integration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v15-integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full native game regression
+        run: |
+          for f in js/*.js local-writing/*.js sw.js pwa.js model-cache.js; do node --check "$f"; done
+          bash tests/run.sh
+          node tests/pwa.mjs
+          node tests/profile-backup.mjs
+          node tests/native-writing.mjs
+          node tests/model-cache.mjs
+          node research/llm/smoke.mjs --policy-only
+      - name: Full browser regression
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/greyline-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          node tests/browser-runner.mjs "$browser"
+          node tests/browser-runner.mjs "$browser" --pwa
+  native-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: .model-assets
+          key: greyline-model-lfm25-qad-430bea1-wllama2.3.7-4.0.0-v1
+      - name: Assemble native production pack
+        run: |
+          if ! python3 scripts/verify-local-model.py .model-assets; then
+            rm -rf .model-assets
+            bash scripts/build-local-model.sh .model-assets
+          fi
+          bash scripts/build-game.sh dist .model-assets production
+      - name: Real native model installation and offline SLM publication
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/greyline-v15-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          timeout --signal=TERM --kill-after=10s 600s node tests/browser-runner.mjs "$browser" --v15-model
+      - name: Assemble isolated preview (same verified assets)
+        run: bash scripts/build-game.sh preview-dist .model-assets preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: greyline-v15-preview
+          path: preview-dist/
+          include-hidden-files: true
+          retention-days: 14
+          compression-level: 0
