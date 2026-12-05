@@ -3,6 +3,13 @@ import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggesti
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
+import * as writingFS from './fs.js';
+import {NPC_PACKAGES as writingPackages} from './software.js';
+import {PARTS as writingParts} from './rig.js';
+import {hostingStatus as writingHosting} from './hosting-status.js';
+import {publishResidentWriting} from './social.js';
+import {seedDigitalHistory} from '../local-writing/v14-content.js';
+import {installLiveWriting} from '../local-writing/live.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, GLYPHS } from './apps.js';
@@ -417,6 +424,8 @@ $('new-profile').addEventListener('submit', async e => {
   mode='creating';
   try {
     const game = Game.newGame(h);
+    // Only new cities get initial digital history. Loaded/imported profiles are never backfilled.
+    seedDigitalHistory(game,writingFS);
     game.saveKey = Game.newSlotKey();
     if (!await game.save()) { mode='login'; return loginError('Could not create a save. Browser storage may be full.'); }
     enterDesktop(game, true);
@@ -552,4 +561,7 @@ setInterval(() => {
 }, 250);
 setInterval(() => { if (mode === 'play' && g && !g.saveDisabled) saveCurrent(); }, 10000);
 
+installLiveWriting({getGame:()=>mode==='play'?g:null,fs:writingFS,sources:{packages:writingPackages,parts:writingParts,hostingStatus:writingHosting,publishResidentWriting},save:()=>saveCurrent()});
+document.getElementById('new-profile').dataset.ready='true';
+document.getElementById('new-profile').querySelector('button[type=submit]').disabled=false;
 renderLogin();

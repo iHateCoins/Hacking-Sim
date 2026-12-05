@@ -1,5 +1,5 @@
-// Greyline offline shell, research branch only. Change RELEASE for EVERY shell update.
-const RELEASE='pwa-003';
+// Greyline native offline shell. Deployment stamps RELEASE for every shell update.
+const RELEASE='v15-native-001';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -90,6 +90,23 @@ const FILES=[
   "js/web.js",
   "js/wm.js",
   "js/world.js",
+  "local-writing/config.js",
+  "local-writing/engine.js",
+  "local-writing/engine-v4.js",
+  "local-writing/generation-policy.js",
+  "local-writing/prioritized.js",
+  "local-writing/prompts.js",
+  "local-writing/sampling.js",
+  "local-writing/structured.js",
+  "local-writing/v10.js",
+  "local-writing/v11.js",
+  "local-writing/v12.js",
+  "local-writing/v12-writing.js",
+  "local-writing/v13-queue.js",
+  "local-writing/v14-content.js",
+  "local-writing/v14-policy.js",
+  "local-writing/v14-quality.js",
+  "local-writing/live.js",
   "manifest.webmanifest",
   "pwa.js"
 ];
@@ -127,7 +144,12 @@ self.addEventListener('fetch',e=>{
     const cache=await caches.open(CACHE);
     const hit=await cache.match(key);
     // Don't mix release files with a newer server deployment when cache is damaged.
-    return hit||new Response('Offline release incomplete. Reinstall or deploy a new release.',{status:503,headers:{'Content-Type':'text/plain'}});
+    if(!hit)return new Response('Offline release incomplete. Reinstall or deploy a new release.',{status:503,headers:{'Content-Type':'text/plain'}});
+    if(key!==ENTRY)return hit;
+    const headers=new Headers(hit.headers);
+    headers.set('Cross-Origin-Opener-Policy','same-origin');
+    headers.set('Cross-Origin-Embedder-Policy','require-corp');
+    return new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers});
   })());
 });
 self.addEventListener('message',e=>{
