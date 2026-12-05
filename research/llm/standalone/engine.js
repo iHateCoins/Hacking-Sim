@@ -44,7 +44,7 @@ export async function generate(m,report){
    loaded=true;loadedKey=key;loadMs=performance.now()-t;
   }
   const p=buildPrompt(m.context);
-  const v11=p.version.startsWith('npc-v11.1-')||p.version==='npc-v12-simulation'||p.version==='npc-v12.1-simulation'||p.version==='npc-v12.2-simulation'||p.version==='npc-v13-scheduled'||p.version==='npc-v14.2-grounded'||p.version==='npc-v14.3.1-refined';
+  const v11=p.version.startsWith('npc-v11.1-')||p.version==='npc-v12-simulation'||p.version==='npc-v12.1-simulation'||p.version==='npc-v12.2-simulation'||p.version==='npc-v13-scheduled'||p.version==='npc-v14.2-grounded'||p.version==='npc-v14.3.1-refined'||p.version==='npc-v14.3.2-final';
   const requestedMax=cfg.outputLimit==='prompt'?p.maxTokens:cfg.outputLimit;
   const maxTokens=v11?Math.min(256,requestedMax):requestedMax;
   const actualThreads=llama.getNumThreads();
