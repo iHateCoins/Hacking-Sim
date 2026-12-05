@@ -22,7 +22,8 @@ export function qualityCases(Game,count){
      try{
       if(kind==='post')selected=scheduledPublicCase(city,x.id,{kind,topic:topics[i%topics.length]});
       else if(kind==='comment'){
-       const parent=posts.find(p=>p.author!==x.id&&!p.comments.some(c=>c.author===x.id));
+       const eligible=posts.filter(p=>p.author!==x.id&&!p.comments.some(c=>c.author===x.id));
+       const parent=eligible[i%eligible.length];
        if(!parent)continue;
        selected=scheduledPublicCase(city,x.id,{kind,postId:parent.id});
       }else selected=residentCase(city,x.id,channels[kind],kind==='email'?contactChoices(city,x.id)[0]?.id:null);
