@@ -34,7 +34,7 @@ export function collectRequests(city,from){
 export function resolveRequest(city,r){
  try{
   if(r.event&&JSON.stringify(observedWritingEvent(city,r.residentId))!==JSON.stringify(r.event))return null;
-  if(r.kind==='comment')return publicCommentCase(city,r.postId,r.residentId,r.sourceMinute);
+  if(r.kind==='comment'){const c=publicCommentCase(city,r.postId,r.residentId,r.sourceMinute);return c.simulationEvidence.source.recipientId===r.recipientId?c:null;}
   const c=residentCase(city,r.residentId,channel[r.kind],r.recipientId,r.postId??null);
   const s=c.simulationEvidence.source;
   if(r.postId!=null&&(s.postId!==r.postId||s.postMinute!==r.sourceMinute))return null;
@@ -46,7 +46,7 @@ const fingerprint=c=>JSON.stringify([c.identity,c.contextPacket,c.quotedMessage,
 export function proceduralFallback(c){
  if(!c)return '';
  const s=c.simulationEvidence.source,p=c.contextPacket;
- if(s.kind==='public-post')return s.publicTopic||'';
+ if(s.kind==='public-post')return s.originalPost||s.publicTopic||'';
  if(s.kind==='public-comment')return s.originalComment||'';
  const event=s.event?.description||'';
  const goal=p.context.find(x=>x.startsWith('Author’s current goal: '))?.slice('Author’s current goal: '.length);
@@ -58,13 +58,13 @@ export class InferenceQueue{
  constructor({capacity=32,duty=.25,resolve=resolveRequest}={}){
   if(!Number.isInteger(capacity)||capacity<1||capacity>caps.pending||!Number.isFinite(duty)||duty<=0||duty>1)throw Error('Invalid queue settings');
   this.capacity=capacity;this.duty=duty;this.resolve=resolve;this.pending=[];this.active=null;this.seen=new Map();this.audit=[];this.seq=0;this.nextAt=0;
-  this.stats={offered:0,queued:0,duplicates:0,generated:0,fallback:0,omitted:0,expired:0,overflow:0,stale:0,rejected:0,errors:0,attempted:0,busyMs:0,peakPending:0};
+  this.stats={offered:0,queued:0,duplicates:0,generated:0,simulated:0,fallback:0,omitted:0,expired:0,overflow:0,stale:0,rejected:0,errors:0,attempted:0,busyMs:0,peakPending:0};
  }
  record(city,r,reason,c=null,result=null){
-  const text=reason==='generated'?result.text:proceduralFallback(c);
-  const disposition=reason==='generated'?'generated':text?'fallback':'omitted';
+  const text=reason==='generated'?result.text:reason==='simulated'?'':proceduralFallback(c);
+  const disposition=reason==='generated'||reason==='simulated'?reason:text?'fallback':'omitted';
   this.stats[disposition]++;
-  if(reason!=='generated'&&Object.hasOwn(this.stats,reason))this.stats[reason]++;
+  if(!['generated','simulated'].includes(reason)&&Object.hasOwn(this.stats,reason))this.stats[reason]++;
   this.audit.push({id:r.id,key:r.key,kind:r.kind,priority:r.priority,residentId:r.residentId,sourceMinute:r.sourceMinute,created:r.created,expires:r.expires,finishedMinute:city.g.clock.min,reason,disposition,text,flags:result?.flags||[],generationMs:result?.generateMs??null});
   if(this.audit.length>caps.audit)this.audit.shift();
   return this.audit.at(-1);
@@ -113,6 +113,7 @@ export class InferenceQueue{
   if(!c||fingerprint(c)!==signature)return this.record(city,r,'stale',c,result);
   if(city.g.clock.min>=r.expires)return this.record(city,r,'expired',c,result);
   if(result?.error)return this.record(city,r,'errors',c,result);
+  if(result?.simulated===true)return this.record(city,r,'simulated',c,result);
   const flags=[...(result?.flags||[]),...immersionFlags(result?.text)];
   if(!result?.text?.trim()||flags.length)return this.record(city,r,'rejected',c,{...result,flags});
   return this.record(city,r,'generated',c,result);
