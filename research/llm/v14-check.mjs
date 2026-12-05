@@ -18,7 +18,7 @@ for(const [id,d] of devices){
 assert.ok(g.s.social.posts.length<=180);
 assert.ok(g.s.social.posts.every(p=>p.minute<=g.clock.min&&p.comments.every(c=>c.minute<=g.clock.min&&c.minute>=p.minute)));
 let time=0,calls=0;
-const run=new LiveWriting(g,{fs,clock:()=>time,generate:async c=>{calls++;return {type:'result',text:c.channel==='Private email'?'Hi, hope things are going well.':'A reminder to keep my priorities simple.',flags:[]};}});
+const run=new LiveWriting(g,{fs,promptMode:'simulation-v14.2',clock:()=>time,generate:async c=>{calls++;return {type:'result',text:c.channel==='Private email'?'Hi, hope things are going well.':'A reminder to keep my priorities simple.',flags:[]};}});
 run.pulse({allowed:true});assert.equal(calls,0);
 g.advanceClock(DAY-g.clock.min);
 run.enable(true);run.pulse({allowed:false});
