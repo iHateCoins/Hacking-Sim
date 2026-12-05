@@ -1,4 +1,5 @@
-import {createResearchCity,residentChoices,residentCase} from './v12.js';
+import {createResearchCity,residentCase} from './v12.js';
+import {qualityCases} from './v14-review.js';
 import {Game} from './sim-game/game.js';
 const $=id=>document.getElementById(id);
 let ready=false,running=false,stop=false,rows=[],adapter=null;
@@ -23,20 +24,22 @@ const context=residentCase(city,id,'Private journal',null);
 $('stop').onclick=()=>{stop=true;$('status').textContent='Stopping after current generation';};
 $('run').onclick=async()=>{
  if(!ready||running)return;
- running=true;stop=false;$('run').disabled=true;$('stop').disabled=false;$('backend').disabled=true;$('threads').disabled=true;
- const backend=$('backend').value,threads=$('threads').value;
+ running=true;stop=false;$('run').disabled=true;$('stop').disabled=false;$('backend').disabled=true;$('threads').disabled=true;$('suite').disabled=true;
+ const backend=$('backend').value,threads=$('threads').value,count=Number($('suite').value);
  let engine=null;
  const run=async()=>{
   try{
+   $('status').textContent='Preparing selected test cases';
+   const cases=count===3?Array(3).fill(context):qualityCases(Game,count);
    engine=backend==='wasm'?await import('./engine.js'):await import('./engine-v4.js');
-   for(let i=0;i<3&&!stop&&document.visibilityState==='visible';i++){
+   for(let i=0;i<cases.length&&!stop&&document.visibilityState==='visible';i++){
     const start=performance.now();let prior=start,maxTimerGap=0;
     const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-prior);prior=now;},100);
     let r;
-    try{r=await engine.generate({backend,context:{...context,promptMode:'simulation-v14.2',threads,variation:'liquid',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/3 · '+m.stage;});}
+    try{r=await engine.generate({backend,context:{...cases[i],promptMode:'simulation-v14.2',threads,variation:count===3?'liquid':'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/'+cases.length+' · '+m.stage;});}
     finally{clearInterval(monitor);}
-    rows.push({...r,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
-    $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
+    rows.push({...r,suite:count,reviewId:cases[i].reviewId??null,channel:cases[i].channel,context:cases[i].contextPacket,quotedMessage:cases[i].quotedMessage||'',source:cases[i].simulationEvidence.source,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
+    $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.channel+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
     $('export').disabled=false;
     if(r.type==='error')break;
    }
@@ -47,10 +50,10 @@ $('run').onclick=async()=>{
   else await run();
   $('status').textContent='Test ended. Export results or compare another backend.';
  }catch(e){$('status').textContent=String(e?.message||e);}
- finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;}
+ finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;$('suite').disabled=false;}
 };
 $('export').onclick=()=>{
- const blob=new Blob([JSON.stringify({version:'V14.2',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.2-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const blob=new Blob([JSON.stringify({version:'V14.3',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 probe();
