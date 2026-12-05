@@ -1,0 +1,193 @@
+// V14 first playable slice. Actual publication, not a simulated generation count.
+// One author slot per day; model never controls decisions, credentials or balances.
+import {residentCase} from './v12.js';
+import {immersionFlags,proceduralFallback} from './v13-queue.js';
+const DAY=1440, HISTORY_DAYS=30, RETAIN=7;
+const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
+const pick=(a,key)=>a[hash(key)%a.length];
+const dayOf=g=>Math.floor(g.clock.min/DAY);
+const keyOf=(g,id,day,tag)=>g.s.seed+'|v14|'+day+'|'+id+'|'+tag;
+const adult=p=>p&&p.age>=18;
+const validContact=(g,p,id)=>id!==p.id&&adult(g.world.sim.people[id])&&!!g.world.sim.people[id].email&&p.contacts?.includes(id);
+const notes=[
+ 'Keep a short list of things to do rather than trying to remember everything.',
+ 'Sort old documents into folders. Keep anything important where I can find it.',
+ 'Compare options before replacing something that still works.',
+ 'Set aside time to catch up with people. A quick note is better than putting it off.',
+ 'Make a list before going shopping. Check what is already in the cupboard.',
+ 'Review the week, pick one priority, and leave some time for myself.',
+ 'Try keeping fewer windows open when working on the computer.',
+ 'Write down questions before making a decision.'
+];
+const mailNotes=[
+ ['Checking in','How are things going? Just wanted to say hello.'],
+ ['A quick note','Anything interesting going on lately? We should catch up sometime.'],
+ ['Weekend thoughts','Hope you get a little time to yourself this weekend.'],
+ ['Keeping in touch','Been meaning to ask how things are with you. Let me know when you have a moment.'],
+ ['Hello','Hope all is well. No rush to write back.']
+];
+const publicNotes=[
+ 'What do you do to keep track of little tasks during a busy week?',
+ 'Anyone else prefer fixing things instead of replacing them?',
+ 'I like hearing about useful local websites. Any recommendations?',
+ 'A short list of priorities usually works better for me than a long one.',
+ 'What is one small habit that makes your day easier?',
+ 'Curious what people here enjoy doing away from the computer.',
+ 'I am always looking for a better way to organize notes.',
+ 'What makes a local business worth coming back to?'
+];
+const replies=['Keeping things simple usually helps.','That is worth thinking about.','I tend to prefer the practical option.','It depends on how much time you have.','I would like to hear what other people do.'];
+export function homeDevices(g,fs){
+ const map=new Map();
+ for(const net of Object.values(g.world.nets))if(!net.player)for(const m of net.machines||[]){
+  const p=g.world.sim.people[m.personId];
+  if(m.role!=='home'||!adult(p)||map.has(p.id)||!m.fs)continue;
+  const root=fs.getNode(m.fs,'/home/'+p.login+'/Desktop');
+  if(root?.t==='d'&&root.o===p.login)map.set(p.id,{m,root,path:'/home/'+p.login+'/Desktop'});
+ }
+ return map;
+}
+function addNote(g,fs,devices,id,name,body,minute){
+ const p=g.world.sim.people[id],d=devices.get(id);
+ if(!d||!adult(p)||d.m.personId!==id||d.m.role!=='home'||fs.getNode(d.m.fs,d.path)!==d.root||d.root.o!==p.login||fs.getNode(d.m.fs,d.path+'/'+name))return false;
+ fs.put(d.m.fs,d.path+'/'+name,fs.file(body,p.login,false),minute);
+ return true;
+}
+// Only fresh profiles. Historical flavor uses timeless interests, not invented past job/financial events.
+export function seedDigitalHistory(g,fs){
+ if(g.s.v14History)return g.s.v14History;
+ const sim=g.world.sim,devices=homeDevices(g,fs),now=g.clock.min;
+ let files=0,mails=0,posts=0,comments=0;
+ for(const id of sim.order){
+  const p=sim.people[id];if(!adult(p))continue;
+  const k=keyOf(g,id,0,'history');
+  for(let n=0;n<3;n++){
+   const days=1+n*10+hash(k+n)%10;
+   const minute=now-days*DAY;
+   if(addNote(g,fs,devices,id,'note-archive-'+days+'.txt',pick(notes,k+'note'+n),minute))files++;
+  }
+  const contacts=(p.contacts||[]).filter(q=>validContact(g,p,q));
+  if(!p.email||!contacts.length)continue;
+  for(let n=0;n<2;n++){
+   const q=sim.people[pick(contacts,k+'contact'+n)],t=now-(1+n*15+hash(k+'mail'+n)%15)*DAY;
+   const [subj,body]=pick(mailNotes,k+'message'+n);
+   if(!Array.isArray(q.mail)||q.mail.length>=24||(p.sent?.length||0)>=12)continue;
+   const msg={from:p.email,to:q.email,subj,body:'Hi '+q.full.split(' ')[0]+',\n\n'+body,t,read:true};
+   q.mail.unshift({...msg});(p.sent??=[]).unshift({...msg});mails++;
+  }
+ }
+ // Existing profiles only, bounded by the real Consensus retention limit.
+ const s=g.s.social,members=Object.keys(s?.profiles||{}).filter(id=>adult(sim.people[id]));
+ if(s&&members.length){
+  for(let d=1;d<=HISTORY_DAYS;d++)for(let n=0;n<4&&s.posts.length<180;n++){
+   const k=keyOf(g,n,-d,'social'),id=pick(members,k);
+   const post={id:s.nextId++,author:id,body:pick(publicNotes,k+'body'),minute:now-d*DAY-60-n*80,likes:[],comments:[]};
+   const contacts=(sim.people[id].contacts||[]).filter(q=>q!==id&&members.includes(q));
+   if(contacts.length){const author=pick(contacts,k+'reply');post.comments.push({author,body:pick(replies,k+'text'),minute:post.minute+30});comments++;}
+   s.posts.push(post);posts++;
+  }
+  s.posts.sort((a,b)=>b.minute-a.minute||b.id-a.id);
+  for(const id of members)s.profiles[id].joined=Math.min(s.profiles[id].joined??now,now-HISTORY_DAYS*DAY-360);
+ }
+ // Preserve undated legacy mail order, sort dated historical messages chronologically.
+ for(const p of Object.values(sim.people))for(const list of [p.mail,p.sent])if(Array.isArray(list))list.sort((a,b)=>(a.t??now)-(b.t??now));
+ return g.s.v14History={days:HISTORY_DAYS,files,mails,posts,comments};
+}
+function state(g){
+ return g.s.v14Writing??={enabled:false,threads:6,day:null,slots:[],history:[],lastSlm:{},lastAny:{},attempted:0,rejected:0,busyMs:0};
+}
+export function settings(g){return state(g);}
+function summary(g,s){
+ const slm=s.slots.filter(r=>r.status==='slm').length,procedural=s.slots.filter(r=>r.status==='procedural').length,missed=s.slots.filter(r=>r.status==='missed').length;
+ const population=g.world.sim.order.length;
+ return {day:s.day,population,slm,procedural,combined:slm+procedural,slmPercent:100*slm/population,combinedPercent:100*(slm+procedural)/population,slmShare:slm+procedural?100*slm/(slm+procedural):0,missed,pending:s.slots.filter(r=>r.status==='pending').length,prepared:s.slots.filter(r=>r.status==='pending'&&r.draft).length,eligible:s.eligible??0,target:Math.ceil(population*.25),proceduralCap:Math.floor(population*.25),attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs};
+}
+function plan(g,s,devices){
+ const day=dayOf(g),sim=g.world.sim,now=g.clock.min;
+ if(s.day===day)return;
+ if(s.day!==null){
+  for(const r of s.slots)if(r.status==='pending'){r.status='missed';delete r.draft;}
+  s.history.push(summary(g,s));s.history=s.history.slice(-RETAIN);
+ }
+ const candidates=[];
+ for(const id of sim.order){
+  const p=sim.people[id];if(!adult(p))continue;
+  const contacts=(p.contacts||[]).filter(q=>validContact(g,p,q));
+  const canMail=!!p.email&&contacts.length>0,canNote=devices.has(id);
+  if(!canMail&&!canNote)continue;
+  const k=keyOf(g,id,day,'plan');
+  const useMail=canMail&&(!canNote||hash(k)%3!==0);
+  candidates.push({id,kind:useMail?'email':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
+ }
+ // First prioritize residents without recent SLM or any creative writing, then seeded rotation.
+ candidates.sort((a,b)=>(s.lastSlm[a.id]??-1e9)-(s.lastSlm[b.id]??-1e9)||(s.lastAny[a.id]??-1e9)-(s.lastAny[b.id]??-1e9)||hash(keyOf(g,a.id,day,'order'))-hash(keyOf(g,b.id,day,'order')));
+ const count=Math.min(candidates.length,Math.ceil(sim.order.length*.5));
+ const remaining=(day+1)*DAY-now;
+ s.day=day;s.eligible=candidates.length;s.attempted=0;s.rejected=0;s.busyMs=0;
+ s.slots=candidates.slice(0,count).map((c,i)=>({...c,key:day+':'+c.id,due:now+(i+1)*remaining/(count+1),status:'pending'}));
+}
+const signature=c=>JSON.stringify([c.identity,c.contextPacket,c.simulationEvidence.source]);
+function resolve(g,r,sources){
+ try{
+  const p=g.world.sim.people[r.id];if(!adult(p))return null;
+  if(r.kind==='email'&&!validContact(g,p,r.recipientId))return null;
+  return residentCase({g,seed:g.s.seed,sources},r.id,r.kind==='email'?'Private email':'Private journal',r.recipientId);
+ }catch{return null;}
+}
+function publish(g,fs,devices,r,c,body){
+ if(!body?.trim()||!c)return false;
+ const p=g.world.sim.people[r.id];
+ if(r.kind==='email'){
+  if(!validContact(g,p,r.recipientId)||!p.email)return false;
+  const q=g.world.sim.people[r.recipientId];
+  return g.sendEmail(p.email,q.email,'Checking in',body).ok===true;
+ }
+ return addNote(g,fs,devices,r.id,'journal-'+dayOf(g)+'.txt',body,g.clock.min);
+}
+// Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
+export class LiveWriting{
+ constructor(g,{fs,sources={},generate=null,clock=()=>performance.now()}){
+  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;
+ }
+ snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice()};}
+ enable(value){const s=state(this.g);s.enabled=!!value;this.generation++;this.fault='';}
+ setThreads(value){const s=state(this.g);if([1,2,3,4,6].includes(value)){s.threads=value;this.generation++;this.fault='';}}
+ stop(){this.generation++;}
+ // Called from gameplay clock, not a wall-clock scheduler. No inference wait in tick.
+ pulse({allowed=false}={}){
+  const g=this.g,s=state(g);
+  if(!s.enabled||g.s.busted)return;
+  if(s.day!==dayOf(g)){this.devices=homeDevices(g,this.fs);plan(g,s,this.devices);}
+  const now=g.clock.min,cap=Math.floor(g.world.sim.order.length*.25);
+  let proc=s.slots.filter(r=>r.status==='procedural').length;
+  for(const r of s.slots){
+   if(r.status!=='pending'||r.due>now)continue;
+   const c=resolve(g,r,this.sources),d=r.draft;delete r.draft;
+   let ok=false;
+   if(d&&c&&signature(c)===d.signature)ok=publish(g,this.fs,this.devices,r,c,d.text);
+   if(ok){r.status='slm';s.lastSlm[r.id]=s.day;s.lastAny[r.id]=s.day;continue;}
+   if(proc<cap&&c&&publish(g,this.fs,this.devices,r,c,proceduralFallback(c))){
+    r.status='procedural';proc++;s.lastAny[r.id]=s.day;
+   }else r.status='missed';
+  }
+  if(!allowed||!this.generate||this.active||this.fault)return;
+  // Skip already imminent slots; procedural publishing handles those independently.
+  const r=s.slots.find(r=>r.status==='pending'&&!r.draft&&!r.tried&&r.due>=now+12);
+  if(!r)return;
+  const c=resolve(g,r,this.sources);r.tried=true;
+  if(!c)return;
+  const start=this.clock(),epoch=this.generation,day=s.day;
+  s.attempted++;
+  this.active=(async()=>{
+   try{
+    const result=await this.generate(c,s.threads);
+    if(s.day!==day||this.generation!==epoch||!s.enabled)return;
+    if(result?.type==='error'){this.fault=result.message||'Inference failed';return;}
+    const fresh=resolve(g,r,this.sources);
+    if(r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c)||!result?.text?.trim()||result.flags?.length||immersionFlags(result.text).length){s.rejected++;return;}
+    r.draft={text:result.text.trim().slice(0,2400),signature:signature(c)};
+   }catch(e){if(this.generation===epoch)this.fault=String(e?.message||e);}
+   finally{if(s.day===day)s.busyMs+=Math.max(0,this.clock()-start);this.active=null;}
+  })();
+ }
+}
