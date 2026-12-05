@@ -182,7 +182,7 @@ export class LiveWriting{
    if(r.status!=='pending'||r.due>now)continue;
    const c=resolve(g,r,this.sources),d=r.draft;delete r.draft;
    let ok=false;
-   if(d&&c&&signature(c)===d.signature)ok=publish(g,this.fs,this.devices,r,c,d.text,this.sources);
+   if(d&&c&&(signature(c)===d.signature||(!c.quotedMessage&&JSON.stringify([c.identity,c.contextPacket,c.simulationEvidence.source])===d.signature)))ok=publish(g,this.fs,this.devices,r,c,d.text,this.sources);
    if(ok){r.status='slm';s.lastSlm[r.id]=s.day;s.lastAny[r.id]=s.day;continue;}
    if(proc<cap&&c&&publish(g,this.fs,this.devices,r,c,proceduralFallback(c),this.sources)){
     r.status='procedural';proc++;s.lastAny[r.id]=s.day;
