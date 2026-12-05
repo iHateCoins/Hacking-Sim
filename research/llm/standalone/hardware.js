@@ -1,6 +1,10 @@
 import {createResearchCity,residentCase} from './v12.js';
 import {qualityCases} from './v14-review.js';
 import {Game} from './sim-game/game.js';
+import {NPC_PACKAGES as packages} from './sim-game/software.js';
+import {PARTS as parts} from './sim-game/rig.js';
+import {hostingStatus} from './sim-game/hosting-status.js';
+import {repeatFlag} from './v14-quality.js';
 const $=id=>document.getElementById(id);
 let ready=false,running=false,stop=false,rows=[],adapter=null;
 async function probe(){
@@ -24,21 +28,24 @@ const context=residentCase(city,id,'Private journal',null);
 $('stop').onclick=()=>{stop=true;$('status').textContent='Stopping after current generation';};
 $('run').onclick=async()=>{
  if(!ready||running)return;
- running=true;stop=false;$('run').disabled=true;$('stop').disabled=false;$('backend').disabled=true;$('threads').disabled=true;$('suite').disabled=true;
- const backend=$('backend').value,threads=$('threads').value,count=Number($('suite').value);
+ running=true;stop=false;$('run').disabled=true;$('stop').disabled=false;$('backend').disabled=true;$('threads').disabled=true;$('suite').disabled=true;$('policy').disabled=true;
+ const backend=$('backend').value,threads=$('threads').value,count=Number($('suite').value),policy=$('policy').value;
  let engine=null;
  const run=async()=>{
   try{
    $('status').textContent='Preparing selected test cases';
-   const cases=count===3?Array(3).fill(context):qualityCases(Game,count);
+   const cases=count===3?Array(3).fill(context):qualityCases(Game,count,{packages,parts,hostingStatus});
+   const prior=[];
    engine=backend==='wasm'?await import('./engine.js'):await import('./engine-v4.js');
    for(let i=0;i<cases.length&&!stop&&document.visibilityState==='visible';i++){
     const start=performance.now();let prior=start,maxTimerGap=0;
     const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-prior);prior=now;},100);
     let r;
-    try{r=await engine.generate({backend,context:{...cases[i],promptMode:'simulation-v14.2',threads,variation:count===3?'liquid':'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/'+cases.length+' · '+m.stage;});}
+    try{r=await engine.generate({backend,context:{...cases[i],promptMode:policy,threads,variation:count===3?'liquid':'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/'+cases.length+' · '+m.stage;});}
     finally{clearInterval(monitor);}
-    rows.push({...r,suite:count,reviewId:cases[i].reviewId??null,channel:cases[i].channel,context:cases[i].contextPacket,quotedMessage:cases[i].quotedMessage||'',source:cases[i].simulationEvidence.source,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
+    if(count!==3&&policy==='simulation-v14.3.1'&&r.type==='result'&&repeatFlag(r.text,cases[i].channel,prior))r.flags=[...new Set([...(r.flags||[]),'near-duplicate recent draft'])];
+    if(r.type==='result')prior.push({channel:cases[i].channel,text:r.text,acceptedDraft:!r.flags?.length});
+    rows.push({...r,policy,suite:count,reviewId:cases[i].reviewId??null,channel:cases[i].channel,context:cases[i].contextPacket,quotedMessage:cases[i].quotedMessage||'',source:cases[i].simulationEvidence.source,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
     $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.channel+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
     $('export').disabled=false;
     if(r.type==='error')break;
@@ -50,10 +57,10 @@ $('run').onclick=async()=>{
   else await run();
   $('status').textContent='Test ended. Export results or compare another backend.';
  }catch(e){$('status').textContent=String(e?.message||e);}
- finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;$('suite').disabled=false;}
+ finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;$('suite').disabled=false;$('policy').disabled=false;}
 };
 $('export').onclick=()=>{
- const blob=new Blob([JSON.stringify({version:'V14.3',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const blob=new Blob([JSON.stringify({version:'V14.3.1',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.3.1-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 probe();
