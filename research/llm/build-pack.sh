@@ -33,17 +33,18 @@ import * as v14fs from './fs.js';
 import {NPC_PACKAGES as v14packages} from './software.js';
 import {PARTS as v14parts} from './rig.js';
 import {hostingStatus as v14hosting} from './hosting-status.js';
+import {publishResidentWriting as v14social} from './social.js';
 import {seedDigitalHistory} from '../../v14-content.js';
 import {installLiveWriting} from '../../v14-live.js';
-installLiveWriting({getGame:()=>mode==='play'?g:null,fs:v14fs,sources:{packages:v14packages,parts:v14parts,hostingStatus:v14hosting},save:()=>saveCurrent()});
+installLiveWriting({getGame:()=>mode==='play'?g:null,fs:v14fs,sources:{packages:v14packages,parts:v14parts,hostingStatus:v14hosting,publishResidentWriting:v14social},save:()=>saveCurrent()});
 // The HTML may be parsed well before its module graph has executed.
 document.getElementById('new-profile').dataset.ready='true';
 document.getElementById('new-profile').querySelector('button[type=submit]').disabled=false;
 """)
 replace('index.html',[
- ('<title>Greyline</title>','<title>Greyline — V14.2 research</title>'),
+ ('<title>Greyline</title>','<title>Greyline — V14.3 research</title>'),
  ('<link rel="manifest" href="manifest.webmanifest">','<link rel="manifest" href="../manifest.webmanifest">'),
- ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.2 research</h1>'),
+ ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.3 research</h1>'),
  ('<button type="submit" class="login-primary">Create profile</button>','<button type="submit" class="login-primary" disabled>Create profile</button>'),
  ('<p class="login-sub">Select a local profile to sign in.</p>','<p class="login-sub">Separate research saves. Start a new city or import a backup. Local model installation is optional.</p><p><a href="../index.html">Research lab / install local model</a></p>'),
  ('Checking offline installation…','Use the research lab to install or update the shared offline pack.'),
