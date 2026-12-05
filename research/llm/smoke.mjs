@@ -143,6 +143,7 @@ await import('./v14-check.mjs');
 await import('./v14.2-check.mjs');
 await import('./v14.3-check.mjs');
 await import('./v14.3.1-check.mjs');
+await import('./hardware-ui-check.mjs');
 const {observedOffload}=await import('./standalone/engine-v4.js');
 assert.equal(observedOffload(['ggml_backend_webgpu: adapter found','load_tensors: offloaded 17/17 layers to GPU']),17);
 assert.equal(observedOffload(['WebGPU supported','offloaded 0/17 layers to GPU']),0);
