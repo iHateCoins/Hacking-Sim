@@ -24,7 +24,7 @@ const metrics={};for(let i=0;i<140;i++)recordMetric(metrics,{type:'result',flags
 assert.equal(metrics.rows.length,128);
 assert.equal(metricSummary(metrics).accepted,64);
 const g=Game.newGame('v142test','greyline-v14.2-retry');g.saveDisabled=true;
-let calls=0;const run=new LiveWriting(g,{fs,generate:async c=>{calls++;assert.equal(c.promptMode,'simulation-v14.2');return {type:'result',text:'I need to keep my priorities simple.',flags:c.corrective?[]:['test rejection']};}});
+let calls=0;const run=new LiveWriting(g,{fs,promptMode:'simulation-v14.2',generate:async c=>{calls++;assert.equal(c.promptMode,'simulation-v14.2');return {type:'result',text:'I need to keep my priorities simple.',flags:c.corrective?[]:['test rejection']};}});
 run.enable(true);run.pulse({allowed:false});
 const s=settings(g),r=s.slots.find(r=>r.kind==='journal')||s.slots[0];
 assert.ok(r);r.due=g.clock.min+120;s.slots=[r];
