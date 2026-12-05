@@ -1,4 +1,5 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
+import {refinedParts,refinedFlags} from './v14-quality.js';
 import {groundedParts,groundedFlags} from './v14-policy.js';
 import {completionParts} from './v11.js';
 import {validEmailEnding} from './v12.js';
@@ -69,6 +70,10 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='simulation-v14.3.1'){
+  const p=refinedParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply+p.prefix,version:'npc-v14.3.1-refined',prefix:p.prefix,maxTokens:256};
+ }
  if(c.promptMode==='simulation-v14.2'){
   const p=groundedParts(c);
   return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v14.2-grounded',prefix:'',maxTokens:256};
@@ -175,6 +180,7 @@ export function inspectOutput(raw,context={}){
  if(['structured','prioritized'].includes(context.promptMode))flags.push(...requiredTermHints(text,context.requiredTerms));
  flags.push(...writingFlags(text,context));
  if(context.promptMode==='simulation-v14.2')flags.push(...groundedFlags(text,context));
+ if(context.promptMode==='simulation-v14.3.1')flags.push(...refinedFlags(text,context));
  return {text,flags};
 }
 // Benchmark-only diagnostics for the five unchanged synthetic fixtures.
