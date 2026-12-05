@@ -4,11 +4,13 @@ const key='greyline-slm:'+root.href+':'+PACK.release;
 const paths=PACK.files.map(x=>new URL(x.path,root).href),known=new Set(paths);
 const entry=new URL('index.html',root).href;
 const gameEntry=new URL('game/index.html',root).href;
+const hardwareEntry=new URL('hardware.html',root).href;
 // Cache navigation by canonical path, never by fragment or search string.
 function cachedTarget(request){
  const u=new URL(request.url);
  if(request.mode==='navigate'&&u.origin===root.origin){
   if(u.pathname===root.pathname||u.pathname===new URL(entry).pathname)return entry;
+  if(u.pathname===new URL(hardwareEntry).pathname)return hardwareEntry;
   if(u.pathname===new URL('game/',root).pathname||u.pathname===new URL(gameEntry).pathname)return gameEntry;
  }
  return u.href;
@@ -44,7 +46,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
    }
    const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
    headers.set('Cross-Origin-Resource-Policy','same-origin');
-   if(url===entry||url===gameEntry){
+   if(url===entry||url===gameEntry||url===hardwareEntry){
     headers.set('Cross-Origin-Opener-Policy','same-origin');
     headers.set('Cross-Origin-Embedder-Policy','require-corp');
    }
