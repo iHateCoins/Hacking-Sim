@@ -47,7 +47,7 @@ async function start(){
   }catch{say('Offline installation unavailable. Online play is still available.');}
 }
 const modelStatusLabel=document.getElementById('model-status'),modelInstallButton=document.getElementById('model-install'),modelProgressBar=document.getElementById('model-progress');
-let installingModel=false,installActivity=null;
+let installingModel=false,installActivity=null,modelInspectEpoch=0;
 async function modelRequest(type,timeout=10000){
  const controller=navigator.serviceWorker?.controller;
  if(!controller)return null;
@@ -63,23 +63,25 @@ async function modelRequest(type,timeout=10000){
 }
 async function inspectModel(){
  if(installingModel)return;
+ const epoch=++modelInspectEpoch;
  if(!navigator.serviceWorker?.controller||!crossOriginIsolated){
   modelStatusLabel.textContent='Activate the offline game by reloading from the login screen, then install the local writing model.';
   modelInstallButton.disabled=true;return;
  }
  const s=await modelRequest('greyline-model-status');
+ if(installingModel||epoch!==modelInspectEpoch)return;
  modelInstallButton.disabled=!s||!!s.installing||!navigator.onLine;
  modelInstallButton.textContent=s?.complete?'Verify / repair local model':'Install / repair local writing model';
  modelStatusLabel.textContent=s?.complete?'Local NPC writing ready · '+s.cached+'/'+s.total+' verified files cached.':s?.installing?'Model installation is running.':s?.installed?'Local model incomplete; repair when online.':s?'Local model not installed.':'Local model status unavailable.';
 }
 modelInstallButton.onclick=async()=>{
  if(installingModel)return;
- installingModel=true;modelInstallButton.disabled=true;modelProgressBar.hidden=false;modelProgressBar.value=0;
+ installingModel=true;modelInspectEpoch++;modelInstallButton.disabled=true;modelProgressBar.hidden=false;modelProgressBar.value=0;
  modelStatusLabel.textContent='Preparing verified model installation…';
  try{
   const s=await modelRequest('greyline-model-install',180000);
   if(!s?.ok)throw Error(s?.message||'Installation interrupted. Retry to reuse verified files.');
-  modelProgressBar.value=100;modelStatusLabel.textContent='Local model verified · '+s.reused+' files reused / '+s.downloaded+' downloaded.';
+  modelProgressBar.value=100;modelStatusLabel.textContent='Local NPC writing ready · '+s.reused+' files reused / '+s.downloaded+' downloaded.';
   modelInstallButton.textContent='Verify / repair local model';
  }catch(e){modelStatusLabel.textContent='Installation failed: '+String(e?.message||e);}
  finally{installingModel=false;modelInstallButton.disabled=!navigator.onLine;}

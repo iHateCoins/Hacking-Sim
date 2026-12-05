@@ -2,7 +2,7 @@ name: Greyline V15 integration
 on:
   push:
     branches: ['research/llm']
-    paths: ['local-writing/**','model-cache.js','sw.js','pwa.js','index.html','js/**','scripts/build-*.sh','scripts/verify-local-model.py','tests/browser-runner.mjs','tests/model-cache.mjs','tests/native-writing.mjs','.github/workflows/v15-integration.yml']
+    paths: ['local-writing/**','model-cache.js','sw.js','pwa.js','index.html','js/**','scripts/build-*.sh','scripts/verify-local-model.py','tests/browser-runner.mjs','tests/model-cache.mjs','tests/native-writing.mjs','.github/workflows/v15-integration.yml','.github/workflows/pages-production.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,7 +45,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: model-cache
         with:
           path: .model-assets
           key: greyline-model-lfm25-qad-430bea1-wllama2.3.7-4.0.0-v1
@@ -56,6 +57,11 @@ jobs:
             bash scripts/build-local-model.sh .model-assets
           fi
           bash scripts/build-game.sh dist .model-assets production
+      - uses: actions/cache/save@v4
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        with:
+          path: .model-assets
+          key: greyline-model-lfm25-qad-430bea1-wllama2.3.7-4.0.0-v1
       - name: Real native model installation and offline SLM publication
         timeout-minutes: 12
         shell: bash

@@ -32,19 +32,29 @@ try{
   const base='http://127.0.0.1:8765/';
   const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   const until=async(expression,seconds=60)=>{for(let i=0;i<seconds*4;i++){try{const value=await evaluate(expression);if(value)return value;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; '+errors.slice(-8).join('\n'));};
-  const modelStatus="(async()=>{const c=new MessageChannel();const s=await new Promise(resolve=>{c.port1.onmessage=e=>resolve(e.data);navigator.serviceWorker.controller.postMessage({type:'greyline-model-status'},[c.port2]);});c.port1.close();return s;})()";
+  const modelStatus="(async()=>{const c=new MessageChannel();const s=await new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),5000);c.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data);};navigator.serviceWorker.controller.postMessage({type:'greyline-model-status'},[c.port2]);});c.port1.close();return s;})()";
   console.log('V15: install native shell without model');
   await call('Page.navigate',{url:base});
   await until("document.getElementById('new-profile')?.dataset.ready==='true'");
   await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
   await call('Page.reload');
   await until("crossOriginIsolated&&document.getElementById('offline-status')?.textContent.includes('Offline game ready')");
-  await until("!document.getElementById('model-install')?.disabled");
-  const initial=await evaluate(modelStatus);if(initial.complete)throw Error('Fresh profile unexpectedly has model');
-  await evaluate("document.getElementById('model-install').click();true");
-  await until("document.getElementById('model-status')?.textContent.includes('Local model verified')||document.getElementById('model-status')?.textContent.includes('Installation failed')",240);
-  const installed=await evaluate(modelStatus);
-  if(!installed.complete)throw Error('Model install failed: '+await evaluate("document.getElementById('model-status').textContent"));
+  await until("document.getElementById('model-install')&&!document.getElementById('model-install').disabled&&document.getElementById('model-status').textContent.includes('not installed')");
+  const initial=await evaluate(modelStatus);if(!initial||initial.complete)throw Error('Fresh model status incorrect: '+JSON.stringify(initial));
+  const clicked=await evaluate("(()=>{const b=document.getElementById('model-install');if(b.disabled)return false;b.click();return b.disabled;})()");
+  if(!clicked)throw Error('Model install button did not start installation');
+  let installed=null,lastProgress='';
+  const installDeadline=Date.now()+240000;
+  while(Date.now()<installDeadline){
+   const ui=await evaluate("document.getElementById('model-status').textContent");
+   installed=await evaluate(modelStatus);
+   if(ui!==lastProgress){console.log('V15 model install:',ui,JSON.stringify(installed));lastProgress=ui;}
+   if(installed?.complete)break;
+   if(/installation failed/i.test(ui))throw Error('Model install failed: '+ui);
+   await sleep(1000);
+  }
+  if(!installed?.complete)throw Error('Model install did not complete: '+lastProgress+'; '+JSON.stringify(installed)+'; '+errors.slice(-8).join(' | '));
+  await until("document.getElementById('model-status').textContent.includes('Local NPC writing ready')&&!document.getElementById('model-install').disabled");
   console.log('V15: installed',JSON.stringify(installed));
   await call('Network.enable');
   await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
