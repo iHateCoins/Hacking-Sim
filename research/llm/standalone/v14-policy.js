@@ -18,6 +18,7 @@ export function groundedParts(c){
 const external=/\b(?:Nintendo|Bandai Namco|PlayStation|Xbox|Fortnite|Rocket League|The Legend of Zelda|Steam|Epic Games|GameSpot|IGN|Polygon|PixelPulse|GameNest|LinkedIn|Todoist|Trello|Facebook|Instagram|Twitter|TikTok|WhatsApp|Discord|Slack|Microsoft Teams|Google Docs|Gmail|Reddit|YouTube|ChatGPT)\b/i;
 export function groundedFlags(text,c){
  const flags=[],t=String(text??''),p=c.contextPacket||{};
+ if(c.channel?.startsWith('Public ')&&t.trim().length>400)flags.push('public body exceeds limit');
  if(external.test(t))flags.push('external product reference');
  if(/\b(?:game world|in-game|NPC|as an AI|as a language model|fictional resident)\b/i.test(t))flags.push('immersion breaking');
  if(['Private journal','Personal planner note'].includes(c.channel)&&/\b(?:what do you think|what about you|if you(?:’re|'re| are) reading this|how(?:’s|'s| is) your day|how have you been|do you feel the same way|thanks for reading|let(?:’s|'s) keep the conversation)\b/i.test(t))flags.push('private reader address');
