@@ -121,14 +121,14 @@ function plan(g,s,devices,sources){
   if(!canMail&&!canNote&&!canSocial)continue;
   const k=keyOf(g,id,day,'plan');
   // A modest public-writing share; people without a private channel can still participate.
-  if(canSocial&&((!canMail&&!canNote)||hash(k+'social')%4===0)){
+  if(canSocial&&((!canMail&&!canNote)||(hash(k+'social')>>>16)%4===0)){
    const parents=publicPosts.filter(post=>post.author!==id&&!post.comments.some(x=>x.author===id));
-   if(parents.length&&hash(k+'kind')%2===0)candidates.push({id,kind:'comment',postId:pick(parents,k+'parent').id});
+   if(parents.length&&(hash(k+'kind')>>>16)%2===0)candidates.push({id,kind:'comment',postId:pick(parents,k+'parent').id});
    else candidates.push({id,kind:'post',topic:pick(publicNotes,k+'topic')});
    continue;
   }
   const useMail=canMail&&(!canNote||hash(k)%3!==0);
-  candidates.push({id,kind:useMail?'email':hash(k+'document')%4===0?'planner':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
+  candidates.push({id,kind:useMail?'email':(hash(k+'document')>>>16)%4===0?'planner':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
  }
  // First prioritize residents without recent SLM or any creative writing, then seeded rotation.
  candidates.sort((a,b)=>(s.lastSlm[a.id]??-1e9)-(s.lastSlm[b.id]??-1e9)||(s.lastAny[a.id]??-1e9)-(s.lastAny[b.id]??-1e9)||hash(keyOf(g,a.id,day,'order'))-hash(keyOf(g,b.id,day,'order')));
