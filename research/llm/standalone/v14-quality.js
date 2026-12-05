@@ -69,3 +69,63 @@ export function repeatFlag(text,channel,prior){
   return intersection/Math.max(1,x.size+y.size-intersection)>=.82;
  });
 }
+
+// V14.3.2 final research policy. Keep the previous policy intact for A/B review.
+export const finalMode='simulation-v14.3.2';
+export function finalParts(c){
+ const p=c.contextPacket,source=c.simulationEvidence?.source||{},base=refinedParts(c);
+ const style='Style: '+clean(p.voice,160),correction=c.corrective?'Correct the draft: stay within the given facts and format.':'';
+ if(p.channel==='Private email'){
+  const event=source.event,age=eventAge(c);
+  const news=event?clean(event.description,240):'';
+  const job=factsOf(c).find(x=>x.startsWith('Author’s current job: '));
+  const relevantJob=event&&/^(?:raise|changedJob|foundJob|lostJob)$/.test(event.kind)||event&&/\bemployment\b/i.test(news);
+  return {system:'Write a short personal message FROM the sender TO the recipient. Only the sender has the news below. Do not assign it to the recipient. No made-up conversations or past activities. Output only the email.',user:['From: '+clean(p.writer,64),'To: '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')',news?'Sender news: '+news:'No specific news; simply check in.',relevantJob&&job?firstPerson(job):'',event&&age!==null?'News is '+age+' days old. Avoid exact dates unless needed.':'',style,news?'Tell them my news in my own words, then optionally ask how they are.':'Ask how they are, briefly.',correction].filter(Boolean).join('\n'),prefix:''};
+ }
+ if(p.channel==='Personal planner note')return {...base,system:'Write a private reminder or to-do list, not a conversation. Use concrete next steps from the situation. No invented appointments, commitments or past events.',user:base.user.replace('Begin each line with a verb.','Begin each line with a verb. Natural self-address is fine.')};
+ if(p.channel==='Public Consensus comment'&&source.topicKind==='shared-title'){
+  const topic=clean(source.publicTopic||factsOf(c)[0],220).replace(/^Public topic: /,'').replace(/^Shared public link title: /,'');
+  return {system:'Write a brief public reaction to a shared link. Only its title is known. Ask a relevant question or express curiosity, without implying that you read it or know its contents.',user:['Link title: '+topic,...factsOf(c).slice(1,3).map(firstPerson),style,'Write one short question or cautious reaction.',correction].filter(Boolean).join('\n'),prefix:''};
+ }
+ if(p.channel==='Public Consensus post')return {...base,system:base.system+' Start a new standalone post for the public, not a reply.',user:base.user.replace('Public topic: ','Topic idea (not a message to answer): ')};
+ return base;
+}
+const taskLines=text=>String(text??'').trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+// Punctuation is optional for lists. A final preposition can be grammatical
+// ("roles I'm interested in"); explicit cutoffs remain invalid.
+export function finalPlannerEnding(text,c){
+ if(c.channel!=='Personal planner note')return false;
+ const lines=taskLines(text);
+ if(!lines.length||!lines.every(s=>/^(?:[-*•]|\d+[.)])\s+\S/.test(s)))return false;
+ const last=lines.at(-1).replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim();
+ if(last.split(/\s+/).length<2||/[,:;–—]$/.test(last)||/\b(?:and|or|the|a|an|because)$/i.test(last))return false;
+ if(/\b(?:to|with|of|for|about|in|on|at|by|from)$/i.test(last))return /\b(?:interested in|working on|looking for|looking at|talk to|speak to|catch up with|reach out to|focus on|apply for|follow up on|deal with|think about|save for|hear from|keep track of|sign up for)$/i.test(last);
+ return true;
+}
+export function finalFlags(text,c){
+ const t=normalized(text),p=c.contextPacket||{},source=c.simulationEvidence?.source||{},facts=factsOf(c).join(' ').toLowerCase(),flags=refinedFlags(text,c);
+ if(c.channel==='Personal planner note'){
+  const lines=taskLines(text),list=lines.length>0&&lines.every(s=>/^(?:[-*•]|\d+[.)])\s+\S/.test(s));
+  // Allow second/third person and self-address in a list, not a greeting or a speech.
+  const conversational=/^(?:[-*•]\s*)?(?:hey|hi|hello|dear|it's great|it is great|you should|you need to)\b/i.test(t)||/\b(?:what do you think|thanks for reading|how have you been)\b/i.test(t);
+  if(list&&!conversational){const i=flags.indexOf('private note addresses another person');if(i>=0)flags.splice(i,1);}
+ }
+ if(c.channel==='Private email'){
+  const event=String(source.event?.description||'').toLowerCase();
+  if(/\byou (?:mentioned|told me|said|wrote|emailed me)\b/i.test(t)&&!c.quotedMessage)flags.push('unsupported prior correspondence');
+  if((facts.includes('currently unemployed')&&/\b(?:you(?:'re| are) unemployed|your unemployment|you(?:'ve| have) lost your job)\b/i.test(t))||(event.includes('computer')&&/\b(?:your computer (?:is|has been|was) (?:more reliable|running (?:better|smoother))|your computer is running smoother)\b/i.test(t)))flags.push('possible recipient event inversion');
+  const employer=factsOf(c).find(x=>x.startsWith('Author’s current job: '))?.match(/ at (.+)\.$/)?.[1];
+  if(employer&&p.relationship!=='coworker'&&new RegExp('\\b(?:you(?:\\x27re| are) (?:settling into|starting)|your (?:new )?(?:role|job|position))[^.!?]{0,80}\\bat '+esc(employer)+'\\b','i').test(t))flags.push('unsupported recipient workplace');
+ }
+ if(['Private email','Personal planner note','Private journal'].includes(c.channel)){
+  if(!/\b(?:meeting|appointment|client)\b/.test(facts)&&/\b(?:the (?:recent|earlier|last) meeting|the meeting (?:yesterday|today|last week)|the client who (?:asked|requested)|our meeting (?:yesterday|today|last week))\b/i.test(t))flags.push('unsupported specific past activity');
+ }
+ if(c.channel==='Public Consensus post'&&/^(?:it(?:'s| is) nice to hear you(?:'re| are)|thanks for (?:sharing|asking)|in response to your|that(?:'s| is) a great question)\b/i.test(t))flags.push('standalone post reads as reply');
+ if(c.channel==='Public Consensus comment'&&source.topicKind==='shared-title'){
+  if(/\b(?:i (?:read|saw|checked out) (?:the|this) (?:article|catalog(?:ue)?|link)|the (?:article|catalog(?:ue)?) (?:says|shows|lists|explains|mentions)|did you notice how the new catalog)\b/i.test(t))flags.push('unsupported linked contents');
+  // A genuine question can be relevant without a fixed keyword.
+  const i=flags.indexOf('comment lacks subject-specific detail');
+  if(i>=0&&/\?/.test(t)&&/\b(?:what changed|what(?:'s| is) new|any (?:details|changes|updates)|what (?:did|does) (?:it|the article) (?:say|cover))\b/i.test(t))flags.splice(i,1);
+ }
+ return [...new Set(flags)];
+}
