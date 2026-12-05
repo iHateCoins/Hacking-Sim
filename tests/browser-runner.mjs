@@ -73,8 +73,14 @@ try{
   await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots.some(r=>r.draft)||s.rejected>=3||document.getElementById('v14-status').textContent.includes('paused:');})()",180);
   const before=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;g.timeScale=0;return {attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs,accepted:s.slots.filter(r=>r.draft).length,status:document.getElementById('v14-status').textContent};})()");
   if(before.attempted<1||before.busyMs<=0||before.accepted<1)throw Error('No acceptable real draft: '+JSON.stringify(before));
-  await evaluate("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots.find(r=>r.draft);g.advanceClock(Math.max(0,r.due-g.clock.min));return true;})()");
-  const published=await until("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots.find(r=>r.status==='slm');if(!r)return false;const p=g.world.sim.people[r.id],q=g.world.sim.people[r.recipientId],mail=p.sent.find(m=>m.t>=r.due&&m.to===q.email&&q.mail.some(n=>n.t===m.t&&n.from===p.email&&n.body===m.body));return mail?{id:r.id,recipientId:r.recipientId,minute:mail.t,body:mail.body,day:g.s.v14Writing.day,key:r.key,history:g.s.v14History}:false;})()",30);
+  // advanceClock takes real seconds and multiplies by timeScale. Temporarily
+  // unpause for one synchronous step, then let the normal scheduler publish.
+  // Bring the chosen fixture's deadline forward to avoid unrelated NPC changes.
+  const draft=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing,r=s.slots.find(r=>r.draft);if(!r||r.status!=='pending')throw Error('Draft unavailable');const start=g.clock.min;r.due=start+1;const expected={key:r.key,id:r.id,recipientId:r.recipientId,body:r.draft.text,due:r.due,day:s.day};g.timeScale=1;try{g.advanceClock(1.01);}finally{g.timeScale=0;}if(g.clock.min<r.due)throw Error('Clock did not reach publication deadline');return expected;})()");
+  console.log('V15: accepted real draft reached scheduled deadline',JSON.stringify({key:draft.key,due:draft.due,bodyLength:draft.body.length}));
+  const expectedDraft=JSON.stringify(draft);
+  const published=await until("(()=>{const e="+expectedDraft+",g=window.__greyline,r=g.s.v14Writing.slots.find(r=>r.key===e.key);if(!r||r.status==='pending')return false;const p=g.world.sim.people[e.id],q=g.world.sim.people[e.recipientId],sent=p.sent.filter(m=>m.t>=e.due&&m.to===q.email&&m.body===e.body),received=q.mail.filter(m=>m.t>=e.due&&m.from===p.email&&m.body===e.body);return {id:e.id,recipientId:e.recipientId,minute:sent[0]?.t,body:e.body,day:g.s.v14Writing.day,key:e.key,history:g.s.v14History,status:r.status,sent:sent.length,received:received.length,matchingTime:sent[0]?.t===received[0]?.t,clock:g.clock.min};})()",30);
+  if(published.status!=='slm'||published.sent!==1||published.received!==1||!published.matchingTime||published.day!==draft.day)throw Error('Exact real draft publication failed: '+JSON.stringify(published));
   console.log('V15: real SLM mail published',JSON.stringify({attempted:before.attempted,accepted:before.accepted,day:published.day}));
   const expected=JSON.stringify(published);
   await evaluate("document.getElementById('start-button').click();document.getElementById('start-logout').click();true");
@@ -83,6 +89,10 @@ try{
   if(restored.sent!==1||restored.received!==1||!restored.history||!restored.saved||restored.hardware.backend!=='wasm4')throw Error('Native save round trip failed: '+JSON.stringify(restored));
   await evaluate("document.querySelector('.profile-sign').click();true");
   await until("!!window.__greyline&&!document.getElementById('os').hidden");
+  await evaluate("window.__greyline.timeScale=0;true");
+  await until("document.getElementById('v14-status').textContent.includes('Enhanced writing enabled')");
+  const afterReload=await evaluate("(()=>{const e="+expected+",g=window.__greyline,p=g.world.sim.people[e.id],q=g.world.sim.people[e.recipientId];return {sent:p.sent.filter(m=>m.t===e.minute&&m.to===q.email&&m.body===e.body).length,received:q.mail.filter(m=>m.t===e.minute&&m.from===p.email&&m.body===e.body).length,status:g.s.v14Writing.slots.find(r=>r.key===e.key)?.status};})()");
+  if(afterReload.sent!==1||afterReload.received!==1||afterReload.status!=='slm')throw Error('Reload duplicated or lost generated writing: '+JSON.stringify(afterReload));
   if(!(await evaluate(modelStatus)).complete)throw Error('Offline model lost on profile reload');
   console.log('V15 native release: verified model install, offline reload, automatic defaults, real SLM publication, durable save and profile reload passed');
  }else if(process.argv.includes('--pwa')){
