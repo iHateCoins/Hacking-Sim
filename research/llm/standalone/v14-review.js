@@ -4,11 +4,11 @@ import {freshPublicPost} from './v12-writing.js';
 const topics=['What useful local websites have you discovered lately?','What makes a local business worth coming back to?','Anyone else prefer repairing older equipment?','How do people keep track of everyday tasks?','Does anyone recommend useful desktop applications?','What small habit helps you stay organized?'];
 const kinds=['email','journal','planner','post','comment'];
 const channels={email:'Private email',journal:'Private journal',planner:'Personal planner note'};
-export function qualityCases(Game,count){
+export function qualityCases(Game,count,sources={}){
  if(![20,100].includes(count))throw Error('Choose 20 or 100 review cases');
  const out=[],per=count/10;
- for(const [seed,days] of [['greyline-v143-review-a',7],['greyline-v143-review-b',14]]){
-  const city=createResearchCity(Game,seed);advanceResearchCity(city,days);
+ for(const [seed,days] of (count===20?[['greyline-v143-review-a',7],['greyline-v143-review-b',14]]:[['greyline-v1431-heldout-c',7],['greyline-v1431-heldout-d',14]])){
+  const city=createResearchCity(Game,seed,count===100?sources:{});advanceResearchCity(city,days);
   const g=city.g,people=g.world.sim.people,s=g.s.social,used=new Set(),choices=residentChoices(city);
   const posts=(s?.posts||[]).filter(p=>people[p.author]?.age>=18&&Object.hasOwn(s.profiles,p.author)&&freshPublicPost(p,g.clock.min)&&p.comments.length<12);
   const styles=[...new Set(choices.map(x=>x.style))];
