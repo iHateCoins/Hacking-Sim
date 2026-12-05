@@ -68,6 +68,10 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='simulation-v13'){
+  const p=briefWritingParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v13-scheduled',prefix:'',maxTokens:256};
+ }
  if(c.promptMode==='simulation-v12.2'){
   const p=briefWritingParts(c);
   return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v12.2-simulation',prefix:'',maxTokens:256};
