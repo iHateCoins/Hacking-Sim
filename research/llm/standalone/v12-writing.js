@@ -60,7 +60,7 @@ export function writingParts(c){
 }
 const escapeReg=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 export function writingFlags(text,c){
- if(!['simulation-v12.1','simulation-v12.2','simulation-v13'].includes(c.promptMode))return [];
+ if(!['simulation-v12.1','simulation-v12.2','simulation-v13','simulation-v14.2'].includes(c.promptMode))return [];
  const p=c.contextPacket||{},flags=[];
  if(['Private journal','Personal planner note'].includes(c.channel)&&/^(?:hey there|hello|hi there)\b|\b(?:thanks for (?:reading|listening)|what about you|how have you been lately)\b/i.test(text))flags.push('possible private-note audience mismatch');
  // Conservative direct-address check only; ordinary mentions of the author's name are allowed.
@@ -89,7 +89,7 @@ export function briefWritingParts(c){
 }
 // Natural list endings are allowed, but a dangling marker or unfinished phrase is not.
 export function validPlannerEnding(text,c){
- if(!['simulation-v12.2','simulation-v13'].includes(c.promptMode)||c.channel!=='Personal planner note')return false;
+ if(!['simulation-v12.2','simulation-v13','simulation-v14.2'].includes(c.promptMode)||c.channel!=='Personal planner note')return false;
  const lines=text.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  if(!lines.length||!lines.every(s=>/^(?:[-*•]|\d+[.)])\s+\S/.test(s)))return false;
  const last=lines.at(-1).replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim();
