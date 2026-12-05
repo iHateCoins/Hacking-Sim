@@ -139,6 +139,7 @@ console.log('V10 procedural checks:',probe);
 console.log('Prompt policy and diagnostic fixture checks passed');
 await import('./v12-check.mjs');
 await import('./v13-check.mjs');
+await import('./v14-check.mjs');
 if(process.argv.includes('--policy-only'))process.exit(0);
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -248,4 +249,26 @@ try{
  await until("document.getElementById('ready')?.textContent.includes('Offline ready')");
  console.log('Fresh reinstall after reset passed');
  }
+
+ // V14 playable edition: actual offline navigation, disposable profile and real worker publication.
+ // #dev exposes the existing debug handle; the fixture freezes time only to set a generous deadline.
+ if(!full){
+  await evaluate("document.getElementById('unload').click();true");
+  await until("document.getElementById('status')?.textContent==='Model unloaded.'",240);
+  await call('Page.navigate',{url:'http://127.0.0.1:8765/game/index.html#dev'});
+  await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",480);
+  await evaluate("document.getElementById('profile-handle').value='v14smoke';document.getElementById('new-profile').requestSubmit();true");
+  await until("!!window.__greyline?.s.v14History&&!document.getElementById('v14-enable').disabled",1200);
+  await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const t=document.getElementById('v14-threads');t.value='3';t.dispatchEvent(new Event('change'));const e=document.getElementById('v14-enable');e.checked=true;e.dispatchEvent(new Event('change'));return true;})()");
+  await until("window.__greyline.s.v14Writing?.slots?.length>0",240);
+  await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const r=s.slots.find(r=>r.kind==='email');if(!r)throw Error('No email fixture');r.due=g.clock.min+120;s.slots=[r];g.timeScale=1;return true;})()");
+  await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots[0].draft||s.rejected>0||s.slots[0].status!=='pending';})()",1200);
+  const before=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing,r=s.slots[0];return {attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs,minute:g.clock.min,due:r.due,draft:!!r.draft};})()");
+  if(before.attempted!==1||before.busyMs<=0)throw Error('Playable worker did not complete: '+JSON.stringify(before));
+  await evaluate("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots[0];if(g.clock.min<r.due)g.advanceClock(r.due-g.clock.min);return true;})()");
+  const published=await until("(()=>{const g=window.__greyline,r=g.s.v14Writing.slots[0];if(r.status==='pending')return false;const p=g.world.sim.people[r.id],q=g.world.sim.people[r.recipientId];return {status:r.status,delivered:p.sent.some(m=>m.t>=r.due&&m.to===q.email&&q.mail.some(n=>n.t===m.t&&n.from===p.email&&n.body===m.body))};})()",240);
+  if(!['slm','procedural'].includes(published.status)||!published.delivered)throw Error('Playable publication failed: '+JSON.stringify(published));
+  console.log('V14 real offline worker + timed publication:',JSON.stringify({before,published}));
+ }
+
 }finally{ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
