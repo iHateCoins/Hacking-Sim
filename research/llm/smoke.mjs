@@ -140,6 +140,11 @@ console.log('Prompt policy and diagnostic fixture checks passed');
 await import('./v12-check.mjs');
 await import('./v13-check.mjs');
 await import('./v14-check.mjs');
+const {observedOffload}=await import('./standalone/engine-v4.js');
+assert.equal(observedOffload(['ggml_backend_webgpu: adapter found','load_tensors: offloaded 17/17 layers to GPU']),17);
+assert.equal(observedOffload(['WebGPU supported','offloaded 0/17 layers to GPU']),0);
+assert.equal(observedOffload(['WebGPU supported']),0);
+console.log('V14.1 GPU evidence screening passed');
 // Exercise the actual service worker route resolver in both root and Pages subdirectory scopes.
 const {runInNewContext}=await import('node:vm');
 const {readFileSync}=await import('node:fs');
@@ -298,12 +303,12 @@ try{
  if(quick){
   // No lab model was loaded in quick mode, so navigation cannot depend on its worker teardown.
   console.log('Phase: navigate to cold playable game (offline)');
-  const cachedGame=await evaluate("(async()=>{const u=new URL('game/index.html',location.href);const r=await fetch(u);return {url:r.url,status:r.status,coop:r.headers.get('Cross-Origin-Opener-Policy'),coep:r.headers.get('Cross-Origin-Embedder-Policy'),title:(await r.text()).includes('Greyline — V14.0 research')};})()");
+  const cachedGame=await evaluate("(async()=>{const u=new URL('game/index.html',location.href);const r=await fetch(u);return {url:r.url,status:r.status,coop:r.headers.get('Cross-Origin-Opener-Policy'),coep:r.headers.get('Cross-Origin-Embedder-Policy'),title:(await r.text()).includes('Greyline — V14.1 research')};})()");
   console.log('Offline game entry response:',JSON.stringify(cachedGame));
   if(cachedGame.status!==200||!cachedGame.title||cachedGame.coop!=='same-origin'||cachedGame.coep!=='require-corp')throw Error('Cached game entry invalid: '+JSON.stringify(cachedGame));
   // Follow the real UI link with no fragment. Only set the debug hash once the document is loaded.
   await evaluate("(()=>{const a=document.querySelector('a[href=\"game/index.html\"]');if(!a)throw Error('Playable link missing');a.click();return true;})()").catch(e=>{if(!/Execution context was destroyed|Cannot find context/.test(e.message))throw e;});
-  await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
+  await until("document.title.includes('V14.1')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
   console.log('Phase: wait for playable module initialization');
   await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('profile-count')?.textContent.includes('profile')",160);
   console.log('Phase: create disposable game profile');
@@ -311,7 +316,8 @@ try{
   await evaluate("document.getElementById('profile-handle').value='v14smoke';document.getElementById('new-profile').requestSubmit();true");
   await until("!!window.__greyline?.s.v14History&&!document.getElementById('v14-enable').disabled",160);
   console.log('Phase: configure real local inference');
-  await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const t=document.getElementById('v14-threads');t.value='3';t.dispatchEvent(new Event('change'));const e=document.getElementById('v14-enable');e.checked=true;e.dispatchEvent(new Event('change'));return true;})()");
+  if(!await evaluate("document.getElementById('v14-threads').value==='2'&&document.getElementById('v14-budget').value==='50'&&document.getElementById('v14-backend').value==='wasm'"))throw Error('Unsafe or unexpected V14.1 default settings');
+  await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const t=document.getElementById('v14-threads');t.value='3';t.dispatchEvent(new Event('change'));const e=document.getElementById('v14-enable');e.checked=true;e.dispatchEvent(new Event('change'));return true;})()");
   await until("window.__greyline.s.v14Writing?.slots?.length>0",240);
   await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const r=s.slots.find(r=>r.kind==='email');if(!r)throw Error('No email fixture');r.due=g.clock.min+180;s.slots=[r];g.timeScale=1;return true;})()");
   console.log('Phase: one real playable generation');
