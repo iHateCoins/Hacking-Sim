@@ -33,7 +33,7 @@ $('run').onclick=async()=>{
     const start=performance.now();let prior=start,maxTimerGap=0;
     const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-prior);prior=now;},100);
     let r;
-    try{r=await engine.generate({backend,context:{...context,threads,variation:'liquid',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/3 · '+m.stage;});}
+    try{r=await engine.generate({backend,context:{...context,promptMode:'simulation-v14.2',threads,variation:'liquid',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/3 · '+m.stage;});}
     finally{clearInterval(monitor);}
     rows.push({...r,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
     $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
@@ -50,7 +50,7 @@ $('run').onclick=async()=>{
  finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;}
 };
 $('export').onclick=()=>{
- const blob=new Blob([JSON.stringify({version:'V14.1',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.1-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const blob=new Blob([JSON.stringify({version:'V14.2',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.2-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 probe();
