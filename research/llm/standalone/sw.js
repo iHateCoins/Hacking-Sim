@@ -34,7 +34,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
    }
    const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
    headers.set('Cross-Origin-Resource-Policy','same-origin');
-   if(url===entry){
+   if(url===entry||url===new URL('game/index.html',root).href){
     headers.set('Cross-Origin-Opener-Policy','same-origin');
     headers.set('Cross-Origin-Embedder-Policy','require-corp');
    }
