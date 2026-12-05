@@ -275,29 +275,65 @@ export function makeApps(os) {
 
   const notepad=makeNotepad(os);notepad.onLaunch=()=>os.openNote?.();
 
-  // ---------------- Mail ----------------
-  const mail = {
-    id: 'mail', title: 'Mail', glyph: GLYPHS.mail, size: [560, 400],
-    mount(body) {
-      body.classList.add('app', 'split');
-      this.list = el('div', 'list mail-list');
-      this.view = el('div', 'reader');
-      body.append(this.list, this.view);
+  // Native Mail displays the operator notices separately from the actual
+  // simulated player mailbox, using the same delivery function as webmail.
+  const mail={
+    id:'mail',title:'Mail',glyph:GLYPHS.mail,size:[620,480],
+    mount(body){
+      body.classList.add('app');
+      this.bar=el('div','toolbar');this.pane=el('div','mail-pane split');
+      this.list=el('div','list mail-list');this.view=el('div','reader');this.pane.append(this.list,this.view);
+      this.foot=el('div','foot dim');body.append(this.bar,this.pane,this.foot);
+      this.box='notices';this.sel=null;this.draft=null;
     },
-    refresh() {
-      const g = os.g;
-      this.list.textContent = '';
-      if (!g.s.mail.length) this.list.append(el('div', 'empty', 'Inbox empty'));
-      for (const m of g.s.mail) {
-        const it = el('button', 'item mail-item' + (m.read ? '' : ' unread') + (m.id === this.sel ? ' sel' : ''));
-        it.append(el('span', 'name', m.subject), el('span', 'meta', m.from));
-        it.addEventListener('click', () => { this.sel = m.id; m.read = true; g.save(); os.refresh(); });
+    boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
+    choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.foot.textContent='';this.refresh();},
+    discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body)&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
+    canClose(){return this.discard();},
+    refresh(){
+      const g=os.g,boxes=this.boxes(),unread=b=>boxes[b].filter(m=>!m.read).length;
+      this.bar.textContent='';
+      for(const [box,label] of [['notices','Notices'],['inbox','Inbox'],['sent','Sent']]){
+        const b=btn(label+(box!=='sent'&&unread(box)?' ('+unread(box)+')':''),()=>this.choose(box));b.disabled=!this.draft&&this.box===box;this.bar.append(b);
+      }
+      this.bar.append(btn('Compose',()=>{if(!this.draft||this.discard())this.compose();}));
+      this.list.textContent='';
+      const rows=this.box==='notices'?boxes.notices:boxes[this.box].slice().reverse();
+      if(!rows.length)this.list.append(el('div','empty','No messages'));
+      for(const m of rows){
+        const it=el('button','item mail-item'+(!m.read?' unread':'')+(m===this.sel?' sel':''));
+        it.append(el('span','name',m.subj||m.subject||'(no subject)'),el('span','meta',this.box==='sent'?'To '+m.to:m.from));
+        it.onclick=()=>{if(this.draft&&!this.discard())return;this.sel=m;m.read=true;g.save();this.refresh();os.refresh();};
         this.list.append(it);
       }
-      const m = g.s.mail.find(x => x.id === this.sel);
-      this.view.textContent = '';
-      if (!m) { this.view.append(el('div', 'empty', 'Select a message')); return; }
-      this.view.append(el('div', 'subj', m.subject), el('div', 'dim', `From ${m.from}, ${m.t}`), el('div', 'msg', m.body));
+      if(this.draft)return; // do not destroy unsent form inputs on a world refresh
+      this.view.textContent='';
+      const m=this.sel;if(!rows.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
+      const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
+      this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
+      if(this.box!=='notices'){
+        const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
+        const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+m.to+'\nSubject: '+subject+'\n\n'+m.body;
+        const actions=row('actions');
+        if(this.box==='inbox'&&g.personByEmail(m.from))actions.append(btn('Reply',()=>this.compose(m.from,prefix('Re:',subject),quoted)));
+        actions.append(btn('Forward',()=>this.compose('',prefix('Fwd:',subject),quoted)));this.view.append(actions);
+      }
+    },
+    compose(to='',subj='',body=''){
+      this.draft={to,subj:subj.slice(0,80),body:body.slice(0,2000)};this.view.textContent='';this.foot.textContent='';
+      const field=(label,key,max,tag='input')=>{const wrap=el('label','mail-field',label),input=el(tag,'field');input.maxLength=max;input.value=this.draft[key];input.setAttribute('aria-label',label);input.oninput=()=>{this.draft[key]=input.value;};wrap.append(input);this.view.append(wrap);return input;};
+      this.view.append(el('div','subj','New message'),el('div','dim','From '+os.g.p.email));
+      const dest=field('To','to',160);field('Subject','subj',80);field('Message','body',2000,'textarea');
+      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));dest.focus();
+    },
+    send(){
+      const g=os.g,d=this.draft;if(!d)return;
+      if(!g.livingOnline()||g.s.busted){this.foot.textContent='Connect to the network before sending.';return;}
+      if(!d.to.trim()||!d.body.trim()){this.foot.textContent='Enter a recipient and message.';return;}
+      if(!g.personByEmail(d.to.trim())){this.foot.textContent='No account at that address.';return;}
+      const result=g.playerSendEmail(d.to.trim(),d.subj.slice(0,80),d.body.slice(0,2000));
+      if(!result?.ok){this.foot.textContent='Message not delivered.';return;}
+      this.draft=null;this.box='sent';this.sel=g.p.sent.at(-1);this.foot.textContent='Message sent.';g.save();this.refresh();os.refresh();
     },
   };
 
@@ -549,8 +585,9 @@ export function makeApps(os) {
     id: 'browser', title: 'Browser', glyph: GLYPHS.browser, size: [900, 620],
     mount(body) {
       body.classList.add('browser-app');
-      this.sessions = {};
-      this.history = []; this.hidx = -1;
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');
       const bar = el('div', 'wtoolbar');
       this.bBack = btn('‹', () => this.back(), 'wtb');
       this.bFwd = btn('›', () => this.fwd(), 'wtb');
@@ -561,7 +598,7 @@ export function makeApps(os) {
       bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
       this.bmBar = el('div', 'wbookmarks');
       this.content = el('div', 'wcontent');
-      body.append(bar, this.bmBar, this.content);
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
       this.content.addEventListener('click', e => {
         const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
         const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
@@ -574,6 +611,46 @@ export function makeApps(os) {
       this.renderBookmarks();
       if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
       this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);
     },
     goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
     cur() { return this.history[this.hidx]; },
@@ -599,7 +676,7 @@ export function makeApps(os) {
       os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
       this.bBack.disabled = this.hidx <= 0;
       this.bFwd.disabled = this.hidx >= this.history.length - 1;
-      this.updateStar();
+      this.updateStar();this.renderTabs();
     },
     back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
     fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
@@ -612,11 +689,11 @@ export function makeApps(os) {
       try { res = web.submit(os.g, host, name, fields, this.sessions); }
       catch (e) { res = { goto: host }; }
       if (!res) res = { goto: host };
-      if (res.setSession) this.sessions[res.setSession.host] = res.setSession.data;
-      if (res.clearSession) delete this.sessions[res.clearSession];
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
       if(res.reaction&&form){
         const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
-        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';return;}
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
       }
       if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
       this.go(res.goto, true);

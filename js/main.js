@@ -209,7 +209,7 @@ function status() {
   $('trace').hidden = !tr;
   $('s-trace').style.width = sh ? Math.min(100, sh.trace) + '%' : '0';
   $('s-trace-n').textContent = sh ? Math.floor(sh.trace) + '%' : '0%';
-  const u = g.unread();
+  const u = g.unread()+(g.p.mail||[]).filter(m=>!m.read).length;
   $('s-mail').textContent = u ? `${u} new` : 'none';
   $('mailstat').classList.toggle('new', u > 0);
   const mi = document.querySelector('.icon[data-app="mail"]');

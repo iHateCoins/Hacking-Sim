@@ -83,6 +83,25 @@ try{
  check(browserApp.cur()===previousUrl&&browserApp.history.length===previousHistory&&browserApp.content.firstElementChild===previousContent&&reactionButton.textContent!==oldLabel,'Consensus like updates in place without navigating');
  browserApp.action('like',reaction);
  check(reactionButton.textContent===oldLabel,'Consensus unlike updates in place');
+ const initialTab=browserApp.cur(),initialHistory=browserApp.history.length;
+ browserApp.newTab('greple.net');browserApp.open('stackline.net');
+ check(browserApp.tabs.length===2&&browserApp.cur()==='stackline.net','Browser opens independent second tab');
+ browserApp.switchTab(0);check(browserApp.cur()===initialTab&&browserApp.history.length===initialHistory,'First tab retains navigation history');
+ browserApp.switchTab(1);browserApp.back();check(browserApp.cur()==='greple.net','Second tab has independent back history');
+ browserApp.closeTab(1);check(browserApp.tabs.length===1&&browserApp.cur()===initialTab,'Closing tab returns to prior page');
+ const mailApp=apps.find(a=>a.id==='mail'),mailBody=mount(mailApp);
+ const recipient=g.world.sim.people[g.world.sim.order.find(id=>g.world.sim.people[id].email)];
+ const message='M20.5 native mail fixture';
+ mailApp.compose(recipient.email,'Native test',message);mailApp.refresh();
+ check(mailApp.draft.body===message&&mailBody.querySelector('[aria-label="Message"]').value===message,'Mail draft survives refresh');
+ mailApp.send();
+ check(g.p.sent.at(-1)?.body===message&&recipient.mail.at(-1)?.body===message&&mailApp.box==='sent','Native Mail delivers to actual resident inbox and sent box');
+ g.sendEmail(recipient.email,g.p.email,'Incoming test','Incoming content');
+ mailApp.choose('inbox');mailApp.sel=g.p.mail.at(-1);mailApp.refresh();button(mailBody,'Reply').click();
+ check(mailApp.draft.to===recipient.email&&mailApp.draft.subj.startsWith('Re:')&&mailApp.draft.body.includes('Incoming content'),'Mail reply quotes correct incoming message');
+ mailApp.draft=null;mailApp.refresh();button(mailBody,'Forward').click();
+ check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
+ mailApp.draft=null;mailApp.refresh();
  g.livingOnline=online;
  // Touch assistance tests use actual command metadata and real DOM events.
  let enabled=false,submitted=0,allowed=true,valid=true;
