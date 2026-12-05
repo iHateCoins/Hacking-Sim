@@ -35,16 +35,16 @@ $('run').onclick=async()=>{
   try{
    $('status').textContent='Preparing selected test cases';
    const cases=count===3?Array(3).fill(context):qualityCases(Game,count,{packages,parts,hostingStatus});
-   const prior=[];
+   const reviewHistory=[];
    engine=backend==='wasm'?await import('./engine.js'):await import('./engine-v4.js');
    for(let i=0;i<cases.length&&!stop&&document.visibilityState==='visible';i++){
-    const start=performance.now();let prior=start,maxTimerGap=0;
-    const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-prior);prior=now;},100);
+    const start=performance.now();let lastTick=start,maxTimerGap=0;
+    const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-lastTick);lastTick=now;},100);
     let r;
     try{r=await engine.generate({backend,context:{...cases[i],promptMode:policy,threads,variation:count===3?'liquid':'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/'+cases.length+' · '+m.stage;});}
     finally{clearInterval(monitor);}
-    if(count!==3&&policy==='simulation-v14.3.1'&&r.type==='result'&&repeatFlag(r.text,cases[i].channel,prior))r.flags=[...new Set([...(r.flags||[]),'near-duplicate recent draft'])];
-    if(r.type==='result')prior.push({channel:cases[i].channel,text:r.text,acceptedDraft:!r.flags?.length});
+    if(count!==3&&policy==='simulation-v14.3.1'&&r.type==='result'&&repeatFlag(r.text,cases[i].channel,reviewHistory))r.flags=[...new Set([...(r.flags||[]),'near-duplicate recent draft'])];
+    if(r.type==='result')reviewHistory.push({channel:cases[i].channel,text:r.text,acceptedDraft:!r.flags?.length});
     rows.push({...r,policy,suite:count,reviewId:cases[i].reviewId??null,channel:cases[i].channel,context:cases[i].contextPacket,quotedMessage:cases[i].quotedMessage||'',source:cases[i].simulationEvidence.source,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
     $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.channel+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
     $('export').disabled=false;
