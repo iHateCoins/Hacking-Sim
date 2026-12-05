@@ -34,6 +34,12 @@
     <section aria-label="Offline installation" style="margin-top:1rem">
       <p class="login-foot" id="offline-status" role="status">Checking offline installation…</p>
       <p class="login-foot" id="offline-storage"></p>
+      <section class="profile-backup" aria-label="Local NPC writing model">
+        <p class="login-foot" id="model-status" role="status">Checking local writing model…</p>
+        <progress id="model-progress" max="100" value="0" hidden aria-label="Model installation progress"></progress>
+        <button type="button" class="login-primary" id="model-install" disabled>Install / repair local writing model</button>
+        <p class="login-foot">Approximately 730 MB, downloaded once and verified locally. You can play without it. Updates reuse unchanged files; no account or cloud inference.</p>
+      </section>
       <button class="login-primary" type="button" id="offline-check">Check offline files</button>
       <button class="login-primary" type="button" id="offline-protect">Protect local storage</button>
     </section>

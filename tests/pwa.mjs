@@ -5,11 +5,11 @@ const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const handlers={},data=new Map(),root='https://test.invalid/Greyline/';
 const store={async keys(){return [...data.keys()]},async open(name){if(!data.has(name))data.set(name,new Map());const m=data.get(name);return {async addAll(requests){for(const r of requests)m.set(r.url,new Response(r.url))},async match(url){return m.get(url)}}},async delete(name){return data.delete(name)}};
 const scope={registration:{scope:root},addEventListener:(type,fn)=>handlers[type]=fn};
-vm.runInNewContext(sw,{self:scope,caches:store,URL,Request,Response,Headers,Error,Set,Promise});
+vm.runInNewContext(sw,{importScripts:()=>{},self:scope,caches:store,URL,Request,Response,Headers,Error,Set,Promise});
 const dispatch=async(type,event={})=>{let p;handlers[type]({...event,waitUntil:x=>p=x,respondWith:x=>p=x});return await p};
 await dispatch('install');
 const current=(await store.keys())[0],m=data.get(current);
-const required=['index.html','manifest.webmanifest','pwa.js','build-info.json',...['js','css','assets','local-writing'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).map(p=>dir+'/'+p))];
+const required=['index.html','manifest.webmanifest','pwa.js','model-cache.js','build-info.json',...['js','css','assets','local-writing'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).map(p=>dir+'/'+p))];
 for(const file of required){assert(m.has(root+file),'Missing '+file);readFileSync(new URL('../'+file,import.meta.url));}
 await assert.rejects(dispatch('install'),/already exists/);
 data.set('unrelated',new Map());data.set('greyline-shell:'+root+':old',new Map());
@@ -21,6 +21,6 @@ let state;await dispatch('message',{data:{type:'greyline-offline-status'},ports:
 m.delete(root+'js/main.js');await dispatch('message',{data:{type:'greyline-offline-status'},ports:[{postMessage:x=>state=x}]});assert.equal(state.complete,false);
 assert.equal((await dispatch('fetch',{request:{method:'GET',url:root+'js/main.js',mode:'cors'}})).status,503);
 const broken={...store,async open(name){const c=await store.open(name);return {...c,async addAll(){throw Error('network failure')}}}};
-data.delete(current);const fresh={};vm.runInNewContext(sw,{self:{registration:{scope:root},addEventListener:(t,f)=>fresh[t]=f},caches:broken,URL,Request,Response,Headers,Error,Set,Promise});
+data.delete(current);const fresh={};vm.runInNewContext(sw,{importScripts:()=>{},self:{registration:{scope:root},addEventListener:(t,f)=>fresh[t]=f},caches:broken,URL,Request,Response,Headers,Error,Set,Promise});
 let failed;fresh.install({waitUntil:p=>failed=p});await assert.rejects(failed,/network failure/);assert(!data.has(current));assert(data.has('unrelated'));
 console.log('PWA cache lifecycle, asset coverage, scope, status and failure checks passed');

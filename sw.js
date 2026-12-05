@@ -1,5 +1,6 @@
 // Greyline native offline shell. Deployment stamps RELEASE for every shell update.
-const RELEASE='v15-native-001';
+importScripts('./model-cache.js');
+const RELEASE='v15-native-002';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -26,6 +27,7 @@ const FILES=[
   "js/data.js",
   "js/defense.js",
   "js/developer-studio.js",
+  "js/deployment.js",
   "js/economy.js",
   "js/factions.js",
   "js/file-access.js",
@@ -108,7 +110,8 @@ const FILES=[
   "local-writing/v14-quality.js",
   "local-writing/live.js",
   "manifest.webmanifest",
-  "pwa.js"
+  "pwa.js",
+  "model-cache.js"
 ];
 const URLS=FILES.map(p=>new URL(p,ROOT).href);
 const KNOWN=new Set(URLS);

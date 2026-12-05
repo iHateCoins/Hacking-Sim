@@ -1,6 +1,7 @@
 // Local, transactional profile storage. No network or cloud account required.
 // v4 profiles are independent of the old localStorage save format.
-const DB='greyline.profiles', STORE='profiles';
+import {profileDatabase} from './deployment.js';
+const DB=profileDatabase, STORE='profiles';
 let opening;
 function database(){
   if(!opening)opening=new Promise((resolve,reject)=>{

@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - name: Syntax and focused offline checks
         run: |
-          for f in js/*.js local-writing/*.js sw.js pwa.js; do node --check "$f"; done
+          for f in js/*.js local-writing/*.js sw.js pwa.js model-cache.js; do node --check "$f"; done
           node tests/pwa.mjs
           node tests/profile-backup.mjs
           node tests/native-writing.mjs
@@ -34,7 +34,7 @@ jobs:
       - name: Prepare independent static release
         run: |
           mkdir -p dist
-          cp -r index.html sw.js pwa.js manifest.webmanifest js css assets local-writing dist/
+          cp -r index.html sw.js pwa.js model-cache.js manifest.webmanifest js css assets local-writing dist/
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/build-info.json
           touch dist/.nojekyll
       - uses: actions/upload-artifact@v4

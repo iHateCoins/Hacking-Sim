@@ -30,9 +30,9 @@ async function inspect(){
     catch{clearTimeout(timer);channel.port1.close();resolve(null);}
   });
   if(!result?.complete){say('Offline readiness not confirmed. Keep internet access for now.');return;}
-  say('Offline game ready · '+result.release+' · '+result.cached+'/'+result.total+' files cached'+(registration?.waiting?' · Update ready after all Greyline windows close.':'')+'. AI model not included yet.');
+  say('Offline game ready · '+result.release+' · '+result.cached+'/'+result.total+' files cached'+(registration?.waiting?' · Update ready after all Greyline windows close.':'')+'.');
 }
-check.onclick=()=>inspect();
+check.onclick=()=>{inspect();inspectModel();};
 async function start(){
   await storageStatus();
   if(!navigator.storage?.persist)protect.disabled=true;
@@ -42,8 +42,56 @@ async function start(){
     const watch=worker=>worker?.addEventListener('statechange',()=>{if(worker.state==='redundant'&&!registration.active)say('Offline installation failed; online play is still available.');else inspect();});
     watch(registration.installing);
     registration.addEventListener('updatefound',()=>watch(registration.installing));
-    navigator.serviceWorker.addEventListener('controllerchange',inspect);
-    await inspect();
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{inspect();inspectModel();});
+    await inspect();await inspectModel();
   }catch{say('Offline installation unavailable. Online play is still available.');}
 }
+const modelStatusLabel=document.getElementById('model-status'),modelInstallButton=document.getElementById('model-install'),modelProgressBar=document.getElementById('model-progress');
+let installingModel=false,installActivity=null;
+async function modelRequest(type,timeout=10000){
+ const controller=navigator.serviceWorker?.controller;
+ if(!controller)return null;
+ const channel=new MessageChannel();
+ return await new Promise(resolve=>{
+  let timer;
+  const finish=value=>{clearTimeout(timer);channel.port1.close();if(type==='greyline-model-install')installActivity=null;resolve(value);};
+  const reset=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(null),timeout);};
+  if(type==='greyline-model-install')installActivity=reset;
+  reset();channel.port1.onmessage=e=>finish(e.data);
+  try{controller.postMessage({type},[channel.port2]);}catch{finish(null);}
+ });
+}
+async function inspectModel(){
+ if(installingModel)return;
+ if(!navigator.serviceWorker?.controller||!crossOriginIsolated){
+  modelStatusLabel.textContent='Activate the offline game by reloading from the login screen, then install the local writing model.';
+  modelInstallButton.disabled=true;return;
+ }
+ const s=await modelRequest('greyline-model-status');
+ modelInstallButton.disabled=!s||!!s.installing||!navigator.onLine;
+ modelInstallButton.textContent=s?.complete?'Verify / repair local model':'Install / repair local writing model';
+ modelStatusLabel.textContent=s?.complete?'Local NPC writing ready · '+s.cached+'/'+s.total+' verified files cached.':s?.installing?'Model installation is running.':s?.installed?'Local model incomplete; repair when online.':s?'Local model not installed.':'Local model status unavailable.';
+}
+modelInstallButton.onclick=async()=>{
+ if(installingModel)return;
+ installingModel=true;modelInstallButton.disabled=true;modelProgressBar.hidden=false;modelProgressBar.value=0;
+ modelStatusLabel.textContent='Preparing verified model installation…';
+ try{
+  const s=await modelRequest('greyline-model-install',180000);
+  if(!s?.ok)throw Error(s?.message||'Installation interrupted. Retry to reuse verified files.');
+  modelProgressBar.value=100;modelStatusLabel.textContent='Local model verified · '+s.reused+' files reused / '+s.downloaded+' downloaded.';
+  modelInstallButton.textContent='Verify / repair local model';
+ }catch(e){modelStatusLabel.textContent='Installation failed: '+String(e?.message||e);}
+ finally{installingModel=false;modelInstallButton.disabled=!navigator.onLine;}
+};
+navigator.serviceWorker?.addEventListener('message',e=>{
+ const m=e.data;
+ if(m?.type==='greyline-model-progress'){
+  installActivity?.();modelProgressBar.hidden=false;modelProgressBar.value=100*m.bytes/m.totalBytes;
+  modelStatusLabel.textContent='Verifying local model · '+m.done+'/'+m.total+' files · '+Math.round(m.bytes/1048576)+' MiB of '+Math.round(m.totalBytes/1048576)+' MiB';
+ }
+ if(m?.type==='greyline-model-ready'&&!installingModel)inspectModel();
+ if(m?.type==='greyline-model-failed'&&!installingModel){modelStatusLabel.textContent='Model installation failed: '+m.message;modelInstallButton.disabled=!navigator.onLine;}
+});
+window.addEventListener('online',inspectModel);window.addEventListener('offline',inspectModel);
 start();
