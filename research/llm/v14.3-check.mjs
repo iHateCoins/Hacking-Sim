@@ -4,6 +4,7 @@ import * as fs from '../../js/fs.js';
 import {publishResidentWriting} from '../../js/social.js';
 import {LiveWriting,settings,seedDigitalHistory,homeDevices} from './standalone/v14-content.js';
 import {scheduledPublicCase} from './standalone/v12.js';
+import {qualityCases} from './standalone/v14-review.js';
 import {buildPrompt} from './standalone/prompts.js';
 const g=Game.newGame('v143test','greyline-v14.3-integration');g.saveDisabled=true;
 seedDigitalHistory(g,fs);
@@ -84,3 +85,10 @@ g.clock.min=late.due;run.pulse({allowed:false});
 assert.equal(late.status,'missed');
 assert.equal(publishResidentWriting(g,{id:late.id,kind:'comment',postId:late.postId,body:'Orphan.'}),false);
 console.log('V14.3 all five channels, public context isolation, append-only publication, save restoration and stale parent checks passed');
+
+const review=qualityCases(Game,100);
+assert.equal(review.length,100);
+assert.equal(new Set(review.map(c=>c.reviewId)).size,100);
+for(const channel of Object.keys(textByChannel))assert.equal(review.filter(c=>c.channel===channel).length,20);
+assert.ok(review.every(c=>buildPrompt(c).version==='npc-v14.2-grounded'));
+console.log('V14.3 diverse review fixture suite: 100 cases, 20 per channel');
