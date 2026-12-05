@@ -254,8 +254,8 @@ export class WindowManager {
 
   persist() {
     const out = {};
-    for (const [id, w] of Object.entries(this.wins)) if(w.app.resourceKind!=='playerApp')out[id] = { ...w.rect, max: w.max, open: w.open };
-    out._open = Object.values(this.wins).filter(w => w.open&&w.app.resourceKind!=='playerApp').map(w => w.app.id);
+    for (const [id, w] of Object.entries(this.wins)) if(w.app.resourceKind!=='playerApp'&&!w.app.transient)out[id] = { ...w.rect, max: w.max, open: w.open };
+    out._open = Object.values(this.wins).filter(w => w.open&&w.app.resourceKind!=='playerApp'&&!w.app.transient).map(w => w.app.id);
     try { localStorage.setItem(UI_KEY, JSON.stringify(out)); } catch {}
   }
 

@@ -184,67 +184,96 @@ export function makeExplorer(os,id='files',session=null){
   };
 }
 
+// Every editor owns its document and its exact virtual filesystem session.
+export function makeNotepad(os,id='notepad'){
+  return {
+    id,title:'Notepad',glyph:GLYPHS.notepad,size:[560,430],transient:id!=='notepad',resourceKind:'notepad',
+    mount(body){
+      body.classList.add('app');
+      this.bar=el('div','toolbar');this.text=el('textarea','note');this.text.spellcheck=false;
+      this.foot=el('div','foot dim');this.pathEl=el('span','path','Untitled');
+      this.save=btn('Save',()=>this.write());this.saveAs=btn('Save As',()=>this.chooseSave());
+      this.bar.append(btn('New',()=>os.openNote?.()),this.save,this.saveAs,this.pathEl);
+      this.location=el('div','toolbar');this.location.hidden=true;
+      this.target=el('select','field');this.target.setAttribute('aria-label','Save computer');
+      this.address=el('input','field');this.address.setAttribute('aria-label','Save file path');
+      this.location.append(this.target,this.address,btn('Save file',()=>this.writeAs(this.address.value,this.target.value==='document'?this.doc?.s:localFileSession(os.g))),btn('Cancel',()=>{this.location.hidden=true;}));
+      this.target.onchange=()=>this.defaultPath();
+      this.address.addEventListener('keydown',e=>{if(e.key==='Enter')this.writeAs(this.address.value,this.target.value==='document'?this.doc?.s:localFileSession(os.g));});
+      body.append(this.bar,this.location,this.text,this.foot);
+      this.text.addEventListener('input',()=>{this.dirty=true;this.foot.textContent='Unsaved changes';});
+      this.reset();
+    },
+    reset(message='New text document',keep=false){
+      this.doc=null;this.pathEl.textContent='Untitled';this.location.hidden=true;
+      if(!keep){this.text.value='';this.dirty=false;}
+      this.text.readOnly=false;this.save.disabled=false;this.saveAs.disabled=false;
+      this.foot.textContent=message;os.wm.setTitle(id,'Notepad - Untitled');
+    },
+    canClose(){return !this.dirty||window.confirm('Discard unsaved Notepad changes?');},
+    onClosed(){this.reset();},
+    load(path,s){
+      if(explorerError(os.g,s))return false;
+      const n=readSessionNode(os.g,s,path);
+      if(!n||n.t!=='f')return false;
+      if(this.dirty&&!window.confirm('Discard unsaved changes?'))return false;
+      this.doc={s,path,node:n,original:n.c};this.location.hidden=true;
+      this.pathEl.textContent=s.m.host+':'+path;
+      this.text.value=n.x?'(binary file)':n.c;
+      const editable=canEditSessionFile(os.g,s,path);
+      this.text.readOnly=!editable;this.save.disabled=!editable;this.saveAs.disabled=!!n.x;
+      this.dirty=false;this.foot.textContent=editable?'Editable':'Read-only';
+      os.wm.setTitle(id,'Notepad - '+parentOf(path)[1]);return true;
+    },
+    refresh(){
+      const d=this.doc;if(!d)return;
+      const n=readSessionNode(os.g,d.s,d.path);
+      if(n!==d.node){
+        const keep=!!this.dirty&&!this.text.readOnly;
+        this.reset(keep?'Connection closed or file unavailable. Unsaved text retained; Save As to recover.':'Connection closed or file unavailable.',keep);return;
+      }
+      const editable=canEditSessionFile(os.g,d.s,d.path);
+      this.text.readOnly=!editable;this.save.disabled=!editable;this.saveAs.disabled=!!n.x;
+      if(!this.dirty&&n.c!==d.original){d.original=n.c;this.text.value=n.x?'(binary file)':n.c;}
+      else if(this.dirty&&n.c!==d.original)this.foot.textContent='File changed since opening. Save As or reopen before saving.';
+    },
+    defaultPath(){
+      const s=this.target.value==='document'?this.doc?.s:localFileSession(os.g);
+      if(s)this.address.value=(s.user==='root'?'/root':'/home/'+s.user)+'/'+(this.doc?parentOf(this.doc.path)[1]:'Untitled.txt');
+    },
+    chooseSave(){
+      this.refresh();if(this.doc?.node.x)return;
+      this.target.textContent='';
+      this.target.append(new Option('My computer','local'));
+      const s=this.doc?.s;
+      if(s&&!s.local&&!explorerError(os.g,s)&&s.kind==='shell')this.target.append(new Option(s.m.host+' ('+s.user+')','document'));
+      this.target.value=this.target.options.length>1?'document':'local';
+      this.defaultPath();this.location.hidden=false;this.address.focus();
+    },
+    writeAs(raw,s){
+      if(!raw?.trim()||explorerError(os.g,s)||this.doc?.node.x){this.foot.textContent='Choose a valid writable file location.';return false;}
+      const path=normalize(raw.trim(),s.cwd,s.user==='root'?'/root':'/home/'+s.user);
+      const old=readSessionNode(os.g,s,path);
+      if(old){this.foot.textContent='Destination already exists. Choose a new name.';return false;}
+      const result=createSessionNode(os.g,s,path,'f',this.text.value);
+      if(!result.ok){this.foot.textContent=result.err;return false;}
+      this.dirty=false;this.load(path,s);this.foot.textContent='Saved';
+      os.g.checkJobs();os.g.save();os.refresh();return true;
+    },
+    write(){
+      const d=this.doc;if(!d){this.chooseSave();return;}
+      if(d.node.c!==d.original){this.foot.textContent='File changed since opening. Save As or reopen before saving.';return;}
+      if(!writeSessionFile(os.g,d.s,d.path,d.node,this.text.value)){this.refresh();this.foot.textContent='Save denied: connection, file or permissions changed.';return;}
+      d.original=d.node.c;this.dirty=false;this.foot.textContent='Saved';
+      os.g.checkJobs();os.g.save();os.refresh();
+    },
+  };
+}
+
 export function makeApps(os) {
   const files=makeExplorer(os);
 
-  // ---------------- Notepad ----------------
-  const notepad = {
-    id: 'notepad', title: 'Notepad', glyph: GLYPHS.notepad, size: [500, 380],
-    mount(body) {
-      body.classList.add('app');
-      this.bar = el('div', 'toolbar');
-      this.text = el('textarea', 'note');
-      this.text.spellcheck = false;
-      this.foot = el('div', 'foot dim', 'Open a file from Files.');
-      this.save = btn('Save', () => this.write());
-      this.pathEl = el('span', 'path', 'untitled');
-      this.bar.append(this.save, this.pathEl);
-      body.append(this.bar, this.text, this.foot);
-      this.text.addEventListener('input', () => { this.dirty = true; this.foot.textContent = 'Unsaved changes'; });
-    },
-    load(path,s) {
-      if(explorerError(os.g,s))return;
-      const n=readSessionNode(os.g,s,path);
-      if(!n||n.t!=='f')return;
-      if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
-      this.doc={s,path,node:n,original:n.c};
-      this.pathEl.textContent = `${s.m.host}:${path}`;
-      this.text.value = n.x ? '(binary file)' : n.c;
-      const editable = canEditSessionFile(os.g,s,path);
-      this.text.readOnly = !editable;
-      this.save.disabled = !editable;
-      this.dirty = false;
-      this.foot.textContent = editable ? 'Editable' : 'Read-only';
-      os.wm.setTitle('notepad', `Notepad - ${parentOf(path)[1]}`);
-    },
-    refresh(){
-      const d=this.doc;
-      if(!d)return;
-      const n=readSessionNode(os.g,d.s,d.path);
-      if(n!==d.node){
-        this.doc=null;this.text.value='';this.text.readOnly=true;this.save.disabled=true;this.dirty=false;
-        this.foot.textContent='Connection closed or file unavailable.';return;
-      }
-      const editable=canEditSessionFile(os.g,d.s,d.path);
-      this.text.readOnly=!editable;this.save.disabled=!editable;
-      if(!this.dirty&&n.c!==d.original){d.original=n.c;this.text.value=n.x?'(binary file)':n.c;}
-      else if(this.dirty&&n.c!==d.original)this.foot.textContent='File changed since opening. Reopen before saving.';
-    },
-    write() {
-      const d=this.doc;
-      if(!d)return;
-      const g=os.g;
-      if(d.node.c!==d.original){this.foot.textContent='File changed since opening. Reopen before saving.';return;}
-      if(!writeSessionFile(g,d.s,d.path,d.node,this.text.value)){
-        this.refresh();this.foot.textContent='Save denied: connection, file or permissions changed.';return;
-      }
-      d.original=d.node.c;
-      this.dirty = false;
-      this.foot.textContent = 'Saved';
-      g.checkJobs();g.save();
-      os.refresh();
-    },
-  };
+  const notepad=makeNotepad(os);notepad.onLaunch=()=>os.openNote?.();
 
   // ---------------- Mail ----------------
   const mail = {
@@ -585,6 +614,11 @@ export function makeApps(os) {
       if (!res) res = { goto: host };
       if (res.setSession) this.sessions[res.setSession.host] = res.setSession.data;
       if (res.clearSession) delete this.sessions[res.clearSession];
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';return;}
+      }
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
       this.go(res.goto, true);
     },
     renderBookmarks() {

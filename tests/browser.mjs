@@ -2,7 +2,7 @@
 import { Game } from '../js/game.js';
 import { resolve as webResolve } from '../js/web.js';
 import { hostingStatus } from '../js/web-hosting.js';
-import { makeApps, makeExplorer } from '../js/apps.js';
+import { makeApps, makeExplorer, makeNotepad } from '../js/apps.js';
 import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
@@ -66,6 +66,24 @@ try{
  editor.text.value='stale';editor.text.dispatchEvent(new Event('input'));
  getNode(local.m.fs,path).c='another change';editor.write();
  check(getNode(local.m.fs,path).c==='another change','Notepad rejects conflicting edit');
+ const editor2=makeNotepad(os,'note-fixture');const noteBody=mount(editor2);
+ editor2.text.value='new document';editor2.text.dispatchEvent(new Event('input'));
+ editor2.write();check(!editor2.location.hidden,'Notepad new file opens Save As');
+ editor2.address.value=local.cwd+'/M20.5 new.txt';button(noteBody,'Save file').click();
+ check(getNode(local.m.fs,local.cwd+'/M20.5 new.txt')?.c==='new document'&&editor.text.value==='stale','Independent Notepad saves new file without replacing other editor');
+ check(!editor2.writeAs(path,local)&&getNode(local.m.fs,path).c==='another change','Notepad Save As refuses existing destination');
+ const browserApp=apps.find(a=>a.id==='browser');
+ g.livingOnline=()=>true;g.s.social.playerJoined=true;
+ mount(browserApp);browserApp.go('consensus.net',true);
+ const reaction=browserApp.content.querySelector('form[data-action="like"]');
+ check(!!reaction,'Consensus reaction form exists');
+ const previousUrl=browserApp.cur(),previousHistory=browserApp.history.length,previousContent=browserApp.content.firstElementChild;
+ const reactionButton=reaction.querySelector('button'),oldLabel=reactionButton.textContent;
+ browserApp.action('like',reaction);
+ check(browserApp.cur()===previousUrl&&browserApp.history.length===previousHistory&&browserApp.content.firstElementChild===previousContent&&reactionButton.textContent!==oldLabel,'Consensus like updates in place without navigating');
+ browserApp.action('like',reaction);
+ check(reactionButton.textContent===oldLabel,'Consensus unlike updates in place');
+ g.livingOnline=online;
  // Touch assistance tests use actual command metadata and real DOM events.
  let enabled=false,submitted=0,allowed=true,valid=true;
  const clip=new GreyClipboard();
@@ -111,7 +129,11 @@ try{
  shell.connect(remote,m,'root','file','fixture');
  const s=shell.sess,remoteApp=makeExplorer(os,'browser-remote',s),remoteBody=mount(remoteApp);
  check(remoteBody.textContent.includes('read-only')&&!remoteBody.textContent.includes('New file'),'remote file-only GUI restricted');
- shell.disconnect();remoteApp.refresh();
+ const remoteNote=makeNotepad(os,'remote-note-fixture');mount(remoteNote);
+ const remoteFile='/m205-note.txt';put(m.fs,remoteFile,file('remote read-only','root',true),g.clock.min);
+ check(remoteNote.load(remoteFile,s)&&remoteNote.pathEl.textContent.includes(m.host),'Notepad binds remote document');
+ shell.disconnect();remoteApp.refresh();remoteNote.refresh();
+ check(remoteNote.doc===null&&remoteNote.pathEl.textContent==='Untitled'&&remoteNote.text.value==='','Disconnected Notepad clears old path and read-only contents');
  check(remoteBody.textContent.includes('live filesystem session'),'remote GUI revoked');
  const studio=apps.find(a=>a.id==='developer'),studioBody=mount(studio);
  function finishStudio(){for(let i=0;i<500&&studio.running();i++)g.programs.tick(.25);studio.liveUpdate();}

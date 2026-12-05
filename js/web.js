@@ -744,7 +744,7 @@ registerSite({
       if(org)html+='<p>'+link(org.domain,org.name)+'</p>';
       if(p.reference){const ref=publicReference(game,p.reference.url);html+='<p>'+(ref?link(ref.url,ref.title):esc(p.reference.title)+' (currently unavailable)')+'</p>';}
       if(p.eventKey)html+='<p>'+link(newsHost(game),'The Dispatch')+'</p>';
-      html+='<p class="wdim">'+p.likes.length+' likes · '+link(SOCIAL_HOST+'/post/'+p.id,p.comments.length+' comments')+'</p>';
+      html+='<p class="wdim"><span data-like-count>'+p.likes.length+' likes</span> · '+link(SOCIAL_HOST+'/post/'+p.id,p.comments.length+' comments')+'</p>';
       if(s.playerJoined)html+=form('like',p.likes.includes('self')?'Unlike':'Like',p.id);
       if(detail){
         html+=p.comments.map(c=>'<div class="wresult"><p>'+who(c.author)+' <span class="wdim">· '+stamp(c.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(c.body)+'</p></div>').join('');
@@ -788,6 +788,11 @@ registerSite({
   submit(game,req,action,f){
     if(action==='find')return {goto:SOCIAL_HOST+'/people?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
     const result=socialAction(game,action,f);
+    if(action==='like'){
+      if(!result.ok)return {reactionError:result.err,goto:SOCIAL_HOST+'?err='+encodeURIComponent(result.err)};
+      const post=game.s.social.posts.find(p=>String(p.id)===String(f.id));
+      game.save();return {reaction:{count:post.likes.length,liked:post.likes.includes('self')},goto:SOCIAL_HOST+result.path};
+    }
     if(result.ok){game.save();return {goto:SOCIAL_HOST+result.path};}
     return {goto:SOCIAL_HOST+'?err='+encodeURIComponent(result.err)};
   }

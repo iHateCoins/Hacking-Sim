@@ -12,7 +12,7 @@ import {seedDigitalHistory} from '../local-writing/v14-content.js';
 import {installLiveWriting} from '../local-writing/live.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
-import { makeApps, makeExplorer, GLYPHS } from './apps.js';
+import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
 import { hashStr } from './rng.js';
@@ -64,7 +64,12 @@ const os = {
     g.checkJobs(); saveCurrent();
     return lines;
   },
-  openFile(path,s) { const win=wm.open('notepad');win.app.load(path,s); },
+  openNote(path=null,s=null){
+    if(path&&explorerError(g,s))return;
+    const id='notepad'+(++seq);wm.define(makeNotepad(os,id));
+    const win=wm.open(id);if(path&&!win.app.load(path,s))wm.close(id);return win;
+  },
+  openFile(path,s){return os.openNote(path,s);},
   openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.gex'))return;const result=openApplicationWindow(os,path,GLYPHS.resources);if(result.ok)return;const win=wm.open('programs');win.app.openPath(path);},
   openExplorer(s){
     if(explorerError(g,s))return;
@@ -237,7 +242,7 @@ function status() {
   const caseWindow=wm.wins.justice;
   if(caseWindow?.open&&!caseWindow.min)caseWindow.app.liveUpdate();
   $('s-chain').textContent = sh && sh.remote ? sh.sessions.map(s => s.m.host).join(' > ') : '';
-  for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.id==='notepad')){
+  for(const w of Object.values(wm.wins))if(w.open&&(w.app.resourceKind==='files'||w.app.resourceKind==='notepad')){
     if(w.app.session&&!sessionLive(g,w.app.session)||w.app.doc&&!sessionLive(g,w.app.doc.s))w.app.refresh();
   }
   for(const w of Object.values(wm.wins))if(w.open&&w.app.resourceKind==='playerApp')w.app.refresh();

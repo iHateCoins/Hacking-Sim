@@ -2,12 +2,13 @@ name: Greyline regression
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'development/m20.5']
     paths: ['js/**', 'tests/**', '.github/workflows/regression.yml']
 permissions:
   contents: read
 jobs:
   regression:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.05') || contains(github.event.head_commit.message, 'M20.5.11')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -27,6 +28,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Focused native checks
+        run: |
+          for f in js/*.js local-writing/*.js; do node --check "$f"; done
+          node tests/native-writing.mjs
+          node tests/model-cache.mjs
       - name: Browser smoke and disposable IndexedDB profile
         shell: bash
         run: |
