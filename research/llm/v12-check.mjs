@@ -1,7 +1,7 @@
 // Focused V12 policy + real simulation smoke, no model calls or normal profile writes.
 import assert from 'node:assert/strict';
 import {createResearchCity,advanceResearchCity,citySummary,residentChoices,contactChoices,residentCase,connectedCases,validEmailEnding} from './standalone/v12.js';
-import {writingProfile,relativeDate,relevantExperience,publicTopic,writingFlags} from './standalone/v12-writing.js';
+import {writingProfile,relativeDate,relevantExperience,publicTopic,writingFlags,validPlannerEnding,freshPublicPost,topicGrounding,conversationAttitude} from './standalone/v12-writing.js';
 import {buildPrompt,inspectOutput} from './standalone/prompts.js';
 globalThis.localStorage??={getItem(){return null;},setItem(){throw Error('Unexpected research storage write');},removeItem(){throw Error('Unexpected research storage removal');}};
 // Regression fixtures derived from the V12 day-14/day-42 mobile export failure types.
@@ -24,7 +24,11 @@ assert.equal(new Set(styles.map(x=>x.id)).size,8);
 assert.ok(new Set(styles.map(x=>x.description)).size>=16);
 assert.deepEqual(writingProfile('greyline-v12','p18'),writingProfile('greyline-v12','p18'));
 const {Game}=await import('../../js/game.js');
-const city=createResearchCity(Game,'greyline-v12-check');
+const {NPC_PACKAGES}=await import('../../js/software.js');
+const {PARTS}=await import('../../js/rig.js');
+const {hostingStatus}=await import('../../js/hosting-status.js');
+const sources={packages:NPC_PACKAGES,parts:PARTS,hostingStatus};
+const city=createResearchCity(Game,'greyline-v12-check',sources);
 const start=citySummary(city);
 assert.ok(start.population>=100);
 assert.equal(city.g.saveDisabled,true);
@@ -36,6 +40,30 @@ const people=residentChoices(city);
 assert.ok(people.length&&people.some(p=>p.contacts>0));
 const p=people.find(p=>p.events>0)||people[0];
 const before=JSON.stringify(city.g.s);
+// V12.2 regression: complete punctuation-free lists, but not unfinished prose.
+const plannerContext={promptMode:'simulation-v12.2',channel:'Personal planner note'};
+const list='- Update resume with recent skills and experiences\n- Review job boards each morning for new listings';
+assert.ok(validPlannerEnding(list,plannerContext));
+assert.ok(!inspectOutput(list,plannerContext).flags.includes('unfinished ending'));
+for(const invalid of ['I was thinking about','- Update resume\n- Apply for','- Update resume\n-','- Ask about:']){
+ assert.ok(inspectOutput(invalid,plannerContext).flags.includes('unfinished ending'),invalid);
+}
+assert.ok(inspectOutput(list,{...plannerContext,promptMode:'simulation-v12.1'}).flags.includes('unfinished ending'));
+const publicPost={body:'Local news: Quartz Water is posting strong numbers and looking to hire.',minute:21*day};
+assert.ok(!freshPublicPost(publicPost,42*day));
+assert.ok(freshPublicPost({...publicPost,minute:40*day},42*day));
+assert.ok(!freshPublicPost({...publicPost,minute:43*day},42*day));
+assert.ok(!freshPublicPost({...publicPost,body:'This discussion may be of interest to others here.'},21*day));
+const appFacts=topicGrounding('Useful desktop applications',city.g,sources);
+assert.ok(appFacts.some(x=>x.includes('Notepad')&&x.includes(NPC_PACKAGES.Notepad.purpose)));
+const websiteFacts=topicGrounding('Useful local websites',city.g,sources);
+assert.ok(websiteFacts.some(x=>x.includes('greple.net')));
+assert.ok(!topicGrounding('Useful local websites',city.g,{...sources,hostingStatus:()=>({ok:false})}).length);
+const hardwareFacts=topicGrounding('Affordable hardware upgrades',city.g,sources);
+assert.ok(hardwareFacts.some(x=>x.includes(PARTS.storage1.name)&&x.includes('not confirmed stock')));
+assert.ok(!topicGrounding('Local employment news',city.g,sources).length);
+assert.ok(new Set(Array.from({length:50},(_,i)=>conversationAttitude(city.seed,'p'+i,1,1))).size>=4);
+assert.equal(conversationAttitude(city.seed,'p1',1,1),conversationAttitude(city.seed,'p1',1,1));
 const diary=residentCase(city,p.id,'Private journal');
 assert.equal(diary.contextPacket.writer,p.name);
 assert.equal(diary.simulationEvidence.residentId,p.id);
@@ -52,6 +80,9 @@ const q=contactChoices(city,sender.id)[0];
 const email=residentCase(city,sender.id,'Private email',q.id);
 assert.equal(email.contextPacket.recipient,q.name);
 assert.equal(email.simulationEvidence.source.recipientId,q.id);
+assert.equal(email.simulationEvidence.source.emailKind,'initiate');
+assert.ok(buildPrompt(email).formatted.includes('Start a new email, not a reply.'));
+assert.ok(buildPrompt({...email,quotedMessage:'How are things?',quotedSpeaker:q.name}).formatted.includes('Reply to this email.'));
 assert.ok(city.g.world.sim.people[sender.id].contacts.includes(q.id));
 assert.ok(validEmailEnding('Good to hear from you.\n\nBest,\n'+sender.name,email));
 assert.ok(!inspectOutput('Good to hear from you.\n\nBest,\n'+sender.name,email).flags.includes('unfinished ending'));
@@ -62,14 +93,20 @@ assert.ok(city.g.world.sim.people[chain.first.simulationEvidence.residentId].con
 assert.equal(last.simulationEvidence.residentId,chain.first.simulationEvidence.residentId);
 assert.equal(reply.quotedMessage,'Hope things go well. What do you think?');
 assert.equal(chain.first.simulationEvidence.source.postId,reply.simulationEvidence.source.postId);
+assert.ok(end.minute-chain.first.simulationEvidence.source.postMinute<=7*day);
+assert.deepEqual(reply.simulationEvidence.source.publicFacts,chain.first.simulationEvidence.source.publicFacts);
+assert.deepEqual(last.simulationEvidence.source.publicFacts,chain.first.simulationEvidence.source.publicFacts);
+assert.ok(reply.contextPacket.attitude&&last.contextPacket.attitude);
 assert.equal(chain.first.simulationEvidence.source.postId,last.simulationEvidence.source.postId);
 assert.equal(chain.first.simulationEvidence.writingProfile.id,last.simulationEvidence.writingProfile.id);
 assert.ok(chain.first.simulationEvidence.source.publicTopic.length>=20);
 assert.ok(!/^This (article|discussion) may be of interest/i.test(chain.first.simulationEvidence.source.publicTopic));
 for(const c of [diary,email,chain.first,reply,last]){
  const prompt=buildPrompt(c);
- assert.equal(prompt.version,'npc-v12.1-simulation');
+ assert.equal(prompt.version,'npc-v12.2-simulation');
  assert.equal(prompt.maxTokens,256);
+ const previous=buildPrompt({...c,promptMode:'simulation-v12.1'});
+ assert.ok(prompt.formatted.length<previous.formatted.length,'Concise prompt should be shorter with same facts');
  assert.equal(prompt.prefix,'');
  assert.ok(prompt.formatted.includes('Author (you): '+c.contextPacket.writer));
  if(c.contextPacket.recipient)assert.ok(prompt.formatted.includes('Recipient (not you): '+c.contextPacket.recipient));
