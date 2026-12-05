@@ -208,7 +208,7 @@ try{
    if(Date.now()>=nextLog){console.log('Still checking:',expression.slice(0,140),lastError);nextLog=Date.now()+10000;}
    await sleep(250);
   }
-  const page=await evaluate("({url:location.href,title:document.title,ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,gameStatus:document.getElementById('v14-status')?.textContent,loginError:document.getElementById('login-error')?.textContent,isolated:crossOriginIsolated})").catch(()=>null);
+  const page=await evaluate("({url:location.href,title:document.title,ready:document.getElementById('ready')?.textContent,status:document.getElementById('status')?.textContent,gameStatus:document.getElementById('v14-status')?.textContent,formReady:document.getElementById('new-profile')?.dataset.ready,profileCount:document.getElementById('profile-count')?.textContent,documentReady:document.readyState,loginError:document.getElementById('login-error')?.textContent,isolated:crossOriginIsolated})").catch(()=>null);
   throw Error('Timed out: '+expression+'; last error='+lastError+'; page='+JSON.stringify(page)+'; browser errors='+JSON.stringify(errors.slice(-15)));
  };
  console.log('Phase: open lab and verify installation');
@@ -304,6 +304,8 @@ try{
   // Follow the real UI link with no fragment. Only set the debug hash once the document is loaded.
   await evaluate("(()=>{const a=document.querySelector('a[href=\"game/index.html\"]');if(!a)throw Error('Playable link missing');a.click();return true;})()").catch(e=>{if(!/Execution context was destroyed|Cannot find context/.test(e.message))throw e;});
   await until("document.title.includes('V14.0')&&crossOriginIsolated&&!!document.getElementById('profile-handle')",120);
+  console.log('Phase: wait for playable module initialization');
+  await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('profile-count')?.textContent.includes('profile')",160);
   console.log('Phase: create disposable game profile');
   await evaluate("history.replaceState(null,'','#dev');true");
   await evaluate("document.getElementById('profile-handle').value='v14smoke';document.getElementById('new-profile').requestSubmit();true");
