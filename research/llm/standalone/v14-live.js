@@ -1,13 +1,14 @@
 // Browser adapter only. Game logic and saved content remain in v14-content.
 import {LiveWriting,settings} from './v14-content.js';
 const $=id=>document.getElementById(id);
-let runtime=null,engine=null,modelReady=false,loading=false,last=performance.now(),goodTicks=0,lastRender=0;
+let runtime=null,engine=null,engineKind=null,modelReady=false,loading=false,last=performance.now(),goodTicks=0,lastRender=0,nextAt=0,actualBackend='',lastResult=null,autoFailed=false;
+function hardwareSettings(g){const s=settings(g);if(!s.hardware){s.hardware={backend:'wasm',budget:50};s.threads=2;}return s.hardware;}
 const render=(g)=>{
  const status=$('v14-status'),toggle=$('v14-enable'),threads=$('v14-threads');
  if(!g||!runtime){toggle.checked=false;toggle.disabled=true;return;}
- const s=runtime.snapshot();toggle.checked=s.enabled;toggle.disabled=!modelReady&&!s.enabled;threads.value=String(s.threads);threads.disabled=s.active;
+ const s=runtime.snapshot(),h=hardwareSettings(g);$('v14-backend').value=h.backend;$('v14-backend').disabled=s.active;$('v14-budget').value=String(h.budget);toggle.checked=s.enabled;toggle.disabled=!modelReady&&!s.enabled;threads.value=String(s.threads);threads.disabled=s.active;
  status.textContent=(s.enabled?'Enhanced writing enabled':'Enhanced writing off')+' · '+(modelReady?'local pack ready':'install/update from research lab first')+
-  (s.enabled?' · Day '+(s.day??'–')+' · SLM '+s.slm+'/'+s.target+' ('+s.slmPercent.toFixed(1)+'%) · procedural '+s.procedural+'/'+s.proceduralCap+' · combined '+s.combinedPercent.toFixed(1)+'% · '+s.prepared+' drafts · '+s.missed+' missed · '+(s.active?'generating':s.fault?'paused: '+s.fault:'ready'):'');
+  (s.enabled?' · Day '+(s.day??'–')+' · SLM '+s.slm+'/'+s.target+' ('+s.slmPercent.toFixed(1)+'%) · procedural '+s.procedural+'/'+s.proceduralCap+' · combined '+s.combinedPercent.toFixed(1)+'% · '+s.prepared+' drafts · '+s.missed+' missed · '+(s.active?'generating':s.fault?'paused: '+s.fault:performance.now()<nextAt?'resource rest':'ready')+' · backend '+(actualBackend||h.backend)+' · '+h.budget+'% active budget':'');
 };
 async function checkPack(){
  modelReady=false;
@@ -26,20 +27,32 @@ async function checkPack(){
  }catch{}
 }
 async function generate(c,threads){
- // Check readiness again at dispatch; no implicit model download on the playable page.
- if(!modelReady) return {type:'error',message:'Verified local pack unavailable'};
- const run=async()=>{
-  engine??=await import('./engine.js');
-  return engine.generate({backend:'wasm',context:{...c,threads:String(threads),variation:'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},()=>{});
+ if(!modelReady)return {type:'error',message:'Verified local pack unavailable'};
+ const h=hardwareSettings(runtime.g),selected=h.backend,budget=h.budget,start=performance.now();
+ const attempt=async backend=>{
+  const kind=backend==='wasm'?'legacy':'v4';
+  if(engine&&engineKind!==kind){await engine.dispose();engine=null;}
+  engine??=kind==='legacy'?await import('./engine.js'):await import('./engine-v4.js');engineKind=kind;
+  const result=await engine.generate({backend,context:{...c,threads:String(backend==='webgpu'?1:threads),variation:'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},()=>{});
+  actualBackend=backend;
+  lastResult={backend,type:result.type,message:result.message??null,offloadedLayers:result.offloadedLayers??0,actualThreads:result.actualThreads??result.config?.actualThreads??null,loadMs:result.loadMs??null,generateMs:result.generateMs??null,timings:result.timings??null,compat:result.compat??null,nativeLog:result.nativeLog??null};
+  return result;
  };
- if(navigator.locks)return navigator.locks.request('greyline-v14-local-inference',{ifAvailable:true},lock=>lock?run():({type:'error',message:'Another playable session is using local inference'}));
- return run();
+ const run=async()=>{
+  let result=await attempt(selected==='auto'?(navigator.gpu&&!autoFailed?'webgpu':'wasm'):selected);
+  if(selected==='auto'&&actualBackend==='webgpu'&&result.type==='error'){autoFailed=true;const failed=lastResult;result=await attempt('wasm');lastResult.gpuFailure=failed;}
+  return result;
+ };
+ try{
+  if(navigator.locks)return await navigator.locks.request('greyline-v14-local-inference',{ifAvailable:true},lock=>lock?run():({type:'error',message:'Another playable session is using local inference'}));
+  return await run();
+ }finally{nextAt=performance.now()+(performance.now()-start)*(100/budget-1);}
 }
 export function installLiveWriting({getGame,fs,sources,save}){
  const attach=g=>{
   if(runtime?.g===g)return;
   runtime?.stop();
-  runtime=g?new LiveWriting(g,{fs,sources,generate}):null;
+  runtime=g?new LiveWriting(g,{fs,sources,generate}):null;if(g)hardwareSettings(g);nextAt=0;actualBackend='';lastResult=null;autoFailed=false;
  };
  const refreshPack=async()=>{await checkPack();render(getGame());};
  refreshPack();
@@ -51,9 +64,15 @@ export function installLiveWriting({getGame,fs,sources,save}){
  $('v14-threads').addEventListener('change',()=>{
   const g=getGame();if(!g)return;attach(g);runtime.setThreads(Number($('v14-threads').value));save();render(g);
  });
+ $('v14-backend').addEventListener('change',()=>{
+  const g=getGame();if(!g||runtime?.active)return;attach(g);hardwareSettings(g).backend=$('v14-backend').value;autoFailed=false;actualBackend='';runtime.enable(settings(g).enabled);nextAt=0;save();render(g);
+ });
+ $('v14-budget').addEventListener('change',()=>{
+  const g=getGame();if(!g)return;attach(g);hardwareSettings(g).budget=Number($('v14-budget').value);nextAt=0;save();render(g);
+ });
  $('v14-export').addEventListener('click',()=>{
   const g=getGame();if(!g||!runtime)return;
-  const blob=new Blob([JSON.stringify({version:'V14.0',seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot()},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({version:'V14.1',hardware:{...hardwareSettings(g),actualBackend,lastResult,hardwareConcurrency:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,userAgent:navigator.userAgent},seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot()},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14-coverage.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
  setInterval(()=>{
@@ -64,7 +83,7 @@ export function installLiveWriting({getGame,fs,sources,save}){
   const s=settings(g);
   try{
    // Real foreground timer health: suppress new jobs on slow ticks, not fixed post-generation delays.
-   runtime.pulse({allowed:modelReady&&!loading&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
+   runtime.pulse({allowed:modelReady&&!loading&&now>=nextAt&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
   }catch(e){runtime.enable(false);runtime.fault=String(e?.message||e);console.warn('V14 writing paused',e);}
   if(!s.enabled&&!runtime.active&&engine&&!loading){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}
   if(now-lastRender>1000){lastRender=now;render(g);}
