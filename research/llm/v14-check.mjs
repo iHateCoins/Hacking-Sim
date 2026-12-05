@@ -42,7 +42,7 @@ for(const r of s.slots.filter(r=>r.status==='slm'||r.status==='procedural')){
  if(r.kind==='email'){
   assert.ok(p.sent.some(m=>m.t>=day*DAY&&m.to===g.world.sim.people[r.recipientId].email));
  }else{
-  const n=fs.getNode(devices.get(r.id).m.fs,devices.get(r.id).path+'/journal-'+day+'.txt');
+  const n=fs.getNode(devices.get(r.id).m.fs,devices.get(r.id).path+'/'+r.kind+'-'+day+'.txt');
   assert.ok(n?.c&&n.o===p.login&&!n.p);
  }
 }
