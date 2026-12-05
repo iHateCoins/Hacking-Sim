@@ -159,8 +159,8 @@ $('city-create').onclick=async()=>{
  if(cityBusy||pending||disposing||comparing)return;
  cityBusy=true;updateCityControls();$('city-status').textContent='Creating separate in-memory city…';
  try{
-  const {Game}=await import('./sim-game/game.js');
-  city=createResearchCity(Game,$('city-seed').value);refreshCity();
+  const [{Game},{NPC_PACKAGES},{PARTS},{hostingStatus}]=await Promise.all([import('./sim-game/game.js'),import('./sim-game/software.js'),import('./sim-game/rig.js'),import('./sim-game/hosting-status.js')]);
+  city=createResearchCity(Game,$('city-seed').value,{packages:NPC_PACKAGES,parts:PARTS,hostingStatus});refreshCity();
   $('city-status').textContent='City ready. Advance days to observe actual resident events.';
  }catch(e){cityError(e);}finally{cityBusy=false;updateCityControls();}
 };
@@ -201,7 +201,7 @@ $('city-suite').onclick=()=>{
   add('Public Consensus post',()=>true);
   if(!cases.length)throw Error('No eligible cases. Advance the city first.');
   $('city-status').textContent=cases.length+' real resident cases selected; packets exported with each result.';
-  return compareCases(cases,'V12.1 city');
+  return compareCases(cases,'V12.2 city');
  }catch(e){cityError(e);}
 };
 $('city-connected').onclick=async()=>{
@@ -211,17 +211,17 @@ $('city-connected').onclick=async()=>{
  try{
   let c=chain.first;
   for(let i=0;i<3;i++){
-   showCityPacket(c);$('compare-progress').textContent='V12 conversation '+(i+1)+'/3';
-   if(!await run({...fixed,...c})){$('compare-progress').textContent='V12 stopped on inference error; earlier results retained.';return;}
+   showCityPacket(c);$('compare-progress').textContent='V12.2 conversation '+(i+1)+'/3';
+   if(!await run({...fixed,...c})){$('compare-progress').textContent='V12.2 stopped on inference error; earlier results retained.';return;}
    const result=history.at(-1),usable=!result.flags.length&&!!result.text.trim();
    result.worldSource=usable?'model candidate':'structural rejection';result.worldReviewRequired=true;
    $('comparison').textContent+=(i?'\n\n':'')+c.testLabel+' · '+(result.generateMs/1000).toFixed(2)+' s · '+result.promptTokens+' input tokens\n'+result.text+'\n['+result.worldSource+']'+(usable?'':'\nFlags: '+result.flags.join(', '));
    persist();
-   if(!usable){$('compare-progress').textContent='V12 conversation stopped on structural rejection; no fabricated reply or retry.';return;}
+   if(!usable){$('compare-progress').textContent='V12.2 conversation stopped on structural rejection; no fabricated reply or retry.';return;}
    if(i===0)c=chain.next(result.text);
    if(i===1)c=chain.last(result.text);
   }
-  $('compare-progress').textContent='V12 conversation complete. Review against exported simulation evidence.';
+  $('compare-progress').textContent='V12.2 conversation complete. Review against exported simulation evidence.';
  }catch(e){cityError(e);}finally{comparing=false;setReady(ready);}
 };
 updateCityControls();
