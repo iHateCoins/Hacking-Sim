@@ -60,7 +60,7 @@ export function writingParts(c){
 }
 const escapeReg=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 export function writingFlags(text,c){
- if(!['simulation-v12.1','simulation-v12.2','simulation-v13','simulation-v14.2','simulation-v14.3.1'].includes(c.promptMode))return [];
+ if(!['simulation-v12.1','simulation-v12.2','simulation-v13','simulation-v14.2','simulation-v14.3.1','simulation-v14.3.2'].includes(c.promptMode))return [];
  const p=c.contextPacket||{},flags=[];
  if(['Private journal','Personal planner note'].includes(c.channel)&&/^(?:hey there|hello|hi there)\b|\b(?:thanks for (?:reading|listening)|what about you|how have you been lately)\b/i.test(text))flags.push('possible private-note audience mismatch');
  // Conservative direct-address check only; ordinary mentions of the author's name are allowed.
