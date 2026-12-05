@@ -120,3 +120,19 @@ export class InferenceQueue{
  }
  snapshot(now=0){return {capacity:this.capacity,duty:this.duty,pending:this.pending.length,active:this.active?.r.id??null,cooldownMs:Math.max(0,this.nextAt-now),stats:{...this.stats},audit:this.audit.slice(),pendingRequests:this.pending.map(r=>({...r}))};}
 }
+
+// Virtual-time throughput projection; no model call and no waiting.
+// Advance the same simulation in daily slices, using measured representative costs.
+export function projectDay(queue,city,dayIndex){
+ const end=(dayIndex+1)*1440000;
+ let time=Math.max(dayIndex*1440000,queue.nextAt);
+ while(queue.pending.length&&time<end){
+  const cost=queue.pending[0].kind==='comment'?16100:10300;
+  if(time+Math.max(cost,16100)>end)break;
+  const job=queue.claim(city,time);
+  if(!job)break;
+  const elapsed=job.r.kind==='comment'?16100:10300;
+  queue.finish(city,job.r.id,{simulated:true,generateMs:elapsed},time+elapsed);
+  time=queue.nextAt;
+ }
+}
