@@ -1,4 +1,5 @@
 // Prompt policy for synthetic NPC text, never authoritative simulation events.
+import {groundedParts,groundedFlags} from './v14-policy.js';
 import {completionParts} from './v11.js';
 import {validEmailEnding} from './v12.js';
 import {writingParts,writingFlags,briefWritingParts,validPlannerEnding} from './v12-writing.js';
@@ -68,6 +69,10 @@ function experiment(mode,facts,personality,intent,channel){
 function buildChatML(c){
  const facts=clean(c.facts),personality=clean(c.personality),intent=clean(c.intent),channel=clean(c.channel);
  if(comparisonModes.includes(c.promptMode)&&c.promptMode!=='focused')return experiment(c.promptMode,facts,personality,intent,channel);
+ if(c.promptMode==='simulation-v14.2'){
+  const p=groundedParts(c);
+  return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v14.2-grounded',prefix:'',maxTokens:256};
+ }
  if(c.promptMode==='simulation-v13'){
   const p=briefWritingParts(c);
   return {formatted:message('system',p.system)+message('user',p.user)+reply,version:'npc-v13-scheduled',prefix:'',maxTokens:256};
@@ -169,6 +174,7 @@ export function inspectOutput(raw,context={}){
  if(context.channel==='Private journal'&&/^["“']?(?:dear\b|hey\b|hi\b|hello\b|i hope you)/i.test(text))flags.push('possible journal audience mismatch');
  if(['structured','prioritized'].includes(context.promptMode))flags.push(...requiredTermHints(text,context.requiredTerms));
  flags.push(...writingFlags(text,context));
+ if(context.promptMode==='simulation-v14.2')flags.push(...groundedFlags(text,context));
  return {text,flags};
 }
 // Benchmark-only diagnostics for the five unchanged synthetic fixtures.
