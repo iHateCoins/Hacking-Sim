@@ -26,7 +26,7 @@ export async function generate(m,report=()=>{}){
    const start=performance.now();
    step('Import Wllama 4.0.0');
    const {Wllama}=await import('./runtime-v4/esm/index.js');
-   logs=[];const log=(...args)=>{logs.push(args.map(a=>typeof a==='string'?a:JSON.stringify(a)).join(' '));if(logs.length>500)logs.shift();};
+   logs=[];const log=(...args)=>{logs.push(args.map(a=>{try{return typeof a==='string'?a:JSON.stringify(a);}catch{return String(a);}}).join(' '));if(logs.length>500)logs.shift();};
    llama=new Wllama({default:url('./runtime-v4/esm/wasm/wllama.wasm')},{logger:{debug:log,info:log,warn:log,error:log,log},allowOffline:true});
    llama.setCompat({wasm:url('./runtime-v4/compat/wllama.wasm')});
    step('Read verified model');
