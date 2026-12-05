@@ -1,7 +1,7 @@
 // V12 research harness: an isolated in-memory city using the production simulation.
 // Only selected writing facts leave the harness; never serialize the world or resident records.
 import {simulationPacket} from './v11.js';
-import {writingProfile,relativeDate,relevantExperience,publicTopic} from './v12-writing.js';
+import {writingProfile,relativeDate,relevantExperience,publicTopic,freshPublicPost,conversationAttitude,topicGrounding} from './v12-writing.js';
 const DAY=1440, own=(o,k)=>Object.hasOwn(o,k);
 const eventText=Object.freeze({lostJob:'I lost my job.',foundJob:'I found a job.',changedJob:'I changed jobs.',raise:'I got a pay raise.',financialStrain:'Money has been tight.',financialRecovery:'Financial pressure has eased.'});
 const achievementText=Object.freeze({save:'I reached my savings goal.',payoff:'I finished paying off my loans.',employment:'I found employment.',promotion:'I reached my salary target.',contact:'I caught up with my contacts.',upgradeCondition:'My computer is more reliable.',upgradeRam:'I reached my computer memory goal.'});
@@ -24,12 +24,12 @@ function completeSentenceQuote(s,max=700){
  const part=v.slice(0,max),end=Math.max(part.lastIndexOf('. '),part.lastIndexOf('! '),part.lastIndexOf('? '));
  return end>Math.floor(max/3)?part.slice(0,end+1):part.slice(0,part.lastIndexOf(' ')>0?part.lastIndexOf(' '):max)+'…';
 }
-export function createResearchCity(Game,seed){
+export function createResearchCity(Game,seed,sources={}){
  const key=safe(seed,48);if(!key)throw Error('Enter a seed.');
  const g=Game.newGame('research-observer',key);
  // No save, no player UI, no automatic clock loop.
  g.saveDisabled=true;
- return {g,seed:key,days:0};
+ return {g,seed:key,days:0,sources};
 }
 export function advanceResearchCity(city,days){
  if(!Number.isInteger(days)||days<1||days>14||city.days+days>90)throw Error('Advance 1–14 days, up to 90 days per city.');
@@ -71,7 +71,7 @@ function makeCase(city,p,packet,source,quotedMessage='',quotedSpeaker=''){
  const contextPacket={...packet,voice:profile.description,opening:''};
  const quote=completeSentenceQuote(quotedMessage);
  const summary=citySummary(city);
- return {scenario:'v12-'+source.kind,identity:p.full,channel:packet.channel,personality:contextPacket.voice,facts:packet.context.join('\n')||'No additional circumstances supplied.',intent:packet.purpose,contextPacket,quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64),promptMode:'simulation-v12.1',prefixCache:false,sentenceStop:false,outputLimit:'256',testLabel:p.full+' / '+packet.channel,simulationEvidence:{seed:summary.seed,day:summary.day,minute:summary.minute,residentId:p.id,writingProfile:profile,source,...(quote?{quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64)}:{})}};
+ return {scenario:'v12-'+source.kind,identity:p.full,channel:packet.channel,personality:contextPacket.voice,facts:packet.context.join('\n')||'No additional circumstances supplied.',intent:packet.purpose,contextPacket,quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64),promptMode:'simulation-v12.2',prefixCache:false,sentenceStop:false,outputLimit:'256',testLabel:p.full+' / '+packet.channel,simulationEvidence:{seed:summary.seed,day:summary.day,minute:summary.minute,residentId:p.id,writingProfile:profile,source,...(quote?{quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64)}:{})}};
 }
 export function residentCase(city,id,channel,contactId,postId=null){
  const g=city.g,sim=g.world.sim,p=resident(city,id),minute=g.clock.min;
@@ -90,21 +90,21 @@ export function residentCase(city,id,channel,contactId,postId=null){
   // A selected private check-in can disclose the writer's own broad recent experience.
   // No exact balances, private correspondence or another resident's circumstances.
   const packet={channel,writer:p.full,recipient:q.full,relationship,context:[currentEmployment(p,sim),...(event?[ownEvent(p,event,minute)]:[])],purpose:event?'Tell '+q.full+' about your own news and check in.':'Check in with '+q.full+'.'};
-  return makeCase(city,p,packet,{kind:'email',recipientId:q.id,relationship,event:event?{kind:event.kind,minute:event.minute,description:observation(event)}:null});
+  return makeCase(city,p,packet,{kind:'email',recipientId:q.id,relationship,emailKind:'initiate',event:event?{kind:event.kind,minute:event.minute,description:observation(event)}:null});
  }
  if(channel==='Public Consensus post'){
-  const post=(g.s.social?.posts||[]).filter(x=>x.author===p.id&&(postId===null||x.id===postId)&&publicTopic(x)).sort((a,b)=>Number(!!a.reference)-Number(!!b.reference)||b.minute-a.minute)[0];
-  if(!post)throw Error('This resident has no existing public post. Choose another resident or advance time.');
-  const resolved=publicTopic(post),topic=completeSentenceQuote(resolved.text,220);
-  const packet={channel,writer:p.full,context:['Public topic: '+topic],purpose:resolved.kind==='shared-title'?'Share interest in this linked title without claiming to know its contents.':'Share a thought or ask a question about this topic.'};
-  return makeCase(city,p,packet,{kind:'public-post',postId:post.id,postMinute:post.minute,publicTopic:topic,topicKind:resolved.kind});
+  const post=(g.s.social?.posts||[]).filter(x=>x.author===p.id&&(postId===null||x.id===postId)&&freshPublicPost(x,minute)).sort((a,b)=>b.minute-a.minute||Number(!!a.reference)-Number(!!b.reference))[0];
+  if(!post)throw Error('This resident has no substantive public post from the last seven days. Choose another resident or advance time.');
+  const resolved=publicTopic(post),topic=completeSentenceQuote(resolved.text,220),publicFacts=topicGrounding(topic,g,city.sources);
+  const packet={channel,writer:p.full,context:['Public topic: '+topic,...publicFacts],purpose:resolved.kind==='shared-title'?'Share interest in this linked title without claiming to know its contents.':'Share a thought or ask a question about this topic.'};
+  return makeCase(city,p,packet,{kind:'public-post',postId:post.id,postMinute:post.minute,publicTopic:topic,topicKind:resolved.kind,publicFacts});
  }
  throw Error('Unsupported channel.');
 }
 // An actual contact pair. The public source comes from the city's real Consensus history.
 export function connectedCases(city){
  const g=city.g,sim=g.world.sim,profiles=g.s.social?.profiles||{};
- for(const post of [...(g.s.social?.posts||[])].filter(publicTopic).sort((a,b)=>Number(!!a.reference)-Number(!!b.reference)||b.minute-a.minute)){
+ for(const post of [...(g.s.social?.posts||[])].filter(x=>freshPublicPost(x,g.clock.min)).sort((a,b)=>b.minute-a.minute||Number(!!a.reference)-Number(!!b.reference))){
   const p=sim.people[post.author];
   if(!p||p.age<18||!post.body?.trim())continue;
   const q=(p.contacts||[]).map(id=>sim.people[id]).filter(x=>x&&x.id!==p.id&&x.age>=18&&own(profiles,x.id)).sort((a,b)=>Number(writingProfile(city.seed,a.id).id===writingProfile(city.seed,p.id).id)-Number(writingProfile(city.seed,b.id).id===writingProfile(city.seed,p.id).id))[0];
@@ -112,19 +112,19 @@ export function connectedCases(city){
   const a=residentCase(city,p.id,'Public Consensus post',null,post.id);
   const relationship=relation(sim,q,p);
   const next=prior=>{
-   const packet={channel:'Public Consensus comment',writer:q.full,recipient:p.full,relationship,context:['Public topic: '+a.simulationEvidence.source.publicTopic],purpose:'Reply naturally to '+p.full+' on their post.'};
-   return makeCase(city,q,packet,{kind:'public-comment',recipientId:p.id,relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind},prior,p.full);
+   const packet={channel:'Public Consensus comment',writer:q.full,recipient:p.full,relationship,context:['Public topic: '+a.simulationEvidence.source.publicTopic,...a.simulationEvidence.source.publicFacts],attitude:conversationAttitude(city.seed,q.id,post.id,1),purpose:'Reply naturally to '+p.full+' on their post.'};
+   return makeCase(city,q,packet,{kind:'public-comment',recipientId:p.id,relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind,publicFacts:a.simulationEvidence.source.publicFacts,attitude:packet.attitude},prior,p.full);
   };
   const last=prior=>{
-   const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,relationship:relation(sim,p,q),context:['Public topic: '+a.simulationEvidence.source.publicTopic],purpose:'Reply to '+q.full+' in the same conversation.'};
-   return makeCase(city,p,packet,{kind:'public-reply',recipientId:q.id,relationship:packet.relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind},prior,q.full);
+   const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,relationship:relation(sim,p,q),context:['Public topic: '+a.simulationEvidence.source.publicTopic,...a.simulationEvidence.source.publicFacts],attitude:conversationAttitude(city.seed,p.id,post.id,2),purpose:'Reply to '+q.full+' in the same conversation.'};
+   return makeCase(city,p,packet,{kind:'public-reply',recipientId:q.id,relationship:packet.relationship,postId:a.simulationEvidence.source.postId,publicTopic:a.simulationEvidence.source.publicTopic,topicKind:a.simulationEvidence.source.topicKind,publicFacts:a.simulationEvidence.source.publicFacts,attitude:packet.attitude},prior,q.full);
   };
   return {first:a,next,last,fallback:a.simulationEvidence.source.publicTopic};
  }
  throw Error('No public post with an eligible related participant. Advance time or change seed.');
 }
 export function validEmailEnding(text,context){
- if(!['simulation-v12','simulation-v12.1'].includes(context.promptMode)||context.channel!=='Private email')return false;
+ if(!['simulation-v12','simulation-v12.1','simulation-v12.2'].includes(context.promptMode)||context.channel!=='Private email')return false;
  const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length<2)return false;
  const sign=lines.at(-1),writer=String(context.contextPacket?.writer||context.identity||'').trim();
