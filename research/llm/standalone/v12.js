@@ -125,7 +125,7 @@ export function connectedCases(city){
  throw Error('No public post with an eligible related participant. Advance time or change seed.');
 }
 export function validEmailEnding(text,context){
- if(!['simulation-v12','simulation-v12.1','simulation-v12.2','simulation-v13','simulation-v14.2'].includes(context.promptMode)||context.channel!=='Private email')return false;
+ if(!['simulation-v12','simulation-v12.1','simulation-v12.2','simulation-v13','simulation-v14.2','simulation-v14.3.1'].includes(context.promptMode)||context.channel!=='Private email')return false;
  const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length<2)return false;
  const sign=lines.at(-1),writer=String(context.contextPacket?.writer||context.identity||'').trim();
