@@ -1,6 +1,7 @@
 // V14 first playable slice. Actual publication, not a simulated generation count.
 // One author slot per day; model never controls decisions, credentials or balances.
-import {residentCase} from './v12.js';
+import {residentCase,scheduledPublicCase} from './v12.js';
+import {freshPublicPost} from './v12-writing.js';
 import {groundedFlags,recordMetric,metricSummary} from './v14-policy.js';
 import {immersionFlags,proceduralFallback} from './v13-queue.js';
 const DAY=1440, HISTORY_DAYS=30, RETAIN=7;
@@ -100,25 +101,34 @@ function state(g){
 export function settings(g){return state(g);}
 function summary(g,s){
  const slm=s.slots.filter(r=>r.status==='slm').length,procedural=s.slots.filter(r=>r.status==='procedural').length,missed=s.slots.filter(r=>r.status==='missed').length;
- const population=g.world.sim.order.length;
- return {day:s.day,population,slm,procedural,combined:slm+procedural,slmPercent:100*slm/population,combinedPercent:100*(slm+procedural)/population,slmShare:slm+procedural?100*slm/(slm+procedural):0,missed,pending:s.slots.filter(r=>r.status==='pending').length,prepared:s.slots.filter(r=>r.status==='pending'&&r.draft).length,eligible:s.eligible??0,target:Math.ceil(population*.25),proceduralCap:Math.floor(population*.25),attempted:s.attempted,rejected:s.rejected,acceptedDrafts:s.acceptedDrafts??0,rejectionReasons:{...s.reasons},busyMs:s.busyMs};
+ const population=g.world.sim.order.length,channels={};
+ for(const r of s.slots){const a=channels[r.kind]??={slm:0,procedural:0,missed:0,pending:0};a[r.status]++;}
+ return {channels,day:s.day,population,slm,procedural,combined:slm+procedural,slmPercent:100*slm/population,combinedPercent:100*(slm+procedural)/population,slmShare:slm+procedural?100*slm/(slm+procedural):0,missed,pending:s.slots.filter(r=>r.status==='pending').length,prepared:s.slots.filter(r=>r.status==='pending'&&r.draft).length,eligible:s.eligible??0,target:Math.ceil(population*.25),proceduralCap:Math.floor(population*.25),attempted:s.attempted,rejected:s.rejected,acceptedDrafts:s.acceptedDrafts??0,rejectionReasons:{...s.reasons},busyMs:s.busyMs};
 }
-function plan(g,s,devices){
+function plan(g,s,devices,sources){
  const day=dayOf(g),sim=g.world.sim,now=g.clock.min;
  if(s.day===day)return;
  if(s.day!==null){
   for(const r of s.slots)if(r.status==='pending'){r.status='missed';delete r.draft;}
   s.history.push(summary(g,s));s.history=s.history.slice(-RETAIN);
  }
- const candidates=[];
+ const candidates=[],social=g.s.social,publicPosts=(social?.posts||[]).filter(post=>adult(sim.people[post.author])&&Object.hasOwn(social.profiles,post.author)&&freshPublicPost(post,now)&&post.comments.length<12).slice(0,48);
  for(const id of sim.order){
   const p=sim.people[id];if(!adult(p))continue;
   const contacts=(p.contacts||[]).filter(q=>validContact(g,p,q));
   const canMail=!!p.email&&contacts.length>0,canNote=devices.has(id);
-  if(!canMail&&!canNote)continue;
+  const canSocial=typeof sources.publishResidentWriting==='function'&&social&&Object.hasOwn(social.profiles,id);
+  if(!canMail&&!canNote&&!canSocial)continue;
   const k=keyOf(g,id,day,'plan');
+  // A modest public-writing share; people without a private channel can still participate.
+  if(canSocial&&((!canMail&&!canNote)||hash(k+'social')%4===0)){
+   const parents=publicPosts.filter(post=>post.author!==id&&!post.comments.some(x=>x.author===id));
+   if(parents.length&&hash(k+'kind')%2===0)candidates.push({id,kind:'comment',postId:pick(parents,k+'parent').id});
+   else candidates.push({id,kind:'post',topic:pick(publicNotes,k+'topic')});
+   continue;
+  }
   const useMail=canMail&&(!canNote||hash(k)%3!==0);
-  candidates.push({id,kind:useMail?'email':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
+  candidates.push({id,kind:useMail?'email':hash(k+'document')%4===0?'planner':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
  }
  // First prioritize residents without recent SLM or any creative writing, then seeded rotation.
  candidates.sort((a,b)=>(s.lastSlm[a.id]??-1e9)-(s.lastSlm[b.id]??-1e9)||(s.lastAny[a.id]??-1e9)-(s.lastAny[b.id]??-1e9)||hash(keyOf(g,a.id,day,'order'))-hash(keyOf(g,b.id,day,'order')));
@@ -127,30 +137,37 @@ function plan(g,s,devices){
  s.day=day;s.eligible=candidates.length;s.attempted=0;s.rejected=0;s.busyMs=0;s.reasons={};s.acceptedDrafts=0;
  s.slots=candidates.slice(0,count).map((c,i)=>({...c,key:day+':'+c.id,due:now+(i+1)*remaining/(count+1),status:'pending'}));
 }
-const signature=c=>JSON.stringify([c.identity,c.contextPacket,c.simulationEvidence.source]);
+const signature=c=>JSON.stringify([c.identity,c.contextPacket,c.quotedMessage,c.quotedSpeaker,c.simulationEvidence.source]);
+const channelOf={email:'Private email',journal:'Private journal',planner:'Personal planner note'};
 function resolve(g,r,sources){
  try{
   const p=g.world.sim.people[r.id];if(!adult(p))return null;
   if(r.kind==='email'&&!validContact(g,p,r.recipientId))return null;
-  return residentCase({g,seed:g.s.seed,sources},r.id,r.kind==='email'?'Private email':'Private journal',r.recipientId);
+  const city={g,seed:g.s.seed,sources};
+  if(r.kind==='post'||r.kind==='comment')return scheduledPublicCase(city,r.id,r);
+  return residentCase(city,r.id,channelOf[r.kind],r.recipientId);
  }catch{return null;}
 }
-function publish(g,fs,devices,r,c,body){
+function publish(g,fs,devices,r,c,body,sources){
  if(!body?.trim()||!c)return false;
  const p=g.world.sim.people[r.id];
  if(r.kind==='email'){
   if(!validContact(g,p,r.recipientId)||!p.email)return false;
   const q=g.world.sim.people[r.recipientId];
-  return g.sendEmail(p.email,q.email,'Checking in',body).ok===true;
+  const subjects={lostJob:'Work update',foundJob:'New job',changedJob:'Work update',raise:'Good news from work',financialStrain:'Checking in',financialRecovery:'Checking in'};
+  return g.sendEmail(p.email,q.email,subjects[c.simulationEvidence.source.event?.kind]||'Checking in',body).ok===true;
  }
- return addNote(g,fs,devices,r.id,'journal-'+dayOf(g)+'.txt',body,g.clock.min);
+ if(r.kind==='post'||r.kind==='comment')return sources.publishResidentWriting?.(g,{id:r.id,kind:r.kind,postId:r.postId,body})===true;
+ if(r.kind!=='journal'&&r.kind!=='planner')return false;
+ return addNote(g,fs,devices,r.id,r.kind+'-'+dayOf(g)+'.txt',body,g.clock.min);
 }
 // Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
 export class LiveWriting{
  constructor(g,{fs,sources={},generate=null,clock=()=>performance.now()}){
-  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};
+  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};this.review=[];
  }
  snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice(),metrics:metricSummary(this.metrics)};}
+ reviewSamples(){return this.review.slice();}
  enable(value){const s=state(this.g);s.enabled=!!value;this.generation++;this.fault='';}
  setThreads(value){const s=state(this.g);if([1,2,3,4,6].includes(value)){s.threads=value;this.generation++;this.fault='';}}
  stop(){this.generation++;}
@@ -158,16 +175,16 @@ export class LiveWriting{
  pulse({allowed=false}={}){
   const g=this.g,s=state(g);
   if(!s.enabled||g.s.busted)return;
-  if(s.day!==dayOf(g)){this.devices=homeDevices(g,this.fs);plan(g,s,this.devices);}
+  if(s.day!==dayOf(g)){this.devices=homeDevices(g,this.fs);plan(g,s,this.devices,this.sources);}
   const now=g.clock.min,cap=Math.floor(g.world.sim.order.length*.25);
   let proc=s.slots.filter(r=>r.status==='procedural').length;
   for(const r of s.slots){
    if(r.status!=='pending'||r.due>now)continue;
    const c=resolve(g,r,this.sources),d=r.draft;delete r.draft;
    let ok=false;
-   if(d&&c&&signature(c)===d.signature)ok=publish(g,this.fs,this.devices,r,c,d.text);
+   if(d&&c&&signature(c)===d.signature)ok=publish(g,this.fs,this.devices,r,c,d.text,this.sources);
    if(ok){r.status='slm';s.lastSlm[r.id]=s.day;s.lastAny[r.id]=s.day;continue;}
-   if(proc<cap&&c&&publish(g,this.fs,this.devices,r,c,proceduralFallback(c))){
+   if(proc<cap&&c&&publish(g,this.fs,this.devices,r,c,proceduralFallback(c),this.sources)){
     r.status='procedural';proc++;s.lastAny[r.id]=s.day;
    }else r.status='missed';
   }
@@ -187,8 +204,10 @@ export class LiveWriting{
     if(result?.type==='error'){recordMetric(this.metrics,result,this.clock()-start);this.fault=result.message||'Inference failed';return;}
     const fresh=resolve(g,r,this.sources);
     const stale=r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c);
-    const flags=[...new Set([...(result?.flags||[]),...immersionFlags(result?.text),...groundedFlags(result?.text,c),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
+    const flags=[...new Set([...(result?.flags||[]),...(['post','comment'].includes(r.kind)&&String(result?.text??'').trim().length>400?['public body exceeds limit']:[]),...immersionFlags(result?.text),...groundedFlags(result?.text,c),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
     recordMetric(this.metrics,{...result,flags},this.clock()-start);
+    this.review.push({day,slot:r.key,kind:r.kind,channel:c.channel,context:c.contextPacket,quotedMessage:c.quotedMessage||'',source:c.simulationEvidence.source,text:String(result?.text??'').slice(0,2400),flags,corrective,acceptedDraft:flags.length===0,backend:result?.backend??null,promptVersion:result?.promptVersion??null,generateMs:result?.generateMs??null});
+    if(this.review.length>128)this.review.shift();
     if(flags.length){s.rejected++;s.reasons??={};for(const flag of flags)s.reasons[flag]=(s.reasons[flag]||0)+1;
      if(!stale&&!corrective&&r.due-g.clock.min>=lead*2)r.retry=true;
      return;
