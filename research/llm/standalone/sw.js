@@ -3,6 +3,16 @@ const root=new URL(self.registration.scope);
 const key='greyline-slm:'+root.href+':'+PACK.release;
 const paths=PACK.files.map(x=>new URL(x.path,root).href),known=new Set(paths);
 const entry=new URL('index.html',root).href;
+const gameEntry=new URL('game/index.html',root).href;
+// Cache navigation by canonical path, never by fragment or search string.
+function cachedTarget(request){
+ const u=new URL(request.url);
+ if(request.mode==='navigate'&&u.origin===root.origin){
+  if(u.pathname===root.pathname||u.pathname===new URL(entry).pathname)return entry;
+  if(u.pathname===new URL('game/',root).pathname||u.pathname===new URL(gameEntry).pathname)return gameEntry;
+ }
+ return u.href;
+}
 async function report(message){
  console.log('[SLM install]',message);
  for(const client of await self.clients.matchAll({includeUncontrolled:true,type:'window'})){
@@ -34,7 +44,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
    }
    const headers=new Headers(res.headers);headers.delete('content-encoding');headers.delete('content-length');
    headers.set('Cross-Origin-Resource-Policy','same-origin');
-   if(url===entry||url===new URL('game/index.html',root).href){
+   if(url===entry||url===gameEntry){
     headers.set('Cross-Origin-Opener-Policy','same-origin');
     headers.set('Cross-Origin-Embedder-Policy','require-corp');
    }
@@ -49,8 +59,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',event=>{
  const r=event.request;if(r.method!=='GET')return;
- const u=new URL(r.url);
- const target=r.mode==='navigate'&&u.origin===root.origin&&(u.pathname===root.pathname||u.pathname===new URL(entry).pathname)?entry:u.href;
+ const target=cachedTarget(r);
  if(!known.has(target))return;
  event.respondWith((async()=>await caches.match(target,{cacheName:key})||new Response('SLM pack incomplete; reinstall this release.',{status:503}))());
 });
