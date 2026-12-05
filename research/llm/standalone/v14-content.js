@@ -1,6 +1,7 @@
 // V14 first playable slice. Actual publication, not a simulated generation count.
 // One author slot per day; model never controls decisions, credentials or balances.
 import {residentCase} from './v12.js';
+import {groundedFlags,recordMetric,metricSummary} from './v14-policy.js';
 import {immersionFlags,proceduralFallback} from './v13-queue.js';
 const DAY=1440, HISTORY_DAYS=30, RETAIN=7;
 const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
@@ -100,7 +101,7 @@ export function settings(g){return state(g);}
 function summary(g,s){
  const slm=s.slots.filter(r=>r.status==='slm').length,procedural=s.slots.filter(r=>r.status==='procedural').length,missed=s.slots.filter(r=>r.status==='missed').length;
  const population=g.world.sim.order.length;
- return {day:s.day,population,slm,procedural,combined:slm+procedural,slmPercent:100*slm/population,combinedPercent:100*(slm+procedural)/population,slmShare:slm+procedural?100*slm/(slm+procedural):0,missed,pending:s.slots.filter(r=>r.status==='pending').length,prepared:s.slots.filter(r=>r.status==='pending'&&r.draft).length,eligible:s.eligible??0,target:Math.ceil(population*.25),proceduralCap:Math.floor(population*.25),attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs};
+ return {day:s.day,population,slm,procedural,combined:slm+procedural,slmPercent:100*slm/population,combinedPercent:100*(slm+procedural)/population,slmShare:slm+procedural?100*slm/(slm+procedural):0,missed,pending:s.slots.filter(r=>r.status==='pending').length,prepared:s.slots.filter(r=>r.status==='pending'&&r.draft).length,eligible:s.eligible??0,target:Math.ceil(population*.25),proceduralCap:Math.floor(population*.25),attempted:s.attempted,rejected:s.rejected,acceptedDrafts:s.acceptedDrafts??0,rejectionReasons:{...s.reasons},busyMs:s.busyMs};
 }
 function plan(g,s,devices){
  const day=dayOf(g),sim=g.world.sim,now=g.clock.min;
@@ -123,7 +124,7 @@ function plan(g,s,devices){
  candidates.sort((a,b)=>(s.lastSlm[a.id]??-1e9)-(s.lastSlm[b.id]??-1e9)||(s.lastAny[a.id]??-1e9)-(s.lastAny[b.id]??-1e9)||hash(keyOf(g,a.id,day,'order'))-hash(keyOf(g,b.id,day,'order')));
  const count=Math.min(candidates.length,Math.ceil(sim.order.length*.5));
  const remaining=(day+1)*DAY-now;
- s.day=day;s.eligible=candidates.length;s.attempted=0;s.rejected=0;s.busyMs=0;
+ s.day=day;s.eligible=candidates.length;s.attempted=0;s.rejected=0;s.busyMs=0;s.reasons={};s.acceptedDrafts=0;
  s.slots=candidates.slice(0,count).map((c,i)=>({...c,key:day+':'+c.id,due:now+(i+1)*remaining/(count+1),status:'pending'}));
 }
 const signature=c=>JSON.stringify([c.identity,c.contextPacket,c.simulationEvidence.source]);
@@ -147,9 +148,9 @@ function publish(g,fs,devices,r,c,body){
 // Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
 export class LiveWriting{
  constructor(g,{fs,sources={},generate=null,clock=()=>performance.now()}){
-  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;
+  this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};
  }
- snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice()};}
+ snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice(),metrics:metricSummary(this.metrics)};}
  enable(value){const s=state(this.g);s.enabled=!!value;this.generation++;this.fault='';}
  setThreads(value){const s=state(this.g);if([1,2,3,4,6].includes(value)){s.threads=value;this.generation++;this.fault='';}}
  stop(){this.generation++;}
@@ -172,19 +173,27 @@ export class LiveWriting{
   }
   if(!allowed||!this.generate||this.active||this.fault)return;
   // Skip already imminent slots; procedural publishing handles those independently.
-  const r=s.slots.find(r=>r.status==='pending'&&!r.draft&&!r.tried&&r.due>=now+12);
+  const m=metricSummary(this.metrics),lead=Math.max(12,Math.ceil(m.meanMs/1000*1.5));
+  const r=s.slots.find(r=>r.status==='pending'&&!r.draft&&!r.tried&&r.due>=now+lead)||s.slots.find(r=>r.status==='pending'&&!r.draft&&r.tried&&r.retry===true&&r.due>=now+lead*2);
   if(!r)return;
-  const c=resolve(g,r,this.sources);r.tried=true;
+  const c=resolve(g,r,this.sources),corrective=r.retry===true;r.tried=true;r.retry=false;
   if(!c)return;
   const start=this.clock(),epoch=this.generation,day=s.day;
   s.attempted++;
   this.active=(async()=>{
    try{
-    const result=await this.generate(c,s.threads);
+    const result=await this.generate({...c,promptMode:'simulation-v14.2',corrective},s.threads);
     if(s.day!==day||this.generation!==epoch||!s.enabled)return;
-    if(result?.type==='error'){this.fault=result.message||'Inference failed';return;}
+    if(result?.type==='error'){recordMetric(this.metrics,result,this.clock()-start);this.fault=result.message||'Inference failed';return;}
     const fresh=resolve(g,r,this.sources);
-    if(r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c)||!result?.text?.trim()||result.flags?.length||immersionFlags(result.text).length){s.rejected++;return;}
+    const stale=r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c);
+    const flags=[...new Set([...(result?.flags||[]),...immersionFlags(result?.text),...groundedFlags(result?.text,c),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
+    recordMetric(this.metrics,{...result,flags},this.clock()-start);
+    if(flags.length){s.rejected++;s.reasons??={};for(const flag of flags)s.reasons[flag]=(s.reasons[flag]||0)+1;
+     if(!stale&&!corrective&&r.due-g.clock.min>=lead*2)r.retry=true;
+     return;
+    }
+    s.acceptedDrafts=(s.acceptedDrafts??0)+1;
     r.draft={text:result.text.trim().slice(0,2400),signature:signature(c)};
    }catch(e){if(this.generation===epoch)this.fault=String(e?.message||e);}
    finally{if(s.day===day)s.busyMs+=Math.max(0,this.clock()-start);this.active=null;}
