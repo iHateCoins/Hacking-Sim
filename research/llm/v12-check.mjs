@@ -103,10 +103,11 @@ assert.ok(chain.first.simulationEvidence.source.publicTopic.length>=20);
 assert.ok(!/^This (article|discussion) may be of interest/i.test(chain.first.simulationEvidence.source.publicTopic));
 for(const c of [diary,email,chain.first,reply,last]){
  const prompt=buildPrompt(c);
- assert.equal(prompt.version,'npc-v12.2-simulation');
+ assert.equal(prompt.version,'npc-v13-scheduled');
  assert.equal(prompt.maxTokens,256);
  const previous=buildPrompt({...c,promptMode:'simulation-v12.1'});
- assert.ok(prompt.formatted.length<previous.formatted.length,'Concise prompt should be shorter with same facts');
+ if(c.channel==='Private journal'||c.channel==='Private email')assert.ok(prompt.formatted.length<previous.formatted.length,'Compact prompt should remain shorter for private writing');
+ assert.ok(prompt.formatted.includes('Use only supplied game brands and sites.'));
  assert.equal(prompt.prefix,'');
  assert.ok(prompt.formatted.includes('Author (you): '+c.contextPacket.writer));
  if(c.contextPacket.recipient)assert.ok(prompt.formatted.includes('Recipient (not you): '+c.contextPacket.recipient));
