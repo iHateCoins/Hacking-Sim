@@ -1,0 +1,56 @@
+import {createResearchCity,residentChoices,residentCase} from './v12.js';
+import {Game} from './sim-game/game.js';
+const $=id=>document.getElementById(id);
+let ready=false,running=false,stop=false,rows=[],adapter=null;
+async function probe(){
+ try{
+  const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+  if(a)adapter={description:a.info?.description??null,device:a.info?.device??null,vendor:a.info?.vendor??null,isFallbackAdapter:a.info?.isFallbackAdapter??a.isFallbackAdapter??null,maxBufferSize:a.limits.maxBufferSize,maxStorageBufferBindingSize:a.limits.maxStorageBufferBindingSize};
+ }catch(e){adapter={error:String(e)};}
+ try{
+  if(navigator.serviceWorker.controller&&crossOriginIsolated){
+   const ch=new MessageChannel();
+   const status=await new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),15000);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data);};navigator.serviceWorker.controller.postMessage({type:'status'},[ch.port2]);});
+   ch.port1.close();ready=status?.complete===true;
+  }
+ }catch{}
+ $('cap').textContent=(ready?'Verified offline pack ready':'Return to lab and install/update, then reload')+' · WebGPU adapter: '+(adapter&&!adapter.error?'available':'not confirmed')+' · logical CPU threads '+navigator.hardwareConcurrency;
+ $('run').disabled=!ready||running;
+}
+const city=createResearchCity(Game,'greyline-v14-hardware');
+const id=city.g.world.sim.order.find(id=>city.g.world.sim.people[id].age>=18);
+const context=residentCase(city,id,'Private journal',null);
+$('stop').onclick=()=>{stop=true;$('status').textContent='Stopping after current generation';};
+$('run').onclick=async()=>{
+ if(!ready||running)return;
+ running=true;stop=false;$('run').disabled=true;$('stop').disabled=false;$('backend').disabled=true;$('threads').disabled=true;
+ const backend=$('backend').value,threads=$('threads').value;
+ let engine=null;
+ const run=async()=>{
+  try{
+   engine=backend==='wasm'?await import('./engine.js'):await import('./engine-v4.js');
+   for(let i=0;i<3&&!stop&&document.visibilityState==='visible';i++){
+    const start=performance.now();let prior=start,maxTimerGap=0;
+    const monitor=setInterval(()=>{const now=performance.now();maxTimerGap=Math.max(maxTimerGap,now-prior);prior=now;},100);
+    let r;
+    try{r=await engine.generate({backend,context:{...context,threads,variation:'liquid',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},m=>{if(m.type==='stage')$('status').textContent=(i+1)+'/3 · '+m.stage;});}
+    finally{clearInterval(monitor);}
+    rows.push({...r,requestedBackend:backend,requestedThreads:Number(threads),iteration:i+1,totalMs:performance.now()-start,maxTimerGapMs:maxTimerGap,visibility:document.visibilityState,at:new Date().toISOString()});
+    $('results').textContent=rows.map(x=>x.requestedBackend+' / '+x.iteration+' · '+(x.type==='error'?x.message:(x.generateMs/1000).toFixed(2)+' s · '+(x.offloadedLayers??0)+' GPU layers · '+x.text)).join('\n\n');
+    $('export').disabled=false;
+    if(r.type==='error')break;
+   }
+  }finally{if(engine)await engine.dispose();}
+ };
+ try{
+  if(navigator.locks)await navigator.locks.request('greyline-v14-local-inference',{ifAvailable:true},lock=>{if(!lock)throw Error('Another session is using inference');return run();});
+  else await run();
+  $('status').textContent='Test ended. Export results or compare another backend.';
+ }catch(e){$('status').textContent=String(e?.message||e);}
+ finally{running=false;$('run').disabled=!ready;$('stop').disabled=true;$('backend').disabled=false;$('threads').disabled=false;}
+};
+$('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify({version:'V14.1',adapter,hardwareConcurrency:navigator.hardwareConcurrency,userAgent:navigator.userAgent,rows},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.1-hardware.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+probe();
