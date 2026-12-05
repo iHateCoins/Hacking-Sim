@@ -60,7 +60,7 @@ export function writingParts(c){
 }
 const escapeReg=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 export function writingFlags(text,c){
- if(c.promptMode!=='simulation-v12.1')return [];
+ if(!['simulation-v12.1','simulation-v12.2'].includes(c.promptMode))return [];
  const p=c.contextPacket||{},flags=[];
  if(['Private journal','Personal planner note'].includes(c.channel)&&/^(?:hey there|hello|hi there)\b|\b(?:thanks for (?:reading|listening)|what about you|how have you been lately)\b/i.test(text))flags.push('possible private-note audience mismatch');
  // Conservative direct-address check only; ordinary mentions of the author's name are allowed.
@@ -71,4 +71,55 @@ export function writingFlags(text,c){
   if(new RegExp('^(?:well,?\\s+)?(?:hey|hi|hello|dear|thanks(?: for [^.!?\\n]{1,70})?)[ ,]+'+n+'\\b','i').test(text))flags.push('possible self-address');
  }
  return flags;
+}
+
+// V12.2 retains the same persistent profiles but reduces instruction overhead.
+const briefRules={
+ 'Private journal':'Private diary; reflect for yourself.',
+ 'Personal planner note':'Personal reminder or task list; plans, not completed actions.',
+ 'Private email':'Start a new email, not a reply.',
+ 'Public Consensus post':'Write your own public post.',
+ 'Public Consensus comment':'Reply to the quoted message; contribute something new.'
+};
+export function briefWritingParts(c){
+ const p=c.contextPacket;
+ if(!p||!Object.hasOwn(briefRules,p.channel))throw Error('V12.2 requires a simulation packet.');
+ const lines=['Author (you): '+clean(p.writer,64),p.recipient?'Recipient (not you): '+clean(p.recipient,64)+' ('+clean(p.relationship,32)+')':'','Style: '+clean(p.voice,160),...p.context.slice(0,5).map(x=>clean(x,220)),c.quotedMessage?'Message from '+clean(c.quotedSpeaker,64)+' (quote): '+JSON.stringify(clean(c.quotedMessage,700)):'',p.attitude?'Approach: '+clean(p.attitude,80):'',p.channel==='Private email'&&c.quotedMessage?'Reply to this email.':briefRules[p.channel],p.channel==='Private email'&&!c.quotedMessage?'Share your news; check in.':p.channel==='Public Consensus post'&&c.simulationEvidence?.source?.topicKind==='shared-title'?'React to the title only.':''];
+ return {system:'Write as this resident, not an assistant. Keep facts, timing and identities true; ordinary flavor is fine.',user:lines.filter(Boolean).join('\n')};
+}
+// Natural list endings are allowed, but a dangling marker or unfinished phrase is not.
+export function validPlannerEnding(text,c){
+ if(c.promptMode!=='simulation-v12.2'||c.channel!=='Personal planner note')return false;
+ const lines=text.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ if(!lines.length||!lines.every(s=>/^(?:[-*•]|\d+[.)])\s+\S/.test(s)))return false;
+ const last=lines.at(-1).replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim();
+ return last.split(/\s+/).length>=2&&!/\b(?:and|or|the|a|an|to|with|of|for|about|in|on|at|by|from|because)$/i.test(last)&&!/[,:;–—]$/.test(last);
+}
+export function freshPublicPost(post,minute){
+ return Number.isFinite(post?.minute)&&post.minute<=minute&&post.minute>=minute-7*DAY&&!!publicTopic(post);
+}
+export function conversationAttitude(seed,id,postId,turn){
+ const options=['offer a practical suggestion','share a different perspective','raise a reasonable concern if relevant','respond casually, without automatic praise','ask a specific question if useful','offer a brief opinion'];
+ return options[hash(seed+'|'+id+'|'+postId+'|'+turn+'|stance')%options.length];
+}
+// Public catalogue facts only: no ownership, private history, prices or stock claims.
+export function topicGrounding(topic,g,sources={}){
+ const facts=[],t=String(topic||'');
+ const {packages={},parts={},hostingStatus}=sources;
+ const hosts=(list)=>list.filter(([host])=>typeof hostingStatus==='function'&&hostingStatus(g,host).ok).map(([host,label])=>host+' ('+label+')');
+ if(/\b(?:desktop applications?|computer work|digital tasks|productiv|workflow|software tools)/i.test(t)){
+  const apps=['Notepad','Task Board','Personal Planner'].filter(n=>Object.hasOwn(packages,n)).map(n=>n+' ('+packages[n].purpose+')');
+  if(apps.length)facts.push('Game apps: '+apps.join('; ')+'.');
+ }
+ if(/\b(?:websites?|local sites?|online resources?)\b/i.test(t)){
+  const sites=hosts([['greple.net','public search'],['localpost.net','classifieds'],['stackline.net','technical Q&A']]);
+  if(sites.length)facts.push('Available public sites: '+sites.join('; ')+'.');
+ }
+ if(/\b(?:hardware|equipment|upgrad|storage|ssd|memory|ram)\w*/i.test(t)){
+  const shops=hosts([['circuitdirect.shop','new hardware catalogue'],['rebyte.market','used listings']]);
+  if(shops.length)facts.push('Public shops: '+shops.join('; ')+'.');
+  const items=['storage0','storage1','ram1DDR4'].filter(id=>Object.hasOwn(parts,id)).map(id=>parts[id].name);
+  if(items.length)facts.push('Catalogue components (not confirmed stock): '+items.join(', ')+'.');
+ }
+ return facts.slice(0,2);
 }
