@@ -150,3 +150,22 @@ export function publicCommentCase(city,postId,id,minute){
  const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,relationship,context:['Public topic: '+base.publicTopic,...base.publicFacts],attitude:conversationAttitude(city.seed,p.id,post.id,1),purpose:'Respond to the public post.'};
  return makeCase(city,p,packet,{kind:'public-comment',recipientId:q.id,relationship,postId,postMinute:post.minute,commentMinute:minute,originalComment:safe(comment.body,360),publicTopic:base.publicTopic,topicKind:base.topicKind,publicFacts:base.publicFacts,attitude:packet.attitude},post.body,q.full);
 }
+
+// V14.3 creates new public writing from a simulation-selected topic or existing
+// NPC public post. It never imports private experience, mail, goals or contacts.
+export function scheduledPublicCase(city,id,{kind,topic=null,postId=null}){
+ const g=city.g,s=g.s.social,p=resident(city,id);
+ if(!s||!own(s.profiles,id))throw Error('No public profile');
+ if(kind==='post'){
+  if(typeof topic!=='string'||!topic.trim()||topic.length>220)throw Error('No selected public topic');
+  const publicFacts=topicGrounding(topic,g,city.sources);
+  const packet={channel:'Public Consensus post',writer:p.full,context:['Public topic: '+topic,...publicFacts],purpose:'Share a thought or ask a relevant question on this topic.'};
+  return makeCase(city,p,packet,{kind:'public-post',publicTopic:topic,publicFacts,originalPost:topic});
+ }
+ if(kind!=='comment')throw Error('Unknown public writing kind');
+ const post=s.posts.find(x=>x.id===postId),q=post&&g.world.sim.people[post.author];
+ if(!post||!q||q.age<18||q.id===id||!own(s.profiles,q.id)||!freshPublicPost(post,g.clock.min)||post.comments.length>=12||post.comments.some(x=>x.author===id))throw Error('Public parent unavailable');
+ const resolved=publicTopic(post),subject=completeSentenceQuote(resolved.text,220),publicFacts=topicGrounding(subject,g,city.sources);
+ const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,context:['Public topic: '+subject,...publicFacts],attitude:conversationAttitude(city.seed,id,post.id,1),purpose:'Respond to this public message.'};
+ return makeCase(city,p,packet,{kind:'public-comment',recipientId:q.id,postId:post.id,postMinute:post.minute,publicTopic:subject,topicKind:resolved.kind,publicFacts,originalComment:'Interested to hear other perspectives on this.'},post.body,q.full);
+}
