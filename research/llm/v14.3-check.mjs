@@ -20,7 +20,7 @@ const textByChannel={
  'Public Consensus comment':'A useful point to consider.'
 };
 let calls=0;
-const run=new LiveWriting(g,{fs,sources,generate:async c=>{
+const run=new LiveWriting(g,{fs,sources,promptMode:'simulation-v14.2',generate:async c=>{
  calls++;assert.equal(c.promptMode,'simulation-v14.2');
  if(c.channel.startsWith('Public ')){
   assert.ok(c.contextPacket.context.every(x=>/^(?:Public topic:|Game apps:|Available public sites:|Public shops:|Catalogue components)/.test(x)));
