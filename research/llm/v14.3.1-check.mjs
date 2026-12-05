@@ -46,7 +46,7 @@ assert.ok(held.every(c=>!cases.some(a=>a.reviewId===c.reviewId)));
 assert.ok(held.some(c=>c.simulationEvidence.source.publicFacts?.length));
 for(const c of held)assert.equal(buildPrompt({...c,promptMode:mode}).version,'npc-v14.3.1-refined');
 const g=Game.newGame('v1431','greyline-v1431-live');g.saveDisabled=true;
-let calls=0;const live=new LiveWriting(g,{fs,generate:async c=>{
+let calls=0;const live=new LiveWriting(g,{fs,promptMode:mode,generate:async c=>{
  assert.equal(c.promptMode,mode);
  calls++;
  return {type:'result',text:c.corrective?'Review my budget before shopping.':'You should check your budget.',flags:[],promptVersion:'npc-v14.3.1-refined'};
