@@ -2,7 +2,7 @@
 // One author slot per day; model never controls decisions, credentials or balances.
 import {residentCase,scheduledPublicCase} from './v12.js';
 import {freshPublicPost} from './v12-writing.js';
-import {refinedFlags,repeatFlag} from './v14-quality.js';
+import {refinedFlags,repeatFlag,finalFlags,finalMode} from './v14-quality.js';
 import {groundedFlags,recordMetric,metricSummary} from './v14-policy.js';
 import {immersionFlags,proceduralFallback} from './v13-queue.js';
 const DAY=1440, HISTORY_DAYS=30, RETAIN=7;
@@ -164,7 +164,7 @@ function publish(g,fs,devices,r,c,body,sources){
 }
 // Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
 export class LiveWriting{
- constructor(g,{fs,sources={},generate=null,clock=()=>performance.now(),promptMode='simulation-v14.3.1'}){
+ constructor(g,{fs,sources={},generate=null,clock=()=>performance.now(),promptMode=finalMode}){
   this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};this.review=[];this.promptMode=promptMode;
  }
  snapshot(){const s=state(this.g);return {...summary(this.g,s),enabled:s.enabled,threads:s.threads,active:!!this.active,fault:this.fault,history:s.history.slice(),metrics:metricSummary(this.metrics)};}
@@ -205,7 +205,7 @@ export class LiveWriting{
     if(result?.type==='error'){recordMetric(this.metrics,result,this.clock()-start);this.fault=result.message||'Inference failed';return;}
     const fresh=resolve(g,r,this.sources);
     const stale=r.status!=='pending'||g.clock.min>=r.due||!fresh||signature(fresh)!==signature(c);
-    const flags=[...new Set([...(result?.flags||[]),...(['post','comment'].includes(r.kind)&&String(result?.text??'').trim().length>400?['public body exceeds limit']:[]),...immersionFlags(result?.text),...(this.promptMode==='simulation-v14.3.1'?refinedFlags(result?.text,c):groundedFlags(result?.text,c)),...(this.promptMode==='simulation-v14.3.1'&&repeatFlag(result?.text,c.channel,this.review)?['near-duplicate recent draft']:[]),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
+    const flags=[...new Set([...(result?.flags||[]),...(['post','comment'].includes(r.kind)&&String(result?.text??'').trim().length>400?['public body exceeds limit']:[]),...immersionFlags(result?.text),...(this.promptMode===finalMode?finalFlags(result?.text,c):this.promptMode==='simulation-v14.3.1'?refinedFlags(result?.text,c):groundedFlags(result?.text,c)),...([finalMode,'simulation-v14.3.1'].includes(this.promptMode)&&repeatFlag(result?.text,c.channel,this.review)?['near-duplicate recent draft']:[]),...(!result?.text?.trim()?['empty result']:[]),...(stale?['stale context or deadline']:[])])];
     recordMetric(this.metrics,{...result,flags},this.clock()-start);
     this.review.push({day,slot:r.key,kind:r.kind,channel:c.channel,context:c.contextPacket,quotedMessage:c.quotedMessage||'',source:c.simulationEvidence.source,text:String(result?.text??'').slice(0,2400),flags,corrective,acceptedDraft:flags.length===0,backend:result?.backend??null,promptVersion:result?.promptVersion??null,generateMs:result?.generateMs??null});
     if(this.review.length>128)this.review.shift();
