@@ -57,7 +57,8 @@ export function contactChoices(city,id){
  const p=resident(city,id),sim=city.g.world.sim;
  return (p.contacts||[]).filter(i=>i!==p.id&&sim.people[i]?.age>=18).map(i=>({id:i,name:sim.people[i].full,relationship:relation(sim,p,sim.people[i])}));
 }
-function ownEvent(p,e,minute){return 'Author’s own experience ('+relativeDate(minute,e.minute)+'): '+observation(e);}
+function ownEvent(p,e,minute){return 'Author’s recent experience: '+observation(e);}
+export function observedWritingEvent(city,id){const p=city.g.world.sim.people[id];const e=p&&p.age>=18?recent(p,city.g.clock.min)[0]:null;return e?{kind:e.kind,minute:e.minute,description:observation(e)}:null;}
 function currentEmployment(p,sim){const org=sim.orgs[p.employer];return org?'Author’s current job: '+safe(p.role||'employee',60).replaceAll('_',' ')+' at '+safe(org.name,80)+'.':'Author is currently unemployed.';}
 function recentFacts(city,p){
  const g=city.g,sim=g.world.sim,minute=g.clock.min;
@@ -70,8 +71,8 @@ function makeCase(city,p,packet,source,quotedMessage='',quotedSpeaker=''){
  const profile=writingProfile(city.seed,p.id);
  const contextPacket={...packet,voice:profile.description,opening:''};
  const quote=completeSentenceQuote(quotedMessage);
- const summary=citySummary(city);
- return {scenario:'v12-'+source.kind,identity:p.full,channel:packet.channel,personality:contextPacket.voice,facts:packet.context.join('\n')||'No additional circumstances supplied.',intent:packet.purpose,contextPacket,quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64),promptMode:'simulation-v12.2',prefixCache:false,sentenceStop:false,outputLimit:'256',testLabel:p.full+' / '+packet.channel,simulationEvidence:{seed:summary.seed,day:summary.day,minute:summary.minute,residentId:p.id,writingProfile:profile,source,...(quote?{quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64)}:{})}};
+ const summary={seed:city.seed,day:Math.floor(city.g.clock.min/DAY),minute:city.g.clock.min};
+ return {scenario:'v12-'+source.kind,identity:p.full,channel:packet.channel,personality:contextPacket.voice,facts:packet.context.join('\n')||'No additional circumstances supplied.',intent:packet.purpose,contextPacket,quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64),promptMode:'simulation-v13',prefixCache:false,sentenceStop:false,outputLimit:'256',testLabel:p.full+' / '+packet.channel,simulationEvidence:{seed:summary.seed,day:summary.day,minute:summary.minute,residentId:p.id,writingProfile:profile,source,...(quote?{quotedMessage:quote,quotedSpeaker:safe(quotedSpeaker,64)}:{})}};
 }
 export function residentCase(city,id,channel,contactId,postId=null){
  const g=city.g,sim=g.world.sim,p=resident(city,id),minute=g.clock.min;
@@ -97,7 +98,7 @@ export function residentCase(city,id,channel,contactId,postId=null){
   if(!post)throw Error('This resident has no substantive public post from the last seven days. Choose another resident or advance time.');
   const resolved=publicTopic(post),topic=completeSentenceQuote(resolved.text,220),publicFacts=topicGrounding(topic,g,city.sources);
   const packet={channel,writer:p.full,context:['Public topic: '+topic,...publicFacts],purpose:resolved.kind==='shared-title'?'Share interest in this linked title without claiming to know its contents.':'Share a thought or ask a question about this topic.'};
-  return makeCase(city,p,packet,{kind:'public-post',postId:post.id,postMinute:post.minute,publicTopic:topic,topicKind:resolved.kind,publicFacts});
+  return makeCase(city,p,packet,{kind:'public-post',postId:post.id,postMinute:post.minute,publicTopic:topic,topicKind:resolved.kind,publicFacts,originalPost:safe(post.body,360)});
  }
  throw Error('Unsupported channel.');
 }
@@ -124,7 +125,7 @@ export function connectedCases(city){
  throw Error('No public post with an eligible related participant. Advance time or change seed.');
 }
 export function validEmailEnding(text,context){
- if(!['simulation-v12','simulation-v12.1','simulation-v12.2'].includes(context.promptMode)||context.channel!=='Private email')return false;
+ if(!['simulation-v12','simulation-v12.1','simulation-v12.2','simulation-v13'].includes(context.promptMode)||context.channel!=='Private email')return false;
  const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length<2)return false;
  const sign=lines.at(-1),writer=String(context.contextPacket?.writer||context.identity||'').trim();
@@ -133,4 +134,19 @@ export function validEmailEnding(text,context){
  if(!known.some(n=>n.toLowerCase()===sign.toLowerCase()))return false;
  const preceding=lines.at(-2);
  return /^(?:best|regards|best regards|take care|thanks|thank you|cheers|sincerely|yours|love|talk soon)[,!]?$/i.test(preceding)||/[.!?]$/.test(preceding);
+}
+
+// Rephrase an already-observed public comment; do not create a new social action.
+// The real parent and comment must still exist, with their original author identities.
+export function publicCommentCase(city,postId,id,minute){
+ const g=city.g,sim=g.world.sim;
+ const p=resident(city,id),post=(g.s.social?.posts||[]).find(x=>x.id===postId);
+ if(!post||!freshPublicPost(post,g.clock.min)||post.author===id)throw Error('Public conversation no longer available');
+ const q=resident(city,post.author);
+ const comment=(post.comments||[]).find(x=>x.author===id&&x.minute===minute);
+ if(!comment?.body?.trim())throw Error('Original comment unavailable');
+ const base=residentCase(city,q.id,'Public Consensus post',null,postId).simulationEvidence.source;
+ const relationship=relation(sim,p,q);
+ const packet={channel:'Public Consensus comment',writer:p.full,recipient:q.full,relationship,context:['Public topic: '+base.publicTopic,...base.publicFacts],attitude:conversationAttitude(city.seed,p.id,post.id,1),purpose:'Respond to the public post.'};
+ return makeCase(city,p,packet,{kind:'public-comment',recipientId:q.id,relationship,postId,postMinute:post.minute,commentMinute:minute,originalComment:safe(comment.body,360),publicTopic:base.publicTopic,topicKind:base.topicKind,publicFacts:base.publicFacts,attitude:packet.attitude},post.body,q.full);
 }
