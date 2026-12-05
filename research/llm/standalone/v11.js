@@ -77,6 +77,7 @@ export function completionParts(c){
 export function joinCompletion(prefix,suffix){
  const body=String(suffix??'').trimStart();
  if(!prefix)return body;
+ if(prefix==='- '&&/^(?:[-*•]|\d+[.)])\s+/.test(body))return prefix+body.replace(/^(?:[-*•]|\d+[.)])\s+/,'');
  if(/^Hey(?: [^,\n]+)?, $/.test(prefix)&&/^[!,.]/.test(body)){
   const mark=body[0]==='!'?'!':',';
   return prefix.trimEnd().slice(0,-1)+mark+' '+body.replace(/^[!,.]+\s*/,'');
