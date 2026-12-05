@@ -41,15 +41,15 @@ document.getElementById('new-profile').dataset.ready='true';
 document.getElementById('new-profile').querySelector('button[type=submit]').disabled=false;
 """)
 replace('index.html',[
- ('<title>Greyline</title>','<title>Greyline — V14.1 research</title>'),
+ ('<title>Greyline</title>','<title>Greyline — V14.2 research</title>'),
  ('<link rel="manifest" href="manifest.webmanifest">','<link rel="manifest" href="../manifest.webmanifest">'),
- ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.1 research</h1>'),
+ ('<h1 id="login-title">Welcome to GreyOS</h1>','<h1 id="login-title">GreyOS — V14.2 research</h1>'),
  ('<button type="submit" class="login-primary">Create profile</button>','<button type="submit" class="login-primary" disabled>Create profile</button>'),
  ('<p class="login-sub">Select a local profile to sign in.</p>','<p class="login-sub">Separate research saves. Start a new city or import a backup. Local model installation is optional.</p><p><a href="../index.html">Research lab / install local model</a></p>'),
  ('Checking offline installation…','Use the research lab to install or update the shared offline pack.'),
  ('<button class="login-primary" type="button" id="offline-check">Check offline files</button>',''),
  ('<button class="login-primary" type="button" id="offline-protect">Protect local storage</button>',''),
- ('<p id="start-error" role="status"></p>','<label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label><label class="touch-setting" for="v14-threads">Local model threads<select id="v14-threads"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></label><label class="touch-setting">Inference backend<select id="v14-backend"><option value="wasm">CPU (proven)</option><option value="wasm4">CPU V4 (experimental)</option><option value="webgpu">WebGPU V4 (experimental)</option><option value="auto">Auto (GPU then CPU)</option></select></label><label class="touch-setting">Active inference budget<select id="v14-budget"><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label><p id="v14-status" role="status">Local writing off.</p><button id="v14-export">Export coverage diagnostics</button><p id="start-error" role="status"></p>'),
+ ('<p id="start-error" role="status"></p>','<label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label><label class="touch-setting" for="v14-threads">Local model threads<select id="v14-threads"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></label><label class="touch-setting">Inference backend<select id="v14-backend"><option value="auto" selected>Auto (GPU then CPU)</option><option value="wasm">CPU (proven)</option><option value="wasm4">CPU V4 (experimental)</option><option value="webgpu">WebGPU V4</option></select></label><label class="touch-setting">Active inference budget<select id="v14-budget"><option value="0" selected>Adaptive (recommended)</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label><p id="v14-status" role="status">Local writing off.</p><button id="v14-export">Export coverage diagnostics</button><p id="start-error" role="status"></p>'),
  ('<script type="module" src="pwa.js"></script>','')
  ])
 (p/'build-info.json').write_text(json.dumps({'commit':sys.argv[2]}))
