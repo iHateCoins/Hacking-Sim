@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {joinCompletion} from './standalone/v11.js';
 import {buildPrompt,inspectOutput} from './standalone/prompts.js';
 import {refinedFlags,repeatFlag} from './standalone/v14-quality.js';
 import {Game} from '../../js/game.js';
@@ -27,6 +28,7 @@ assert.ok(refinedFlags('You should think about adding a small fund today.',zoe).
 const p=buildPrompt(raj);
 assert.equal(p.version,'npc-v14.3.1-refined');
 assert.equal(p.prefix,'- ');
+assert.equal(joinCompletion('- ','- Review my budget'),'- Review my budget');
 assert.ok(!p.formatted.includes('Raj Voss'));
 assert.equal(inspectOutput('- Review my new work schedule\n- List questions for the first meeting',raj).flags.length,0);
 assert.ok(refinedFlags('i think it is interesting how we are both here discussing this, but taking a step back might help clarify things.',esme).includes('comment lacks subject-specific detail'));
