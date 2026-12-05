@@ -1,14 +1,16 @@
 // Browser adapter only. Game logic and saved content remain in v14-content.
 import {LiveWriting,settings} from './v14-content.js';
+import {effectiveBudget,metricSummary} from './v14-policy.js';
 const $=id=>document.getElementById(id);
-let runtime=null,engine=null,engineKind=null,modelReady=false,loading=false,last=performance.now(),goodTicks=0,lastRender=0,nextAt=0,actualBackend='',lastResult=null,autoFailed=false;
-function hardwareSettings(g){const s=settings(g);if(!s.hardware){s.hardware={backend:'wasm',budget:50};s.threads=2;}return s.hardware;}
+let runtime=null,engine=null,engineKind=null,modelReady=false,loading=false,last=performance.now(),goodTicks=0,lastRender=0,nextAt=0,actualBackend='',lastResult=null,autoFailed=false,inFlight=false,needsDispose=false,fallbackCount=0,maxTimerGapMs=0,slowTicks=0,effective=0;
+function hardwareSettings(g){const s=settings(g);if(!s.hardware){s.hardware={backend:'auto',budget:0};s.threads=2;}return s.hardware;}
+function budgetFor(session,backend){const g=session.g,h=hardwareSettings(g),m=metricSummary(session.metrics),snap=session.snapshot();return h.budget||effectiveBudget({backend,pending:Math.max(1,snap.pending-snap.prepared),remainingMs:Math.max(1,((Math.floor(g.clock.min/1440)+1)*1440-g.clock.min)*1000),meanMs:m.meanMs,acceptance:m.acceptance});}
 const render=(g)=>{
  const status=$('v14-status'),toggle=$('v14-enable'),threads=$('v14-threads');
  if(!g||!runtime){toggle.checked=false;toggle.disabled=true;return;}
  const s=runtime.snapshot(),h=hardwareSettings(g);$('v14-backend').value=h.backend;$('v14-backend').disabled=s.active;$('v14-budget').value=String(h.budget);toggle.checked=s.enabled;toggle.disabled=!modelReady&&!s.enabled;threads.value=String(s.threads);threads.disabled=s.active;
  status.textContent=(s.enabled?'Enhanced writing enabled':'Enhanced writing off')+' · '+(modelReady?'local pack ready':'install/update from research lab first')+
-  (s.enabled?' · Day '+(s.day??'–')+' · SLM '+s.slm+'/'+s.target+' ('+s.slmPercent.toFixed(1)+'%) · procedural '+s.procedural+'/'+s.proceduralCap+' · combined '+s.combinedPercent.toFixed(1)+'% · '+s.prepared+' drafts · '+s.missed+' missed · '+(s.active?'generating':s.fault?'paused: '+s.fault:performance.now()<nextAt?'resource rest':'ready')+' · backend '+(actualBackend||h.backend)+' · '+h.budget+'% active budget':'');
+  (s.enabled?' · Day '+(s.day??'–')+' · SLM '+s.slm+'/'+s.target+' ('+s.slmPercent.toFixed(1)+'%) · procedural '+s.procedural+'/'+s.proceduralCap+' · combined '+s.combinedPercent.toFixed(1)+'% · '+s.prepared+' drafts · '+s.missed+' missed · '+(s.active?'generating':s.fault?'paused: '+s.fault:performance.now()<nextAt?'resource rest':'ready')+' · backend '+(actualBackend||h.backend)+' · '+(h.budget===0?'adaptive '+effective+'%':h.budget+'%')+' active budget':'');
 };
 async function checkPack(){
  modelReady=false;
@@ -28,31 +30,34 @@ async function checkPack(){
 }
 async function generate(c,threads){
  if(!modelReady)return {type:'error',message:'Verified local pack unavailable'};
- const h=hardwareSettings(runtime.g),selected=h.backend,budget=h.budget,start=performance.now();
+ const session=runtime,h=hardwareSettings(session.g),selected=h.backend,start=performance.now();
+ if(inFlight||needsDispose)return {type:'error',message:'Inference session transition in progress'};
+ inFlight=true;
  const attempt=async backend=>{
   const kind=backend==='wasm'?'legacy':'v4';
   if(engine&&engineKind!==kind){await engine.dispose();engine=null;}
   engine??=kind==='legacy'?await import('./engine.js'):await import('./engine-v4.js');engineKind=kind;
   const result=await engine.generate({backend,context:{...c,threads:String(backend==='webgpu'?1:threads),variation:'balanced',batchTokens:'64',contextTokens:'1024',outputLimit:'256',prefixCache:false,sentenceStop:false}},()=>{});
+  if(runtime!==session)return {...result,backend};
   actualBackend=backend;
   lastResult={backend,type:result.type,message:result.message??null,offloadedLayers:result.offloadedLayers??0,actualThreads:result.actualThreads??result.config?.actualThreads??null,loadMs:result.loadMs??null,generateMs:result.generateMs??null,timings:result.timings??null,compat:result.compat??null,nativeLog:result.nativeLog??null};
-  return result;
+  return {...result,backend};
  };
  const run=async()=>{
   let result=await attempt(selected==='auto'?(navigator.gpu&&!autoFailed?'webgpu':'wasm'):selected);
-  if(selected==='auto'&&actualBackend==='webgpu'&&result.type==='error'){autoFailed=true;const failed=lastResult;result=await attempt('wasm');lastResult.gpuFailure=failed;}
+  if(runtime===session&&settings(session.g).enabled&&selected==='auto'&&actualBackend==='webgpu'&&result.type==='error'){autoFailed=true;fallbackCount++;const failed=lastResult;result=await attempt('wasm');if(runtime===session&&lastResult)lastResult.gpuFailure=failed;}
   return result;
  };
  try{
   if(navigator.locks)return await navigator.locks.request('greyline-v14-local-inference',{ifAvailable:true},lock=>lock?run():({type:'error',message:'Another playable session is using local inference'}));
   return await run();
- }finally{nextAt=performance.now()+(performance.now()-start)*(100/budget-1);}
+ }finally{inFlight=false;if(runtime===session){effective=budgetFor(session,actualBackend||'wasm');nextAt=performance.now()+(performance.now()-start)*(100/Math.max(1,effective)-1);}}
 }
 export function installLiveWriting({getGame,fs,sources,save}){
  const attach=g=>{
-  if(runtime?.g===g)return;
-  runtime?.stop();
-  runtime=g?new LiveWriting(g,{fs,sources,generate}):null;if(g)hardwareSettings(g);nextAt=0;actualBackend='';lastResult=null;autoFailed=false;
+  if((runtime?.g??null)===g)return;
+  if(runtime){runtime.stop();needsDispose=!!engine||inFlight;}
+  runtime=g?new LiveWriting(g,{fs,sources,generate}):null;if(g)hardwareSettings(g);nextAt=0;actualBackend='';lastResult=null;autoFailed=false;fallbackCount=0;maxTimerGapMs=0;slowTicks=0;effective=0;
  };
  const refreshPack=async()=>{await checkPack();render(getGame());};
  refreshPack();
@@ -72,20 +77,21 @@ export function installLiveWriting({getGame,fs,sources,save}){
  });
  $('v14-export').addEventListener('click',()=>{
   const g=getGame();if(!g||!runtime)return;
-  const blob=new Blob([JSON.stringify({version:'V14.1',hardware:{...hardwareSettings(g),actualBackend,lastResult,hardwareConcurrency:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,userAgent:navigator.userAgent},seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot()},null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14-coverage.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const blob=new Blob([JSON.stringify({version:'V14.2',hardware:{...hardwareSettings(g),effectiveBudget:effective,actualBackend,lastResult,fallbackCount,maxTimerGapMs,slowTicks,hardwareConcurrency:navigator.hardwareConcurrency,webgpu:!!navigator.gpu,userAgent:navigator.userAgent},seed:g.s.seed,clock:g.clock.min,history:g.s.v14History??null,coverage:runtime.snapshot()},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='greyline-v14.2-coverage.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
  setInterval(()=>{
   const now=performance.now(),dt=now-last;last=now;
   goodTicks=dt<450?Math.min(3,goodTicks+1):0;
   const g=getGame();attach(g);
+  if((needsDispose||!g||!settings(g).enabled)&&!inFlight&&!loading){needsDispose=false;if(engine){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}}
   if(!g){render(null);return;}
+  maxTimerGapMs=Math.max(maxTimerGapMs,dt);if(dt>=450)slowTicks++;
   const s=settings(g);
   try{
    // Real foreground timer health: suppress new jobs on slow ticks, not fixed post-generation delays.
-   runtime.pulse({allowed:modelReady&&!loading&&now>=nextAt&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
+   runtime.pulse({allowed:modelReady&&!loading&&!inFlight&&!needsDispose&&now>=nextAt&&document.visibilityState==='visible'&&goodTicks>=3&&g.timeScale===1});
   }catch(e){runtime.enable(false);runtime.fault=String(e?.message||e);console.warn('V14 writing paused',e);}
-  if(!s.enabled&&!runtime.active&&engine&&!loading){loading=true;const e=engine;engine=null;e.dispose().catch(()=>{}).finally(()=>{loading=false;});}
   if(now-lastRender>1000){lastRender=now;render(g);}
  },250);
 }
