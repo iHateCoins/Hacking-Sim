@@ -165,3 +165,20 @@ export function socialPurposePost(g,p){
  const body=post.reference?'Thanks for sharing this public link.':post.eventKey?'Interested to see how this develops.':'Thanks for starting this discussion.';
  post.comments.push({author:p.id,body,minute});return true;
 }
+
+// Scheduled resident writing: only the simulation supplies author, target and timing.
+// No changes to existing bodies, player actions, private contacts or financial state.
+export function publishResidentWriting(g,{id,kind,postId=null,body}){
+ const s=g.s.social,minute=g.clock.min,p=g.world.sim.people[id];
+ if(!s||!p||p.age<18||!own(s.profiles,id)||!Number.isFinite(minute)||g.s.busted)return false;
+ if(typeof body!=='string'||!body.trim()||body.trim().length>400)return false;
+ body=body.trim();
+ if(kind==='post'){
+  if(s.posts.some(x=>x.author===id&&x.body===body&&x.minute>=minute-14*DAY))return false;
+  append(s,id,body,minute);return true;
+ }
+ if(kind!=='comment')return false;
+ const post=s.posts.find(x=>x.id===postId),q=post&&g.world.sim.people[post.author];
+ if(!post||!q||q.age<18||post.author===id||!own(s.profiles,post.author)||post.minute>minute||post.minute<minute-7*DAY||post.comments.length>=12||post.comments.some(c=>c.author===id))return false;
+ post.comments.push({author:id,body,minute});return true;
+}
