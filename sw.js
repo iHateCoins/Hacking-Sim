@@ -84,6 +84,7 @@ const FILES=[
   "js/relationships.js",
   "js/software-app.js",
   "js/software.js",
+  "js/software-state.js",
   "js/storage.js",
   "js/technical.js",
   "js/terminal.js",

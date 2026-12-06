@@ -3,6 +3,7 @@ import {npcAdminRoutine} from './npc-admin.js';
 import {businessPriority} from './npc-business.js';
 import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceApp} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
+import {serviceOperational} from './software-state.js';
 import {purposefulParticipation} from './npc-public.js';
 import {recentExperienceNote} from './npc-memory.js';
 import { getNode, put, file, updateContent, nodeMetadata, markModified } from './fs.js';
@@ -34,7 +35,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const server=m.role==='server',router=m.isRouter;
   const packages=installedNpcPackages(net,m);
   const rows=[make(router?'GreyRoute':server?'GreyOS Server':'GreyOS Desktop','system')];
-  for(const svc of m.services||[])rows.push(make(svc.name+' service','service'));
+  for(const svc of m.services||[])if(serviceOperational(m,svc))rows.push(make(svc.name+' service','service'));
   if(net.sec>=3)rows.push(make('Security Monitor','system'));
   if(server&&packages.some(p=>p.name==='Service Console'))rows.push(make('Service Console'));
   let app=null;
@@ -65,7 +66,7 @@ export const npcActivityMethods={
     if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
     const p=this.world.sim.people[m.personId],env=m.environment;
     const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,p?.role,p?.goal?.kind,activePurpose(p,minute)?.kind,
-      !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,(m.services||[]).length,...(env?.packages||[])];
+      !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,...(m.services||[]).map(s=>s.name+':'+serviceOperational(m,s)),...(env?.packages||[])];
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
@@ -83,11 +84,11 @@ export const npcActivityMethods={
     if(!snap.active||m.role!=='staff'||!['Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
     const p=this.world.sim.people[m.personId],org=this.world.sim.orgs[net.orgId];
     if(!owns(m,p)||!org||p.employer!==org.id)return;
-    const servers=net.machines.filter(x=>x!==m&&x.role==='server'&&x.powered!==false&&x.services?.some(s=>['sql','http'].includes(s.name)));
+    const servers=net.machines.filter(x=>x!==m&&x.role==='server'&&x.powered!==false&&x.services?.some(s=>['sql','http'].includes(s.name)&&serviceOperational(x,s)));
     if(!servers.length)return;
     const r=new RNG('npc-service:'+this.s.seed+':'+net.ip+':'+m.lan+':'+minute);
     if(!r.chance(.35))return;
-    const server=r.pick(servers),service=server.services.find(s=>['sql','http'].includes(s.name));
+    const server=r.pick(servers),service=server.services.find(s=>['sql','http'].includes(s.name)&&serviceOperational(server,s));
     const id=this.npcEventId(minute,net.ip+':'+m.lan+':'+server.lan+':service');
     this.npcRoutineRecord(net,m,snap.app+' · directory request · '+server.host+' · '+server.lan,id,minute);
     this.npcRoutineRecord(net,server,'Service request · '+service.name+' · workstation '+m.host+' · '+m.lan,id,minute);

@@ -22,3 +22,5 @@ Civilian impressions are keyed by resident, not by service or display name. Emai
 Optional social opportunities: established civilian contacts can occasionally send an ordinary email recommending their own recent, existing public discussion, article or question. The link catalogue is consulted only when an eligible contact exists, at most once per day; recommendations are limited to one per seven game days globally, with a bounded duplicate history. No invented resources, paid rewards, secrets, or changes to the normal economy/contract progression. Unreciprocated contact does not award trust; inactivity decays familiarity and trust on a weekly schedule after the grace period.
 
 First two M21 blocks passed regression and production publishing (47672578306 / 47672578299; 47673897931 / 47673898072). Save version unchanged. Extended gameplay balance and final CI remain open. Next milestone after final regression: M22. M21.5 and M21.6 remain deferred per the owner-directed order.
+
+Final M21 regression passed (47680277597); production publishing passed (47680277552). M21 implementation closed; extended gameplay balancing remains part of later playtesting.

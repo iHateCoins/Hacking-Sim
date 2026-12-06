@@ -1,0 +1,53 @@
+// Virtual software foundation, migration, and authorized maintenance.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {baseFS} from '../js/netgen.js';
+import {SERVICES,LIB_VERSIONS} from '../js/data.js';
+import {getNode,file,put,dir} from '../js/fs.js';
+import {initDeviceSoftware,serviceHealth,serviceOperational,installServicePackage,packageVersions} from '../js/software-state.js';
+import {hostingStatus} from '../js/hosting-status.js';
+const ver=LIB_VERSIONS.at(-1),svc={name:'http',...SERVICES.http,ver};
+const m={host:'fixture',users:['root'],pw:{root:'fixture'},services:[svc],isRouter:false,kernelVer:ver};
+m.fs=baseFS(m);
+assert.equal(serviceHealth(m,svc).state,'Running');
+assert.equal(m.softwareSchema,1);
+const library=getNode(m.fs,'/lib/'+svc.lib),original=library.c;
+library.c='invalid virtual component';
+assert.equal(serviceOperational(m,svc),false);
+assert.equal(serviceHealth(m,svc).reason,'Required component incompatible');
+library.c=original;
+assert.equal(serviceOperational(m,svc),true);
+m.powered=false;assert.equal(serviceHealth(m,svc).state,'Stopped');m.powered=true;
+// Enrol legacy data once without recreating missing original components.
+const legacy=JSON.parse(JSON.stringify(m));delete legacy.softwareSchema;delete legacy.fs.c.opt;
+delete legacy.fs.c.lib.c[svc.lib];initDeviceSoftware(legacy);
+assert.equal(serviceOperational(legacy,legacy.services[0]),false);
+assert.equal(getNode(legacy.fs,'/lib/'+svc.lib),null);
+assert.ok(installServicePackage(legacy,legacy.services[0],1));
+assert.ok(serviceOperational(legacy,legacy.services[0]));
+const snapshot=JSON.stringify(legacy);initDeviceSoftware(legacy);assert.equal(JSON.stringify(legacy),snapshot);
+const conflict=JSON.parse(snapshot);put(conflict.fs,'/lib/'+svc.lib,dir());
+const unchanged=JSON.stringify(conflict);assert.equal(installServicePackage(conflict,conflict.services[0],2),false);assert.equal(JSON.stringify(conflict),unchanged);
+assert.equal(packageVersions().length,Object.keys(SERVICES).length);
+assert.deepEqual(packageVersions()[0].versions,LIB_VERSIONS);
+// Real generated game and actual hosting resolver. Check persisted package
+// states without performing any real network access.
+const g=Game.newGame('m22test','m22-foundation');g.saveDisabled=true;
+const host='consensus.net',status=hostingStatus(g,host);assert.ok(status.ok);
+const hs=status.m.services.find(s=>s.name==='http');assert.ok(serviceOperational(status.m,hs));
+const roundtrip=new Game(JSON.parse(JSON.stringify(g.s)));roundtrip.saveDisabled=true;
+assert.ok(hostingStatus(roundtrip,host).ok);
+const local=g.homeNet.machines[1];
+assert.ok(g.defenseService(local.lan,'http',true).ok);
+const owned=local.services.find(s=>s.name==='http');assert.ok(serviceOperational(local,owned));
+const beforeRules=JSON.stringify(g.s.defense.rules);
+getNode(local.fs,'/lib/'+owned.lib).c='invalid fixture';
+assert.equal(g.softwareInventory(g.homeNet,local).find(p=>p.name==='http service').state,'Unavailable');
+const restored=new Game(JSON.parse(JSON.stringify(g.s)));restored.saveDisabled=true;
+const restoredLocal=restored.homeNet.machines[1],restoredSvc=restoredLocal.services.find(s=>s.name==='http');
+assert.equal(serviceOperational(restoredLocal,restoredSvc),false);
+assert.ok(g.defenseRepairService(local.lan,'http').ok);
+assert.ok(serviceOperational(local,owned));assert.equal(JSON.stringify(g.s.defense.rules),beforeRules);
+assert.ok(g.defenseService(local.lan,'http',false).ok);
+assert.equal(local.services.some(s=>s.name==='http'),false);
+console.log('M22 virtual package migration, dependency health, owned service repair and catalogue checks passed.');

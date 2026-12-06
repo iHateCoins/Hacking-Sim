@@ -1,3 +1,4 @@
+import { installServicePackage } from './software-state.js';
 // Advanced contracts operate exclusively on Greyline's fictional world.
 import * as D from './data.js';
 import { RNG } from './rng.js';
@@ -131,9 +132,9 @@ export const operationMethods={
     const j=this.s.jobs.active.find(x=>x.id===id&&x.type==='audit');
     if(!j||j.stage!==1||this.s.busted||this.s.clock.min>=j.deadline||!this.operationDoable(j))return {err:'No current authorized remediation.'};
     const {net,m,svc}=this.operationTarget(j);
-    svc.ver=D.LIB_VERSIONS.at(-1);
-    const node=getNode(m.fs,'/lib/'+svc.lib);if(node)updateContent(node,'library '+svc.lib+'\nversion '+svc.ver,this.clock.min);
-    else put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver),this.clock.min);
+    const version=D.LIB_VERSIONS.at(-1);
+    if(!installServicePackage(m,{...svc,ver:version},this.clock.min))return {err:'Authorized package update failed: filesystem conflict.'};
+    svc.ver=version;
     j.stage=2;
     this.completeJob(j);
     this.recordEvent('admin',0,net.name+' completed an authorized security update.');

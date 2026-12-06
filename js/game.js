@@ -13,6 +13,7 @@ import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
 import { societyMethods } from './society.js';
 import { initRelationships,civilianOpportunity } from './relationships.js';
+import { initWorldSoftware,serviceOperational } from './software-state.js';
 import { publicReferences } from './public-links.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
@@ -100,6 +101,7 @@ export class Game {
     initBusinessPublic(this);
     initTechnical(this);
     initWebHosting(this);
+    initWorldSoftware(this.world,this.clock.min);
     communityStep(this);
     socialStep(this);
     classifiedStep(this);
@@ -227,9 +229,8 @@ export class Game {
 
   // Which machine answers on a port of a network, given where we stand.
   machineForPort(net, port, lanTarget) {
-    if (lanTarget) return this.devicePowered(net,lanTarget)&&lanTarget.services.some(s=>s.port===port)?lanTarget:null;
-    const lan=net.fwd[port],m=lan&&net.machines.find(m=>m.lan===lan);
-    return m&&this.devicePowered(net,m)?m:null;
+    const m=lanTarget||net.machines.find(m=>m.lan===net.fwd[port]);
+    return this.devicePowered(net,m)&&m.services.some(s=>s.port===port&&serviceOperational(m,s))?m:null;
   }
 
   // ---- logs, sessions, trace ----

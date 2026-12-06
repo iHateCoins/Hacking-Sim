@@ -7,6 +7,7 @@ import { normalize, getNode, put, parentOf, canRead, canWrite, clone, mkdirp, di
 import * as W from './world.js';
 import {deviceKey,rememberLogin} from './network-discovery.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
+import { serviceOperational } from './software-state.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
@@ -261,7 +262,7 @@ export const COMMANDS = {
       }
       if(arg)return ctx.out('usage: software [open]','err');
       ctx.out('Installed software: '+s.m.host,'hi');
-      for(const p of g.softwareInventory(s.net,s.m))ctx.out(pad(p.name,24)+pad(p.kind,16)+(p.active?'Running':'Installed')+' | '+p.purpose);
+      for(const p of g.softwareInventory(s.net,s.m))ctx.out(pad(p.name,24)+pad(p.kind,16)+(p.state|| (p.active?'Running':'Installed'))+' | '+p.purpose);
     }
   },
 
@@ -499,12 +500,12 @@ export const COMMANDS = {
       const rows = [];
       if (loc.m) {
         if (loc.m.isRouter) rows.push(['0', 'router', loc.m.routerVer, loc.m.lan]);
-        for (const s of loc.m.services) rows.push([s.port, s.name, s.ver, loc.m.lan]);
+        for (const s of loc.m.services) if(serviceOperational(loc.m,s))rows.push([s.port, s.name, s.ver, loc.m.lan]);
       } else {
         for (const [port, lan] of Object.entries(loc.net.fwd)) {
           const m = loc.net.machines.find(x => x.lan === lan);
           if(!g.devicePowered(loc.net,m))continue;
-          const s = svcFor(m, +port);if(!s)continue;
+          const s = svcFor(m, +port);if(!s||!serviceOperational(m,s))continue;
           rows.push([port, s.name, s.ver, lan]);
         }
       }

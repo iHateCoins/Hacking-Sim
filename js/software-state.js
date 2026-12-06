@@ -1,0 +1,74 @@
+// Greyline-only declarative service packages. No native executables, host
+// networking or host filesystem. The existing virtual service definitions
+// remain the installed-service registry during M22 migration.
+import {SERVICES,LIB_VERSIONS} from './data.js';
+import {getNode,put,file} from './fs.js';
+const own=(o,k)=>Object.hasOwn(o,k);
+const valid=s=>!!s&&own(SERVICES,s.name)&&SERVICES[s.name].lib===s.lib&&SERVICES[s.name].port===s.port&&LIB_VERSIONS.includes(s.ver);
+const manifestPath=name=>'/opt/greyos/services/'+name+'.gsp';
+export const libraryText=(lib,version)=>'library '+lib+'\nversion '+version;
+export function servicePackageText(s){
+ if(!valid(s))return null;
+ return JSON.stringify({format:'greyline.service',schema:1,name:s.name,version:s.ver,requires:[{path:'/lib/'+s.lib,version:s.ver}]});
+}
+// Preserve existing directories/files and never heal a removed component
+// merely by loading a save. Legacy service records get a descriptor once.
+function safeParent(root,path){
+ let n=root;
+ for(const part of path.split('/').filter(Boolean)){
+  if(n?.t!=='d')return false;
+  if(!own(n.c,part))return true;
+  n=n.c[part];
+ }
+ return n?.t==='d';
+}
+export function writeServicePackage(m,s,minute=null,root=m.fs,{replace=false}={}){
+ const text=servicePackageText(s);
+ if(!text||!root||!safeParent(root,'/opt/greyos/services'))return false;
+ const path=manifestPath(s.name),old=getNode(root,path);
+ if(old&&!replace)return old.t==='f'&&old.c===text;
+ if(old&&old.t!=='f')return false;
+ put(root,path,file(text,'root',true),minute);return true;
+}
+export function initDeviceSoftware(m,root=m.fs,minute=null){
+ if(!root||m.softwareSchema===1)return;
+ for(const s of m.services||[])writeServicePackage(m,s,minute,root);
+ m.softwareSchema=1;
+}
+export function initWorldSoftware(world,minute){
+ for(const net of Object.values(world.nets))for(const m of net.machines)initDeviceSoftware(m,m.fs,minute);
+}
+// Read-only resolution. Legacy isolated fixtures are left compatible until
+// explicitly enrolled. Live game devices are enrolled on creation or load.
+export function serviceHealth(m,s){
+ if(!m||!s)return {state:'Unavailable',reason:'No installed service'};
+ if(m.powered===false)return {state:'Stopped',reason:'Device powered off'};
+ if(m.softwareSchema!==1)return {state:'Running',reason:'Legacy service'};
+ if(!valid(s))return {state:'Unavailable',reason:'Unknown package'};
+ const descriptor=getNode(m.fs,manifestPath(s.name));
+ if(descriptor?.t!=='f'||descriptor.c!==servicePackageText(s))return {state:'Unavailable',reason:'Package descriptor missing or invalid'};
+ const library=getNode(m.fs,'/lib/'+s.lib);
+ if(library?.t!=='f')return {state:'Unavailable',reason:'Required component unavailable'};
+ if(library.c!==libraryText(s.lib,s.ver))return {state:'Unavailable',reason:'Required component incompatible'};
+ return {state:'Running',reason:'Dependencies satisfied'};
+}
+export const serviceOperational=(m,s)=>serviceHealth(m,s).state==='Running';
+export function serviceRows(m){
+ return (m.services||[]).map(s=>({name:s.name,version:s.ver,...serviceHealth(m,s)}));
+}
+// Historical release metadata for the virtual package catalogue; no host
+// downloads, executable payloads or real vulnerability information.
+export function packageVersions(){
+ return Object.entries(SERVICES).map(([name,s])=>({name,library:s.lib,versions:[...LIB_VERSIONS]}));
+}
+
+// Explicit installation/repair transaction for authorized maintenance callers.
+// Do not overwrite folders or recreate a corrupted directory tree implicitly.
+export function installServicePackage(m,s,minute){
+ if(!valid(s)||!m.fs||!safeParent(m.fs,'/lib')||!safeParent(m.fs,'/opt/greyos/services'))return false;
+ const path='/lib/'+s.lib,lib=getNode(m.fs,path),manifest=getNode(m.fs,manifestPath(s.name));
+ if(lib&&lib.t!=='f'||manifest&&manifest.t!=='f')return false;
+ if(!writeServicePackage(m,s,minute,m.fs,{replace:true}))return false;
+ put(m.fs,path,file(libraryText(s.lib,s.ver),'root',true),minute);
+ return true;
+}

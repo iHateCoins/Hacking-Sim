@@ -1,5 +1,6 @@
 // Fictional software catalog and existing ledger-backed tool licenses.
 import { SHOP_ITEMS } from './data.js';
+import { serviceHealth,packageVersions } from './software-state.js';
 import { purposeAppBonus } from './npc-tasks.js';
 export const NPC_PACKAGES={
  'GreyOS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
@@ -95,12 +96,13 @@ export const softwareMethods={
   this.p.items.push(id);
   return {ok:true,message:'Installed '+p.name+'. Balance $'+this.p.money+'.'};
  },
+ softwareVersions(){return packageVersions();},
  softwareInventory(net=this.homeNet,m=this.homeNet.machines[1]){
   if(!net||!m||!net.machines.includes(m))return [];
-  const services=(m.services||[]).map(s=>({name:s.name+' service',kind:'service',purpose:'Version '+s.ver,active:m.active!==false}));
+  const services=(m.services||[]).map(s=>{const h=serviceHealth(m,s);return {name:s.name+' service',kind:'service',purpose:'Version '+s.ver+' · '+h.reason,state:h.state,active:h.state==='Running'&&(!net.player||m.active!==false)};});
   if(!net.player){
    const running=new Set(this.npcSnapshot(net,m).rows.map(r=>r.name));
-   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services.map(p=>({...p,active:running.has(p.name)}))];
+   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services.map(p=>({...p,active:p.active&&running.has(p.name)}))];
   }
   if(net!==this.homeNet)return [];
   if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'GreyRoute':'GreyOS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];

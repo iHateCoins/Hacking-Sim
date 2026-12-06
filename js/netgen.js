@@ -13,6 +13,7 @@ import { fakeHash, RNG } from './rng.js';
 import { makePassword, roleLabel } from './sim.js';
 import * as D from './data.js';
 import { ensureNpcEnvironment } from './npc-devices.js';
+import { initDeviceSoftware } from './software-state.js';
 
 export const BIN = ['ls','cd','cat','rm','mv','cp','mkdir','touch','pwd','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','get','arp'];
 
@@ -59,6 +60,7 @@ export function baseFS(m) {
     mkdirp(root, `/home/${u}/Desktop`, u, false);
     root.c.home.c[u].p = false;
   }
+  initDeviceSoftware(m,root);
   return root;
 }
 

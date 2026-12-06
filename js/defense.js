@@ -3,6 +3,7 @@
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
 import { baseFS } from './netgen.js';
+import { installServicePackage,serviceHealth } from './software-state.js';
 import { getNode, put, file, clone, stampTree, updateContent, markModified } from './fs.js';
 import { DAY } from './clock.js';
 import { reqMet } from './world.js';
@@ -80,8 +81,10 @@ export const defenseMethods = {
     if(enabled&&quarantine)return {err:quarantine.method==='credentials'?'Rotate this device’s credentials before restarting the quarantined service.':'Patch all devices before restarting the quarantined service.'};
     if(enabled&&!existing){
       const svc={name,port:spec.port,lib:spec.lib,ver:latest()};
-      m.services.push(svc);put(m.fs,'/lib/'+svc.lib,file('library '+svc.lib+'\nversion '+svc.ver),this.clock.min);
-    }else if(!enabled&&existing){
+      if(!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the virtual filesystem.'};
+      m.services.push(svc);
+    }else if(enabled&&existing&&serviceHealth(m,existing).state==='Unavailable')return {err:'Package is not operational. Repair the installed package first.'};
+    else if(!enabled&&existing){
       m.services=m.services.filter(s=>s!==existing);
       if(this.s.defense.rules[spec.port]===lan)delete this.s.defense.rules[spec.port];
     }
@@ -89,6 +92,15 @@ export const defenseMethods = {
     this.defenseLog('info',m.host+': '+name+(enabled?' started.':' stopped.'));
     this.defenseRecheck();
     return {ok:true};
+  },
+  defenseRepairService(lan,name){
+    const m=this.homeDevice(lan),svc=m?.services.find(s=>s.name===name);
+    if(this.s.busted||!m||m.isRouter||!svc)return {err:'Choose an installed service on owned infrastructure.'};
+    if(this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
+    if(!installServicePackage(m,svc,this.clock.min))return {err:'Repair blocked by a conflicting virtual filesystem entry.'};
+    this.defenseLog('info',m.host+': '+name+' package repaired.');
+    this.defenseRecheck();
+    return {ok:true,message:'Package repaired. Public network rules unchanged.'};
   },
   defenseRule(lan,port,enabled){
     const m=this.homeDevice(lan),d=this.s.defense;
@@ -108,7 +120,11 @@ export const defenseMethods = {
       const libs=m.services.map(s=>({lib:s.lib,obj:s,key:'ver'}));
       libs.push({lib:m.isRouter?D.ROUTER_LIB:D.KERNEL_LIB,obj:m,key:m.isRouter?'routerVer':'kernelVer'});
       for(const l of libs)if(l.obj[l.key]!==latest()){
-        l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()),this.clock.min);count++;
+        if(l.key==='ver'){
+          if(!installServicePackage(m,{...l.obj,ver:latest()},this.clock.min))continue;
+          l.obj.ver=latest();
+        }else{l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()),this.clock.min);}
+        count++;
       }
     }
     for(const [key,q] of Object.entries(this.s.defense.quarantine))if(q.method==='software')delete this.s.defense.quarantine[key];
