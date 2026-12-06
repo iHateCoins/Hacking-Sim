@@ -6,6 +6,8 @@ import { makeApps, makeExplorer, makeNotepad, makeWritingMonitor } from '../js/a
 import { localFileSession,downloadSessionFile } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
+import { focusForTyping, dismissTouchInput } from '../js/input-focus.js';
+import { viewportGeometry, COMPACT_WINDOW_QUERY } from '../js/mobile-viewport.js';
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
 import { renderProgramInterface } from '../js/program-interface.js';
@@ -29,6 +31,13 @@ function button(body,label){
  return b;
 }
 try{
+ const portrait=viewportGeometry({touch:true,width:440,height:620,layoutHeight:956,editing:true});
+ check(portrait.keyboard&&portrait.height===620&&!portrait.short,'portrait keyboard shrinks visual shell');
+ const landscape=viewportGeometry({touch:true,width:956,height:205,layoutHeight:440,offsetTop:24,editing:true});
+ check(landscape.keyboard&&landscape.short&&landscape.top===24,'landscape keyboard uses visible viewport and offset');
+ check(!viewportGeometry({touch:false,width:1280,height:800,layoutHeight:800})&&!viewportGeometry({touch:true,width:220,height:400,layoutHeight:956,scale:2}),'desktop and pinch zoom keep native viewport behavior');
+ check(!viewportGeometry({touch:true,width:440,height:620,layoutHeight:956,editing:false}).keyboard,'browser chrome does not mark keyboard without editing');
+ check(COMPACT_WINDOW_QUERY.includes('pointer: coarse')&&COMPACT_WINDOW_QUERY.includes('max-height: 600px'),'compact window policy includes landscape touch devices');
  g=Game.newGame('m17test','m17-browser');
  const existing=await Game.listSaves();
  key=Game.newSlotKey();g.saveKey=key;
@@ -124,6 +133,7 @@ try{
  const message='M20.5 native mail fixture';
  mailApp.compose(recipient.email,'Native test',message);mailApp.refresh();
  check(mailApp.draft.body===message&&mailBody.querySelector('[aria-label="Message"]').value===message,'Mail draft survives refresh');
+ check(mailApp.pane.classList.contains('mail-detail')&&!!button(mailBody,'Messages'),'Mail compose exposes compact detail navigation');
  mailApp.send();
  check(g.p.sent.at(-1)?.body===message&&recipient.mail.at(-1)?.body===message&&mailApp.box==='sent','Native Mail delivers to actual resident inbox and sent box');
  g.sendEmail(recipient.email,g.p.email,'Incoming test','Incoming content');
@@ -131,7 +141,8 @@ try{
  check(mailApp.draft.to===recipient.email&&mailApp.draft.subj.startsWith('Re:')&&mailApp.draft.body.includes('Incoming content'),'Mail reply quotes correct incoming message');
  mailApp.draft=null;mailApp.refresh();button(mailBody,'Forward').click();
  check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
- mailApp.draft=null;mailApp.refresh();
+ mailApp.draft=null;mailApp.refresh();button(mailBody,'Messages').click();
+ check(!mailApp.pane.classList.contains('mail-detail'),'Mail returns to compact message list');
  g.livingOnline=online;
  const monitorData={ready:true,enabled:true,active:false,backend:'webgpu',budget:60,revision:1,events:[{minute:g.clock.min,slot:'0:p1',id:'p1',name:'Test resident',kind:'email',phase:'Published',text:'Example generated message'}]};
  check(!apps.some(a=>a.id==='writing-monitor'),'SLM monitor hidden in ordinary play');
@@ -142,13 +153,29 @@ try{
  // Touch assistance tests use actual command metadata and real DOM events.
  let enabled=false,submitted=0,allowed=true,valid=true;
  const clip=new GreyClipboard();
- function touchFixture(){
+ function touchFixture(explicitInput=()=>true){
    const wrap=document.createElement('div');wrap.innerHTML='<div class="screen"><div class="out"></div><span class="prompt"></span><input class="cmd"></div><nav class="keys"></nav>';fixture.append(wrap);
-   const term=new Terminal({out:wrap.querySelector('.out'),input:wrap.querySelector('.cmd'),prompt:wrap.querySelector('.prompt'),screen:wrap.querySelector('.screen')});
+   const term=new Terminal({out:wrap.querySelector('.out'),input:wrap.querySelector('.cmd'),prompt:wrap.querySelector('.prompt'),screen:wrap.querySelector('.screen'),explicitInput});
    term.onSubmit=()=>submitted++;
    const assist=new TouchAssistant({wrap,term,clipboard:clip,enabled:()=>enabled,context:()=>touchSuggestions({local:true,kind:'shell'},true),allowed:()=>allowed,confirmReplace:()=>false});assist.refresh();return {term,assist,wrap};
  }
  const first=touchFixture(),second=touchFixture();
+ const scrollTerm=touchFixture().term;
+ Object.assign(scrollTerm.screen.style,{height:'80px',overflowY:'auto'});
+ for(let i=0;i<30;i++)scrollTerm.out('scroll test '+i);
+ check(scrollTerm.atBottom(),'terminal follows new output when at bottom');
+ scrollTerm.screen.scrollTop=0;scrollTerm.out('background message');
+ check(scrollTerm.screen.scrollTop===0&&!scrollTerm.atBottom(),'terminal output respects manual scroll position');
+ scrollTerm.scroll();scrollTerm.out('follow again');check(scrollTerm.atBottom(),'terminal resumes following when returned to bottom');
+ const desktopFocus=touchFixture(()=>false);
+ desktopFocus.term.focus();check(document.activeElement===desktopFocus.term.input,'desktop terminal still auto-focuses');
+ desktopFocus.term.input.blur();desktopFocus.term.screen.click();check(document.activeElement===desktopFocus.term.input,'desktop output click still focuses');
+ desktopFocus.term.input.blur();
+ first.term.focus();first.term.screen.click();check(document.activeElement!==first.term.input,'touch terminal automatic focus and output clicks do not focus');
+ check(first.term.toggleKeyboard()&&document.activeElement===first.term.input,'explicit keyboard button focuses');
+ check(!first.term.toggleKeyboard()&&document.activeElement!==first.term.input,'explicit keyboard button dismisses');
+ check(!focusForTyping(first.term.input,{touch:true})&&document.activeElement!==first.term.input,'touch general input does not auto-focus');
+ first.term.input.focus();check(dismissTouchInput(first.wrap,true)&&document.activeElement!==first.term.input,'window departure dismisses touch input');
  check(touchEnabled('auto',true)&&!touchEnabled('auto',false)&&touchEnabled('on',false)&&!touchEnabled('off',true),'touch preference modes');
  const desktop=first.term.out('plain desktop output','',[{command:'ls',copy:'ls'}]);
  check(desktop.textContent==='plain desktop output'&&!desktop.querySelector('button')&&first.assist.bar.hidden,'desktop output unchanged');
@@ -160,12 +187,14 @@ try{
  check(!!fileRow?.querySelector('button[title^="Prepare cat"]'),'real ls supplies file action');
  fileRow.querySelector('button[title^="Prepare cat"]').click();
  check(parse(first.term.input.value)[1]===path&&submitted===0,'touch prepares quoted path without executing');
+ check(document.activeElement!==first.term.input,'suggested command does not request keyboard');
  fileRow.querySelector('button[title^="Save "]').click();
  check(clip.items[0]?.value===path,'clipboard receives explicit selected value');
  second.assist.refresh();second.assist.controls.lastChild.click();
  second.term.input.value='cat ';second.term.input.setSelectionRange(4,4);
  second.assist.panel.querySelector('button[title="Insert"]').click();
  check(parse(second.term.input.value)[1]===path&&submitted===0,'shared clipboard inserts quoted argument without execution');
+ check(document.activeElement!==second.term.input,'clipboard insertion does not request keyboard');
  first.term.input.value='draft';fileRow.querySelector('button[title^="Prepare cat"]').click();
  check(first.term.input.value==='draft','existing draft protected');
  first.term.input.value='';valid=false;fileRow.querySelector('button[title^="Prepare cat"]').click();

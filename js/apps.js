@@ -2,6 +2,7 @@
 // `os` (from main.js) gives: g (current Game), term, wm, quiet(cmd, args) -> lines, refresh()
 
 import { el } from './wm.js';
+import { focusForTyping } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
@@ -349,7 +350,7 @@ export function makeNotepad(os,id='notepad'){
       const s=this.doc?.s;
       if(s&&!s.local&&!explorerError(os.g,s)&&s.kind==='shell')this.target.append(new Option(s.m.host+' ('+s.user+')','document'));
       this.target.value=this.target.options.length>1?'document':'local';
-      this.defaultPath();this.location.hidden=false;this.address.focus();
+      this.defaultPath();this.location.hidden=false;focusForTyping(this.address);
     },
     writeAs(raw,s){
       if(!raw?.trim()||explorerError(os.g,s)||this.doc?.node.x){this.foot.textContent='Choose a valid writable file location.';return false;}
@@ -411,28 +412,32 @@ export function makeApps(os) {
       this.bar=el('div','toolbar');this.pane=el('div','mail-pane split');
       this.list=el('div','list mail-list');this.view=el('div','reader');this.pane.append(this.list,this.view);
       this.foot=el('div','foot dim');body.append(this.bar,this.pane,this.foot);
-      this.box='notices';this.sel=null;this.draft=null;
+      this.box='notices';this.sel=null;this.draft=null;this.detail=false;
     },
     boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
-    choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.foot.textContent='';this.refresh();},
+    choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.detail=false;this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';this.refresh();},
     discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body)&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
     canClose(){return this.discard();},
     refresh(){
       const g=os.g,boxes=this.boxes(),unread=b=>boxes[b].filter(m=>!m.read).length;
+      const listScroll=this.list.scrollTop,readerScroll=this.view.scrollTop;
+      this.pane.classList.toggle('mail-detail',this.detail||!!this.draft);
       this.bar.textContent='';
       for(const [box,label] of [['notices','Notices'],['inbox','Inbox'],['sent','Sent']]){
         const b=btn(label+(box!=='sent'&&unread(box)?' ('+unread(box)+')':''),()=>this.choose(box));b.disabled=!this.draft&&this.box===box;this.bar.append(b);
       }
       this.bar.append(btn('Compose',()=>{if(!this.draft||this.discard())this.compose();}));
+      if(this.detail||this.draft)this.bar.append(btn('Messages',()=>{if(!this.discard())return;this.detail=false;this.refresh();},'btn mail-back'));
       this.list.textContent='';
       const rows=this.box==='notices'?boxes.notices:boxes[this.box].slice().reverse();
       if(!rows.length)this.list.append(el('div','empty','No messages'));
       for(const m of rows){
         const it=el('button','item mail-item'+(!m.read?' unread':'')+(m===this.sel?' sel':''));
         it.append(el('span','name',m.subj||m.subject||'(no subject)'),el('span','meta',this.box==='sent'?'To '+m.to:m.from));
-        it.onclick=()=>{if(this.draft&&!this.discard())return;this.sel=m;m.read=true;g.save();this.refresh();os.refresh();};
+        it.onclick=()=>{if(this.draft&&!this.discard())return;this.sel=m;this.detail=true;this.view.scrollTop=0;m.read=true;g.save();this.refresh();os.refresh();};
         this.list.append(it);
       }
+      this.list.scrollTop=listScroll;
       if(this.draft)return; // do not destroy unsent form inputs on a world refresh
       this.view.textContent='';
       const m=this.sel;if(!rows.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
@@ -445,13 +450,14 @@ export function makeApps(os) {
         if(this.box==='inbox'&&g.personByEmail(m.from))actions.append(btn('Reply',()=>this.compose(m.from,prefix('Re:',subject),quoted)));
         actions.append(btn('Forward',()=>this.compose('',prefix('Fwd:',subject),quoted)));this.view.append(actions);
       }
+      this.view.scrollTop=readerScroll;
     },
     compose(to='',subj='',body=''){
-      this.draft={to,subj:subj.slice(0,80),body:body.slice(0,2000)};this.view.textContent='';this.foot.textContent='';
+      this.draft={to,subj:subj.slice(0,80),body:body.slice(0,2000)};this.detail=true;this.view.textContent='';this.view.scrollTop=0;this.foot.textContent='';this.refresh();
       const field=(label,key,max,tag='input')=>{const wrap=el('label','mail-field',label),input=el(tag,'field');input.maxLength=max;input.value=this.draft[key];input.setAttribute('aria-label',label);input.oninput=()=>{this.draft[key]=input.value;};wrap.append(input);this.view.append(wrap);return input;};
       this.view.append(el('div','subj','New message'),el('div','dim','From '+os.g.p.email));
       const dest=field('To','to',160);field('Subject','subj',80);field('Message','body',2000,'textarea');
-      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));dest.focus();
+      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));focusForTyping(dest);
     },
     send(){
       const g=os.g,d=this.draft;if(!d)return;
@@ -460,7 +466,7 @@ export function makeApps(os) {
       if(!g.personByEmail(d.to.trim())){this.foot.textContent='No account at that address.';return;}
       const result=g.playerSendEmail(d.to.trim(),d.subj.slice(0,80),d.body.slice(0,2000));
       if(!result?.ok){this.foot.textContent='Message not delivered.';return;}
-      this.draft=null;this.box='sent';this.sel=g.p.sent.at(-1);this.foot.textContent='Message sent.';g.save();this.refresh();os.refresh();
+      this.draft=null;this.box='sent';this.sel=g.p.sent.at(-1);this.detail=true;this.view.scrollTop=0;this.foot.textContent='Message sent.';g.save();this.refresh();os.refresh();
     },
   };
 

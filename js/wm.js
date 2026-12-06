@@ -8,6 +8,9 @@ export function el(tag, cls, text) {
   return e;
 }
 
+import { dismissTouchInput } from './input-focus.js';
+import { COMPACT_WINDOW_QUERY } from './mobile-viewport.js';
+
 const UI_KEY = 'greyline.ui.v1';
 
 export class WindowManager {
@@ -18,12 +21,14 @@ export class WindowManager {
     this.apps = {};
     this.wins = {};
     this.z = 10;
-    this.mobile = matchMedia('(max-width: 700px)');
+    this.mobile = matchMedia(COMPACT_WINDOW_QUERY);
     try { this.saved = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { this.saved = {}; }
-    window.addEventListener('resize', () => {
+    const restoreDesktopBounds=()=>{
       if (this.mobile.matches || !this.desk.clientWidth || !this.desk.clientHeight) return;
       for (const win of Object.values(this.wins)) { this.clamp(win); this.place(win); }
-    });
+    };
+    window.addEventListener('resize',restoreDesktopBounds);
+    this.mobile.addEventListener?.('change',()=>requestAnimationFrame(restoreDesktopBounds));
     this.desk.addEventListener('pointerdown', e => {
       if (e.target === this.desk || e.target === this.iconsEl) this.selectIcon(null);
     });
@@ -110,7 +115,7 @@ export class WindowManager {
     w.addEventListener('pointerdown', () => {
       if (this.active !== app.id) this.focus(app.id, false);
     }, true);
-    bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) this.toggleMax(app.id); });
+    bar.addEventListener('dblclick', e => { if (!this.mobile.matches && !e.target.closest('button')) this.toggleMax(app.id); });
     this.dragger(win, bar, (r, dx, dy, s) => { r.x = s.x + dx; r.y = s.y + dy; });
     this.dragger(win, grip, (r, dx, dy, s) => { r.w = Math.max(280, s.w + dx); r.h = Math.max(180, s.h + dy); });
 
@@ -170,6 +175,7 @@ export class WindowManager {
   focus(id, focusInput = true) {
     const win = this.wins[id];
     if (!win || !win.open || win.min) return;
+    if (this.active !== id && this.wins[this.active]) dismissTouchInput(this.wins[this.active].w);
     win.w.style.zIndex = ++this.z;
     for (const w of Object.values(this.wins)) w.w.classList.toggle('active', w === win);
     this.active = id;
@@ -183,6 +189,7 @@ export class WindowManager {
 
   minimize(id) {
     const win = this.wins[id];
+    dismissTouchInput(win.w);
     win.min = true;
     win.w.hidden = true;
     const next = this.topOpen();
@@ -213,7 +220,7 @@ export class WindowManager {
 
   showDesktop() {
     const open = Object.values(this.wins).filter(w => w.open && !w.min);
-    if (open.length) open.forEach(w => { w.min = true; w.w.hidden = true; });
+    if (open.length) open.forEach(w => { dismissTouchInput(w.w); w.min = true; w.w.hidden = true; });
     else Object.values(this.wins).filter(w => w.open).forEach(w => { w.min = false; w.w.hidden = false; });
     this.active = null;
     const top = this.topOpen();

@@ -230,7 +230,7 @@ textarea.note[readonly] { color: var(--ink); }
 
 /* ---------- phones ---------- */
 @media (pointer: coarse) { .keys { display: flex; } }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-width: 1100px) and (max-height: 600px) {
   .keys { display: flex; }
   body { font-size: 13px; }
   #bar { gap: 3px 12px; font-size: 12px; padding: 5px 10px; }
@@ -423,7 +423,7 @@ textarea.note[readonly] { color: var(--ink); }
 .profile-sign { min-height:64px; }
 .profile-delete { min-width:64px; }
 #login .login-foot, #login .login-sub, #new-profile small { color:#9da7b3; }
-@media (max-width:700px) {
+@media (max-width:700px), (pointer: coarse) and (max-width:1100px) and (max-height:600px) {
   #icons { overflow-y:auto; }
   #taskbar { gap:4px; padding:0 6px; }
   #showdesk, #newterm { width:36px; }
@@ -438,7 +438,7 @@ textarea.note[readonly] { color: var(--ink); }
   #start-menu:not([hidden]) { animation:menu-in .13s ease-out; }
   @keyframes menu-in { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 }
-@media (max-width:700px) {
+@media (max-width:700px), (pointer: coarse) and (max-width:1100px) and (max-height:600px) {
   .desktop-brand { right:18px; bottom:17px; }
   .desktop-edition { font-size:9px; }
   #start-button { padding:0 8px; gap:4px; }
@@ -578,6 +578,62 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 #start-menu{width:330px}#start-search,#start-site-title,#start-site-url{width:100%;box-sizing:border-box;margin:4px 0}#start-apps{max-height:38vh;overflow-y:auto;overscroll-behavior:contain;border-bottom:1px solid #637b8d55}.start-category{font-size:11px;font-weight:600;letter-spacing:.04em;color:#b2c6d9;padding:6px 9px}.start-app-row{display:flex;align-items:center;gap:4px}#start-menu .start-app-row button{padding:6px 9px}#start-menu .start-app-row button:first-child{flex:1;min-width:0}#start-menu .start-pin{width:auto;flex:none;font-size:11px;color:#9dbad3}
 
+/* M21.5.01–02: touch input without accidental native keyboard or iOS input zoom. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, select { font-size: max(16px, 1em); }
+  .screen { cursor: default; }
+  .cmd { min-width: 0; font-size: 16px; min-height: 30px; }
+  .keys { flex-wrap: wrap; gap: 4px; }
+  .keys button { flex: 1 1 40px; min-height: 44px; }
+  .keys button[data-k="keyboard"] { flex-basis: 84px; }
+  .touch-assisted .touch-chip { min-height: 44px; }
+}
+.keys [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+
+/* M21.5.03: visible viewport, including standalone iOS/PWA keyboard and landscape. */
+:root { --visible-height: 100dvh; --visible-width: 100vw; }
+.visual-shell #os, .visual-shell #login {
+  position: fixed; top: var(--visible-top, 0px); left: var(--visible-left, 0px);
+  width: var(--visible-width); height: var(--visible-height); min-height: 0;
+}
+.visual-shell #login {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-right: max(12px, env(safe-area-inset-right));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  align-items: safe center;
+}
+#desk, .win-body, .screen, .wcontent, .list, .reader { min-height: 0; }
+.visual-shell #start-menu, .visual-shell #network-flyout {
+  max-height: max(72px, calc(var(--visible-height) - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-width: calc(var(--visible-width) - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.visual-shell #start-apps, .visual-shell #network-list { max-height: calc(var(--visible-height) * .44); }
+.visual-shell .touch-assisted .touch-clipboard:not([hidden]) { max-height: calc(var(--visible-height) * .25); }
+.visual-shell .map-card .map-links { max-height: calc(var(--visible-height) * .28); }
+.keyboard-open #os { padding-bottom: 0; }
+.keyboard-open.short-viewport #bar { display: none; }
+.keyboard-open.short-viewport .touch-tools, .keyboard-open.short-viewport .touch-clipboard { display: none; }
+.keyboard-open.short-viewport .keys { flex-wrap: nowrap; overflow-x: auto; padding: 2px 4px; }
+.keyboard-open.short-viewport .keys button { flex: 1 0 34px; min-width: 34px; min-height: 32px; height: 32px; padding: 0 3px; }
+.keyboard-open.short-viewport .keys [data-k="keyboard"] { flex-basis: 76px; }
+.keyboard-open.short-viewport .win-bar { height: 30px; }
+.keyboard-open.short-viewport #taskbar { height: 32px; }
+.keyboard-open.short-viewport #taskbar > button, .keyboard-open.short-viewport .task { height: 30px; }
+@media (pointer: coarse) {
+  .inline { flex-wrap: wrap; }
+  .inline .prompt { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .inline .cmd { flex: 1 1 10ch; }
+  .wcontent, .list, .reader, .screen { overscroll-behavior: contain; }
+  .wcontent { overflow-x: auto; }
+  .wbody, .wpad, .msg, .desc, .card { overflow-wrap: anywhere; }
+  .winline, .wsearch, .wtoolbar { flex-wrap: wrap; }
+  .winline input, .wsearch input { flex: 1 1 120px; max-width: 100%; }
+  .wtable { table-layout: auto; }
+  .wtable th, .wtable td { white-space: normal; overflow-wrap: anywhere; }
+}
+
 /* M21.7: only in-game Explorer items are draggable. Copy is always non-destructive. */
 .files-list .item[draggable=true] { cursor: grab; }
 .files-list .file-dragging { opacity: .55; }
@@ -590,3 +646,16 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .file-context-action { display: block; width: 100%; min-height: 30px; padding: 5px 12px; border: 0; border-radius: 4px; background: none; text-align: left; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .file-context-action:not(:disabled):hover,.file-context-action:focus-visible { background: #354b60; outline: 1px solid var(--cyan); }
 .file-context-action:disabled { opacity: .45; cursor: default; }
+
+/* Compact Mail uses one pane at a time; desktop keeps the split layout. */
+.mail-back { display:none; }
+@media (max-width:700px), (pointer:coarse) and (max-width:1100px) and (max-height:600px) {
+  .mail-pane.split { display:flex; flex-direction:column; }
+  .mail-pane:not(.mail-detail) > .reader, .mail-pane.mail-detail > .mail-list { display:none; }
+  .mail-pane > .reader, .mail-pane > .mail-list { flex:1; width:100%; min-width:0; min-height:0; max-width:none; max-height:none; box-sizing:border-box; }
+  .mail-back { display:inline-flex; }
+  .toolbar .btn { min-height:36px; }
+  #tasks .task { flex-shrink:0; }
+  .files-list .item { min-height:40px; }
+  .file-context-action { min-height:40px; }
+}

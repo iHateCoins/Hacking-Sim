@@ -1,8 +1,11 @@
 // Terminal UI: output, prompt, input, history, tab completion, progress bars.
 // Knows nothing about game rules; main.js wires it to commands.
 
+import { explicitInputMode, focusForTyping } from './input-focus.js';
+
 export class Terminal {
-  constructor({ out, input, prompt, screen }) {
+  constructor({ out, input, prompt, screen, explicitInput = explicitInputMode }) {
+    this.explicitInput = explicitInput;
     this.outEl = out;
     this.input = input;
     this.promptEl = prompt;
@@ -15,12 +18,19 @@ export class Terminal {
     this.onComplete = null;
 
     input.addEventListener('keydown', e => this.key(e));
-    screen.addEventListener('click', () => {
+    input.addEventListener('focus', () => { if (this.explicitInput()) this.scroll(); });
+    screen.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, textarea, select, [contenteditable]')) return;
       if (!window.getSelection().toString()) this.focus();
     });
   }
 
-  focus() { this.input.focus({ preventScroll: true }); }
+  focus(explicit = false) { return focusForTyping(this.input, { explicit, touch: this.explicitInput() }); }
+
+  toggleKeyboard() {
+    if (document.activeElement === this.input) { this.input.blur(); return false; }
+    return this.focus(true);
+  }
 
   key(e) {
     if (e.ctrlKey && e.key.toLowerCase() === 'c') { e.preventDefault(); this.interrupt(); return; }
@@ -77,10 +87,11 @@ export class Terminal {
   }
 
   out(text = '', cls = '', actions = null) {
+    const follow = this.atBottom();
     const d = this.line(cls);
     d.textContent = text;
     this.onOutput?.(d,actions);
-    this.scroll();
+    if (follow) this.scroll();
     return d;
   }
 
@@ -93,6 +104,7 @@ export class Terminal {
 
   clear() { this.outEl.textContent = ''; }
 
+  atBottom() { return this.screen.scrollHeight - this.screen.clientHeight - this.screen.scrollTop < 32; }
   scroll() { this.screen.scrollTop = this.screen.scrollHeight; }
 
   setPrompt(p) {
@@ -120,7 +132,9 @@ export class Terminal {
   }
 
   async progress(label, secs, rate = () => 1) {
+    const follow = this.atBottom();
     const d = this.line('dim prog');
+    if (follow) this.scroll();
     const total = secs * 1000;
     let last = performance.now(), completed = 0;
     const W = 16;
@@ -130,8 +144,9 @@ export class Terminal {
       completed+=Math.min(250,Math.max(0,now-last))*Math.max(.001,rate());last=now;
       const f = Math.min(1, completed / Math.max(1,total));
       const n = Math.round(f * W);
+      const follow = this.atBottom();
       d.textContent = `[${'#'.repeat(n)}${'.'.repeat(W - n)}] ${String(Math.round(f * 100)).padStart(3)}% ${label}`;
-      this.scroll();
+      if (follow) this.scroll();
       if (f >= 1) return true;
       await new Promise(r => setTimeout(r, 60));
     }
