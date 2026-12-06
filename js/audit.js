@@ -23,6 +23,12 @@ export const auditMethods={
   auditEvent(s,kind,path=''){
     if(!s||s.local||s.net.player||this.s.busted)return;
     const {net,m}=s,sec=net.sec,policy=POLICY[sec]||POLICY[1];
+    if(kind==='mutation'&&m.role==='home'){
+      const p=this.world.sim.people[m.personId],prefix=p&&'/home/'+p.login+'/Desktop/';
+      if(prefix&&path.startsWith(prefix)&&!path.slice(prefix.length).includes('/')){
+        const n=getNode(m.fs,path);if(n?.t==='f'&&!n.x&&n.o===p.login)n.playerDesktopEdit=true;
+      }
+    }
     // Low-tier systems record significant changes, not mere presence.
     if(kind==='connection'&&sec<3)return;
     if(kind==='transfer'&&sec<2)return;

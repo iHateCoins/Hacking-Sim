@@ -1,3 +1,4 @@
+import {hashStr} from '../js/rng.js';
 // V14 first playable slice. Actual publication, not a simulated generation count.
 // One author slot per day; model never controls decisions, credentials or balances.
 import {residentCase,scheduledPublicCase} from './v12.js';
@@ -53,7 +54,7 @@ export function homeDevices(g,fs){
 function addNote(g,fs,devices,id,name,body,minute){
  const p=g.world.sim.people[id],d=devices.get(id);
  if(!d||!adult(p)||d.m.personId!==id||d.m.role!=='home'||fs.getNode(d.m.fs,d.path)!==d.root||d.root.o!==p.login||fs.getNode(d.m.fs,d.path+'/'+name))return false;
- fs.put(d.m.fs,d.path+'/'+name,fs.file(body,p.login,false),minute);
+ const n=fs.put(d.m.fs,d.path+'/'+name,fs.file(body,p.login,false),minute);n.npcWriting={owner:p.id,hash:hashStr(body)};
  return true;
 }
 // Only fresh profiles. Historical flavor uses timeless interests, not invented past job/financial events.

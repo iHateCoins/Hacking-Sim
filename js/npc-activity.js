@@ -5,7 +5,7 @@ import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceA
 import {hostingStatus} from './hosting-status.js';
 import {purposefulParticipation} from './npc-public.js';
 import {recentExperienceNote} from './npc-memory.js';
-import { getNode, put, file, updateContent, nodeMetadata } from './fs.js';
+import { getNode, put, file, updateContent, nodeMetadata, markModified } from './fs.js';
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
@@ -146,6 +146,44 @@ export const npcActivityMethods={
     // The file's modification time supplies the link between the two.
     this.npcRoutineRecord(net,m,snap.app+' saved '+name,id,minute);
   },
+  // An owner notices ordinary desktop notes during their own computer use.
+  // Keep unknown legacy files, executables, system files and contract targets.
+  npcHousekeeping(net,m,snap,minute){
+    if(net.player||m.role!=='home'||m.powered===false||!snap.active||!['Files','Notepad','Personal Planner'].includes(snap.app)||!m.environment)return 0;
+    if(Math.floor(minute/60)!==Math.floor(this.clock.min/60))return 0;
+    const p=this.world.sim.people[m.personId];if(!owns(m,p))return 0;
+    const folder='/home/'+p.login+'/Desktop',parent=getNode(m.fs,folder);
+    if(parent?.t!=='d'||parent.o!==p.login)return 0;
+    const day=Math.floor(minute/DAY),order=Math.max(0,Math.min(1,Number(p.persona?.frugality??.5))),caution=1-Math.max(0,Math.min(1,Number(p.persona?.risk??.5)));
+    const interval=3+Math.round((1-order)*5),previous=m.environment.housekeeping;
+    if(previous?.owner===p.id&&day-previous.day<interval)return 0;
+    if(previous?.owner!==p.id&&day%interval!==hashStr(this.s.seed+':tidy:'+p.id)%interval)return 0;
+    m.environment.housekeeping={owner:p.id,day,minute,removed:0};
+    const jobs=[...(this.s.jobs?.active||[]),...(this.s.jobs?.open||[])];
+    const candidates=[];
+    for(const [name,n] of Object.entries(parent.c)){
+      const path=folder+'/'+name;
+      if(n.t!=='f'||n.x||n.o!==p.login||!name.toLowerCase().endsWith('.txt'))continue;
+      if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan&&j.path===path))continue;
+      const age=Number.isFinite(n.modified)?(minute-n.modified)/DAY:null;
+      if(age===null||age<0)continue;
+      const generated=n.npcWriting?.owner===p.id||/^(?:journal|planner)-\d+\.txt$|^note-archive-\d+\.txt$/.test(name);
+      const changed=n.playerDesktopEdit===true||[n.npcDocument,n.npcPlanner,n.npcWriting,n.npcChecklist].some(meta=>meta?.owner===p.id&&meta.hash!==hashStr(n.c));
+      // NPCs are not omniscient: the marker is only an input to a periodic
+      // owner review. It never creates a security report or player heat.
+      const old=generated&&age>=14+Math.round((1-order)*30);
+      const unknown=changed&&age>=1+Math.round((1-caution)*5);
+      if(old||unknown)candidates.push({name,n,age,changed});
+    }
+    candidates.sort((a,b)=>Number(b.changed)-Number(a.changed)||b.age-a.age||a.name.localeCompare(b.name));
+    const limit=1+Math.round(order*3);let removed=0;
+    for(const {name,n} of candidates.slice(0,limit)){
+      if(parent.c[name]!==n)continue;
+      delete parent.c[name];markModified(parent,minute);removed++;
+      this.npcRoutineRecord(net,m,'Files · removed '+name,this.npcEventId(minute,net.ip+':'+m.lan+':tidy:'+name),minute);
+    }
+    m.environment.housekeeping.removed=removed;return removed;
+  },
   npcBrowserActivity(net,m,snap,minute){
     if(net.player||!snap.active||snap.app!=='Browser')return;
     const sim=this.world.sim,p=sim.people[m.personId];
@@ -206,6 +244,7 @@ export const npcActivityMethods={
             }
             this.npcServiceActivity(net,m,snap,minute);
             npcAdminRoutine(this,net,m,snap,minute);
+            this.npcHousekeeping(net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
