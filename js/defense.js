@@ -3,7 +3,8 @@
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
 import { baseFS } from './netgen.js';
-import { installServicePackage,serviceHealth } from './software-state.js';
+import { installServicePackage,serviceHealth,stagedService,removeStagedService } from './software-state.js';
+import { readLocalRelease } from './software-repository.js';
 import { getNode, put, file, clone, stampTree, updateContent, markModified } from './fs.js';
 import { DAY } from './clock.js';
 import { reqMet } from './world.js';
@@ -80,8 +81,9 @@ export const defenseMethods = {
     const quarantine=this.s.defense.quarantine[lan+':'+spec.port];
     if(enabled&&quarantine)return {err:quarantine.method==='credentials'?'Rotate this device’s credentials before restarting the quarantined service.':'Patch all devices before restarting the quarantined service.'};
     if(enabled&&!existing){
-      const svc={name,port:spec.port,lib:spec.lib,ver:latest()};
-      if(!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the virtual filesystem.'};
+      const staged=stagedService(m,name),svc=staged||{name,port:spec.port,lib:spec.lib,ver:latest()};
+      if(staged&&serviceHealth(m,staged).state==='Unavailable')return {err:'Installed package is invalid. Repair it from the archive first.'};
+      if(!staged&&!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the virtual filesystem.'};
       m.services.push(svc);
     }else if(enabled&&existing&&serviceHealth(m,existing).state==='Unavailable')return {err:'Package is not operational. Repair the installed package first.'};
     else if(!enabled&&existing){
@@ -92,6 +94,21 @@ export const defenseMethods = {
     this.defenseLog('info',m.host+': '+name+(enabled?' started.':' stopped.'));
     this.defenseRecheck();
     return {ok:true};
+  },
+  defenseInstallArchive(lan,path){
+    const m=this.homeDevice(lan),r=readLocalRelease(this,path);
+    if(this.s.busted||!m||m.isRouter||!r)return {err:'Choose a valid downloaded release and an owned computer.'};
+    if(m.services.some(s=>s.name===r.name))return {err:'Stop the installed service before replacing its package.'};
+    if(this.s.defense.quarantine[lan+':'+r.spec.port])return {err:'Resolve the security quarantine first.'};
+    if(!installServicePackage(m,r.spec,this.clock.min))return {err:'Package installation blocked by a filesystem conflict.'};
+    this.defenseLog('info',m.host+': '+r.name+' '+r.version+' installed (stopped).');
+    return {ok:true,message:'Installed '+r.name+' '+r.version+'; service remains stopped.'};
+  },
+  defenseRemoveArchive(lan,name){
+    const m=this.homeDevice(lan);
+    if(this.s.busted||!m||m.isRouter||!removeStagedService(m,name))return {err:'Stop the service and select a valid installed package.'};
+    this.defenseLog('info',m.host+': '+name+' package removed.');
+    return {ok:true,message:'Stopped package removed.'};
   },
   defenseRepairService(lan,name){
     const m=this.homeDevice(lan),svc=m?.services.find(s=>s.name===name);
@@ -117,6 +134,13 @@ export const defenseMethods = {
   defensePatch(){
     let count=0;
     for(const m of this.homeNet.machines){
+      // Stopped packages are installed software too; explicit patching updates
+      // them without starting a service or changing public forwarding.
+      if(!m.isRouter)for(const name of Object.keys(D.SERVICES)){
+        if(m.services.some(s=>s.name===name))continue;
+        const staged=stagedService(m,name);
+        if(staged&&staged.ver!==latest()&&installServicePackage(m,{...staged,ver:latest()},this.clock.min))count++;
+      }
       const libs=m.services.map(s=>({lib:s.lib,obj:s,key:'ver'}));
       libs.push({lib:m.isRouter?D.ROUTER_LIB:D.KERNEL_LIB,obj:m,key:m.isRouter?'routerVer':'kernelVer'});
       for(const l of libs)if(l.obj[l.key]!==latest()){

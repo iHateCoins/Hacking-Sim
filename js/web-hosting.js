@@ -13,6 +13,7 @@ import { SOCIAL_HOST } from './social.js';
 import { CLASSIFIED_HOST } from './classifieds.js';
 import { BLOG_HOST } from './blogs.js';
 import { TECH_HOST } from './technical.js';
+import { REPOSITORY_HOST } from './software-repository.js';
 import { CRYPTO } from './crypto.js';
 
 const own=(o,k)=>Object.hasOwn(o,k);
@@ -21,7 +22,7 @@ function platforms(g){
  return [['greple.net','Greple','Public search index'],['greypages.net','GreyPages','Public directory'],
   [COMMUNITY_HOST,'TownSquare','Community discussions'],[SOCIAL_HOST,'Consensus','Social profiles and posts'],
   [CLASSIFIED_HOST,'LocalPost','Classified notices'],[BLOG_HOST,'OpenPages','Personal sites and journals'],
-  [TECH_HOST,'Stackline','Technical questions and reference'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
+  [REPOSITORY_HOST,'GreyOS Packages','Official virtual release archive'],[TECH_HOST,'Stackline','Technical questions and reference'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
   ['rebyte.market','ReByte','Used hardware listings'],['circuitdirect.shop','CircuitDirect','Hardware catalogue'],
   [CRYPTO.exHost,'NullX','Exchange application'],...MAIL_PROVIDERS.map(h=>[h,h,'Authenticated webmail application'])];
 }

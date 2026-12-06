@@ -27,6 +27,8 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import { PARTS, SLOTS } from './rig.js';
+import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
+import { packageVersions } from './software-state.js';
 
 export const SEARCH_HOST = 'greple.net';
 export const DIR_HOST = 'greypages.net';
@@ -122,7 +124,7 @@ registerSite({
     const url=(cat=category,order=sort,p=1)=>SEARCH_HOST+'?q='+encodeURIComponent(q)+'&category='+cat+'&sort='+order+'&page='+p;
     const box='<form data-action="search" class="wsearch"><input name="q" value="'+esc(q)+'" maxlength="200" placeholder="Search the net" autocomplete="off"><input type="hidden" name="category" value="'+category+'"><input type="hidden" name="sort" value="'+sort+'"><button type="submit">Search</button></form>';
     if(!q){
-      const sites=[[DIR_HOST,'GreyPages'],[COMMUNITY_HOST,'TownSquare'],[SOCIAL_HOST,'Consensus'],[CLASSIFIED_HOST,'LocalPost'],[BLOG_HOST,'OpenPages'],[TECH_HOST,'Stackline'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
+      const sites=[[DIR_HOST,'GreyPages'],[COMMUNITY_HOST,'TownSquare'],[SOCIAL_HOST,'Consensus'],[CLASSIFIED_HOST,'LocalPost'],[BLOG_HOST,'OpenPages'],[TECH_HOST,'Stackline'],[REPOSITORY_HOST,'GreyOS Packages'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
       return page(req,'Greple',chrome('Greple','<div class="whome"><div class="wlogo">greple</div>'+box+'<p class="wdim">Search the public internet.</p><p>'+sites.map(([u,t])=>link(u,t)).join(' · ')+'</p><p class="wdim">Try a name, an exact phrase in quotes, or site:stackline.net.</p></div>'));
     }
     const found=rankSearch(searchIndex(game),q,{category,sort});
@@ -983,5 +985,28 @@ registerSite({
   const res=technicalAction(game,action,f);
   if(res.ok){game.save();return {goto:TECH_HOST+res.path};}
   return {goto:TECH_HOST+'?err='+encodeURIComponent(res.err)};
+ }
+});
+
+registerSite({
+ id:'packages',match:(game,host)=>host===REPOSITORY_HOST?{}:null,
+ index(){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions().map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')}))];},
+ render(game,req){
+  let body='<h1>GreyOS Packages</h1><p>Official virtual release archive. Downloaded packages are saved to your GreyOS Downloads folder. Install them using Software Center on your own computers.</p>';
+  if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
+  const catalog=packageVersions();
+  if(req.path==='/'){
+   body+=catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('');
+  }else if(req.path.startsWith('/package/')){
+   const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
+   body+='<h2>'+esc(p.library)+'</h2>'+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
+  }else return offline(req);
+  return page(req,'GreyOS Packages',chrome('GreyOS Packages',body,link(REPOSITORY_HOST,'Catalogue')));
+ },
+ submit(game,req,action,f){
+  if(action!=='download')return {goto:REPOSITORY_HOST};
+  const r=downloadRelease(game,f.name,f.version);if(r.ok)game.save();
+  const item=release(f.name,f.version);
+  return {goto:REPOSITORY_HOST+(item?'/package/'+item.name:'')+'?message='+encodeURIComponent(r.err||r.message)};
  }
 });

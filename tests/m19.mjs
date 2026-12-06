@@ -92,8 +92,8 @@ const net={ip:'192.0.2.1',orgId:'o1',domain:org.domain,slug:'tech-shop',lanBase:
 h.world.nets[net.ip]=net;h.world.domains[org.domain]=net.ip;
 hostingStep(h);assert.equal(h.s.webHosting.sites[org.domain].lan,'10.0.1.2');
 assert.equal(net.machines.length,2);
-assert.equal(Object.values(h.s.webHosting.sites).filter(s=>s.kind==='platform').length,16);
-assert.equal(new Set(Object.values(h.s.webHosting.sites).map(s=>s.ip)).size,17);
+assert.equal(Object.values(h.s.webHosting.sites).filter(s=>s.kind==='platform').length,17);
+assert.equal(new Set(Object.values(h.s.webHosting.sites).map(s=>s.ip)).size,18);
 const hosted=hostingStatus(h,'consensus.net');assert(hosted.ok);assert.equal(hosted.m.role,'server');
 assert.equal(hostingStatus(h,hosted.net.ip).host,'consensus.net');
 assert(resolve(h,hosted.net.ip).ok);

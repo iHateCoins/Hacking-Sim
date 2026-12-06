@@ -1,16 +1,16 @@
 # M22 — Independent Software Ecosystem
 
-Development on main, after M21 final regression and publishing succeeded. The entire model is fictional and sandboxed; no real hosts, native code, or external networking. Preserve existing save data and gameplay progression.
+Development on main. Owner decision: immediate software failure is intentional; loaded-memory simulation is out of scope. All services and releases are fictional, inert virtual data; no host networking, native code or external downloads.
 
 | Package | Scope | Status |
 |---|---|---|
-| 22.01 | Functional software/library formats | Service descriptors and existing virtual library contents connected; regression pending |
-| 22.02 | Dependency resolution | Service health and read-only checks integrated; regression pending |
-| 22.03 | Process loading and lifecycle | Partial: runtime availability and NPC process rows; loaded-memory state and restart semantics pending |
-| 22.04 | Local and remote service administration | Partial: owned service UI, start/stop/repair, authorized patch consistency; remote administration pending |
-| 22.05 | Official online repositories | Pending |
-| 22.06 | Historical version archives | Partial: read-only release catalogue in Software Center; actual packages/archive downloads pending |
-| 22.07 | Package installation, removal and version management | Partial: owned service installation and authorized repair/update; general package manager pending |
+| 22.01 | Functional software/library formats | Passed foundation regression 47683252752 |
+| 22.02 | Dependency resolution | Passed foundation regression 47683252752 |
+| 22.03 | Process lifecycle | Implemented: immediate dependency failures, start/stop, stopped packages; regression pending |
+| 22.04 | Local and remote service administration | Partial: owned device maintenance; remote administration pending |
+| 22.05 | Official online repositories | Implemented: hosted searchable GreyOS catalogue; regression pending |
+| 22.06 | Historical version archives | Implemented: version selection and inert virtual archive downloads; regression pending |
+| 22.07 | Package installation, removal and version management | Implemented for owned service packages; regression pending; broader apps pending |
 | 22.08 | Functional configuration | Pending |
 | 22.09 | Software failures/degraded operation | Partial: service availability and hosting response; broader effects pending |
 | 22.10 | NPC diagnosis and repair | Pending |
@@ -19,4 +19,6 @@ Development on main, after M21 final regression and publishing succeeded. The en
 | 22.13 | Distribution and publishing | Pending |
 | 22.14 | Integration and regression | Pending |
 
-First foundation: declarative GreyOS service package files link the installed-service registry to its existing versioned virtual component. Service checks are bounded, read-only and use the virtual filesystem, not host resources. Existing files and original missing libraries are preserved during one-time migration; loading again does not heal a damaged package. New service installation and explicit authorized repair synchronize components and descriptors. Power, routing and public forwarding remain independently enforced. Software Center displays owned services and a historical version catalogue. No arbitrary code execution, new privileges, real-world instructions or external network operations. Service failure is presently immediate in the simulation; process memory/lifecycle fidelity, remote maintenance, general application packages and NPC recovery need later blocks. Save version unchanged. Native test and offline cache entry added.
+Foundation regression 47683252752 and publishing 47683252814 passed. Package descriptors and required virtual library contents determine immediate service availability. Loading a save does not restore missing components.
+
+Second block: packages.greyos.net uses the existing simulated hosting and search system. All six existing service types and eleven versions are available as canonical, non-executable .gpk archives in the player virtual Downloads folder. Software Center supports Versions, Downloads and Services. Downloads validate the selected release and refuse conflicting files. Install only on owned devices, while stopped; explicit start is separate, with existing security quarantine and forwarding rules preserved. Stopping leaves the package installed; stopped packages appear in inventory and may be removed explicitly or updated by existing owned maintenance. No automatic public exposure on installation. Archive transfer is synchronous with traffic accounting; timed transfers, wider application packages, configuration and NPC recovery remain pending. Save schema unchanged. Regression coverage includes archive validation, connectivity, persistence, lifecycle and update behavior.

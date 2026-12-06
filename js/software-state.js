@@ -72,3 +72,20 @@ export function installServicePackage(m,s,minute){
  put(m.fs,path,file(libraryText(s.lib,s.ver),'root',true),minute);
  return true;
 }
+
+// Inspect a stopped package without creating a process or changing routing.
+export function stagedService(m,name){
+ if(!own(SERVICES,name))return null;
+ const n=getNode(m.fs,manifestPath(name));
+ if(n?.t!=='f')return null;
+ let d;try{d=JSON.parse(n.c);}catch{return null;}
+ const s={name,...SERVICES[name],ver:d?.version};
+ return valid(s)&&n.c===servicePackageText(s)?s:null;
+}
+export function removeStagedService(m,name){
+ const s=stagedService(m,name);
+ if(!s||m.services.some(x=>x.name===name))return false;
+ const folder=getNode(m.fs,'/opt/greyos/services'),lib=getNode(m.fs,'/lib');
+ if(folder?.t!=='d'||lib?.t!=='d'||lib.c[s.lib]?.t!=='f'||lib.c[s.lib].c!==libraryText(s.lib,s.ver))return false;
+ delete folder.c[name+'.gsp'];delete lib.c[s.lib];return true;
+}
