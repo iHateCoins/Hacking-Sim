@@ -5,6 +5,7 @@ import {seedDigitalHistory,LiveWriting,settings} from '../local-writing/v14-cont
 import {buildPrompt,inspectOutput} from '../local-writing/prompts.js';
 import {qualityCases} from '../research/llm/standalone/v14-review.js';
 import {readFileSync} from 'node:fs';
+import {mobileWritingDevice,writingBudget,writingRestMs,writingThreads,effectiveBudget} from '../local-writing/v14-policy.js';
 const legacy=Game.newGame('legacy','v15-native-check');legacy.saveDisabled=true;
 const before=JSON.stringify(legacy.s);
 const native=new LiveWriting(legacy,{fs});
@@ -67,3 +68,23 @@ console.log('Native writing integration: new-city-only history, legacy profile p
  new LiveWriting(reloaded,{fs}).pulse({allowed:false});mailCheck(reloaded);
  assert.equal(settings(reloaded).slots.find(r=>r.key===slot.key).status,'slm');
  console.log('Native clock boundary: paused clock does not publish; resumed clock publishes exact draft once and restores both mailboxes');
+
+// M21.6: desktop policy unchanged; phone limits apply even to manual 100%.
+assert.equal(mobileWritingDevice({userAgent:'iPhone'}),true);
+assert.equal(mobileWritingDevice({userAgent:'Android'}),true);
+assert.equal(mobileWritingDevice({platform:'MacIntel',maxTouchPoints:5}),true);
+assert.equal(mobileWritingDevice({platform:'Win32',maxTouchPoints:10}),false);
+assert.equal(mobileWritingDevice({platform:'MacIntel',maxTouchPoints:0}),false);
+assert.equal(writingBudget(100,true),25);
+assert.equal(writingBudget(10,true),10);
+assert.equal(writingBudget(100,false),100);
+assert.equal(writingBudget(effectiveBudget({backend:'webgpu',pending:1}),true),25);
+assert.equal(writingRestMs(7500,100,true),22500);
+assert.equal(writingRestMs(1000,100,true),20000);
+assert.equal(writingRestMs(12000,25,true),36000);
+assert.equal(writingRestMs(7500,100,false),0);
+assert.equal(writingRestMs(7500,50,false),7500);
+assert.equal(writingThreads(6,true),2);
+assert.equal(writingThreads(1,true),1);
+assert.equal(writingThreads(6,false),6);
+console.log('M21.6 mobile inference cooldown, budget and thread policy passed');

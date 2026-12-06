@@ -12,6 +12,7 @@ import {hostingStatus as writingHosting} from './hosting-status.js';
 import {publishResidentWriting} from './social.js';
 import {seedDigitalHistory} from '../local-writing/v14-content.js';
 import {installLiveWriting,writingMonitorSnapshot} from '../local-writing/live.js';
+import {mobileWritingDevice} from '../local-writing/v14-policy.js';
 import {listExecutables,readExecutable} from './program-package.js';
 import {appShortcuts,setAppShortcut} from './program-app-settings.js';
 import {localFileSession as writingLocalSession} from './file-access.js';
@@ -645,12 +646,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'play' && g && !g.saveDisabled) saveCurrent();
 });
 
-let last = performance.now();
+const phoneRender=mobileWritingDevice(navigator);
+let last = performance.now(),lastStatus=0;
 setInterval(() => {
   const now = performance.now();
   const dt = (now - last) / 1000; last = now;
-  if (g && mode === 'play') { g.tick(dt); status(); $('clock').textContent = g.timeText().time; }
-  else $('clock').textContent = new Date().toTimeString().slice(0, 5);
+  if (g && mode === 'play') {
+    g.tick(dt); // Simulation cadence unchanged, including deadlines and autosaves.
+    if(document.visibilityState==='visible'&&(!phoneRender||now-lastStatus>=500)){lastStatus=now;status();$('clock').textContent=g.timeText().time;}
+  }else if(document.visibilityState==='visible')$('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
 setInterval(() => { if (mode === 'play' && g && !g.saveDisabled) saveCurrent(); }, 10000);
 

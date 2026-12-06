@@ -44,3 +44,22 @@ export function metricSummary(m){
  const quantile=q=>latencies.length?latencies[Math.min(latencies.length-1,Math.ceil(latencies.length*q)-1)]:null;
  return {samples:rows.length,accepted:good.length,acceptance:rows.length?good.length/rows.length:1,meanMs:rows.length?latencies.reduce((a,b)=>a+b,0)/rows.length:0,p50Ms:quantile(.5),p95Ms:quantile(.95),errors:rows.filter(r=>r.type==='error').length,flags:rows.flatMap(r=>r.flags).reduce((a,k)=>(a[k]=(a[k]||0)+1,a),{})};
 }
+
+// Conservative mobile scheduling, deliberately independent of viewport size
+// and touch assistance. A touchscreen Windows PC is still a desktop.
+export const MOBILE_WRITING_BUDGET=25;
+export const MOBILE_WRITING_REST_MS=20000;
+export function mobileWritingDevice({userAgent='',platform='',maxTouchPoints=0,userAgentData}={}){
+ return userAgentData?.mobile===true||/iPhone|iPod|iPad|Android/i.test(userAgent)||(/Mac/i.test(platform)&&maxTouchPoints>1);
+}
+export function writingBudget(requested,mobile=false){
+ const budget=Math.max(0,Math.min(100,Number(requested)||0));
+ return mobile?Math.min(MOBILE_WRITING_BUDGET,budget):budget;
+}
+export function writingRestMs(elapsed,budget,mobile=false){
+ const duration=Math.max(0,Number(elapsed)||0),rate=Math.max(1,writingBudget(budget,mobile));
+ return Math.max(mobile?MOBILE_WRITING_REST_MS:0,duration*(100/rate-1));
+}
+export function writingThreads(requested,mobile=false){
+ return mobile?Math.min(2,Math.max(1,Number(requested)||2)):requested;
+}
