@@ -81,6 +81,7 @@ const FILES=[
   "js/sim.js",
   "js/social.js",
   "js/society.js",
+  "js/relationships.js",
   "js/software-app.js",
   "js/software.js",
   "js/storage.js",

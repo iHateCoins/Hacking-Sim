@@ -6,6 +6,7 @@ import { reconcileNpcPackages,clearResidentSoftware } from './software.js';
 import { fakeHash } from './rng.js';
 import { getNode, put, file, mkdirp, updateContent, markModified } from './fs.js';
 import { payFor, roleLabel } from './sim.js';
+import { relationshipStep } from './relationships.js';
 
 export const societyMethods = {
 
@@ -90,17 +91,8 @@ export const societyMethods = {
         p.salary = Math.min(Math.round(payFor(p.role) * 1.25 / 500) * 500, Math.round((p.salary * (1 + r.next() * 0.04)) / 500) * 500);
       }
     }
-    // Relationships: new acquaintances form; a few fade.
-    for (let i = 0; i < r.int(1, 3); i++) {
-      const a = r.pick(working), b = r.pick(working);
-      if (a.id === b.id) continue;
-      if (!a.contacts.includes(b.id) && a.contacts.length < 10) a.contacts.push(b.id);
-      if (!b.contacts.includes(a.id) && b.contacts.length < 10) b.contacts.push(a.id);
-    }
-    if (r.chance(0.4)) {
-      const p = r.pick(working);
-      if (p.contacts.length > 2) p.contacts.splice(r.int(0, p.contacts.length - 1), 1);
-    }
+    // Social ties evolve from bounded contact history and shared workplaces.
+    relationshipStep(this);
   },
 
 

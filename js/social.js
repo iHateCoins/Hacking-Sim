@@ -2,6 +2,7 @@
 // Profiles and posts never publish private correspondence, contacts, balances or aliases.
 import { DAY } from './clock.js';
 import { publicReference, publicReferences } from './public-links.js';
+import { relationshipWeight,recordRelationshipContact } from './relationships.js';
 export const SOCIAL_HOST='consensus.net';
 export const SOCIAL_TAGLINE='Think independently. Together.';
 const MAX_POSTS=180, MAX_FOLLOWS=100, MAX_REACTIONS=60;
@@ -86,13 +87,14 @@ export function socialStep(game){
   const recent=s.posts.filter(x=>x.minute<day*DAY&&x.minute>=minute-14*DAY);
   for(let i=0;i<8&&recent.length;i++){
     const post=recent[h('reaction-post-'+i)%recent.length];
-    const p=pick('reaction-author-'+i,members.filter(p=>p.id!==post.author&&!post.likes.includes(p.id)),p=>active(p)*(p.contacts?.includes(post.author)?3:1));
+    const p=pick('reaction-author-'+i,members.filter(p=>p.id!==post.author&&!post.likes.includes(p.id)),p=>active(p)*relationshipWeight(game,p.id,post.author));
     if(p&&post.likes.length<MAX_REACTIONS)post.likes.push(p.id);
     if(i<3&&post.comments.length<12){
-      const c=pick('comment-author-'+i,members.filter(p=>p.id!==post.author&&!post.comments.some(x=>x.author===p.id)),p=>active(p)*(p.contacts?.includes(post.author)?3:1));
+      const c=pick('comment-author-'+i,members.filter(p=>p.id!==post.author&&!post.comments.some(x=>x.author===p.id)),p=>active(p)*relationshipWeight(game,p.id,post.author));
       if(c){
         const body=post.eventKey?'I will be interested to see how this develops.':post.orgId?'Thanks for sharing the website.':trait(c,'frugality')>.6?'I tend to look for practical, affordable options.':'Interested to hear other perspectives on this.';
         post.comments.push({author:c.id,body,minute});
+        recordRelationshipContact(game,c.id,post.author,'comment');
       }
     }
   }
@@ -160,10 +162,10 @@ export function socialPurposePost(g,p){
  if(!own(s.profiles,p.id))return false;
  // Public acknowledgement of a real public post; no private contact names or circumstances.
  const choices=s.posts.filter(x=>x.author!==p.id&&x.minute<=minute&&x.minute>=minute-7*DAY&&x.comments.length<12&&!x.comments.some(c=>c.author===p.id));
- choices.sort((a,b)=>Number(p.contacts?.includes(b.author)||false)-Number(p.contacts?.includes(a.author)||false)||b.minute-a.minute);
+ choices.sort((a,b)=>relationshipWeight(g,p.id,b.author)-relationshipWeight(g,p.id,a.author)||b.minute-a.minute);
  const post=choices[0];if(!post)return false;
  const body=post.reference?'Thanks for sharing this public link.':post.eventKey?'Interested to see how this develops.':'Thanks for starting this discussion.';
- post.comments.push({author:p.id,body,minute});return true;
+ post.comments.push({author:p.id,body,minute});recordRelationshipContact(g,p.id,post.author,'comment');return true;
 }
 
 // Scheduled resident writing: only the simulation supplies author, target and timing.
@@ -180,5 +182,5 @@ export function publishResidentWriting(g,{id,kind,postId=null,body}){
  if(kind!=='comment')return false;
  const post=s.posts.find(x=>x.id===postId),q=post&&g.world.sim.people[post.author];
  if(!post||!q||q.age<18||post.author===id||!own(s.profiles,post.author)||post.minute>minute||post.minute<minute-7*DAY||post.comments.length>=12||post.comments.some(c=>c.author===id))return false;
- post.comments.push({author:id,body,minute});return true;
+ post.comments.push({author:id,body,minute});recordRelationshipContact(g,id,post.author,'comment');return true;
 }

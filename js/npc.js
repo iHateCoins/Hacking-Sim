@@ -12,6 +12,7 @@ import { decisionCandidates, executeDecision } from './npc-decisions.js';
 import { updateIntent, objectiveUtility, recordIntentOutcome } from './npc-goals.js';
 import { observeExperience, rememberDecision, rememberAchievement, experienceUtility } from './npc-memory.js';
 import { npcHardwareQuote,npcBuyHardware } from './npc-hardware.js';
+import { recordRelationshipContact,relationshipWeight } from './relationships.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -80,6 +81,7 @@ export const npcMethods = {
     const from = this.personByEmail(fromAddr);
     if (from) { const sent = this._sentOf(from); if (sent) { sent.push({ ...msg, read: true }); this._trim(sent, from.player ? 20 : 12); } }
     this.npcMailAudit?.(from,to,msg);
+    if(from?.personId!=null&&to.personId!=null)recordRelationshipContact(this,from.personId,to.personId,'mail');
     return { ok: true, msg };
   },
   // The player composes/replies from webmail; NPCs may answer after a short delay.
@@ -157,7 +159,10 @@ export const npcMethods = {
   },
   _emailContact(p, subj, body, r) {
     if (!p.contacts || !p.contacts.length) return;
-    const c = this.world.sim.people[r.pick(p.contacts)];
+    const pool=p.contacts.map(id=>this.world.sim.people[id]).filter(q=>q?.email&&q!==p);
+    if(!pool.length)return false;
+    let draw=r.next()*pool.reduce((sum,q)=>sum+relationshipWeight(this,p.id,q.id),0);
+    const c=pool.find(q=>(draw-=relationshipWeight(this,p.id,q.id))<0)||pool.at(-1);
     if (c && c.email) return this.sendEmail(p.email, c.email, subj, body).ok===true;
     return false;
   },

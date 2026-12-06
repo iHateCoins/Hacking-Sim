@@ -12,6 +12,7 @@ import { securityMethods } from './security.js';
 import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
 import { societyMethods } from './society.js';
+import { initRelationships } from './relationships.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
@@ -75,6 +76,7 @@ export class Game {
     this.initCommerce(); // products, prices, reputation and market metrics
     this.initCrypto();   // NullCoin market, wallets and the exchange
     this.consolidateBanks(); // migrate excess banks in older saves
+    initRelationships(this); // private sparse relationship state, migrated from existing contacts
     this.initUnderground(); // migrate existing profiles without resetting them
     this.initDefense(); // local defensive tools
     this.initCompute(); // personal computing, opt-in workloads

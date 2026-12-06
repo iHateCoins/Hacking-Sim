@@ -34,6 +34,8 @@ jobs:
           node tests/native-writing.mjs
           node tests/model-cache.mjs
           node tests/m20.5.mjs
+          node tests/m21.mjs
+          node tests/pwa.mjs
       - name: Browser smoke and disposable IndexedDB profile
         shell: bash
         run: |
