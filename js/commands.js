@@ -708,35 +708,10 @@ export const COMMANDS = {
       const J = g.s.jobs;
       g.operationExpire();
       g.prepareStarterBoard();
-      if(a==='negotiate'||a==='remediate'){
-        const r=a==='negotiate'?g.operationNegotiate(parseInt(b,10)):g.operationRemediate(parseInt(b,10));
-        return ctx.out(r.err||r.message,r.err?'err':'ok');
-      }
-      if (a === 'accept' || a === 'drop') {
-        const id = parseInt(b, 10);
-        if (a === 'accept') {
-          const j = J.open.find(x => x.id === id);
-          if (!j) return ctx.out(`no open contract #${b}`, 'err');
-          if (J.active.length >= 3) return ctx.out('You already hold 3 contracts.', 'err');
-          if(!g.operationAccept(j))return ctx.out('This opportunity is no longer available.','err');
-          J.open = J.open.filter(x => x !== j);
-          J.active.push(j);
-          g.mail(j.client, j.title, j.desc + `\n\nPayment: ${g.rewardText(j)}`);
-          ctx.out(`Accepted #${j.id}. Details sent to your mail.`, 'ok');
-          ctx.out(j.desc);
-          if(g.beginnerContract(j))ctx.out('Beginner assignment: direct route, starter tools, one terminal. Type "tutorial '+j.id+'" for contextual help.','dim');
-          if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');
-          while (g.normalOpenCount() < 4) if (!g.genJob()) break;
-        } else {
-          const j = J.active.find(x => x.id === id);
-          if (!j) return ctx.out(`no active contract #${b}`, 'err');
-          J.active = J.active.filter(x => x !== j);
-          g.refundJob(j,'abandoned'); // return the client's escrowed reward
-          g.factionContractDropped(j);
-          ctx.out(`Dropped #${j.id}.`+(j.sponsor?' Private referral trust reduced.':' No reputation penalty.'), 'dim');
-          g.prepareStarterBoard();
-          while(g.normalOpenCount()<4)if(!g.genJob())break;
-        }
+      if(['accept','drop','negotiate','remediate'].includes(a)){
+        const r=g.contractBoardAction(a,parseInt(b,10));
+        ctx.out(r.err||r.message,r.err?'err':'ok');
+        if(r.ok&&r.job){const j=r.job;ctx.out(j.desc);if(g.beginnerContract(j))ctx.out('Beginner assignment: direct route, starter tools, one terminal. Type "tutorial '+j.id+'" for contextual help.','dim');if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');}
         return;
       }
       if (a) {
@@ -761,14 +736,7 @@ export const COMMANDS = {
     group: 'game', usage: 'submit <job> <answer>', file: true, help: 'Hands in an answer, like a cracked password.',
     run(ctx, [id, ans]) {
       const { g } = ctx;
-      const j = g.s.jobs.active.find(x => x.id === parseInt(id, 10));
-      if (!j) return ctx.out('no active contract with that number', 'err');
-      if(g.advancedJob(j)){
-        const r=g.operationSubmit(j,ans);return ctx.out(r.err||r.message,r.err?'err':'ok');
-      }
-      if (j.type !== 'creds') return ctx.out('That contract checks itself. Just do the work.', 'dim');
-      if (ans === j.answer) g.completeJob(j);
-      else ctx.out(`${j.client}: that password doesn't work.`, 'err');
+      const r=g.contractBoardAction('submit',parseInt(id,10),ans);ctx.out(r.err||r.message,r.err?'err':'ok');
     },
   },
 

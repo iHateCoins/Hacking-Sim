@@ -23,12 +23,11 @@ export const NPC_PACKAGES={
 };
 const builtin=[
  ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
- ['browser','Browser','Web access'],['mail','Mail','Operator inbox'],['resources','Resource Monitor','Resource allocation'],
+ ['browser','Browser','Web access'],['mail','Mail','Notices and simulated email'],['resources','Resource Monitor','Resource allocation'],
  ['developer','Developer Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
  ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
  ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
- ['compute','Compute Manager','Simulated workloads'],['jobs','Contracts','Assignments'],['news','News','City news'],
- ['shop','Shop','Software purchases'],['exploits','Exploit DB','Library references'],['map','Network Map','City network map'],
+ ['compute','Compute Manager','Simulated workloads'],['exploits','Exploit DB','Library references'],['map','Network Map','Discovered devices and connections'],
  ['wallet','Wallet','Currency accounts'],['justice','Case Desk','Case status']
 ];
 export function installedNpcPackages(net,m){

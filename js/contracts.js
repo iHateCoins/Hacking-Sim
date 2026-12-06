@@ -299,6 +299,38 @@ export const contractsMethods = {
   },
 
 
+  contractBoardAction(action,id,answer=''){
+    if(this.s.busted||!this.livingWorkReady())return {err:'Connect and join Relay to access work.'};
+    if(!Number.isSafeInteger(id)||id<=0)return {err:'Invalid contract number.'};
+    const J=this.s.jobs;
+    this.operationExpire();this.prepareStarterBoard();
+    if(action==='negotiate'||action==='remediate')return action==='negotiate'?this.operationNegotiate(id):this.operationRemediate(id);
+    if(action==='accept'){
+      const j=J.open.find(x=>x.id===id);
+      if(!j)return {err:'no open contract #'+id};
+      if(J.active.length>=3)return {err:'You already hold 3 contracts.'};
+      if(!this.operationAccept(j))return {err:'This opportunity is no longer available.'};
+      J.open=J.open.filter(x=>x!==j);J.active.push(j);
+      this.mail(j.client,j.title,j.desc+'\n\nPayment: '+this.rewardText(j));
+      while(this.normalOpenCount()<4)if(!this.genJob())break;
+      return {ok:true,message:'Accepted #'+id+'. Details sent to your mail.',job:j};
+    }
+    const j=J.active.find(x=>x.id===id);
+    if(!j)return {err:'no active contract #'+id};
+    if(action==='drop'){
+      J.active=J.active.filter(x=>x!==j);this.refundJob(j,'abandoned');this.factionContractDropped(j);
+      this.prepareStarterBoard();while(this.normalOpenCount()<4)if(!this.genJob())break;
+      return {ok:true,message:'Dropped #'+id+'.'+(j.sponsor?' Private referral trust reduced.':' No reputation penalty.')};
+    }
+    if(action==='submit'){
+      if(this.advancedJob(j))return this.operationSubmit(j,answer);
+      if(j.type!=='creds')return {ok:true,message:'That contract checks itself. Just do the work.'};
+      if(answer!==j.answer)return {err:j.client+': that password does not work.'};
+      this.completeJob(j);return {ok:true,message:'Contract completed.'};
+    }
+    return {err:'Unknown contract action.'};
+  },
+
   jobById(id) { return this.s.jobs.active.find(j => j.id === id) || this.s.jobs.open.find(j => j.id === id); },
 
   // Reward shown in its native currency, with an approximate fiat value for NUL.

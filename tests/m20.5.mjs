@@ -121,3 +121,21 @@ try{
  securityCity.addHeat(3,'Unattributed activity');assert.equal(securityCity.p.heat,1);
 }finally{Math.random=oldRandom;}
 console.log('M20.5 attribution: relay trace reduction, proxy stacking, anonymous detection without heat, live trace and attributed report passed');
+
+import {desktopLayout,setDesktopPin,addWebsiteShortcut,removeWebsiteShortcut} from '../js/desktop-layout.js';
+const profile={s:{}};
+assert.deepEqual(desktopLayout(profile).pins,['new-term','files','browser','notepad','mail','map']);
+setDesktopPin(profile,'mail',false);assert.ok(!desktopLayout(profile).pins.includes('mail'));
+setDesktopPin(profile,'resources',true);assert.ok(desktopLayout(profile).pins.includes('resources'));
+const website=addWebsiteShortcut(profile,'Consensus','consensus.net');assert.ok(website.ok);
+assert.equal(addWebsiteShortcut(profile,'Bad','javascript:alert(1)').ok,undefined);
+const copy={s:JSON.parse(JSON.stringify(profile.s))};assert.equal(desktopLayout(copy).websites[0].url,'consensus.net');
+removeWebsiteShortcut(copy,website.item.id);assert.equal(desktopLayout(copy).websites.length,0);
+const contractsCity=Game.newGame('contracttest','m205-web-contract');contractsCity.saveDisabled=true;
+contractsCity.livingWorkReady=()=>true;
+const offer=contractsCity.s.jobs.open[0];assert.ok(offer);
+assert.ok(contractsCity.contractBoardAction('accept',offer.id).ok);
+assert.ok(contractsCity.s.jobs.active.some(j=>j.id===offer.id));
+assert.ok(contractsCity.contractBoardAction('drop',offer.id).ok);
+assert.ok(!contractsCity.s.jobs.active.some(j=>j.id===offer.id));
+console.log('M20.5 desktop and contract actions: per-profile pins, virtual site shortcuts, authoritative accept/drop passed');

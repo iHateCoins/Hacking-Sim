@@ -524,6 +524,7 @@ registerSite({
     const m = req.path.match(/^\/ed\/(\d+)/);
     const ed = m ? eds.find(e => e.idx === +m[1]) : eds[0];
     if (!ed) return page(req, brand, chrome(brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">No editions yet. The first paper comes out at 5am.</p>`));
+    if(!ed.read){ed.read=true;game.save?.();}
     const archive = eds.slice(0, 8).map(e => link(newsHost(game) + '/ed/' + e.idx, e.date)).join(' · ');
     const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div></div>`).join('');
     return page(req, brand + ' — ' + ed.date, chrome(brand, `<div class="wmast">${esc(brand)}</div><div class="wdim">${esc(ed.date)}</div>${items}<div class="warch">Recent: ${archive}</div>`));
@@ -553,7 +554,7 @@ registerSite({
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
     if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
     if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
-    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Work & tools'),...(u.mentor?.invitation?[link(host+'/signal','Sealed signal')]:[])].join(' · ');
+    const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Contracts'),link(host+'/tools','Tools'),...(u.mentor?.invitation?[link(host+'/signal','Sealed signal')]:[])].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
     if(req.path==='/signal'){
       const m=u.mentor;
@@ -573,8 +574,30 @@ registerSite({
         }
       }
     }else if(req.path==='/work'){
-      body+='<h2>Contract exchange</h2><p>Open Contracts on your GreyOS desktop to accept jobs, or type jobs in the terminal. Start with low-security commissions. Open Shop for basic tools; advanced licences are in the Relay Market.</p>';
-      for(const j of game.s.jobs.open)body+='<div class="nulcard"><h3>'+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5</p></div>';
+      body+='<h2>Contract exchange</h2><p>Accept up to three contracts. The terminal jobs and submit commands use this same board. '+link(host+'/tools','Basic tools')+' · '+link(host+'/market','Relay market')+'</p>';
+      const form=(action,j,label,extra='')=>'<form class="wform" data-action="contract-'+action+'"><input type="hidden" name="id" value="'+j.id+'">'+extra+'<button type="submit">'+esc(label)+'</button></form>';
+      const card=(j,active)=>{
+        let html='<div class="nulcard"><h3>#'+j.id+' '+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5 · '+esc(j.where)+'</p>';
+        if(game.beginnerContract(j))html+='<p class="wpos">Beginner · direct route · starter tools</p>';
+        if(j.sponsor)html+='<p class="wpos">Switchboard · private referral</p>';
+        if(game.advancedJob(j))html+='<p class="wdim">'+esc(game.operationTime(j))+(active?' · Stage '+(j.stage+1):' · '+Math.round(j.duration/60)+' game hours after acceptance')+'</p>';
+        html+='<p style="white-space:pre-wrap">'+esc(j.desc)+'</p>';
+        if(active){
+          if(j.type==='creds'||game.advancedJob(j)&&j.stage===0)html+=form('submit',j,'Submit','<label>'+esc(j.type==='creds'?'Password':'Observed service version')+'<input name="answer" maxlength="256" autocomplete="off"></label>');
+          if(j.type==='audit'&&j.stage===1)html+=form('remediate',j,'Complete remediation');
+          html+=form('drop',j,'Drop contract');
+        }else{
+          html+=form('accept',j,'Accept contract');
+          if(game.advancedJob(j)&&j.currency==='fiat'&&!j.negotiated)html+=form('negotiate',j,'Request +15%');
+        }
+        return html+'</div>';
+      };
+      const J=game.s.jobs;
+      body+='<h2>Active ('+J.active.length+'/3)</h2>'+(J.active.map(j=>card(j,true)).join('')||'<p class="wdim">No active contracts.</p>')+'<h2>Open</h2>'+(J.open.map(j=>card(j,false)).join('')||'<p class="wdim">No offers available.</p>');
+      if(J.history?.length)body+='<h2>Recent operations</h2>'+J.history.slice(0,8).map(h=>'<p>'+esc(h.title)+' · '+esc(h.status)+'</p>').join('');
+    }else if(req.path==='/tools'){
+      body+='<h2>Basic software tools</h2><p>Checking: $'+game.p.money.toLocaleString()+' · '+link(host+'/work','Contracts')+'</p>';
+      for(const it of game.softwareCatalog())body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(it.desc)+'</p>'+(it.installed?'<p class="wpos">Installed</p>':'<form class="wform" data-action="tool-buy"><input type="hidden" name="id" value="'+esc(it.id)+'"><button type="submit">Buy $'+it.price+'</button></form>')+'</div>';
     }else if(req.path==='/market'){
       const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' NUL</option>').join('');
       body+='<h2>Software market</h2><p class="wdim">Fixed NUL prices. No additional merchant payment fee. Licences are installed immediately.</p>';
@@ -635,6 +658,8 @@ registerSite({
     let result,path='/';
     if(action==='join')result=game.undergroundJoin(f.alias);
     else if(action==='post')result=game.undergroundPlayerPost(f.topic,f.body);
+    else if(action.startsWith('contract-')){result=game.contractBoardAction(action.slice(9),Number(f.id),String(f.answer||''));path='/work';}
+    else if(action==='tool-buy'){result=game.buySoftware(f.id);path='/tools';}
     else if(action==='purchase'){result=game.undergroundPurchase(f.item,f.wallet);path='/market';}
     else if(action==='intel'){result=game.undergroundBuyIntel(f.item,f.wallet);path='/market';}
     else if(action==='share-reference'){result=game.factionShare(f.key);path='/factions';}

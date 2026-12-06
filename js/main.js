@@ -10,6 +10,12 @@ import {hostingStatus as writingHosting} from './hosting-status.js';
 import {publishResidentWriting} from './social.js';
 import {seedDigitalHistory} from '../local-writing/v14-content.js';
 import {installLiveWriting,writingMonitorSnapshot} from '../local-writing/live.js';
+import {listExecutables,readExecutable} from './program-package.js';
+import {appShortcuts,setAppShortcut} from './program-app-settings.js';
+import {localFileSession as writingLocalSession} from './file-access.js';
+import {desktopLayout,setDesktopPin,addWebsiteShortcut,removeWebsiteShortcut} from './desktop-layout.js';
+import {newsHost} from './web.js';
+import {UNDERGROUND} from './underground.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
@@ -48,7 +54,7 @@ const os = {
   wm,
   shell() { return activeTerm && activeTerm.shell; },
   refresh: () => refresh(),
-  openApp: id => wm.open(id),
+  openApp: id => wm.launch(id),
   openTerminal: () => createTerminal(),
   async mapConnect(id){
     const entry=(activeTerm?.open?activeTerm:terminals.filter(t=>t.open).at(-1))||createTerminal();
@@ -72,7 +78,7 @@ const os = {
       out: (t, c) => lines.push({ t, c }),
       wait: async () => true, progress: async () => true,
       res: p => { const s = sh.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
-      clear() {}, history: [], openApp: id => wm.open(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
+      clear() {}, history: [], openApp: id => wm.launch(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
     if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return [{t:'Connect and join Relay to access work and tools.',c:'err'}];
     COMMANDS[name].run(ctx, args);
@@ -108,10 +114,52 @@ const os = {
   },
   browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
 };
-for (const app of makeApps(os)) wm.register(app);
+const launcherIds=new Set();
+function syncDesktopLayout(){
+ if(!os.g)return;
+ const layout=desktopLayout(g);
+ for(const id of launcherIds){
+  const allowed=id!=='netscope'||g.hasItem('netscope');
+  if(allowed&&layout.pins.includes(id))wm.pinLauncher(id);else wm.unpinLauncher(id);
+ }
+ const wanted=new Set(layout.websites.map(x=>x.id));
+ for(const a of Object.values(wm.apps))if(a.websiteShortcut&&!wanted.has(a.id))wm.removeLauncher(a.id);
+ for(const x of layout.websites)if(!wm.apps[x.id])wm.register({id:x.id,title:x.title,glyph:GLYPHS.browser,websiteShortcut:true,onLaunch:()=>os.browse(x.url)});
+}
+function renderStartApplications(){
+ if(!os.g)return;syncDesktopLayout();
+ const root=$('start-apps'),layout=desktopLayout(g),filter=$('start-search').value.trim().toLowerCase();root.textContent='';
+ const row=(title,glyph,launch,pin=null,pinLabel='')=>{
+  if(filter&&!title.toLowerCase().includes(filter))return;
+  const line=document.createElement('div');line.className='start-app-row';
+  const b=document.createElement('button');b.type='button';b.innerHTML=glyph;b.append(document.createTextNode(title));b.onclick=()=>{setStart(false);launch();};line.append(b);
+  if(pin){const p=document.createElement('button');p.type='button';p.className='start-pin';p.textContent=pinLabel;p.setAttribute('aria-label',pinLabel+' '+title);p.onclick=pin;line.append(p);}
+  root.append(line);
+ };
+ const heading=label=>{const e=document.createElement('div');e.className='start-category';e.textContent=label;root.append(e);};
+ const ids=[...launcherIds].filter(id=>id!=='netscope'||g.hasItem('netscope'));
+ for(const [name,group] of [['Applications',ids.filter(id=>!['jobs','news','shop'].includes(id))],['Web services',ids.filter(id=>['jobs','news','shop'].includes(id))]]){
+  heading(name);
+  for(const id of group){
+   const app=wm.apps[id],pinned=layout.pins.includes(id);
+   row(app.title,app.glyph,()=>wm.launch(id),()=>{setDesktopPin(g,id,!pinned);saveCurrent();renderStartApplications();},pinned?'Unpin':'Pin');
+  }
+ }
+ const packages=listExecutables(g).map(x=>({path:x.path,r:readExecutable(g,x.path)})).filter(x=>x.r.ok&&x.r.program.interface);
+ if(packages.length){heading('Your applications');for(const {path,r} of packages){
+  const pinned=appShortcuts(g).some(x=>x.path===path);
+  row(r.name,GLYPHS.resources,()=>os.openExecutable(path,writingLocalSession(g)),()=>{const result=setAppShortcut(g,path,!pinned,r.text);if(!result.ok){$('start-error').textContent=result.error;return;}syncApplicationShortcuts(os,GLYPHS.resources);saveCurrent();renderStartApplications();},pinned?'Unpin':'Pin');
+ }}
+ if(layout.websites.length){heading('Website shortcuts');for(const x of layout.websites)row(x.title,GLYPHS.browser,()=>os.browse(x.url),()=>{removeWebsiteShortcut(g,x.id);saveCurrent();renderStartApplications();},'Remove');}
+}
 
-// A "Terminal" launcher icon spawns a new terminal window (RAM permitting).
-wm.register({ id: 'new-term', title: 'Terminal', glyph: GLYPHS.terminal, onLaunch: () => createTerminal() });
+for(const app of makeApps(os)){
+ if(app.id==='jobs')app.onLaunch=()=>os.browse(UNDERGROUND.host+'/work');
+ if(app.id==='news')app.onLaunch=()=>os.browse(newsHost(g));
+ if(app.id==='shop')app.onLaunch=()=>os.browse(UNDERGROUND.host+'/tools');
+ launcherIds.add(app.id);wm.register(app,false);
+}
+wm.register({id:'new-term',title:'Terminal',glyph:GLYPHS.terminal,onLaunch:()=>createTerminal()},false);launcherIds.add('new-term');
 $('showdesk').addEventListener('click', () => wm.showDesktop());
 $('newterm').addEventListener('click', () => createTerminal());
 
@@ -295,7 +343,7 @@ function makeCtx(entry) {
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
     history: entry.term.history,
-    openApp: id => wm.open(id),
+    openApp: id => wm.launch(id),
     openExplorer: s=>os.openExplorer(s),
     openTerminal: () => createTerminal(),
     browse: url => os.browse(url),
@@ -439,7 +487,7 @@ function enterDesktop(game, fresh) {
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
-  syncApplicationShortcuts(os,GLYPHS.resources);
+  syncApplicationShortcuts(os,GLYPHS.resources);syncDesktopLayout();
   const entry = createTerminal(); hook(entry);
   saveCurrent(); welcome(entry, fresh);
   if(!g.livingOnline())showNetwork(true);else entry.term.focus();
@@ -546,9 +594,11 @@ function setStart(open) {
   if(open)showNetwork(false);
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
-  if (open) { $('start-error').textContent = ''; $('start-save').focus({ preventScroll: true }); }
+  if(open){$('start-error').textContent='';renderStartApplications();$('start-search').focus({preventScroll:true});}
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
+$('start-search').addEventListener('input',renderStartApplications);
+$('start-add-site').addEventListener('click',()=>{if(!os.g)return;const r=addWebsiteShortcut(g,$('start-site-title').value,$('start-site-url').value);$('start-error').textContent=r.err||'Website shortcut added.';if(r.ok){$('start-site-title').value='';$('start-site-url').value='';saveCurrent();renderStartApplications();}});
 $('touch-preference').value=touchMode;
 $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });

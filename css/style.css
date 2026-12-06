@@ -575,3 +575,5 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .slm-detail {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;}
 
 .map-login{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}.map-login label{display:flex;flex-direction:column;gap:2px;font-size:11px;}.map-login input{min-width:0;width:100%;box-sizing:border-box;}.map-card .actions{flex-wrap:wrap;}
+
+#start-menu{width:330px}#start-search,#start-site-title,#start-site-url{width:100%;box-sizing:border-box;margin:4px 0}#start-apps{max-height:38vh;overflow-y:auto;overscroll-behavior:contain;border-bottom:1px solid #637b8d55}.start-category{font-size:11px;font-weight:600;letter-spacing:.04em;color:#b2c6d9;padding:6px 9px}.start-app-row{display:flex;align-items:center;gap:4px}#start-menu .start-app-row button{padding:6px 9px}#start-menu .start-app-row button:first-child{flex:1;min-width:0}#start-menu .start-pin{width:auto;flex:none;font-size:11px;color:#9dbad3}

@@ -28,6 +28,7 @@ const FILES=[
   "js/defense.js",
   "js/developer-studio.js",
   "js/deployment.js",
+  "js/desktop-layout.js",
   "js/economy.js",
   "js/factions.js",
   "js/file-access.js",

@@ -32,9 +32,14 @@ export class WindowManager {
   // Register an app without a desktop icon (windows created on demand, e.g. terminals).
   define(app) { this.apps[app.id] = app; }
 
-  register(app) {
-    this.apps[app.id] = app;
-    const launch = () => { if (app.onLaunch) app.onLaunch(); else this.open(app.id); };
+  register(app,pinned=true){
+    this.apps[app.id]=app;app.launcher=true;if(pinned)this.pinLauncher(app.id);
+  }
+  launch(id){const app=this.apps[id];if(!app)return null;return app.onLaunch?app.onLaunch():this.open(id);}
+  pinLauncher(id){
+    const app=this.apps[id];if(!app?.launcher)return false;
+    if([...this.iconsEl.querySelectorAll('.icon')].some(x=>x.dataset.app===id))return true;
+    const launch=()=>this.launch(id);
     const ic = el('button', 'icon');
     ic.dataset.app = app.id;
     ic.innerHTML = app.glyph;
@@ -47,8 +52,9 @@ export class WindowManager {
     });
     // Native button keyboard activation already dispatches a click.
     ic.addEventListener('dblclick', e => { if (!this.mobile.matches && !e.sourceCapabilities?.firesTouchEvents) launch(); });
-    this.iconsEl.appendChild(ic);
+    this.iconsEl.appendChild(ic);return true;
   }
+  unpinLauncher(id){for(const icon of this.iconsEl.querySelectorAll('.icon'))if(icon.dataset.app===id)icon.remove();}
 
   removeLauncher(id) {
     if (!this.apps[id]?.onLaunch || this.wins[id]) return false;
