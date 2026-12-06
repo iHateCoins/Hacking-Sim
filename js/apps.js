@@ -15,7 +15,7 @@ import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
 import { COMPUTE } from './compute.js';
-import { DISTRICTS, HOUSING, INTERNET } from './living.js';
+import { DISTRICTS, LOCATIONS, HOUSING, INTERNET } from './living.js';
 import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
@@ -593,14 +593,16 @@ export function makeApps(os) {
       const g=os.g,l=g.s.living,scroll=this.list.scrollTop;this.list.textContent='';
       const say=fn=>{const x=fn();this.foot.textContent=x.err||x.message||'Saved.';this.foot.className='foot '+(x.err?'err':'ok');if(!x.err){g.save();const w=os.wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}os.refresh();};
       const c=el('div','card');
-      c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]));
+      c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]+' · '+LOCATIONS[l.location].name));
       if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
       if(l.housing==='street'){
         const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
         for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
-        this.list.append(districts);
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
       }
       const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
       for(const [id,h] of Object.entries(HOUSING))if(h.rent){

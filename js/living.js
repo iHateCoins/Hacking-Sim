@@ -1,12 +1,30 @@
 // Single-city personal progression; wireless interactions are invented puzzles.
 import { DAY } from './clock.js';
-import { hashStr } from './rng.js';
+import { hashStr, RNG } from './rng.js';
 import { UNDERGROUND } from './underground.js';
 export const DISTRICTS=['Old Quarter','Market District','Northside','Riverside','Industrial Park','Downtown'];
 export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},studio:{name:'Studio',rent:450,servers:0},apartment:{name:'Apartment',rent:750,servers:2},house:{name:'Small house',rent:1200,servers:4},legacy:{name:'Established home',rent:0,servers:4}};
 export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'Fiber',monthly:100},{name:'Dedicated',monthly:250}];
 const BILL=30*DAY,GRACE=3*DAY;
 export const districtOf=n=>DISTRICTS[hashStr('district:'+n.ip)%DISTRICTS.length];
+// A compact fictional district grid; no device coordinates or real Wi-Fi scanning.
+// Network addresses and ownership stay unchanged. Positions are stable across saves.
+export const LOCATIONS=Object.freeze(Array.from({length:16},(_,i)=>Object.freeze({id:i,name:['First','Second','Third','Fourth'][Math.floor(i/4)]+' Street · '+['West','Central West','Central East','East'][i%4],x:i%4,y:Math.floor(i/4)})));
+const wireless=n=>!!n&&!n.player&&n.type!=='hosting';
+export function accessPointPosition(n){
+ const rng=new RNG('wifi-location:'+n.ip),spot=LOCATIONS[rng.int(0,LOCATIONS.length-1)];
+ return {district:DISTRICTS.indexOf(districtOf(n)),location:spot.id,x:spot.x+(rng.next()-.5)*.72,y:spot.y+(rng.next()-.5)*.72};
+}
+export function accessPointSignal(n,district,location){
+ if(!wireless(n)||!LOCATIONS[location]||DISTRICTS[district]!==districtOf(n))return 0;
+ const a=accessPointPosition(n),p=LOCATIONS[location],distance=Math.hypot(a.x-p.x,a.y-p.y);
+ return distance>1.05?0:distance<=.36?4:distance<=.60?3:distance<=.83?2:1;
+}
+function defaultLocation(g,district){
+ const candidates=Object.values(g.world.nets).filter(n=>wireless(n)&&n.sec<=2&&districtOf(n)===DISTRICTS[district]);
+ if(candidates.some(n=>accessPointSignal(n,district,0)>0))return 0;
+ return candidates.length?accessPointPosition(candidates.sort((a,b)=>a.ip.localeCompare(b.ip))[0]).location:0;
+}
 // LinkLab is a local GreyOS compatibility/analysis simulation, not real wireless security.
 const LINK_CAP=32;
 const LINK_ENGINES={legacy:{label:'Legacy analyzer',version:'1.4'},standard:{label:'Standard analyzer',version:'2.1'}};
@@ -20,8 +38,8 @@ function borrowedAddress(net){
   return null;
 }
 export const livingMethods={
-  initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;this.s.living.linkLab??={work:null,passes:[]};},
-  livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.world.nets[l.wifi]&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
+  initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;this.s.living.linkLab??={work:null,passes:[]};const l=this.s.living;if(!Number.isInteger(l.location)||!LOCATIONS[l.location]){const n=this.world.nets[l.wifi||l.linkLab.work?.id];l.location=wireless(n)&&districtOf(n)===DISTRICTS[l.district]?accessPointPosition(n).location:defaultLocation(this,l.district);}},
+  livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.livingSignal(l.wifi)&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
   livingAttachment(){
     if(!this.livingOnline())return null;
     const l=this.s.living,home=this.homeNet,m=home.machines[1];
@@ -36,25 +54,37 @@ export const livingMethods={
   livingWorkReady(){return this.livingOnline()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
   livingMonthlyCost(){const l=this.s.living;return HOUSING[l.housing].rent+(l.link==='wired'&&l.netUntil!=null?INTERNET[l.wiredTier].monthly:0);},
   livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?INTERNET[l.wiredTier].name:l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':'Offline');},
-  livingAccessPoints(){const l=this.s.living;return Object.values(this.world.nets).filter(n=>!n.player&&n.type!=='hosting'&&districtOf(n)===DISTRICTS[l.district]).sort((a,b)=>a.sec-b.sec||a.ip.localeCompare(b.ip)).map(n=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal:2+hashStr(n.ip)%3}));},
-  livingMove(i){const l=this.s.living;if(this.s.busted||l.housing!=='street'||!Number.isInteger(i)||i<0||i>=DISTRICTS.length)return {err:'Neighborhood movement is available while roaming.'};this.livingDisconnect();l.linkLab.work=null;l.district=i;l.revision++;return {ok:true};},
+  livingSignal(id){const l=this.s.living;return accessPointSignal(this.world.nets[id],l.district,l.location);},
+  livingAccessPoints(){const l=this.s.living;return Object.values(this.world.nets).map(n=>({n,signal:accessPointSignal(n,l.district,l.location)})).filter(a=>a.signal>0).sort((a,b)=>a.n.sec-b.n.sec||b.signal-a.signal||a.n.ip.localeCompare(b.n.ip)).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal}));},
+  livingMove(i,location=null){
+    const l=this.s.living;
+    if(this.s.busted||l.housing!=='street'||!Number.isInteger(i)||!DISTRICTS[i])return {err:'Neighborhood movement is available while roaming.'};
+    const next=location===null?defaultLocation(this,i):location;
+    if(!Number.isInteger(next)||!LOCATIONS[next])return {err:'Unknown street location.'};
+    if(i===l.district&&next===l.location)return {ok:true,message:'Already at this location.'};
+    const connected=l.link==='borrowed',keep=connected&&accessPointSignal(this.world.nets[l.wifi],i,next)>0;
+    if(connected&&!keep)this.livingDisconnect();
+    l.linkLab.work=null;l.district=i;l.location=next;l.revision++;
+    return {ok:true,message:'Moved to '+DISTRICTS[i]+' · '+LOCATIONS[next].name+(connected?(keep?' · Wi-Fi retained.':' · Previous Wi-Fi out of range.'):'')};
+  },
+  livingMoveLocation(location){return this.livingMove(this.s.living.district,location);},
   linkTarget(id){
     const l=this.s.living,n=this.world.nets[id];
-    return !this.s.busted&&l.housing==='street'&&n&&!n.player&&n.type!=='hosting'&&n.sec<=2&&districtOf(n)===DISTRICTS[l.district]?n:null;
+    return !this.s.busted&&l.housing==='street'&&n&&wireless(n)&&n.sec<=2&&this.livingSignal(id)>0?n:null;
   },
   linkKnown(id){return this.s.living.linkLab.passes.includes(id)&&!!this.linkTarget(id);},
   linkReport(id){
     const n=this.linkTarget(id);if(!n)return null;
-    const signal=2+hashStr(id)%3,engine=n.sec===1?'legacy':'standard';
+    const signal=this.livingSignal(id),engine=n.sec===1?'legacy':'standard';
     const revision=engine==='legacy'?'GL-1.4':'GL-2.1';
     return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/Math.max(.2,this.cpuMult())),4,60)};
   },
   linkStart(id){
-    if(!this.linkTarget(id))return {err:'Choose an available low-security network in this neighborhood.'};
+    if(!this.linkTarget(id))return {err:'Choose an available low-security network within signal range.'};
     if(this.linkKnown(id))return {ok:true,message:'Saved link pass available. Connect from the tray.'};
     const l=this.s.living,lab=l.linkLab;
     if(lab.work)return {err:'LinkLab already has a session. Cancel it before selecting another network.'};
-    const n=this.world.nets[id],signal=2+hashStr(id)%3;
+    const n=this.world.nets[id],signal=this.livingSignal(id);
     const duration=6+n.sec*3+(4-signal)*3;
     lab.work={id,stage:'survey',start:this.s.clock.min,due:this.s.clock.min+duration};
     l.revision++;return {ok:true,message:'LinkLab: analysis started.'};

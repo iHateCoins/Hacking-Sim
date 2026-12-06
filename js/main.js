@@ -20,8 +20,7 @@ import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
-import { DISTRICTS, INTERNET } from './living.js';
-import { hashStr } from './rng.js';
+import { DISTRICTS, LOCATIONS, INTERNET } from './living.js';
 import {mapLogin} from './network-discovery.js';
 
 const $ = id => document.getElementById(id);
@@ -525,13 +524,13 @@ function networkAction(fn){
 function refreshNetworkTray(){
   if(!g||mode!=='play')return;
   const l=g.s.living,tray=$('network-tray'),wired=g.livingWired(),ap=l.wifi&&g.world.nets[l.wifi];
-  const strength=l.link==='borrowed'?(ap?2+hashStr(ap.ip)%3:0):l.link==='shared'?3:0;
+  const strength=l.link==='borrowed'?(ap?g.livingSignal(ap.ip):0):l.link==='shared'?3:0;
   const iconKey=wired?'wired':String(strength);
   if(tray.dataset.icon!==iconKey){tray.dataset.icon=iconKey;tray.innerHTML=networkSvg(wired,strength);}
   const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Apartment Wi-Fi · Connected':'Wi-Fi · Not connected';
   tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
   if($('network-flyout').hidden)return;
-  const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[l.revision,l.link,l.wifi,l.district,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security)].join('|');
+  const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[l.revision,l.link,l.wifi,l.district,l.location,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security+':'+a.signal)].join('|');
   if(key===networkKey)return;networkKey=key;
   const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
@@ -541,6 +540,10 @@ function refreshNetworkTray(){
     const area=netEl('label','net-area','Neighborhood'),sel=netEl('select','field');
     for(const [i,name] of DISTRICTS.entries()){const opt=netEl('option','',name);opt.value=i;sel.append(opt);}
     sel.value=l.district;sel.addEventListener('change',()=>networkAction(()=>g.livingMove(Number(sel.value))));area.append(sel);list.append(area);
+    const street=netEl('label','net-area','Street location'),location=netEl('select','field');
+    for(const spot of LOCATIONS){const opt=netEl('option','',spot.name);opt.value=spot.id;location.append(opt);}
+    location.value=l.location;location.addEventListener('change',()=>{selectedAP=null;networkAction(()=>g.livingMoveLocation(Number(location.value)));});street.append(location);list.append(street);
+    list.append(netEl('small','dim',aps.length+' access points within range. Move to another street to discover more.'));
   }
   if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
   if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingMonthlyCost()+'/30 days'));
@@ -584,7 +587,7 @@ function refreshNetworkTray(){
     }
     list.append(row);
   }
-  if(!aps.length)list.append(netEl('p','dim','No nearby networks found. Try another neighborhood.'));
+  if(!aps.length)list.append(netEl('p','dim','No nearby networks found. Try another street or neighborhood.'));
 }
 $('network-tray').addEventListener('click',()=>showNetwork($('network-flyout').hidden));
 $('network-close').addEventListener('click',()=>{showNetwork(false);$('network-tray').focus();});

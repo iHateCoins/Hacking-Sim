@@ -107,6 +107,7 @@ export const COMMANDS = {
       const g=ctx.g,aps=g.livingAccessPoints(),lab=g.linkStatus(),ap=aps[Number(arg)-1];
       if(!action||action==='list'){
         ctx.out('LINKLAB / NEARBY NETWORKS','accent');
+        ctx.out(aps.length+' access points within range. Change street location in Network settings to discover more.','dim');
         aps.forEach((a,i)=>ctx.out((i+1)+'. '+a.name+' · signal '+a.signal+'/4 · '+(a.security>2?'unavailable':g.linkKnown(a.id)?'saved pass':'survey available')));
         ctx.out('linklab survey <number> · linklab status · linklab resolve · linklab connect <number> · linklab cancel','dim');return;
       }
