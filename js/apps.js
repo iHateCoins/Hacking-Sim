@@ -9,7 +9,8 @@ import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
 import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
-import { MapView, buildWorldGraph } from './map.js';
+import { DiscoveredMapView } from './map.js';
+import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin } from './network-discovery.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
@@ -489,17 +490,24 @@ export function makeApps(os) {
     },
   };
 
-  // ---------------- Network Map (testing view) ----------------
-  const map = {
-    id: 'map', title: 'Network Map', glyph: GLYPHS.map, size: [820, 560],
-    mount(body) { body.classList.add('map-app'); this.host = el('div', 'map-wrap'); body.append(this.host); },
-    onOpen() {
-      if (!os.g) return;
-      if (!this.view) this.view = new MapView(this.host);
-      // Rebuild on open or explicit refresh, so jobs/closures are not frozen
-      // at the first visit. Layout is cheap and does not alter the simulation.
-      this.view.onRefresh=()=>{if(os.g)this.view.setGraph(buildWorldGraph(os.g.world.sim));};
-      this.view.onRefresh();
+  // ---------------- Player-discovered Network Map ----------------
+  const map={
+    id:'map',title:'Network Map',glyph:GLYPHS.map,size:[820,560],
+    mount(body){body.classList.add('map-app');this.host=el('div','map-wrap');body.append(this.host);},
+    onOpen(){
+      if(!os.g)return;
+      if(!this.view){
+        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id)});
+        this.view.onRefresh=()=>this.refresh(true);
+      }
+      this.refresh(true);
+    },
+    liveUpdate(){this.refresh();},
+    refresh(force=false){
+      if(!this.view||!os.g)return;
+      const sh=os.shell(),key=discoveryRevision(os.g,sh);
+      if(force!==true&&this.lastKey===key)return;
+      this.lastKey=key;this.view.setGraph(buildDiscoveredGraph(os.g,sh));
     },
   };
 

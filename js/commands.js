@@ -5,6 +5,7 @@
 
 import { normalize, getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
+import {deviceKey,rememberLogin} from './network-discovery.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
@@ -154,7 +155,7 @@ export const COMMANDS = {
   clear: { group: 'system', usage: 'clear', file: true, help: 'Clears the screen.', run(ctx) { ctx.clear(); } },
 
   map: {
-    group: 'system', usage: 'map', file: true, help: 'Opens the world map: every person, home and organization and how they link.',
+    group: 'system', usage: 'map', file: true, help: 'Opens the map of computers and links you have discovered.',
     run(ctx) {
       if (ctx.openApp) { ctx.openApp('map'); ctx.out('Opening the network map...', 'dim'); }
       else ctx.out('The map needs the desktop interface.', 'err');
@@ -529,6 +530,7 @@ export const COMMANDS = {
       if (!loc) return ctx.out(`${host}: unreachable`, 'err');
       const m = g.machineForPort(loc.net, port, loc.m);
       if (!m || svcFor(m, port).name !== 'ssh') return ctx.out(`${host}:${port}: no ssh service`, 'err');
+      if(ctx.expectedMapTarget&&deviceKey(g,loc.net,m)!==ctx.expectedMapTarget)return ctx.out('Saved route no longer identifies the selected computer.','err');
       ctx.out(`Connecting to ${host}:${port} ...`, 'dim');
       if (!await ctx.wait(900)) return;
       if (!m.pw[user] || m.pw[user] !== pw) {
@@ -536,6 +538,7 @@ export const COMMANDS = {
         return ctx.out('Access denied.', 'err');
       }
       ctx.sh.connect(loc.net, m, user, 'shell', 'ssh');
+      rememberLogin(g,ctx.sh.sess,user,pw,host,port);
       ctx.out(`Connected to ${m.host} as ${user}.`, 'ok');
     },
   },

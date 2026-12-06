@@ -331,3 +331,65 @@ export class MapView {
   }
   closeCard() { this.focus = null; this.card.classList.remove('show'); this.draw(); }
 }
+
+// Player map: the original canvas node/link presentation, now fed only by
+// observed device records. The old society graph remains a test helper.
+export class DiscoveredMapView extends MapView{
+ constructor(host,actions){
+  super(host);this.actions=actions;this.modeSelect.remove();
+  host.querySelector('.map-search').placeholder='Find discovered computer…';
+ }
+ buildLegend(){
+  this.legend.textContent='';
+  for(const [color,label] of [['#7ee787','Current session'],['#79c0ff','Active chain'],['#e3b341','Router'],['#8b949e','Discovered']]){
+   const e=document.createElement('span');e.className='map-tog static';const i=document.createElement('i');i.style.background=color;e.append(i,document.createTextNode(label));this.legend.append(e);
+  }
+ }
+ setGraph(graph){
+  const old=this.g,selected=old?.nodes[this.focus]?.id;
+  this.g=graph;
+  this.meta.textContent=(graph.nodes.length-1)+' discovered devices · '+graph.edges.length+' observed links';
+  this.focus=selected?graph.nodes.findIndex(n=>n.id===selected):null;
+  if(this.focus===-1)this.focus=null;
+  if(!old||old.nodes.length!==graph.nodes.length||old.edges.length!==graph.edges.length){this.resize();this.fit();}
+  else this.draw();
+  if(this.focus!==null)this.showCard(this.focus);
+ }
+ fit(){super.fit();if(this.scale>1.5){this.scale=1.5;this.ox=(this.Wd-this.g.w*this.scale)/2;this.oy=(this.Hd-this.g.h*this.scale)/2;this.draw();}}
+ draw(){
+  if(!this.g)return;
+  const {ctx}=this,{nodes,edges}=this.g;
+  ctx.setTransform(this.DPR,0,0,this.DPR,0,0);ctx.clearRect(0,0,this.Wd,this.Hd);
+  for(const e of edges){const a=nodes[e.s],b=nodes[e.t];ctx.strokeStyle=e.live?'#79c0ff':e.kind==='lan'?'#355e4b':'#394b5d';ctx.lineWidth=e.live?2.5:1;ctx.beginPath();ctx.moveTo(this.SX(a.x),this.SY(a.y));ctx.lineTo(this.SX(b.x),this.SY(b.y));ctx.stroke();}
+  ctx.font='11px monospace';ctx.textBaseline='middle';
+  for(const [i,n] of nodes.entries()){
+   const x=this.SX(n.x),y=this.SY(n.y),r=Math.max(5,Math.min(12,n.size*this.scale*.5));
+   ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=n.current?'#7ee787':n.active?'#79c0ff':n.router?'#e3b341':'#8b949e';ctx.fill();
+   if(i===this.focus){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();}
+   if(this.scale>.4||i===this.focus||n.current){ctx.fillStyle='#d7dee6';ctx.fillText(n.label,x+r+4,y);}
+  }
+ }
+ showCard(i){
+  const n=this.g.nodes[i];if(!n)return;
+  this.card.querySelector('h3').textContent=n.host;
+  this.card.querySelector('.map-sub').textContent=n.local?'Your computer':(n.router?'Router':'Computer')+' · '+n.ip+' / '+n.lan+' · '+(n.current?'Current session':n.active?'In active chain':n.connectedAt!=null?'Previously connected':'Discovered downstream');
+  const box=this.card.querySelector('.map-links');box.textContent='';
+  const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
+  const button=(text,fn)=>{const b=make('button',text);b.className='btn';b.onclick=fn;return b;};
+  if(!n.local&&n.lastSeen!=null)box.append(make('div','Last observed: day '+(Math.floor(n.lastSeen/1440)+1)));
+  if(!n.local&&!n.router){
+   const msg=make('div','');msg.className='map-sub';
+   const inputs=make('div','');inputs.className='map-login';
+   const field=(label,value,type='text')=>{const l=make('label',label),e=make('input');e.className='field';e.type=type;e.value=value??'';e.autocomplete='off';l.append(e);inputs.append(l);return e;};
+   const user=field('Username',n.login?.user||n.users.at(-1)||''),pw=field('Password',n.login?.password||'','password'),address=field('Known address',n.login?.address||n.ip),port=field('SSH port',n.login?.port||22,'number');
+   const actions=make('div');actions.className='actions';
+   const save=()=>this.actions.save(n.id,{user:user.value,password:pw.value,address:address.value,port:port.value});
+   actions.append(button('Save login',()=>{const r=save();if(r.err){msg.textContent=r.err;return;}this.actions.refresh();}));
+   if(n.login)actions.append(button('Forget login',()=>{this.actions.forget(n.id);this.actions.refresh();}));
+   const connect=button('Connect',async()=>{connect.disabled=true;const r=save();if(r.err){msg.textContent=r.err;connect.disabled=false;return;}msg.textContent='Opening current terminal…';await this.actions.connect(n.id);this.actions.refresh();});connect.disabled=!!n.current;actions.append(connect);
+   box.append(inputs,actions,msg);
+  }else if(n.router)box.append(make('div','Router login uses the existing terminal access mechanics; no SSH login is assumed.'));
+  for(const e of this.g.adj[i]){const target=this.g.nodes[e.n];const b=button((e.kind==='lan'?'LAN · ':'Link · ')+target.host,()=>{this.center(e.n);this.select(e.n);});box.append(b);}
+  this.card.classList.add('show');
+ }
+}

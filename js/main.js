@@ -1,5 +1,5 @@
 import { Terminal, parse } from './terminal.js';
-import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions } from './touch-terminal.js';
+import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
 import { normalize } from './fs.js';
@@ -16,6 +16,7 @@ import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
 import { DISTRICTS, INTERNET } from './living.js';
 import { hashStr } from './rng.js';
+import {mapLogin} from './network-discovery.js';
 
 const $ = id => document.getElementById(id);
 // Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
@@ -49,6 +50,18 @@ const os = {
   refresh: () => refresh(),
   openApp: id => wm.open(id),
   openTerminal: () => createTerminal(),
+  async mapConnect(id){
+    const entry=(activeTerm?.open?activeTerm:terminals.filter(t=>t.open).at(-1))||createTerminal();
+    if(!entry){window.alert('Cannot open a terminal with the available memory.');return;}
+    wm.open(entry.id);
+    if(entry.term.busy){entry.term.out('Terminal is busy. Finish or cancel the current command first.','warn');return;}
+    const login=mapLogin(g,entry.shell,id);
+    if(login.err){entry.term.out(login.err,'err');return;}
+    const user=commandArgument(login.user+'@'+login.address),pw=commandArgument(login.password);
+    if(!user||!pw){entry.term.out('Saved login cannot be represented by the terminal command.','err');return;}
+    entry.term.echo('ssh '+user+' [saved password] '+login.port);
+    await run(entry,'ssh '+user+' '+pw+' '+login.port,id);
+  },
   // Run a command with no terminal echo; used by app buttons (money/jobs, not sessions).
   quiet(name, args) {
     const lines = [];
@@ -250,6 +263,8 @@ function status() {
   for(const w of Object.values(wm.wins))if(w.open&&w.app.resourceKind==='playerApp')w.app.refresh();
   const programsWindow=wm.wins.programs;
   if(programsWindow?.open&&!programsWindow.min)programsWindow.app.liveUpdate();
+  const mapWindow=wm.wins.map;
+  if(mapWindow?.open&&!mapWindow.min)mapWindow.app.liveUpdate();
   const monitorWindow=wm.wins['writing-monitor'];
   if(monitorWindow?.open&&!monitorWindow.min)monitorWindow.app.liveUpdate();
   const studioWindow=wm.wins.developer;
@@ -284,7 +299,7 @@ function makeCtx(entry) {
   };
 }
 
-async function run(entry, line) {
+async function run(entry, line, expectedMapTarget=null) {
   const term = entry.term;
   if (mode !== 'play' || !g || !entry.shell) return;
   const words = parse(line);
@@ -297,7 +312,7 @@ async function run(entry, line) {
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Relay using the address in your anonymous invitation.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: unavailable in file-access mode. Use exit to return to your previous session; no second terminal needed. Type tutorial for contract help.`, 'err');
   term.setBusy(true);
-  try { await cmd.run(makeCtx(entry), args); }
+  try { const ctx=makeCtx(entry);ctx.expectedMapTarget=expectedMapTarget;await cmd.run(ctx,args); }
   catch (e) { term.out('error: ' + e.message, 'err'); console.error(e); }
   term.setBusy(false);
   if (mode === 'play' && g && !g.saveDisabled) { g.checkJobs(); saveCurrent(); refresh(); }

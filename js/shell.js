@@ -4,6 +4,7 @@
 
 import { getNode } from './fs.js';
 import * as W from './world.js';
+import {recordConnection,recordUser} from './network-discovery.js';
 
 const TRACE_RATE = [0, 0, 0, 0.9, 1.6, 2.6]; // % per second by target security
 
@@ -56,7 +57,8 @@ export class Shell {
   connect(net, m, user, kind, how) {
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
     const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net)};
-    this.sessions.push(session);
+    const source=this.sess;this.sessions.push(session);
+    recordConnection(this.g,source,session);
     this.g.auditEvent(session,'connection');
     this.g.trafficSession?.(session,'Session opened');
     if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
@@ -74,7 +76,7 @@ export class Shell {
     if(user===s.user)return {ok:true};
     const cwd=user==='root'?'/root':'/home/'+user;
     const next={...s,user,cwd:getNode(m.fs,cwd)?cwd:'/'};
-    this.sessions[this.sessions.length-1]=next;
+    this.sessions[this.sessions.length-1]=next;recordUser(this.g,next);
     this.g.auditEvent(next,'connection');
     this.onPromptChange();return {ok:true};
   }

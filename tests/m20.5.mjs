@@ -50,3 +50,28 @@ await COMMANDS.su.run(ctx,[user,machine.pw[user]]);assert.equal(shell.sess.user,
 assert.equal(shell.sessions.length,depth);shell.disconnect();assert.equal(shell.remote,false);
 shell.connect(target,machine,user,'file','fixture');const readOnly=shell.sess;await COMMANDS.su.run(ctx,['root',machine.pw.root]);assert.equal(shell.sess,readOnly);shell.disconnect();
 console.log('M20.5 terminal: authenticated account change, permission revocation, unchanged hop depth, bounded text utilities passed');
+
+import {buildDiscoveredGraph,mapLogin,saveLogin,deviceKey} from '../js/network-discovery.js';
+const world=Game.newGame('maptest','m205-discovery');world.saveDisabled=true;
+const sh=world.makeShell('map');assert.equal(buildDiscoveredGraph(world,sh).nodes.length,1);
+const network=Object.values(world.world.nets).find(n=>!n.player&&n.machines.some(m=>m.services.some(s=>s.name==='ssh')));
+const router=network.machines[0],dest=network.machines.find(m=>m.services.some(s=>s.name==='ssh')),port=dest.services.find(s=>s.name==='ssh').port;
+sh.connect(network,dest,dest.users[0],'shell','fixture');
+let graph=buildDiscoveredGraph(world,sh);assert.equal(graph.nodes.length,2);assert.ok(graph.nodes.some(n=>n.host===dest.host&&n.current));
+assert.equal(graph.nodes.find(n=>n.host===dest.host).login,null);
+sh.disconnect();assert.equal(buildDiscoveredGraph(world,sh).nodes.length,2);
+sh.connect(network,router,'root','shell','fixture');
+graph=buildDiscoveredGraph(world,sh);assert.equal(graph.nodes.length,network.machines.length+1);
+const id=deviceKey(world,network,dest),username=dest.users[0],password=dest.pw[username];
+assert.ok(saveLogin(world,id,{user:username,password,address:dest.lan,port}).ok);
+const auth=mapLogin(world,sh,id);assert.ok(auth.ok);assert.equal(auth.address,dest.lan);
+const routeCtx={g:world,sh,expectedMapTarget:id,wait:async()=>true,out:()=>{}};
+await COMMANDS.ssh.run(routeCtx,[auth.user+'@'+auth.address,auth.password,String(port)]);
+assert.equal(sh.sess.m,dest);assert.equal(sh.sessions.length,3);
+sh.disconnect();dest.pw[username]='changed-fixture-password';
+await COMMANDS.ssh.run(routeCtx,[auth.user+'@'+auth.address,auth.password,String(port)]);
+assert.equal(sh.sess.m,router);assert.equal(sh.sessions.length,2);
+const saved=new Game(JSON.parse(JSON.stringify(world.s)));
+assert.equal(buildDiscoveredGraph(saved,null).nodes.length,network.machines.length+1);
+assert.equal(saved.s.discoveredNetwork.nodes[id].login.password,password);
+console.log('M20.5 map: concealed initial world, observed devices only, router reveal, actual SSH chain, stale login rejection and save persistence passed');
