@@ -43,6 +43,8 @@ export function saveLogin(g,id,credentials){
 }
 export function rememberLogin(g,session,user,password,address,port){
  const id=deviceKey(g,session.net,session.m);
+ const prior=g.s.discoveredNetwork?.nodes?.[id]?.login;
+ if(prior&&!isLan(prior.address)&&isLan(address)&&prior.port===port)address=prior.address;
  return saveLogin(g,id,{user,password,address,port});
 }
 export function forgetLogin(g,id){

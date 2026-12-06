@@ -1,4 +1,5 @@
 // GreyOS simulated hardware and runtime accounting. No host resource access.
+import {sessionLive} from './file-access.js';
 const RAM=[4,8,16,32,64], CPU=[2,4,8,32], GPU=[1,2.5,5,9];
 const NET=[25,100,500,1000], DISK={storage0:256,storage1:512};
 const APP_RAM={terminal:1.25,browser:.35,files:.08,notepad:.08,map:.25,resources:.06,netscope:.12,software:.10,developer:.30,programs:.10,playerApp:.10};
@@ -49,7 +50,7 @@ export const resourceMethods={
       for(const w of this.resourceWindows()){
         rows.push({id:w.id,name:w.name,ram:APP_RAM[w.kind]??.08,cpu:0,gpu:0,net:0});
       }
-      for(const [id,t] of this.resourceTasks)if(t.lan===lan){
+      for(const [id,t] of this.resourceTasks)if(!t.session&&t.lan===lan){
         rows.push({id:'task:'+id,name:t.label,ram:t.ram??TASK_RAM,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
       }
       const work=this.s.living.linkLab?.work;
@@ -94,20 +95,58 @@ export const resourceMethods={
   resourceCanCompute(lan,capacity){
     return this.resourceCanFit(lan,.5+capacity*.25);
   },
-  resourceStartTask(id,label,kind,ram=TASK_RAM){
+  // Foreground work follows the actual virtual machine executing it. Local
+  // file-only access and transfers continue to use the player's own computer.
+  remoteResourceHardware(s){
+    if(!s||s.local||s.kind!=='shell'||!sessionLive(this,s)||!this.devicePowered(s.net,s.m))return null;
+    const owned=s.net.player&&!s.m.isRouter?this.resourceHardware(s.m.lan):null;
+    if(owned)return {...owned,netSpeed:this.netMult()};
+    const h=s.m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100};
+    const condition=Math.max(.2,Math.min(1,(h.condition??100)/100));
+    return {host:s.m.host,cpu:h.cores,cpuSpeed:Math.max(.25,h.cores/2*condition),gpu:h.gpu,gpuSpeed:(h.gpu==='Dedicated'?4:.8)*condition,ram:h.ram,condition,netSpeed:s.net.player?this.netMult():s.net.type==='home'?.85:2.0};
+  },
+  remoteResourceRows(s){
+    const h=this.remoteResourceHardware(s);if(!h)return [];
+    const q=s.net.player?null:this.npcSnapshot(s.net,s.m);
+    const baseline=q?(q.rows||[]).map((r,i)=>({id:'npc:'+i,name:r.name,kind:r.kind,ram:r.ram,cpu:r.cpu*4/Math.max(1,h.cpu)/h.condition,gpu:h.gpu==='Dedicated'?r.gpu:0,net:0})):s.m.isRouter?[{id:'system',name:'GreyRoute',ram:.25,cpu:.03,gpu:0,net:0}]:this.resourceRows(s.m.lan).filter(r=>!r.foreground);
+    for(const t of this.resourceTasks.values())if(t.session&&t.session.net===s.net&&t.session.m===s.m&&sessionLive(this,t.session))baseline.push({id:'task:'+t.id,name:t.label,kind:'remote task',ram:t.ram,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
+    return baseline;
+  },
+  remoteResourceSnapshot(s){
+    const hardware=this.remoteResourceHardware(s);if(!hardware)return null;
+    const rows=this.remoteResourceRows(s),cpu=allocation('cpu',rows),gpu=allocation('gpu',rows);
+    const networkRows=[...this.resourceTasks.values()].filter(t=>t.session?.net===s.net&&t.kind==='net'&&sessionLive(this,t.session)).map(t=>({foreground:true,net:1}));
+    const net=allocation('net',networkRows);
+    return {hardware,rows,ram:rows.reduce((n,r)=>n+r.ram,0),cpu:pct(cpu.used,1),gpu:pct(gpu.used,1),cpuShare:cpu.share,gpuShare:gpu.share,netShare:net.share};
+  },
+  resourceTaskValid(id){
+    const t=this.resourceTasks.get(id);
+    return !!t&&(!t.session||!!this.remoteResourceHardware(t.session));
+  },
+  resourceStartTask(id,label,kind,ram=TASK_RAM,session=null){
     if(!['cpu','gpu','net'].includes(kind))return true;
+    if(session&&!session.local&&session.kind==='shell'){
+      const q=this.remoteResourceSnapshot(session);
+      if(!q||!Number.isFinite(ram)||ram<TASK_RAM||q.ram+ram>q.hardware.ram+1e-9)return false;
+      this.resourceTasks.set(id,{id,lan:session.m.lan,label,kind,ram,session});return true;
+    }
     const lan=this.homeNet.machines[1].lan;
     if(!Number.isFinite(ram)||ram<TASK_RAM||!this.resourceCanFit(lan,ram))return false;
     this.resourceTasks.set(id,{id,lan,label,kind,ram});return true;
   },
   resourceResizeTask(id,ram){
     const t=this.resourceTasks.get(id);if(!t||!Number.isFinite(ram)||ram<TASK_RAM)return false;
-    const delta=ram-(t.ram??TASK_RAM);if(delta>0&&!this.resourceCanFit(t.lan,delta))return false;
+    const delta=ram-(t.ram??TASK_RAM);
+    if(t.session){const q=this.remoteResourceSnapshot(t.session);if(!q||q.ram+delta>q.hardware.ram+1e-9)return false;}
+    else if(delta>0&&!this.resourceCanFit(t.lan,delta))return false;
     t.ram=ram;return true;
   },
   resourceEndTask(id){this.resourceTasks.delete(id);},
   resourceTaskRate(id,kind){
     if(!['cpu','gpu','net'].includes(kind))return 1;
+    const t=this.resourceTasks.get(id);
+    if(t?.session){const q=this.remoteResourceSnapshot(t.session);if(!q)return 0;
+      return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:q.hardware.netSpeed*q.netShare;}
     const q=this.resourceSnapshot(this.homeNet.machines[1].lan,false);
     if(kind==='cpu')return q.hardware.cpuSpeed*q.cpuShare;
     if(kind==='gpu')return q.hardware.gpuSpeed*q.gpuShare;

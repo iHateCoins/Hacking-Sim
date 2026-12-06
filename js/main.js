@@ -100,7 +100,7 @@ const os = {
     if(!entry||entry.term.busy)return {err:'Originating terminal is unavailable or busy.'};
     entry.term.setBusy(true);
     try{
-      const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k));
+      const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k,false));
       if(r.ok){g.checkJobs();saveCurrent();}
       return r;
     }catch(e){return {err:'Virtual transfer could not complete: '+e.message};}
@@ -203,10 +203,14 @@ function attachShell(entry) {
 
 // ---- status / refresh ----
 // Foreground work is registered for the duration of each progress operation.
-async function progressTask(entry,label,work,kind){
-  if(!g.resourceStartTask(entry.id,label,kind)){entry.term.out('Insufficient memory for this operation. Close unused apps.','warn');return false;}
-  try{return await entry.term.progress(label,work,()=>Math.min(Math.max(.02,g.resourceTaskRate(entry.id,kind)),Math.max(.02,work/.4)));}
-  finally{g.resourceEndTask(entry.id);}
+async function progressTask(entry,label,work,kind,useRemote=true){
+  const game=g,session=entry.shell?.sess;
+  if(!g.resourceStartTask(entry.id,label,kind,undefined,useRemote?session:null)){entry.term.out('Insufficient memory for this operation. Close unused apps.','warn');return false;}
+  try{return await entry.term.progress(label,work,()=>{
+    if(g!==game||!entry.open||entry.shell?.sess!==session||!game.resourceTaskValid(entry.id)){entry.term.cancelled=true;return 0;}
+    return Math.min(Math.max(.02,game.resourceTaskRate(entry.id,kind)),Math.max(.02,work/.4));
+  });}
+  finally{game.resourceEndTask(entry.id);}
 }
 
 function status() {
@@ -287,7 +291,7 @@ function makeCtx(entry) {
     g, sh: entry.shell,
     out: (t, c, actions) => entry.term.out(t,c,actions?.map(a=>({...a,valid}))),
     wait: ms => checked(entry.term.wait(ms)),
-    progress: (l, s, kind) => checked(progressTask(entry,l,s,kind)),
+    progress: (l, s, kind) => checked(progressTask(entry,l,s,kind,!['transferring','uploading'].includes(l))),
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
     history: entry.term.history,

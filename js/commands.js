@@ -276,8 +276,8 @@ export const COMMANDS = {
       if(!needShell(ctx))return;
       if(s.net.player)return ctx.out('Use the local Resource Monitor for your own computer.','dim');
       if(s.m.isRouter)return ctx.out('Router process overview is unavailable.','err');
-      const q=g.npcSnapshot(s.net,s.m);
-      ctx.out(s.m.host+' · '+(q.active?'User active':'No active desktop user'),'hi');
+      const npc=g.npcSnapshot(s.net,s.m),q=g.remoteResourceSnapshot?.(s)||npc;
+      ctx.out(s.m.host+' · '+(npc.active?'User active':'No active desktop user'),'hi');
       ctx.out('CPU '+q.cpu+'% · RAM '+q.ram.toFixed(2)+'/'+q.hardware.ram+' GB · GPU '+q.gpu+'%');
       for(const r of q.rows)ctx.out(pad(r.name,24)+pad(r.kind,14)+r.ram.toFixed(2)+' GB');
     }
