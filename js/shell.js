@@ -54,9 +54,18 @@ export class Shell {
     return { net: this.g.world.nets[ip], m: null };
   }
 
+  // A destination can observe only its immediate simulated connection origin.
+  // Earlier incident references are retained solely for case attribution.
+  auditRoute(net,m){
+    const source=this.sess;
+    if(!source||source.local)return [];
+    if(source.net===net&&source.m===m)return (source.route||[]).slice();
+    return [...(source.route||[]),{ip:source.net.ip,lan:source.m.lan,proof:source.auditProof?{...source.auditProof}:null}];
+  }
+
   connect(net, m, user, kind, how) {
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
-    const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net)};
+    const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net),route:this.auditRoute(net,m)};
     const source=this.sess;this.sessions.push(session);
     recordConnection(this.g,source,session);
     this.g.auditEvent(session,'connection');
@@ -92,33 +101,37 @@ export class Shell {
 
   disconnectAll() { while (this.remote) this.disconnect(); }
 
-  traceRate() {
-    let sec = 0, alert = false;
-    const now = this.g.clock.min;
-    for (const s of this.sessions) if (!s.local && !s.net.player && (s.monitor||s.net.alertUntil>now&&s.net.sec>=3)) {
-      sec = Math.max(sec, s.net.sec);
-      if (s.net.alertUntil && s.net.alertUntil > now) alert = true;
+  traceCandidate(){
+    const now=this.g.clock.min;
+    let best=null;
+    for(let i=1;i<this.sessions.length;i++){
+      const s=this.sessions[i],net=s.net;
+      if(net.player||!(s.monitor||net.alertUntil>now&&net.sec>=3))continue;
+      // Distinct earlier simulated network domains add tracing work; loops and
+      // multiple machines on the same target LAN cannot multiply the benefit.
+      const relays=new Set(this.sessions.slice(1,i).filter(x=>!x.net.player&&x.net!==net).map(x=>x.net.ip||x.net));
+      let rate=(TRACE_RATE[net.sec]||0)*Math.max(.35,1/(1+.5*relays.size));
+      if(this.g.hasItem('proxy'))rate*=.5;
+      if(net.alertUntil>now)rate*=1.7;
+      rate*=1+this.g.p.heat*.06;
+      if(!best||rate>best.rate)best={session:s,rate};
     }
-    let r = TRACE_RATE[sec] || 0;
-    if (this.g.hasItem('proxy')) r *= 0.5;
-    if (alert) r *= 1.7; // a network on alert traces faster
-    return r * (1 + this.g.p.heat * 0.06);
+    return best;
   }
+  traceRate(){return this.traceCandidate()?.rate||0;}
 
-  // Advance this shell's trace; if it completes, kick home and add heat.
-  tick(dt) {
-    const rate = this.traceRate();
-    if (rate <= 0) return;
-    this.trace += rate * dt;
-    if (this.trace >= 100) {
-      this.trace = 0;
-      const session=this.sessions.filter(s=>!s.local&&!s.net.player&&(s.monitor||s.net.alertUntil>this.g.clock.min&&s.net.sec>=3)).sort((a,b)=>b.net.sec-a.net.sec)[0];
-      if(session)this.g.auditTrace(session.net,session.m);
-      this.disconnectAll();
-      const where=session?.net;if(!where)return;
-      this.onMessage(`\n!! TRACE COMPLETE. ${where.name} traced your connection. Kicked back home.`, 'err');
-      this.g.addHeat(2, 'You were traced.',{kind:'trace',target:where.ip,label:where.name});
-      this.onPromptChange();
-    }
+  // Only a completed live trace identifies the origin. Earlier detections may
+  // still lead to a later investigation through the ordinary audit system.
+  tick(dt){
+    const threat=this.traceCandidate();if(!threat||threat.rate<=0)return;
+    this.trace+=threat.rate*dt;
+    if(this.trace<100)return;
+    this.trace=0;
+    const session=threat.session,where=session.net;
+    this.g.auditTrace(where,session.m);
+    this.disconnectAll();
+    this.onMessage('\n!! TRACE COMPLETE. '+where.name+' identified your connection origin. Kicked back home.','err');
+    this.g.addHeat(2,'You were traced.',{kind:'trace',target:where.ip,label:where.name});
+    this.onPromptChange();
   }
 }

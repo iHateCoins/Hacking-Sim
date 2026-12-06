@@ -982,9 +982,20 @@ export function makeApps(os) {
       if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new NullX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
       if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
       this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new NullX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
       const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
       if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
-      const kinds={trace:'Completed trace',log:'Administrator report',fraud:'Flagged bank transaction'};
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
       for(const e of j.evidence.slice(0,16)){
         ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
       }

@@ -534,7 +534,7 @@ export const COMMANDS = {
       ctx.out(`Connecting to ${host}:${port} ...`, 'dim');
       if (!await ctx.wait(900)) return;
       if (!m.pw[user] || m.pw[user] !== pw) {
-        g.auditEvent({net:loc.net,m,user},'failed');
+        g.auditEvent({net:loc.net,m,user,route:ctx.sh.auditRoute(loc.net,m)},'failed');
         return ctx.out('Access denied.', 'err');
       }
       ctx.sh.connect(loc.net, m, user, 'shell', 'ssh');

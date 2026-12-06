@@ -95,3 +95,29 @@ assert.equal(computeCity.resourceStartTask('too-big','Oversized workload','cpu',
 termA.disconnect();assert.equal(computeCity.resourceTaskValid('remoteA'),false);assert.equal(computeCity.resourceTaskRate('remoteA','gpu'),0);
 computeCity.resourceEndTask('remoteA');termB.disconnect();
 console.log('M20.5 remote foreground resource accounting: machine hardware, shared work, local isolation and session cancellation passed');
+
+const securityCity=Game.newGame('securitytest','m205-attribution');securityCity.saveDisabled=true;
+const [relayNet,securedNet]=Object.values(securityCity.world.nets).filter(n=>!n.player&&n.machines.some(m=>!m.isRouter));
+relayNet.sec=1;securedNet.sec=5;
+const relayMachine=relayNet.machines.find(m=>!m.isRouter),securedMachine=securedNet.machines.find(m=>!m.isRouter);
+const direct=securityCity.makeShell('direct'),pivot=securityCity.makeShell('pivot');
+const oldRandom=Math.random;Math.random=()=>0;
+try{
+ direct.connect(securedNet,securedMachine,'root','shell','fixture');const directRate=direct.traceRate();direct.disconnect();
+ securityCity.s.reviews=[];securityCity.s.admin=[];securityCity.p.heat=0;
+ pivot.connect(relayNet,relayMachine,'root','shell','fixture');pivot.connect(securedNet,securedMachine,'root','shell','fixture');
+ const chainedRate=pivot.traceRate();assert.ok(chainedRate<directRate);
+ securityCity.p.items.push('proxy');assert.equal(pivot.traceRate(),chainedRate/2);
+ securityCity.p.items=securityCity.p.items.filter(x=>x!=='proxy');
+ const targetReview=securityCity.s.reviews.find(r=>r.ip===securedNet.ip);assert.ok(targetReview?.proven);assert.equal(securityCity.auditRouteProven(targetReview.route),false);
+ securityCity.clock.min=targetReview.at+1;securityCity.auditReview();
+ assert.equal(securityCity.p.heat,0);assert.equal(securityCity.justicePoints(),0);assert.ok(securityCity.s.admin.some(a=>a.ip===securedNet.ip));
+ pivot.trace=99;pivot.tick(2);assert.equal(securityCity.p.heat,2);assert.equal(pivot.remote,false);
+ securityCity.s.reviews=[];securityCity.p.heat=0;securityCity.s.justice.evidence=[];
+ securityCity.auditEvent({net:securedNet,m:securedMachine,user:'root',route:[]},'failed');
+ securityCity.clock.min+=60;securityCity.auditReview();assert.equal(securityCity.p.heat,0);
+ direct.connect(securedNet,securedMachine,'root','shell','fixture');direct.disconnect();securityCity.clock.min+=60;securityCity.auditReview();assert.equal(securityCity.p.heat,1);assert.equal(securityCity.justicePoints(),1);
+ assert.equal(securityCity.s.lastHeatDecay,securityCity.clock.min);
+ securityCity.addHeat(3,'Unattributed activity');assert.equal(securityCity.p.heat,1);
+}finally{Math.random=oldRandom;}
+console.log('M20.5 attribution: relay trace reduction, proxy stacking, anonymous detection without heat, live trace and attributed report passed');

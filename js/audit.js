@@ -34,25 +34,39 @@ export const auditMethods={
     if(kind==='transfer'&&sec<2)return;
     if(kind==='mutation'&&path==='/var/system.log'&&sec<3)return;
     if(kind==='failed'&&sec<3)return;
-    let review=this.s.reviews.find(x=>x.ip===net.ip&&x.lan===m.lan&&x.auditId&&!x.reported);
+    const route=(s.route||[]).map(x=>({ip:x.ip,lan:x.lan,proof:x.proof?{...x.proof}:null}));
+    const routeKey=JSON.stringify(route.map(x=>[x.ip,x.lan,x.proof?.auditId??null]));
+    let review=this.s.reviews.find(x=>x.ip===net.ip&&x.lan===m.lan&&x.auditId&&!x.reported&&x.routeKey===routeKey);
     if(!review){
-      review={ip:net.ip,lan:m.lan,auditId:this.s.audit.seq++,at:this.clock.min+policy.review,retained:false};
+      review={ip:net.ip,lan:m.lan,auditId:this.s.audit.seq++,at:this.clock.min+policy.review,retained:false,route,routeKey,proven:false};
       this.s.reviews.push(review);
     }
     const tag='[incident '+review.auditId+']';
     const desc={connection:'Unusual session',transfer:'File transfer',mutation:'Filesystem change',failed:'Unusual access attempt'}[kind]||'Unusual activity';
-    this.log(m,tag+' '+desc+' · account '+s.user+' · source '+this.p.ip);
+    if(kind!=='failed')review.proven=true;
+    this.log(m,tag+' '+desc+' · account '+s.user+' · source '+(route.at(-1)?.ip||this.p.ip));
     // Advanced monitors retain a simulated incident independent of the text file.
     if(sec>=4){
       review.retained=true;
       if(!m.isRouter)this.log(net.machines[0],tag+' Security monitor report · '+m.host);
     }
+    if(kind!=='failed')s.auditProof={auditId:review.auditId,retained:review.retained};
   },
   auditTrace(net,m){
     // The same confirmed incident should not produce a second penalty merely
     // because its scheduled review is still pending.
     for(const r of this.s.reviews)if(r.ip===net.ip)r.reported=true;
     this.scheduleAdmin(net,m);
+  },
+  auditRouteProven(route){
+    if(!Array.isArray(route))return true; // preserve old save semantics
+    return route.every(hop=>{
+      const proof=hop.proof;if(!proof?.auditId)return false;
+      if(proof.retained)return true;
+      const net=this.world.nets[hop.ip],m=net?.machines.find(x=>x.lan===hop.lan);
+      const n=m&&getNode(m.fs,'/var/system.log');
+      return n?.t==='f'&&n.c.includes('[incident '+proof.auditId+']');
+    });
   },
   auditReview(){
     const now=this.clock.min;
@@ -69,8 +83,9 @@ export const auditMethods={
       const evidence=r.auditId?!!r.retained||content.includes('[incident '+r.auditId+']'):content.split('\n').some(line=>line.includes(this.p.ip)&&(/connection from |file transfer: |failed login/.test(line)));
       const chance=Math.min(1,(POLICY[net.sec]||POLICY[1]).chance+this.justiceScrutiny());
       if(evidence&&Math.random()<chance){
-        this.addHeat(1,'The administrator of '+net.name+' discovered evidence of an intrusion.',{kind:'log',target:net.ip,label:net.name});
-        this.recordEvent('incident',2,'Break-in reported at '+net.name+' after a security review of '+m.host+'.',true);
+        const attributed=r.proven!==false&&this.auditRouteProven(r.route);
+        if(attributed)this.addHeat(1,'The administrator of '+net.name+' linked a recorded intrusion to you.',{kind:'log',target:net.ip,label:net.name});
+        this.recordEvent('incident',2,(attributed?'Attributed intrusion':'Unattributed unusual activity')+' reported at '+net.name+' after a security review of '+m.host+'.',true);
         this.scheduleAdmin(net,m);
       }
     }

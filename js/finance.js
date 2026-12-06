@@ -184,7 +184,9 @@ export const financeMethods = {
     // Moving money out of someone else's account is theft — the bank notices.
     if (!byPlayerOwnAccount && from.owner.type === 'person') {
       const bank = this._bankOfAccount(from);
-      this.addHeat(2, `A fraudulent transfer was flagged${bank ? ' at ' + bank.name : ''}.`,{kind:'fraud',txId:posted.id,label:bank?.name||'Bank',victim:to.owner.type==='player'?fromId:null,amount});
+      // A flagged transfer is attributed only when the recorded destination
+      // identifies the player's own account. Other fraud remains an incident.
+      if(to.owner.type==='player')this.addHeat(2, `A fraudulent transfer to your account was flagged${bank ? ' at ' + bank.name : ''}.`,{kind:'fraud',txId:posted.id,label:bank?.name||'Bank',victim:fromId,amount});
       this.recordEvent('incident', 2, `${bank ? bank.name : 'A bank'} reported a fraudulent transfer from a customer account.`, true);
     }
     return { ok: true };

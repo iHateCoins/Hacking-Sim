@@ -247,8 +247,9 @@ export class Game {
   }
 
   addHeat(n, why, evidence=null) {
-    if(this.s.busted)return;
+    if(this.s.busted||!evidence||!['trace','log','fraud'].includes(evidence.kind)||!Number.isFinite(n)||n<=0)return;
     this.p.heat = Math.min(HEAT_MAX, this.p.heat + n);
+    this.s.lastHeatDecay=this.clock.min;
     if(evidence)this.justiceEvidence(evidence);
     if (this.p.heat >= HEAT_MAX) {
       for (const sh of this.shells) sh.disconnectAll();
