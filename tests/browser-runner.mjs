@@ -58,26 +58,28 @@ try{
   console.log('V15: installed',JSON.stringify(installed));
   await call('Network.enable');
   await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  // The game's initial speed is evaluated at module load, not profile creation.
+  // Enter developer mode BEFORE reload to prevent automatic inference at login.
+  await evaluate("history.replaceState(null,'','#dev');true");
   await call('Page.reload');
-  await until("crossOriginIsolated&&document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('model-status')?.textContent.includes('Local NPC writing ready')");
+  await until("location.hash==='#dev'&&crossOriginIsolated&&document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('model-status')?.textContent.includes('Local NPC writing ready')");
   if(!(await evaluate(modelStatus)).complete)throw Error('Model cache not retained offline');
   console.log('V15: offline shell and model reopened');
   // Real login flow; a disposable debug city gives a controlled publication deadline.
   await evaluate("history.replaceState(null,'','#dev');document.getElementById('profile-handle').value='v15smoke';document.getElementById('new-profile').requestSubmit();true");
   await until("!!window.__greyline?.s.v14History&&document.getElementById('v14-enable')?.checked");
   if(!await evaluate("document.getElementById('v14-backend').value==='auto'&&document.getElementById('v14-budget').value==='0'&&document.getElementById('v14-threads').value==='2'"))throw Error('Default local writing settings incorrect');
-  // Freeze the clock and let any auto-started generation finish before
-  // changing a backend that the UI intentionally locks during inference.
-  await evaluate("window.__greyline.timeScale=0;true");
-  await until("!document.getElementById('v14-backend').disabled",180);
-  const configured=await evaluate("(()=>{const g=window.__greyline,b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return g.s.v14Writing.hardware.backend==='wasm4'&&g.s.v14Writing.hardware.budget===100;})()");
-  if(!configured)throw Error('Explicit V4 CPU selection was not applied');
+  const configured=await evaluate("(async()=>{const g=window.__greyline;const initialSpeed=g.timeScale;g.timeScale=0;const {writingMonitorSnapshot}=await import('./local-writing/live.js');const monitor=writingMonitorSnapshot();if(initialSpeed!==90||!monitor||monitor.active)throw Error('Unexpected inference state at developer login: '+JSON.stringify({initialSpeed,active:monitor?.active}));const b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return {hardware:{...g.s.v14Writing.hardware},selected:b.value,disabled:b.disabled,attempted:g.s.v14Writing.attempted};})()");
+  if(configured.hardware.backend!=='wasm4'||configured.hardware.budget!==100||configured.attempted!==0)throw Error('Explicit V4 CPU selection was not applied: '+JSON.stringify(configured));
+  console.log('V15: deterministic CPU selection',JSON.stringify(configured));
   await until("window.__greyline.s.v14Writing?.slots?.length>0");
   await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const slots=s.slots.filter(r=>r.kind==='email'&&!r.tried).slice(0,3);if(slots.length!==3)throw Error('No suitable mail fixtures');const due=Math.min((s.day+1)*1440-1,g.clock.min+300);if(due-g.clock.min<90)throw Error('Insufficient fixture deadline');slots.forEach((r,i)=>r.due=due+i*.01);s.slots=slots;g.timeScale=1;return true;})()");
   console.log('V15: real offline V4 CPU generation in native desktop');
   await until("(()=>{const s=window.__greyline.s.v14Writing;return s.slots.some(r=>r.draft)||s.rejected>=3||document.getElementById('v14-status').textContent.includes('paused:');})()",180);
   const before=await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;g.timeScale=0;return {attempted:s.attempted,rejected:s.rejected,busyMs:s.busyMs,accepted:s.slots.filter(r=>r.draft).length,status:document.getElementById('v14-status').textContent};})()");
   if(before.attempted<1||before.busyMs<=0||before.accepted<1)throw Error('No acceptable real draft: '+JSON.stringify(before));
+  const acceptedBackends=await evaluate("(async()=>{const {writingMonitorSnapshot}=await import('./local-writing/live.js');return writingMonitorSnapshot().events.filter(e=>e.phase==='Accepted').map(e=>e.backend);})()");
+  if(!acceptedBackends.length||acceptedBackends.some(x=>x!=='wasm4'))throw Error('Accepted draft did not come from selected V4 CPU backend: '+JSON.stringify(acceptedBackends));
   // advanceClock takes real seconds and multiplies by timeScale. Temporarily
   // unpause for one synchronous step, then let the normal scheduler publish.
   // Bring the chosen fixture's deadline forward to avoid unrelated NPC changes.
@@ -91,7 +93,7 @@ try{
   await evaluate("document.getElementById('start-button').click();document.getElementById('start-logout').click();true");
   await until("document.getElementById('login')&&!document.getElementById('login').hidden&&document.querySelectorAll('.profile-sign').length===1");
   const restored=await evaluate("(async()=>{const e="+expected+";const {Game}=await import('./js/game.js');const slot=(await Game.listSaves())[0],g=await Game.load(slot.key),p=g.world.sim.people[e.id],q=g.world.sim.people[e.recipientId];return {sent:p.sent.filter(m=>m.t===e.minute&&m.to===q.email&&m.body===e.body).length,received:q.mail.filter(m=>m.t===e.minute&&m.from===p.email&&m.body===e.body).length,history:JSON.stringify(g.s.v14History)===JSON.stringify(e.history),saved:g.s.v14Writing.slots.some(r=>r.key===e.key&&r.status==='slm'),hardware:g.s.v14Writing.hardware};})()");
-  if(restored.sent!==1||restored.received!==1||!restored.history||!restored.saved||restored.hardware.backend!=='wasm4')throw Error('Native save round trip failed: '+JSON.stringify(restored));
+  if(restored.sent!==1||restored.received!==1||!restored.history||!restored.saved||restored.hardware.backend!=='wasm4'||restored.hardware.budget!==100)throw Error('Native save round trip failed: '+JSON.stringify(restored));
   await evaluate("document.querySelector('.profile-sign').click();true");
   await until("!!window.__greyline&&!document.getElementById('os').hidden");
   await evaluate("window.__greyline.timeScale=0;true");
