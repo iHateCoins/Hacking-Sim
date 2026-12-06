@@ -22,7 +22,7 @@ export class Shell {
   get remote() { return this.sessions.length > 1; }
 
   prompt() {
-    const s = this.sess, h = `/home/${s.user}`;
+    const s = this.sess, h = s.user==='root'?'/root':`/home/${s.user}`;
     const cwd = s.cwd === h ? '~' : s.cwd.startsWith(h + '/') ? '~' + s.cwd.slice(h.length) : s.cwd;
     return { user: s.user, host: s.m.host, cwd, sym: s.user === 'root' ? '#' : '$', kind: s.kind, remote: !s.local };
   }
@@ -60,6 +60,23 @@ export class Shell {
     this.g.auditEvent(session,'connection');
     this.g.trafficSession?.(session,'Session opened');
     if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
+  }
+
+  // Replacing the session object revokes existing windows tied to the old
+  // account. Preserve the physical connection depth and monitor state.
+  switchUser(user,password){
+    const s=this.sess,m=s.m;
+    if(s.local||s.kind!=='shell'||!this.remote||this.g.s.busted)return {err:'A live remote shell is required.'};
+    if(this.g.world.nets[s.net.ip]!==s.net||!s.net.machines.includes(m)||!this.g.devicePowered(s.net,m))return {err:'Computer unavailable.'};
+    if(!m.users.includes(user)||!Object.hasOwn(m.pw,user)||m.pw[user]!==password){
+      this.g.auditEvent(s,'failed');return {err:'Access denied.'};
+    }
+    if(user===s.user)return {ok:true};
+    const cwd=user==='root'?'/root':'/home/'+user;
+    const next={...s,user,cwd:getNode(m.fs,cwd)?cwd:'/'};
+    this.sessions[this.sessions.length-1]=next;
+    this.g.auditEvent(next,'connection');
+    this.onPromptChange();return {ok:true};
   }
 
   disconnect() {

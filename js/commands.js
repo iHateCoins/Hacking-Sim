@@ -66,6 +66,15 @@ function readable(ctx, path) {
   return {abs,n};
 }
 
+function showLines(ctx,args,tail){
+ let count=10,path=args[0];
+ if(args[0]==='-n'){count=Number(args[1]);path=args[2];}
+ if(!path||!Number.isInteger(count)||count<1||count>200)return ctx.out('usage: '+(tail?'tail':'head')+' [-n 1–200] <file>','err');
+ const r=readable(ctx,path);if(!r)return;
+ if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+ const lines=r.n.c.split('\n');ctx.out((tail?lines.slice(-count):lines.slice(0,count)).join('\n'));
+}
+
 export const COMMANDS = {
   help: {
     group: 'system', usage: 'help [command]', file: true,
@@ -189,6 +198,26 @@ export const COMMANDS = {
   history: {
     group: 'system', usage: 'history', file: true, help: 'Shows commands you have typed.',
     run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },
+  },
+
+  hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(ctx.sh.sess.m.host);}},
+  id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=ctx.sh.sess;ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
+  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
+  date: {group:'system',usage:'date',file:true,help:'Shows the current game date and time.',run(ctx){COMMANDS.time.run(ctx,[]);}},
+  man: {group:'system',usage:'man <command>',file:true,help:'Displays command help.',run(ctx,args){COMMANDS.help.run(ctx,args);}},
+  echo: {group:'system',usage:'echo [text...]',file:true,help:'Prints literal text.',run(ctx,args){ctx.out(args.join(' '));}},
+  ps: {group:'system',usage:'ps',help:'Lists current simulated process activity.',run(ctx){COMMANDS.processes.run(ctx,[]);}},
+  su: {
+    group:'system',usage:'su <user> <password>',help:'Changes account on the current remote computer using its known password.',
+    async run(ctx,[user,password]){
+      if(!needShell(ctx))return;
+      const s=ctx.sh.sess;
+      if(!user||!password)return ctx.out('usage: su <user> <password>','err');
+      if(s.local)return ctx.out('Account switching is available on remote computers.','err');
+      if(!await ctx.wait(350))return;
+      const result=ctx.sh.switchUser(user,password);
+      ctx.out(result.err||'Now operating as '+user+' on '+s.m.host+'.',result.err?'err':'ok');
+    }
   },
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
@@ -339,6 +368,38 @@ export const COMMANDS = {
       if (r.n.x) return ctx.out('(binary file)', 'dim');
       ctx.out(r.n.c || '(empty)', r.n.c ? '' : 'dim');
     },
+  },
+
+  head: {group:'files',usage:'head [-n count] <file>',file:true,help:'Displays the first lines of a readable text file.',run(ctx,args){showLines(ctx,args,false);}},
+  tail: {group:'files',usage:'tail [-n count] <file>',file:true,help:'Displays the last lines of a readable text file.',run(ctx,args){showLines(ctx,args,true);}},
+  grep: {
+    group:'files',usage:'grep [-i] <literal> <file>',file:true,help:'Finds literal matching lines in a readable text file.',
+    run(ctx,args){
+      const insensitive=args[0]==='-i';if(insensitive)args=args.slice(1);
+      const [needle,path]=args;if(!needle||!path)return ctx.out('usage: grep [-i] <literal> <file>','err');
+      const r=readable(ctx,path);if(!r)return;
+      if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+      const q=insensitive?needle.toLowerCase():needle;
+      const matches=r.n.c.split('\n').flatMap((line,i)=>(insensitive?line.toLowerCase():line).includes(q)?[String(i+1)+': '+line]:[]);
+      for(const line of matches.slice(0,200))ctx.out(line);
+      if(matches.length>200)ctx.out('Showing first 200 matching lines.','dim');
+      if(!matches.length)ctx.out('(no matches)','dim');
+    }
+  },
+  find: {
+    group:'files',usage:'find [path] [-name literal]',file:true,help:'Lists readable virtual files and folders, optionally filtered by name.',
+    run(ctx,args){
+      const i=args.indexOf('-name'),needle=i<0?'':args[i+1];
+      if(i>=0&&!needle)return ctx.out('usage: find [path] [-name literal]','err');
+      const path=args[0]&&args[0]!=='-name'?args[0]:'.',r=readable(ctx,path);if(!r)return;
+      const s=ctx.sh.sess,stack=[r.abs];let visited=0,shown=0;
+      while(stack.length&&visited<2000&&shown<200){
+        const abs=stack.pop(),n=readSessionNode(ctx.g,s,abs);visited++;if(!n)continue;
+        if(!needle||parentOf(abs)[1].includes(needle)){ctx.out(abs,'',fileTouch(ctx,abs,n,'Use'));shown++;}
+        if(n.t==='d')for(const name of Object.keys(n.c).sort().reverse())stack.push((abs==='/'?'':abs)+'/'+name);
+      }
+      if(stack.length)ctx.out('Result limit reached; narrow the folder or name.','dim');
+    }
   },
 
   rm: {
@@ -781,7 +842,7 @@ export function complete(g, shell, line) {
     const slash = last.lastIndexOf('/');
     const dpart = slash >= 0 ? last.slice(0, slash + 1) : '';
     const base = dpart ? (dpart.startsWith('/') ? dpart : s.cwd + '/' + dpart) : s.cwd;
-    const home = `/home/${s.user}`;
+    const home = s.user==='root'?'/root':`/home/${s.user}`;
     const abs = base.replace(/^~/, home).replace(/\/+/g, '/');
     const n = readSessionNode(g,s,abs.length > 1 ? abs.replace(/\/$/, '') : abs);
     options = n && n.t === 'd' ? Object.entries(n.c).map(([k, v]) => dpart + k + (v.t === 'd' ? '/' : '')) : [];
