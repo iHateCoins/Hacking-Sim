@@ -4,6 +4,7 @@
 
 import { RNG, fakeHash } from './rng.js';
 import { getNode, updateContent } from './fs.js';
+import { installServicePackage,serviceOperational } from './software-state.js';
 import { makePassword } from './sim.js';
 import * as W from './world.js';
 import * as D from './data.js';
@@ -73,13 +74,13 @@ export const securityMethods = {
 
   // Upgrade a vulnerable service to a newer version — the hole you used is gone.
   patchService(net, m, r) {
-    const vuln = m.services.filter(s => W.getVulns(this.s.seed, s.lib, s.ver).length > 0);
+    const vuln = m.services.filter(s => serviceOperational(m,s)&&W.getVulns(this.s.seed, s.lib, s.ver).length > 0);
     if (!vuln.length) return false;
     const s = r.pick(vuln);
     const idx = D.LIB_VERSIONS.indexOf(s.ver);
-    s.ver = D.LIB_VERSIONS[Math.min(D.LIB_VERSIONS.length - 1, idx + r.int(2, 4))];
-    const libN = getNode(m.fs, '/lib/' + s.lib);
-    if(libN)updateContent(libN,`library ${s.lib}\nversion ${s.ver}`,this.clock.min);
+    const ver = D.LIB_VERSIONS[Math.min(D.LIB_VERSIONS.length - 1, idx + r.int(2, 4))];
+    if(ver===s.ver||!installServicePackage(m,{...s,ver},this.clock.min))return false;
+    s.ver=ver;
     return true;
   },
 

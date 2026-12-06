@@ -6,6 +6,21 @@ import {getNode,put,file} from './fs.js';
 const own=(o,k)=>Object.hasOwn(o,k);
 const valid=s=>!!s&&own(SERVICES,s.name)&&SERVICES[s.name].lib===s.lib&&SERVICES[s.name].port===s.port&&LIB_VERSIONS.includes(s.ver);
 const manifestPath=name=>'/opt/greyos/services/'+name+'.gsp';
+const settingsPath=name=>'/opt/greyos/settings/'+name+'.gcf';
+const settingsText=mode=>JSON.stringify({format:'greyline.settings',schema:1,mode});
+export function serviceMode(m,name){
+ if(!own(SERVICES,name))return null;
+ if(m.settingsSchema!==1)return 'ready';
+ const n=getNode(m.fs,settingsPath(name));
+ if(n?.t!=='f')return null;
+ return ['ready','maintenance'].find(mode=>n.c===settingsText(mode))||null;
+}
+export function setServiceMode(m,name,mode,minute){
+ if(!own(SERVICES,name)||!['ready','maintenance'].includes(mode)||!m.fs||!safeParent(m.fs,'/opt/greyos/settings'))return false;
+ const path=settingsPath(name),old=getNode(m.fs,path);
+ if(old&&old.t!=='f')return false;
+ put(m.fs,path,file(settingsText(mode),'root',true),minute);return true;
+}
 export const libraryText=(lib,version)=>'library '+lib+'\nversion '+version;
 export function servicePackageText(s){
  if(!valid(s))return null;
@@ -31,9 +46,19 @@ export function writeServicePackage(m,s,minute=null,root=m.fs,{replace=false}={}
  put(root,path,file(text,'root',true),minute);return true;
 }
 export function initDeviceSoftware(m,root=m.fs,minute=null){
- if(!root||m.softwareSchema===1)return;
- for(const s of m.services||[])writeServicePackage(m,s,minute,root);
- m.softwareSchema=1;
+ if(!root)return;
+ if(m.softwareSchema!==1){
+  for(const s of m.services||[])writeServicePackage(m,s,minute,root);
+  m.softwareSchema=1;
+ }
+ if(m.settingsSchema!==1){
+  for(const name of Object.keys(SERVICES)){
+   if(!m.services?.some(s=>s.name===name)&&!getNode(root,manifestPath(name)))continue;
+   const path=settingsPath(name);
+   if(!getNode(root,path)&&safeParent(root,'/opt/greyos/settings'))put(root,path,file(settingsText('ready'),'root',true),minute);
+  }
+  m.settingsSchema=1;
+ }
 }
 export function initWorldSoftware(world,minute){
  for(const net of Object.values(world.nets))for(const m of net.machines)initDeviceSoftware(m,m.fs,minute);
@@ -50,6 +75,9 @@ export function serviceHealth(m,s){
  const library=getNode(m.fs,'/lib/'+s.lib);
  if(library?.t!=='f')return {state:'Unavailable',reason:'Required component unavailable'};
  if(library.c!==libraryText(s.lib,s.ver))return {state:'Unavailable',reason:'Required component incompatible'};
+ const mode=serviceMode(m,s.name);
+ if(!mode)return {state:'Unavailable',reason:'Service settings missing or invalid'};
+ if(mode==='maintenance')return {state:'Stopped',reason:'Maintenance mode'};
  return {state:'Running',reason:'Dependencies satisfied'};
 }
 export const serviceOperational=(m,s)=>serviceHealth(m,s).state==='Running';
@@ -65,11 +93,14 @@ export function packageVersions(){
 // Explicit installation/repair transaction for authorized maintenance callers.
 // Do not overwrite folders or recreate a corrupted directory tree implicitly.
 export function installServicePackage(m,s,minute){
- if(!valid(s)||!m.fs||!safeParent(m.fs,'/lib')||!safeParent(m.fs,'/opt/greyos/services'))return false;
+ if(!valid(s)||!m.fs||!safeParent(m.fs,'/lib')||!safeParent(m.fs,'/opt/greyos/services')||!safeParent(m.fs,'/opt/greyos/settings'))return false;
+ const settings=getNode(m.fs,settingsPath(s.name));
+ if(settings&&settings.t!=='f')return false;
  const path='/lib/'+s.lib,lib=getNode(m.fs,path),manifest=getNode(m.fs,manifestPath(s.name));
  if(lib&&lib.t!=='f'||manifest&&manifest.t!=='f')return false;
  if(!writeServicePackage(m,s,minute,m.fs,{replace:true}))return false;
  put(m.fs,path,file(libraryText(s.lib,s.ver),'root',true),minute);
+ if(!settings||!serviceMode(m,s.name))setServiceMode(m,s.name,'ready',minute);
  return true;
 }
 
@@ -87,5 +118,7 @@ export function removeStagedService(m,name){
  if(!s||m.services.some(x=>x.name===name))return false;
  const folder=getNode(m.fs,'/opt/greyos/services'),lib=getNode(m.fs,'/lib');
  if(folder?.t!=='d'||lib?.t!=='d'||lib.c[s.lib]?.t!=='f'||lib.c[s.lib].c!==libraryText(s.lib,s.ver))return false;
+ const settings=getNode(m.fs,'/opt/greyos/settings');
+ if(settings?.t==='d'&&settings.c[name+'.gcf']?.t==='f')delete settings.c[name+'.gcf'];
  delete folder.c[name+'.gsp'];delete lib.c[s.lib];return true;
 }

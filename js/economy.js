@@ -5,7 +5,7 @@
 import { RNG } from './rng.js';
 import { getNode } from './fs.js';
 import { BANKING } from './finance.js';
-import { reviewBusiness,ownerDrawLimit } from './npc-business.js';
+import { reviewBusiness,ownerDrawLimit,businessAvailability } from './npc-business.js';
 
 // Economy tuning. Daily, per-resident and per-employee amounts.
 export const ECON = {
@@ -179,7 +179,7 @@ export const economyMethods = {
     for (const org of orgs) {
       const heads = org.employees.length;
       const perHead = (org.kind === 'tech' || org.kind === 'law' || org.kind === 'news') ? ECON.exportPerHead : ECON.b2bPerHead;
-      const external = heads * (org.kind === 'bank' ? BANKING.servicePerHead : perHead) * (0.8 + r.next() * 0.5);
+      const external = heads * (org.kind === 'bank' ? BANKING.servicePerHead : perHead) * (0.8 + r.next() * 0.5) * businessAvailability(this,org);
       const consumer = (consumes(org) && consumerWeight) ? consumerPool * (((heads || 1) * (0.5 + org.commerce.reputation)) / consumerWeight) : 0;
       const overhead = heads * ECON.overheadPerHead + ECON.overheadRent;
       if (external > 0) this.tx(ext, org.accOp, external * days, org.kind === 'bank' ? 'External banking services' : 'Revenue');

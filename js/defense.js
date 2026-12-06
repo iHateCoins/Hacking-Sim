@@ -3,7 +3,7 @@
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
 import { baseFS } from './netgen.js';
-import { installServicePackage,serviceHealth,stagedService,removeStagedService } from './software-state.js';
+import { installServicePackage,serviceHealth,stagedService,removeStagedService,serviceMode,setServiceMode } from './software-state.js';
 import { readLocalRelease } from './software-repository.js';
 import { getNode, put, file, clone, stampTree, updateContent, markModified } from './fs.js';
 import { DAY } from './clock.js';
@@ -94,6 +94,15 @@ export const defenseMethods = {
     this.defenseLog('info',m.host+': '+name+(enabled?' started.':' stopped.'));
     this.defenseRecheck();
     return {ok:true};
+  },
+  defenseConfigureService(lan,name,mode){
+    const m=this.homeDevice(lan),svc=m?.services.find(s=>s.name===name)|| (m?stagedService(m,name):null);
+    if(this.s.busted||!m||m.isRouter||!svc||!['ready','maintenance'].includes(mode))return {err:'Choose an installed service on owned infrastructure.'};
+    if(mode==='ready'&&this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
+    if(!setServiceMode(m,name,mode,this.clock.min))return {err:'Settings file could not be saved.'};
+    this.defenseLog('info',m.host+': '+name+' settings updated.');
+    this.defenseRecheck();
+    return {ok:true,message:mode==='maintenance'?'Maintenance mode enabled.':'Normal operation selected.'};
   },
   defenseInstallArchive(lan,path){
     const m=this.homeDevice(lan),r=readLocalRelease(this,path);

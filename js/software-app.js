@@ -1,5 +1,5 @@
 import { el } from './wm.js';
-import { serviceHealth,stagedService } from './software-state.js';
+import { serviceHealth,stagedService,serviceMode } from './software-state.js';
 import { downloadRelease,localReleases } from './software-repository.js';
 import { SERVICES } from './data.js';
 export function makeSoftwareApp(os,glyph){
@@ -26,6 +26,7 @@ export function makeSoftwareApp(os,glyph){
       const c=card(name+' | '+(health?.state||(staged?'Installed · stopped':'Not installed')),svc?'Version '+svc.ver+' · '+health.reason:staged?'Version '+staged.ver:'Available virtual service');
       c.append(btn(svc?'Stop':staged?'Start':'Install & start',()=>apply(()=>g.defenseService(m.lan,name,!svc))));
       if(staged)c.append(btn('Remove package',()=>apply(()=>g.defenseRemoveArchive(m.lan,name))));
+      if(svc||staged){const mode=serviceMode(m,name);c.append(btn(mode==='maintenance'?'Resume normal operation':'Maintenance mode',()=>apply(()=>g.defenseConfigureService(m.lan,name,mode==='maintenance'?'ready':'maintenance'))));}
       if(svc&&health.state==='Unavailable')c.append(btn('Repair',()=>apply(()=>g.defenseRepairService(m.lan,name))));
       this.list.append(c);
      }

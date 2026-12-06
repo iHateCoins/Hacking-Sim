@@ -1,6 +1,7 @@
 // Owner decisions based on actual operating cash and obligations.
 // Uses the existing economy and supplier ledger; no parallel budget or money.
 import { DAY } from './clock.js';
+import { hostingStatus } from './hosting-status.js';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 export function reviewBusiness(g,org,overheadPerHead,overheadRent){
  if(org.kind==='bank'||!org.ownerId||!g.world.sim.people[org.ownerId])return null;
@@ -32,4 +33,12 @@ export function businessPriority(org,p){
  const plan=org?.operatingPlan;
  if(!plan||p?.id!==plan.owner)return null;
  return plan.mode==='conserve'?'Retain operating cash for wages and expenses.':plan.mode==='monitor'?'Review operating reserves and upcoming supplier commitments.':'Review supplier performance and maintain operating reserves.';
+}
+
+// Only a small portion of ordinary external revenue depends on a managed
+// public website. No lost consumer spending is fabricated or redistributed.
+export function businessAvailability(g,org){
+ if(org.kind==='bank'||!org.domain||!g.s.webHosting?.sites?.[org.domain])return 1;
+ const host=hostingStatus(g,org.domain);
+ return host.managed&&!host.ok?.95:1;
 }
