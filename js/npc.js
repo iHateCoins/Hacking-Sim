@@ -12,7 +12,7 @@ import { decisionCandidates, executeDecision } from './npc-decisions.js';
 import { updateIntent, objectiveUtility, recordIntentOutcome } from './npc-goals.js';
 import { observeExperience, rememberDecision, rememberAchievement, experienceUtility } from './npc-memory.js';
 import { npcHardwareQuote,npcBuyHardware } from './npc-hardware.js';
-import { recordRelationshipContact,relationshipWeight } from './relationships.js';
+import { recordRelationshipContact,relationshipTone,playerImpression,recordPlayerContact,replyLikelihood,relationshipNeed,contactPriority } from './relationships.js';
 
 const DAY = 1440;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -91,9 +91,11 @@ export const npcMethods = {
     const to = this.personByEmail(toAddr);
     if (to && to.personId != null) {
       const p = this.world.sim.people[to.personId];
-      // Reply likelihood rises with sociability; evasive people less so.
-      if (new RNG(`rep:${this.s.seed}:${p.id}:${this.s.clock.min}`).next() < 0.4 + p.persona.sociability * 0.5) {
-        this.s.npc.replies.push({ at: this.s.clock.min + (60 + Math.floor(Math.random() * 10) * 60), npc: p.id, subj: (subj || '').slice(0, 60) });
+      const first=recordPlayerContact(this,p.id,'mail','received');
+      // One reply opportunity per resident/day. Repeated messages cannot reroll it.
+      const day=Math.floor(this.s.clock.min/DAY),rng=new RNG('rep:'+this.s.seed+':'+p.id+':'+day);
+      if (first&&!this.s.npc.replies.some(q=>q.npc===p.id)&&rng.next()<replyLikelihood(this,p)) {
+        this.s.npc.replies.push({ at: this.s.clock.min + rng.int(1,10)*60, npc: p.id, subj: (subj || '').slice(0, 60) });
         this._trim(this.s.npc.replies, 40);
       }
     }
@@ -111,10 +113,14 @@ export const npcMethods = {
       if (!p) continue;
       const honest = p.persona.honesty > 0.5;
       const warm = p.persona.sociability > 0.5;
-      const body = warm
+      const impression=playerImpression(this,p.id,'mail');
+      const familiar=(impression?.trust||0)>=20&&(impression?.replies||0)>=4;
+      const body = familiar
+        ? (warm?'Good to hear from you again. How have things been going?':'Thanks for keeping in touch. I have a moment to catch up.')
+        : warm
         ? (honest ? 'good to hear from you. yeah, let\'s sort something out — I\'m around.' : 'hey! all good here. what did you need exactly?')
         : (honest ? 'got your message. I can help, within reason. say more.' : 'who gave you this address? what\'s this about.');
-      this.sendEmail(p.email, this.s.player.email, 're: ' + (q.subj || 'your message'), body);
+      if(this.sendEmail(p.email, this.s.player.email, 're: ' + (q.subj || 'your message'), body).ok)recordPlayerContact(this,p.id,'mail','answered');
     }
   },
 
@@ -161,9 +167,13 @@ export const npcMethods = {
     if (!p.contacts || !p.contacts.length) return;
     const pool=p.contacts.map(id=>this.world.sim.people[id]).filter(q=>q?.email&&q!==p);
     if(!pool.length)return false;
-    let draw=r.next()*pool.reduce((sum,q)=>sum+relationshipWeight(this,p.id,q.id),0);
-    const c=pool.find(q=>(draw-=relationshipWeight(this,p.id,q.id))<0)||pool.at(-1);
-    if (c && c.email) return this.sendEmail(p.email, c.email, subj, body).ok===true;
+    let draw=r.next()*pool.reduce((sum,q)=>sum+contactPriority(this,p.id,q.id),0);
+    const c=pool.find(q=>(draw-=contactPriority(this,p.id,q.id))<0)||pool.at(-1);
+    if (c && c.email) {
+      const tone=relationshipTone(this,p.id,c.id);
+      const text=tone==='close acquaintance'||tone==='household member'?'Hey '+(c.first||c.full.split(' ')[0])+', '+body:tone==='coworker'?'Hi '+(c.first||c.full.split(' ')[0])+', '+body:body;
+      return this.sendEmail(p.email,c.email,subj,text).ok===true;
+    }
     return false;
   },
 
@@ -204,7 +214,7 @@ export const npcMethods = {
       return !!loan;
     });
     // Reach out socially.
-    if (per.sociability > 0.45 && p.contacts && p.contacts.length) add('contact',per.sociability * 0.4 * (0.5 + r.next() * 0.5), () => {
+    if (per.sociability > 0.45 && p.contacts && p.contacts.length) add('contact',per.sociability * 0.4 * (0.5 + r.next() * 0.5)+.08*relationshipNeed(this,p), () => {
       const t = r.pick(SMALL_TALK); return this._emailContact(p, t.subj, t.body, r)===true;
     });
     const workingAge = p.age >= 20 && p.age <= 67;

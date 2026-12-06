@@ -9,7 +9,8 @@ const safe=(v,n=200)=>String(v??'').replace(/<\|[^|\n]{1,80}\|>/g,'').replace(/[
 function relation(sim,a,b){
  if(a.household&&a.household===b.household)return 'household member';
  if(a.employer&&a.employer===b.employer)return 'coworker';
- return 'contact';
+ const e=a.relationships?.[b.id];
+ return e?.familiarity>=60&&e.trust>=45?'close acquaintance':e?.familiarity>=35?'familiar acquaintance':'contact';
 }
 function observation(e){
  if(own(eventText,e.kind))return eventText[e.kind];

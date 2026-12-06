@@ -2,7 +2,7 @@
 // Profiles and posts never publish private correspondence, contacts, balances or aliases.
 import { DAY } from './clock.js';
 import { publicReference, publicReferences } from './public-links.js';
-import { relationshipWeight,recordRelationshipContact } from './relationships.js';
+import { relationshipWeight,recordRelationshipContact,recordPlayerContact,playerImpression } from './relationships.js';
 export const SOCIAL_HOST='consensus.net';
 export const SOCIAL_TAGLINE='Think independently. Together.';
 const MAX_POSTS=180, MAX_FOLLOWS=100, MAX_REACTIONS=60;
@@ -11,7 +11,7 @@ const trait=(p,k)=>Number.isFinite(p.persona?.[k])?Math.max(0,Math.min(1,p.perso
 const clean=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
 const own=(o,k)=>Object.hasOwn(o,k);
 export function initSocial(game){
-  if(!game.s.social)game.s.social={day:-1,nextId:1,profiles:{},posts:[],following:[],playerJoined:false,playerBio:'',postDay:-1,postCount:0};
+  if(!game.s.social)game.s.social={day:-1,nextId:1,profiles:{},posts:[],following:[],playerJoined:false,playerBio:'',playerName:'',postDay:-1,postCount:0};
 }
 function append(s,author,body,minute,extra={}){
   const post={id:s.nextId++,author,body,minute,likes:[],comments:[],...extra};
@@ -22,7 +22,7 @@ function append(s,author,body,minute,extra={}){
 export function socialProfile(game,id){
   const s=game.s.social;
   if(!s)return null;
-  if(id==='self')return s.playerJoined?{id,name:game.p.user,bio:s.playerBio,player:true}:null;
+  if(id==='self')return s.playerJoined?{id,name:s.playerName||game.p.user,bio:s.playerBio,player:true}:null;
   const p=own(s.profiles,id)&&own(game.world.sim.people,id)?game.world.sim.people[id]:null;
   if(!p)return null;
   const o=game.world.sim.orgs[p.employer];
@@ -98,6 +98,21 @@ export function socialStep(game){
       }
     }
   }
+  // A bounded acknowledgement by the actual author of a post the player
+  // commented on. No relationship is awarded for likes or anonymous browsing.
+  let replies=0;
+  for(const post of s.posts){
+    if(replies>=2)break;
+    const p=sim.people[post.author],e=p&&playerImpression(game,p.id,'consensus');
+    if(!p||!e||e.answered===day||post.comments.length>=12)continue;
+    const last=post.comments.filter(c=>c.author==='self'&&c.minute>=minute-7*DAY&&c.minute<minute).at(-1);
+    if(!last||post.comments.some(c=>c.author===p.id&&c.replyTo===last.minute))continue;
+    if(h('player-reply-'+post.id)%100>=35+Math.min(15,e.trust))continue;
+    const body=e.trust>=20?'Good to hear from you again. Thanks for joining in.':'Thanks for adding your thoughts.';
+    if(recordPlayerContact(game,p.id,'consensus','answered')){
+      post.comments.push({author:p.id,body,minute,replyTo:last.minute});replies++;
+    }
+  }
 }
 export function socialAction(game,action,f={}){
   if(game.s.busted||!game.livingOnline())return {err:'You are not connected.'};
@@ -109,7 +124,10 @@ export function socialAction(game,action,f={}){
     return {ok:true,path:reference?'?share='+encodeURIComponent(reference.url):'/profile/self'};
   }
   if(!s.playerJoined)return {err:'Create your Consensus profile first.'};
-  if(action==='bio'){s.playerBio=clean(f.bio,160);return {ok:true,path:'/profile/self'};}
+  if(action==='bio'){
+    if(Object.hasOwn(f,'displayName')){const name=clean(f.displayName,32);if(/[\u0000-\u001f\u007f]/.test(name))return {err:'Use a single-line display name.'};s.playerName=name;}
+    s.playerBio=clean(f.bio,160);return {ok:true,path:'/profile/self'};
+  }
   if(action==='follow'){
     const id=clean(f.id,80);
     if(id==='self'||!socialProfile(game,id))return {err:'Profile unavailable.'};
@@ -136,6 +154,7 @@ export function socialAction(game,action,f={}){
   if(action==='comment'){
     if(!post||post.comments.length>=12)return {err:'Post unavailable or comments full.'};
     post.comments.push({author:'self',body,minute});s.postCount++;
+    if(post.author!=='self')recordPlayerContact(game,post.author,'consensus','received');
     return {ok:true,path:'/post/'+post.id};
   }
   const reference=f.reference?publicReference(game,f.reference):null;

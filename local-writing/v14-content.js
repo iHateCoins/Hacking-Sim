@@ -13,6 +13,11 @@ const dayOf=g=>Math.floor(g.clock.min/DAY);
 const keyOf=(g,id,day,tag)=>g.s.seed+'|v14|'+day+'|'+id+'|'+tag;
 const adult=p=>p&&p.age>=18;
 const validContact=(g,p,id)=>id!==p.id&&adult(g.world.sim.people[id])&&!!g.world.sim.people[id].email&&p.contacts?.includes(id);
+function chooseContact(p,contacts,key,day){
+ const weight=id=>{const e=p.relationships?.[id];return e?1+Math.min(2,e.familiarity/50+e.trust/100)+Math.min(.5,Math.max(0,day-(e.lastContact??e.since)-3)/28):1;};
+ let draw=hash(key)/4294967296*contacts.reduce((sum,id)=>sum+weight(id),0);
+ return contacts.find(id=>(draw-=weight(id))<0)||contacts.at(-1);
+}
 const notes=[
  'Keep a short list of things to do rather than trying to remember everything.',
  'Sort old documents into folders. Keep anything important where I can find it.',
@@ -130,7 +135,7 @@ function plan(g,s,devices,sources){
    continue;
   }
   const useMail=canMail&&(!canNote||hash(k)%3!==0);
-  candidates.push({id,kind:useMail?'email':(hash(k+'document')>>>16)%4===0?'planner':'journal',recipientId:useMail?pick(contacts,k+'recipient'):null});
+  candidates.push({id,kind:useMail?'email':(hash(k+'document')>>>16)%4===0?'planner':'journal',recipientId:useMail?chooseContact(p,contacts,k+'recipient',day):null});
  }
  // First prioritize residents without recent SLM or any creative writing, then seeded rotation.
  candidates.sort((a,b)=>(s.lastSlm[a.id]??-1e9)-(s.lastSlm[b.id]??-1e9)||(s.lastAny[a.id]??-1e9)-(s.lastAny[b.id]??-1e9)||hash(keyOf(g,a.id,day,'order'))-hash(keyOf(g,b.id,day,'order')));

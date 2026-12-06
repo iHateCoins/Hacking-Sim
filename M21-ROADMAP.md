@@ -4,17 +4,19 @@ Owner-approved principle: meaningful but optional relationship influence. No soc
 
 | Package | Scope | Status |
 |---|---|---|
-| 21.01 | Persistent private relationship states | Implemented; regression pending |
-| 21.02 | Formation, development and decay | Implemented; regression pending |
-| 21.03 | Relationship-aware NPC communication | Initial recipient weighting and delivered-message/public-comment integration implemented; richer voice/context pending |
-| 21.04 | Player-to-NPC relationships | Pending |
-| 21.05 | Individual reputation and trust | Pending |
-| 21.06 | Digital identities and pseudonyms | Pending |
-| 21.07 | Hacker alliances and rivalries | Pending |
-| 21.08 | Relationship-driven decision-making | Pending |
+| 21.01 | Persistent private relationship states | Passed regression 47672578306 |
+| 21.02 | Formation, development and decay | Passed regression 47672578306 |
+| 21.03 | Relationship-aware NPC communication | Implemented: relationship-weighted recipients, private SLM context, response tone; regression pending |
+| 21.04 | Player-to-NPC relationships | Implemented: channel-specific impressions and real replies; regression pending |
+| 21.05 | Individual reputation and trust | Implemented: bounded interaction history, familiarity, trust, reputation, modest reply preference; regression pending |
+| 21.06 | Digital identities and pseudonyms | Implemented: separate mail, Consensus and Relay scopes, optional public display name; regression pending |
+| 21.07 | Hacker alliances and rivalries | Implemented: bilateral alias cooperation/strain, trade preference, bounded protective affinity; regression pending |
+| 21.08 | Relationship-driven decision-making | Implemented: neglected-contact utility, weighted recipients and alias trade; regression pending |
 | 21.09 | Social consequences and optional opportunities | Pending |
 | 21.10 | Integration, balance and regression | Pending |
 
-First block: bounded directed resident records (familiarity, trust, interaction count, contact/decay days), seeded from existing contact arrays; family ties protected, former workplace ties fade gradually, new workplace acquaintances form during the daily social step. Existing contact arrays are projected for compatibility. NPC mail and public comments strengthen familiarity after successful publication/delivery; repeated contact is capped per pair/day. No public relationship scores, no player trust effects, no alias disclosure, no SLM dependency or save-version increment. SLM writing continues through the same delivery functions. Runtime work is sparse and daily/event-driven rather than all-pairs or every tick. Initial caps and decay rates require balance testing.
+First block: bounded directed resident records seeded from existing contact arrays; family ties protected; former workplace ties fade gradually; new workplace acquaintances form during daily social step. Contacts projected for compatibility. No public relationship scores or alias disclosure.
 
-M21.7 final regression and publishing verified. M21.5 remains preserved; development order M21 → M22 → M21.5 → M21.6 → M23–M28.
+Second block: private impressions are indexed by resident and encountered identity channel (mail or Consensus); Relay continues to use alias-only state. Unsolicited contact increases familiarity only, successful reciprocal responses may increase trust and reputation. Rate limits prevent same-day repeated message/like/follow farming; player mail replies use deterministic daily selection, and public acknowledgements are limited to actual player comments and two per day. No model-generated relationship decisions or private facts in public prompts. Native writing chooses contacts based on existing ties and neglect, while private tone remains qualitative. Established alias cooperation affects trade and modestly reduces hostility; no negative relationship may increase hostility above baseline. Social needs modestly influence NPC contact decisions, never restrict other actions. No automatic account correlation, new faction gates, or mandatory interactions.
+
+M21.7 final regression and publishing verified. First M21 block regression 47672578306 and publishing 47672578299 passed. M21.5 preserved; order M21 → M22 → M21.5 → M21.6 → M23–M28. Additive state; save version unchanged. Tuning and long-duration balance remain open.

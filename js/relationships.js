@@ -41,6 +41,7 @@ export function initRelationships(g){
   project(g,p);
  }
  g.s.relationships??={day:day};
+ initPlayerContacts(g);
 }
 export function relationship(g,from,to){
  const p=person(g,from);
@@ -79,6 +80,7 @@ export function relationshipStep(g){
  if(!g.s.relationships)initRelationships(g);
  if(g.s.relationships.day>=day)return;
  g.s.relationships.day=day;
+ decayPlayerContacts(g,day);
  const r=new RNG('relationships:'+g.s.seed+':'+day);
  for(const id of sim.order){
   const p=person(g,id);if(!p?.relationships)continue;
@@ -99,4 +101,84 @@ export function relationshipStep(g){
    const q=person(g,r.pick(peers));if(q&&q!==p&&colleague(p,q)){ensure(g,p,q,day);ensure(g,q,p,day);recordRelationshipContact(g,p.id,q.id,'meeting');recordRelationshipContact(g,q.id,p.id,'meeting');}
   }
  }
+}
+
+// A resident's impressions of the player are scoped to the identity actually
+// encountered. Mail and Consensus are intentionally separate from each other
+// and from Relay; there is no automatic identity correlation.
+const PLAYER_CHANNELS=['mail','consensus'];
+const newImpression=day=>({familiarity:0,trust:0,reputation:0,first:day,last:day,lastDecay:day,received:null,answered:null,contacts:0,replies:0});
+function initPlayerContacts(g){
+ const old=g.s.relationships.player||{},next={mail:{},consensus:{}},day=dayOf(g);
+ for(const channel of PLAYER_CHANNELS)for(const [id,e] of Object.entries(old[channel]||{})){
+  if(!person(g,id)||!e||typeof e!=='object')continue;
+  const row=newImpression(day);
+  for(const k of Object.keys(row))if(Number.isFinite(e[k]))row[k]=['familiarity','trust','reputation'].includes(k)?clamp(Math.round(e[k]),k==='reputation'?-100:0,100):['contacts','replies'].includes(k)?clamp(Math.floor(e[k]),0,65535):Math.min(day,Math.floor(e[k]));
+  next[channel][id]=row;
+ }
+ g.s.relationships.player=next;
+}
+export function playerImpression(g,id,channel){
+ const rows=g.s.relationships?.player?.[channel];
+ return PLAYER_CHANNELS.includes(channel)&&rows&&own(rows,id)?rows[id]:null;
+}
+export function recordPlayerContact(g,id,channel,direction){
+ if(!PLAYER_CHANNELS.includes(channel)||!person(g,id)||!['received','answered'].includes(direction)||!g.s.relationships?.player)return false;
+ const day=dayOf(g),rows=g.s.relationships.player[channel];
+ if(!own(rows,id)){
+  if(direction==='answered')return false; // no invented prior interaction
+  rows[id]=newImpression(day);
+ }
+ const e=rows[id];
+ if(e[direction]===day)return false;
+ if(direction==='answered'&&(e.received===null||day-e.received>7||(e.answered!==null&&e.answered>=e.received)))return false;
+ e[direction]=day;e.last=day;e.lastDecay=day;
+ if(direction==='received'){e.familiarity=clamp(e.familiarity+2);e.contacts=Math.min(65535,e.contacts+1);}
+ else{
+  e.familiarity=clamp(e.familiarity+3);e.trust=clamp(e.trust+2);e.reputation=clamp(e.reputation+1,-100,100);e.replies=Math.min(65535,e.replies+1);
+ }
+ return true;
+}
+function decayPlayerContacts(g,day){
+ for(const channel of PLAYER_CHANNELS){
+  const rows=g.s.relationships.player?.[channel]||{};
+  for(const [id,e] of Object.entries(rows)){
+   if(!person(g,id)){delete rows[id];continue;}
+   const periods=Math.floor((day-Math.max(e.lastDecay,e.last+21))/7);
+   if(periods<=0)continue;
+   e.familiarity=clamp(e.familiarity-2*periods);e.trust=clamp(e.trust-periods);e.lastDecay+=periods*7;
+   if(!e.familiarity&&!e.trust&&!e.reputation&&day-e.last>90)delete rows[id];
+  }
+ }
+}
+export function replyLikelihood(g,p,channel='mail'){
+ const e=playerImpression(g,p.id,channel),s=Number.isFinite(p.persona?.sociability)?p.persona.sociability:.5;
+ // Modest upside only; neutral players retain ordinary opportunities.
+ return clamp(.4+.5*s+Math.min(.12,((e?.trust||0)+(e?.familiarity||0)*.4+(e?.reputation||0)*.25)/500),.1,.95);
+}
+export function relationshipTone(g,from,to){
+ const a=person(g,from),b=person(g,to),e=relationship(g,from,to);
+ if(!a||!b)return 'acquaintance';
+ if(household(a,b))return 'household member';
+ if(colleague(a,b))return e?.familiarity>=60&&e.trust>=45?'familiar coworker':'coworker';
+ if(e?.familiarity>=60&&e.trust>=45)return 'close acquaintance';
+ if(e?.familiarity>=35)return 'familiar acquaintance';
+ return 'acquaintance';
+}
+
+// Modest social need from neglected established contacts; it changes choices,
+// not the availability of economic or technical actions.
+export function relationshipNeed(g,p){
+ const day=dayOf(g);let need=0;
+ for(const id of p.contacts||[]){
+  const e=relationship(g,p.id,id);if(!e||e.familiarity<25)continue;
+  const gap=day-(e.lastContact??e.since);
+  need=Math.max(need,Math.min(1,Math.max(0,gap-3)/21)*(e.familiarity/100));
+ }
+ return need;
+}
+export function contactPriority(g,from,to){
+ const e=relationship(g,from,to),day=dayOf(g);
+ const gap=e?day-(e.lastContact??e.since):0;
+ return relationshipWeight(g,from,to)*(1+Math.min(.5,Math.max(0,gap-3)/28));
 }

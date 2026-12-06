@@ -2,6 +2,7 @@
 import { RNG } from './rng.js';
 import * as D from './data.js';
 import { DAY } from './clock.js';
+import { relayRelationship } from './underground.js';
 
 export const FACTIONS={
   cipher:{name:'Cipher Guild',focus:'Research & knowledge exchange',description:'Values original library research and reliable technical information.'},
@@ -118,6 +119,7 @@ export const factionMethods={
     const a=this.factionOf(h),b=this.factionOf(other);
     if(a&&a===b)return .2;
     const relation=this.factionRelation(a,b),contact=h.contacts[other.alias]||0;
-    return clamp(1-Math.max(0,relation)*.015-Math.max(0,contact)*.015,.4,1);
+    const mutual=relayRelationship(h,other)==='cooperative'?.85:1;
+    return clamp((1-Math.max(0,relation)*.015-Math.max(0,contact)*.015)*mutual,.4,1);
   }
 };

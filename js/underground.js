@@ -16,6 +16,16 @@ export const UNDERGROUND = {
 const ALIASES = ['moth','cinder','relay','silica','vesper','rook','sable','hush','drift','oxide','quill','ghostwire'];
 const SPECIALTIES = ['research','contracts','trade','research','contracts','recon'];
 const clamp = (n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+// Alias-only familiarity: never infer a Relay identity from civilian contacts.
+export function relayRelationship(a,b){
+ const toward=clamp(Number(a?.contacts?.[b?.alias])||0,-20,20);
+ const back=clamp(Number(b?.contacts?.[a?.alias])||0,-20,20);
+ return toward<=-3||back<=-3?'strained':toward>=6&&back>=6?'cooperative':'ordinary';
+}
+export function relayTradeWeight(a,b){
+ const state=relayRelationship(a,b);
+ return state==='cooperative'?1.5:state==='strained'?.5:1;
+}
 export function targetPreference(attacker, target) {
   // Capability is not vulnerability. A slightly stronger mark is appealing;
   // a vastly stronger one is too risky, while punching down pays poorly.
@@ -171,7 +181,7 @@ export const undergroundMethods = {
     this._debit(from,amount,'Relay software: '+listing.name,to.addr);
     this._credit(to,amount,'Relay software: '+listing.name,from.addr,from.prov);
     this.p.items.push(id);seller.reputation=Math.min(100,seller.reputation+1);
-    seller.contacts[p.alias]=(seller.contacts[p.alias]||0)+1;
+    seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);
     p.rep=Math.min(100,p.rep+1);
     return {ok:true};
   },
@@ -300,15 +310,17 @@ export const undergroundMethods = {
             const amt=r.int(40,110)*(h.tier+1);this.tx(this.s.fin.extWorld,p.accChk,amt,'Regional specialist contract');h.earnings+=amt;h.contracts++;h.reputation=Math.min(100,h.reputation+1);
           }
         }else if(act==='trade'){
-          const w=this.wallet(p.cryptoWallet),other=r.pick(Object.values(u.actors).filter(x=>x.id!==h.id));
+          const w=this.wallet(p.cryptoWallet),pool=Object.values(u.actors).filter(x=>x.id!==h.id);
+          let draw=r.next()*pool.reduce((sum,x)=>sum+relayTradeWeight(h,x),0);
+          const other=pool.find(x=>(draw-=relayTradeWeight(h,x))<0)||pool.at(-1);
           const ow=other&&this.wallet(sim.people[other.personId]?.cryptoWallet),amount=this._nits(1+h.tier);
           if(w&&ow&&w.balance>=amount&&other.software.length){
             this._debit(w,amount,'Relay research notes',ow.addr);this._credit(ow,amount,'Relay research notes',w.addr,w.prov);h.research=Math.min(this.hackerResearchGoal(h),h.research+1);
             h.contacts[other.alias]=Math.min(20,(h.contacts[other.alias]||0)+1);
+            other.contacts[h.alias]=Math.min(20,(other.contacts[h.alias]||0)+1);
           }
         }else if(act==='forum'){
-          const recent=u.posts.find(x=>x.alias!==h.alias&&day-x.day<=2);
-          if(recent)h.contacts[recent.alias]=Math.min(20,(h.contacts[recent.alias]||0)+1);
+          // Reading a public post alone is not evidence of a relationship.
           const topic=r.pick(['Research','Contracts','Security','Market']);
           const body=topic==='Research'?'Working on a tool update.':topic==='Contracts'?'Watching for suitable commissions.':topic==='Security'?'Keeping my own workstation current.':'Checking prices and available tools.';
           this.undergroundPost(h.alias,topic,body);
