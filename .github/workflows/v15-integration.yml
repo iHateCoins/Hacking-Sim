@@ -1,7 +1,7 @@
 name: Greyline V15 integration
 on:
   push:
-    branches: ['research/llm']
+    branches: ['research/llm', 'development/m20.5']
     paths: ['local-writing/**','model-cache.js','sw.js','pwa.js','index.html','js/**','scripts/build-*.sh','scripts/verify-local-model.py','tests/browser-runner.mjs','tests/model-cache.mjs','tests/native-writing.mjs','.github/workflows/v15-integration.yml','.github/workflows/pages-production.yml']
   workflow_dispatch:
 permissions:
@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   regression:
+    if: github.ref != 'refs/heads/development/m20.5' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.11')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -38,6 +39,7 @@ jobs:
           node tests/browser-runner.mjs "$browser"
           node tests/browser-runner.mjs "$browser" --pwa
   native-pack:
+    if: github.ref != 'refs/heads/development/m20.5' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.11')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
