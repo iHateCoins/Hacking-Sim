@@ -2,7 +2,7 @@
 
 Last reviewed December 6, 2026. Baseline [733843e](https://github.com/iHateCoins/Hacking-Sim/commit/733843e908a869ff010ed2bf535e247b6cf0d0b3).
 
-The owner-approved sequence is M23–M28. The detailed packages below preserve the December 6 discussion as a proposed scope, not blanket approval of every feature. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The owner-approved sequence is M23–M28. Revised M23 scope is approved; M24–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
 ## Baseline status
 
@@ -18,7 +18,7 @@ The owner-approved sequence is M23–M28. The detailed packages below preserve t
 | M22 | [Independent software ecosystem](M22-ROADMAP.md) | Completed baseline |
 | M21.5 | [Mobile usability](M21.5-ROADMAP.md) | Automated baseline complete; physical iOS check open |
 | M21.6 | [Performance and thermal management](M21.6-ROADMAP.md) | Automated baseline complete; physical thermal check open |
-| M23 | Programming, Hacking & Evolving Technology | Next: design review |
+| M23 | Programming, Hacking & Evolving Technology | Approved; starting Block A |
 | M24 | Emergent Investigations & Opportunities | Planned |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
@@ -41,34 +41,48 @@ The owner-approved sequence is M23–M28. The detailed packages below preserve t
 
 ## M23 — Programming, Hacking & Evolving Technology
 
-**Goal:** Make programming a legitimate alternative to repetitive manual tasks, rewarding ingenuity without bypassing the simulation's permission, discovery or resource rules.
+**Owner approved December 6, 2026.** Establish Greyline Script (GLS), a GreyScript-inspired virtual language, as a central feature. Preserve M18 visual programs and use one validated representation and runtime.
 
-| Package | Proposed scope |
+| Package | Approved scope |
 |---|---|
-| M23.01 | Shared terminal and programming instruction architecture |
-| M23.02 | Expanded programming instruction library |
-| M23.03 | Interactive program input and output |
-| M23.04 | Native text-based programming language |
-| M23.05 | Visual and text programming interoperability |
-| M23.06 | Player-created terminal commands |
-| M23.07 | Execution within authorized virtual sessions |
-| M23.08 | Structured results and error handling |
-| M23.09 | Reusable libraries and imports |
-| M23.10 | Inspectable built-in software source |
-| M23.11 | Software portability and compatibility |
-| M23.12 | Player-authored utilities and distribution |
-| M23.13 | Evolving software versions and simulated vulnerabilities |
-| M23.14 | Expanded NPC software development |
-| M23.15 | Programming documentation and references |
-| M23.16 | Integration, balancing and regression |
+| M23.01 | Shared terminal/program instruction architecture |
+| M23.02 | Standard library namespaces and catalog |
+| M23.03 | Explicit execution and permission context |
+| M23.04 | Lexer, parser and compiler |
+| M23.05 | Core language features |
+| M23.06 | Interactive execution |
+| M23.07 | Bidirectional visual/text interoperability |
+| M23.08 | Integrated code editor |
+| M23.09 | Source-level debugging |
+| M23.10 | Libraries and imports |
+| M23.11 | Expanded virtual system instruction library |
+| M23.12 | Computer-independent execution |
+| M23.13 | Installable player terminal commands |
+| M23.14 | Source and executable formats |
+| M23.15 | Software versioning and dependencies |
+| M23.16 | Software portability |
+| M23.17 | Inspectable working software source |
+| M23.18 | Free player software publishing |
+| M23.19 | Bounded NPC software adoption |
+| M23.20 | Dynamic software versions |
+| M23.21 | Simulated vulnerability lifecycle |
+| M23.22 | Expanded NPC software development |
+| M23.23 | Programming documentation |
+| M23.24 | Final integration, balance and regression |
 
-M18 already provides visual programs, functions, loops, custom interfaces, scheduled execution, .gex packages and bounded CPU/RAM/GPU/network accounting. The current program-library and program-system mainly expose local operations, owned-device views and existing-session metadata. M22 provides versioned service packages, official archive downloads, functional dependencies, maintenance and a limited NPC utility catalogue. Reuse these foundations, not competing systems.
+Blocks A .01–03, B .04–07, C .08–10, D .11–13, E .14–16, F .17–19, G .20–22, H .23–24. Full regression after D and H; focused checks between. Work directly on main in coherent blocks.
 
-Proposed architecture: visual editor and text editor compile to a shared validated program representation, executed by the existing resource-accounted GreyOS runtime. Applications, commands and scheduled tasks reuse the same engine. A text syntax and source/library formats are design decisions for review, not approved implementations. All operations remain virtual; never expose native execution, host filesystem/network access or actual attack tools. Preserve existing session identity, authorization, visibility, resource limits and cancellation. Do not grant programs special privileges.
+GLS uses explicit block endings, variables, scalar values, lists/records, arithmetic, logical operators, conditions, loops, functions, exceptions, interactive input, arguments and cancellation. String interpolation is provisional. Compile to the existing validated representation; source locations, readable errors, debugger and lossless behavioral visual/text conversion. Never silently drop unsupported constructs. Preserve custom GUIs and schedules. No native execution, host APIs, classes, multithreading or second runtime.
 
-Example tools: discovered-device inventories, virtual system health monitors, backup/file synchronization, evidence organizers, custom terminal utilities, financial and hardware management, scheduled routines using permitted in-game interfaces.
+Standard library namespaces include system, fs, net, session, process, software, math, text, time and ui. Share underlying virtual operations with terminal where practical; retain existing syntax and IDs. Explicit computer, user, working folder and resource context; no special privileges or hidden knowledge. Remote execution must respect live authenticated virtual sessions and per-device capacity. Power, required dependency and connection failures remain immediate where applicable. No real attack tooling.
 
-Technology lifecycle: virtual release -> gradual NPC adoption -> discovery of simulated weaknesses -> technical community information -> updated release -> gradual administrator adoption. Keep fictional technology and knowledge internally consistent; no real vulnerability database. Broader community publishing should reuse existing validated packages and catalogue infrastructure. Paid distribution and player businesses require separate approval.
+Provisional extensions .gls, .glib, existing .gex, and visual source extension subject to compatibility. Validated virtual imports, cycle checks, versioned dependencies, computer-specific install/uninstall, protected built-in command names. Portable executables need no original source. Selected open-source utilities must have real working editable source; closed-source and core components need not expose source. Free distribution through existing catalogue, bounded recognized NPC adoption, separate civilian and Relay identities. No paid marketplace or player businesses.
+
+Persistent seeded releases, gradual adoption, fictional version-specific weaknesses, documentation and corrective updates. NPC software uses validated templates, not arbitrary LLM code. LLM remains voice only. Preserve v4 saves, offline operation, desktop priority and mobile protections; no new dependencies or unrelated refactors. M26 adversarial consequences and M27 interactive tutorial remain deferred.
+
+Acceptance: existing M18 programs, behavioral roundtrip, input/debug/cancel, source errors, permission and resource boundaries, libraries, packages, adoption, persistent evolution, v4 saves, offline/mobile baseline, native/browser regression and verified publication.
+
+Status: approved; Block A starting.
 
 ## M24 — Emergent Investigations & Opportunities
 
@@ -187,4 +201,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-Start by reviewing M23 against current program-library.js, program-system.js, visual-program.js, program-runtime.js, program-package.js, commands.js and the M22 software modules. Do not begin implementation until owner direction is clear. Prefer a shared runtime and incremental integration over parallel execution engines. Owner is playtesting the current build; findings about contract variety, rewards, living-world activity and mobile behavior may change priorities. No new code changes in this documentation handoff.
+M23 approved. Begin Block A with existing program-library, program-system, terminal and runtime inspection. Continue coherent blocks; full regression after D and H. Record exact commits and observed checks; pause for material changes, unresolved failures or execution boundaries.
