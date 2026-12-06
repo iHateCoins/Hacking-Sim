@@ -583,3 +583,10 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .files-list .file-dragging { opacity: .55; }
 .file-drop-target { outline: 2px dashed var(--cyan); outline-offset: -2px; background: #79c0ff18 !important; }
 .file-properties { white-space: normal; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; }
+
+/* Explorer's context menu stays inside its owning window; no host clipboard access. */
+.file-explorer { position: relative; }
+.file-context-menu { position: absolute; z-index: 5; min-width: 150px; max-width: 100%; max-height: 100%; overflow: auto; padding: 4px; background: #222c36; border: 1px solid #586c80; border-radius: 7px; box-shadow: 0 6px 18px #0009; }
+.file-context-action { display: block; width: 100%; min-height: 30px; padding: 5px 12px; border: 0; border-radius: 4px; background: none; text-align: left; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.file-context-action:not(:disabled):hover,.file-context-action:focus-visible { background: #354b60; outline: 1px solid var(--cyan); }
+.file-context-action:disabled { opacity: .45; cursor: default; }

@@ -52,11 +52,15 @@ export function makeExplorer(os,id='files',session=null){
   return {
     id,title:'Files',glyph:GLYPHS.files,size:[560,430],transient:id!=='files',resourceKind:'files',
     mount(body){
-      body.classList.add('app');
+      body.classList.add('app','file-explorer');this.body=body;
       this.bar=el('div','toolbar');this.list=el('div','list files-list');this.foot=el('div','foot dim');
       this.details=el('div','foot dim file-properties');
       body.append(this.bar,this.list,this.details,this.foot);
       this.bindDrop(this.list,()=>this.path);
+      this.list.addEventListener('contextmenu',e=>{
+        if(e.target.closest('.card-head'))return;
+        e.preventDefault();this.openContext(e,this.folderActions());
+      });
       body.addEventListener('keydown',e=>{
         if(!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
         if(e.key.toLowerCase()==='v'){e.preventDefault();this.paste();}
@@ -71,6 +75,51 @@ export function makeExplorer(os,id='files',session=null){
       }
       this.refresh();
     },
+    onClosed(){this.closeContext();},
+    closeContext(restore=false){
+      this.menuEvents?.abort();this.menuEvents=null;
+      this.contextMenu?.remove();this.contextMenu=null;
+      const anchor=this.menuAnchor;this.menuAnchor=null;
+      if(restore&&anchor?.isConnected)anchor.focus({preventScroll:true});
+    },
+    folderActions(folder=this.path){
+      const g=os.g,s=this.session,state=transferState(os);
+      const available=!explorerError(g,s)&&readSessionNode(g,s,folder)?.t==='d';
+      return [
+        {label:'Paste',disabled:!available||!canModifyNode(g,s,folder)||!state.clipboard||state.clipboard.game!==g,run:()=>this.paste(state.clipboard,folder)},
+        {label:'Refresh',disabled:!available,run:()=>this.refresh()}
+      ];
+    },
+    openContext(event,actions,anchor=null){
+      this.closeContext();
+      if(!actions.length)return;
+      const menu=el('div','file-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','File actions');
+      this.contextMenu=menu;this.menuAnchor=anchor;
+      for(const action of actions){
+        const b=btn(action.label,()=>{this.closeContext();action.run();},'file-context-action');
+        b.setAttribute('role','menuitem');b.disabled=!!action.disabled;menu.append(b);
+      }
+      this.body.append(menu);
+      const bounds=this.body.getBoundingClientRect(),anchorRect=anchor?.getBoundingClientRect();
+      const x=event.type==='keydown'?(anchorRect?.left??bounds.left):event.clientX;
+      const y=event.type==='keydown'?(anchorRect?.bottom??bounds.top):event.clientY;
+      menu.style.left=Math.max(0,Math.min(x-bounds.left,bounds.width-menu.offsetWidth))+'px';
+      menu.style.top=Math.max(0,Math.min(y-bounds.top,bounds.height-menu.offsetHeight))+'px';
+      const controller=new AbortController();this.menuEvents=controller;const options={signal:controller.signal};
+      document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))this.closeContext();},{...options,capture:true});
+      window.addEventListener('resize',()=>this.closeContext(),options);
+      menu.addEventListener('contextmenu',e=>e.preventDefault(),options);
+      menu.addEventListener('focusout',e=>{if(e.relatedTarget&&!menu.contains(e.relatedTarget))this.closeContext();},options);
+      menu.addEventListener('keydown',e=>{
+        const items=[...menu.querySelectorAll('button:not(:disabled)')],i=items.indexOf(document.activeElement);
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.closeContext(true);}
+        else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+          e.preventDefault();if(items.length)items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+        }
+        else if(e.key==='Tab'){this.closeContext(true);}
+      },options);
+      menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+    },
     async paste(source=transferState(os).clipboard,folder=this.path){
       if(this.transferring)return;
       this.transferring=true;this.foot.textContent='Copying virtual item…';
@@ -83,10 +132,10 @@ export function makeExplorer(os,id='files',session=null){
     },
     bindDrop(element,folder){
       const state=transferState(os);
-      const valid=()=>state.drag?.game===os.g&&!!state.drag&&canModifyNode(os.g,this.session,folder());
-      element.addEventListener('dragover',e=>{if(!valid())return;e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';element.classList.add('file-drop-target');});
+      const valid=e=>state.drag?.game===os.g&&!!state.drag&&Array.from(e.dataTransfer?.types||[]).includes('application/x-greyline-file')&&canModifyNode(os.g,this.session,folder());
+      element.addEventListener('dragover',e=>{if(!valid(e))return;e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';element.classList.add('file-drop-target');});
       element.addEventListener('dragleave',e=>{if(!element.contains(e.relatedTarget))element.classList.remove('file-drop-target');});
-      element.addEventListener('drop',e=>{element.classList.remove('file-drop-target');if(!valid())return;e.preventDefault();e.stopPropagation();const source=state.drag;state.drag=null;this.paste(source,folder());});
+      element.addEventListener('drop',e=>{element.classList.remove('file-drop-target');if(!valid(e))return;e.preventDefault();e.stopPropagation();const source=state.drag;state.drag=null;this.paste(source,folder());});
     },
     navigate(path,record=true){
       const n=readSessionNode(os.g,this.session,path);
@@ -100,6 +149,7 @@ export function makeExplorer(os,id='files',session=null){
       if(this.navigate(this.history[i],false)){this.historyIndex=i;this.refresh();}
     },
     refresh(){
+      this.closeContext();
       const g=os.g,s=this.session;
       const error=explorerError(g,s);
       if(error){
@@ -200,7 +250,7 @@ export function makeExplorer(os,id='files',session=null){
         if(ok&&c.t==='f'&&!s.local){
           const download=btn('Download',async()=>{
             download.disabled=true;
-            const r=await os.downloadFile(s,p);
+            const r=await os.downloadFile(s,p,null,c);
             this.refresh();this.foot.textContent=r.err||r.message;
             download.disabled=false;
           });
@@ -211,6 +261,19 @@ export function makeExplorer(os,id='files',session=null){
           const r=deleteSessionNode(g,s,p,c.t==='d',c);
           if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
         }));
+        const actions=()=>{
+          const current=readSessionNode(os.g,s,p);
+          if(current&&current!==c)return [];
+          const options=[{label:'Open',disabled:!current,run:()=>it.click()}];
+          for(const control of [...line.querySelectorAll('button')].slice(1)){
+            const label=control.textContent;
+            options.push({label:label==='Copy item'?'Copy':label==='Copy'?'Copy to…':label,disabled:control.disabled,run:()=>control.click()});
+          }
+          if(current?.t==='d')options.push(this.folderActions(p)[0]);
+          return options;
+        };
+        line.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();this.openContext(e,actions(),it);});
+        it.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();this.openContext(e,actions(),it);}});
         this.list.append(line);
       }
       this.list.scrollTop=scroll;
