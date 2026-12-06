@@ -1,6 +1,7 @@
 // Bounded GreyOS adapter: local operations, owned-device views and existing-session metadata only. No host APIs.
 import {normalize,parentOf} from './fs.js';
-import {localFileSession,sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
+import {sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
+import {createLocalExecutionContext} from './program-context.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 import {observationView} from './program-observations.js';
 const ok=value=>({ok:true,value,error:null});
@@ -8,7 +9,7 @@ const err=error=>({ok:false,value:null,error});
 const position=n=>Number.isSafeInteger(n)&&n>=1;
 const safePath=p=>typeof p==='string'&&p.length>0&&p.length<=512&&!/[\x00-\x1f]/.test(p);
 export function makeProgramSystem(g,{timed=false}={}){
- const s=localFileSession(g); // one fresh independent working folder per run
+ const context=createLocalExecutionContext(g),s=context.session; // independent working folder per run
  const resolve=p=>normalize(p,s.cwd,'/home/'+s.user);
  const handles=new Map(),issued=new WeakMap();let seq=0;
  const live=remote=>!!remote&&!remote.local&&!remote.m.isRouter&&g.livingOnline()&&sessionLive(g,remote)&&g.devicePowered(remote.net,remote.m)&&[...g.shells].some(sh=>sh.sess===remote);
@@ -16,9 +17,10 @@ export function makeProgramSystem(g,{timed=false}={}){
  const describe=remote=>({handle:handle(remote),host:remote.m.host,user:remote.user,kind:remote.kind,folder:remote.cwd,owned:remote.net===g.homeNet});
  const page=(all,first,size=24)=>{const offset=first-1,items=all.slice(offset,offset+size);return {items,total:all.length,next:offset+items.length<all.length?offset+items.length+1:null};};
  return Object.freeze({execute(id,args){
-  if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
+  if(!context.available())return err('Local computer unavailable.');
   if(!Object.hasOwn(SYSTEM_INSTRUCTIONS,id)||!Array.isArray(args)||args.length!==SYSTEM_INSTRUCTIONS[id].args.length)return err('Unknown system instruction or incorrect arguments.');
-  if(id==='cwd')return ok(s.cwd);
+  if(id==='identity')return ok(context.describe());
+  if(id==='cwd')return ok(context.describe().folder);
   if(id==='resources'){
    const q=g.resourceSnapshot(s.m.lan,false);if(!q)return err('Resource information unavailable.');
    return ok({host:q.hardware.host,cpu:q.cpu,gpu:q.gpu,ramUsed:q.ram,ramTotal:q.hardware.ram,condition:Math.round(q.hardware.condition*100),networkUsed:q.net,networkCapacity:q.netCapacity,storage:q.storage});

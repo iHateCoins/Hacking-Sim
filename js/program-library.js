@@ -2,6 +2,7 @@
 // This module contains no world access. The execution adapter is separate.
 const spec=(label,args,description,fields)=>Object.freeze({label,args:Object.freeze(args.map(Object.freeze)),description,fields});
 export const SYSTEM_INSTRUCTIONS=Object.freeze({
+ identity:spec('Read execution identity',[],'Read the current virtual computer, user and access mode.','host, user, kind, folder, local'),
  cwd:spec('Get current folder',[],'Read this program’s current folder.','Text path'),
  cd:spec('Change current folder',[['Folder','~']],'Change only this program’s working folder.','Text path'),
  ls:spec('List readable folder entries',[['Folder','.'],['First item',1]],'Up to 24 readable entries per page. Positions start at 1.','items (name, path, type), total, next, path'),
@@ -52,8 +53,19 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus','backupCreate','protectionDetails'],
+ 'Computer and software':['identity','resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus','backupCreate','protectionDetails'],
  'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices','trafficSamples'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Time':['clock']
 });
+
+// Stable textual aliases for the future GLS compiler; serialized M18 IDs remain unchanged.
+const namespaces={"fs":"cwd cd ls stat cat mkdir create write exists append copy move","system":"identity resources devices deviceResources computeStatus securityStatus numericStats mailHeaders securityAlerts protectionAudit enableProtection patchOwned computeQuote computeHistory computeFinishCycle backupStatus backupCreate protectionDetails","net":"connection networkReports networkReportRows trafficSummary trafficEvents ownedServices trafficSamples","session":"sessionList sessionInfo sessionFolder sessionStat","process":"processes programRuns scheduleList","software":"installed","time":"clock"};
+export const SYSTEM_NAMESPACES=Object.freeze(Object.fromEntries(Object.entries(namespaces).map(([ns,ids])=>[ns,Object.freeze(Object.fromEntries(ids.split(' ').map(id=>[id,id])))])));
+export function resolveSystemInstruction(name){
+ if(typeof name!=='string')return null;
+ const parts=name.split('.');if(parts.length!==2)return null;
+ const [ns,member]=parts;
+ if(!Object.hasOwn(SYSTEM_NAMESPACES,ns)||!Object.hasOwn(SYSTEM_NAMESPACES[ns],member))return null;
+ return SYSTEM_NAMESPACES[ns][member];
+}

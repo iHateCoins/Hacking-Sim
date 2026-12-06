@@ -13,6 +13,7 @@ import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
 import {readExecutable,startExecutable,parseExecutableArgs} from './program-package.js';
+import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -204,8 +205,8 @@ export const COMMANDS = {
     run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },
   },
 
-  hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(ctx.sh.sess.m.host);}},
-  id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=ctx.sh.sess;ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
+  hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(describeExecutionSession(ctx.sh.sess).host);}},
+  id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=describeExecutionSession(ctx.sh.sess);ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
   uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
   date: {group:'system',usage:'date',file:true,help:'Shows the current game date and time.',run(ctx){COMMANDS.time.run(ctx,[]);}},
   man: {group:'system',usage:'man <command>',file:true,help:'Displays command help.',run(ctx,args){COMMANDS.help.run(ctx,args);}},
@@ -328,7 +329,7 @@ export const COMMANDS = {
   },
 
   // ---------------- files ----------------
-  pwd: { group: 'files', usage: 'pwd', file: true, help: 'Prints the current folder.', run(ctx) { ctx.out(ctx.sh.sess.cwd); } },
+  pwd: { group: 'files', usage: 'pwd', file: true, help: 'Prints the current folder.', run(ctx) { ctx.out(describeExecutionSession(ctx.sh.sess).folder); } },
 
   stat: {
     group:'files',usage:'stat <path>',file:true,help:'Shows permitted file properties and game-time timestamps.',
