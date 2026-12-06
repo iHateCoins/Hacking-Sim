@@ -28,7 +28,9 @@ export class WindowManager {
       for (const win of Object.values(this.wins)) { this.clamp(win); this.place(win); }
     };
     window.addEventListener('resize',restoreDesktopBounds);
-    this.mobile.addEventListener?.('change',()=>requestAnimationFrame(restoreDesktopBounds));
+    this.mobile.addEventListener?.('change',()=>requestAnimationFrame(()=>{restoreDesktopBounds();this.syncWindowAccess();}));
+    this.tasksEl.setAttribute('role','group');this.tasksEl.setAttribute('aria-label','Open applications');
+    this.tasksEl.addEventListener('keydown',e=>{const buttons=[...this.tasksEl.querySelectorAll('button.task')],i=buttons.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const n=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowLeft'?-1:1)+buttons.length)%buttons.length;buttons[n]?.focus({preventScroll:true});buttons[n]?.scrollIntoView({block:'nearest',inline:'nearest'});});
     this.desk.addEventListener('pointerdown', e => {
       if (e.target === this.desk || e.target === this.iconsEl) this.selectIcon(null);
     });
@@ -179,8 +181,18 @@ export class WindowManager {
     win.w.style.zIndex = ++this.z;
     for (const w of Object.values(this.wins)) w.w.classList.toggle('active', w === win);
     this.active = id;
+    this.syncWindowAccess();
     this.renderTasks();
     win.app.onFocus && win.app.onFocus(win, focusInput);
+  }
+
+  // Full-screen background windows must not receive focus or screen-reader navigation.
+  syncWindowAccess(){
+    for(const win of Object.values(this.wins)){
+      const inactive=!win.open||win.min||(this.mobile.matches&&this.active!==win.app.id);
+      win.w.inert=inactive;
+      if(inactive)win.w.setAttribute('aria-hidden','true');else win.w.removeAttribute('aria-hidden');
+    }
   }
 
   topOpen() {
@@ -193,7 +205,7 @@ export class WindowManager {
     win.min = true;
     win.w.hidden = true;
     const next = this.topOpen();
-    if (next) this.focus(next.app.id); else { this.active = null; this.renderTasks(); }
+    if (next) this.focus(next.app.id); else { this.active = null; this.syncWindowAccess(); this.renderTasks(); }
   }
 
   close(id) {
@@ -224,7 +236,7 @@ export class WindowManager {
     else Object.values(this.wins).filter(w => w.open).forEach(w => { w.min = false; w.w.hidden = false; });
     this.active = null;
     const top = this.topOpen();
-    if (top) this.focus(top.app.id); else this.renderTasks();
+    if (top) this.focus(top.app.id); else {this.syncWindowAccess();this.renderTasks();}
   }
 
   renderTasks() {
@@ -249,6 +261,11 @@ export class WindowManager {
       if (focused === win.app.id) b.focus({ preventScroll: true });
     }
     this.tasksEl.scrollLeft = scroll;
+    if(this.mobile.matches&&this.tasksEl.clientWidth){
+      const current=this.tasksEl.querySelector('.task.on'),a=current?.getBoundingClientRect(),b=this.tasksEl.getBoundingClientRect();
+      if(a&&a.left<b.left)this.tasksEl.scrollLeft-=b.left-a.left;
+      else if(a&&a.right>b.right)this.tasksEl.scrollLeft+=a.right-b.right;
+    }
   }
 
   setBadge(id, value) {
@@ -258,7 +275,7 @@ export class WindowManager {
 
   setTitle(id, text) {
     const win = this.wins[id];
-    if (win && win.title.textContent !== text) { win.title.textContent = text; this.renderTasks(); }
+    if (win && win.title.textContent !== text) { win.title.textContent = text;win.w.setAttribute('aria-description',text); this.renderTasks(); }
   }
 
   refresh() {

@@ -2,7 +2,7 @@
 // `os` (from main.js) gives: g (current Game), term, wm, quiet(cmd, args) -> lines, refresh()
 
 import { el } from './wm.js';
-import { focusForTyping } from './input-focus.js';
+import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
@@ -161,13 +161,17 @@ export function makeExplorer(os,id='files',session=null){
       let node=readSessionNode(g,s,this.path);
       if(!node||node.t!=='d'){this.path='/';node=readSessionNode(g,s,'/');this.history=['/'];this.historyIndex=0;this.propertyPath=null;}
       if(!node){this.list.textContent='';this.foot.textContent='Folder access denied.';return;}
-      this.bar.textContent='';
+      const active=document.activeElement;
+      const editing=this.toolbarPath===this.path&&this.bar.contains(active)&&active.matches('input,select');
       this.details.textContent='';
       const home=s.user==='root'?'/root':'/home/'+s.user;
+      if(!editing){
+      this.toolbarPath=this.path;
+      this.bar.textContent='';
       const back=btn('Back',()=>this.historyMove(-1)),forward=btn('Forward',()=>this.historyMove(1));
       back.disabled=this.historyIndex<=0;forward.disabled=this.historyIndex>=this.history.length-1;
       const address=el('input','field');address.value=this.path;address.setAttribute('aria-label','Virtual folder path');
-      const go=()=>this.navigate(normalize(address.value,this.path,home));
+      const go=()=>{const target=normalize(address.value,this.path,home);address.blur();this.navigate(target);};
       address.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
       this.bar.append(back,forward,btn('Up',()=>this.navigate(parentOf(this.path)[0])),btn('Home',()=>this.navigate(home)),address,btn('Go',go));
       if(s.local&&os.shell()?.remote&&!explorerError(g,os.shell().sess))this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
@@ -187,13 +191,14 @@ export function makeExplorer(os,id='files',session=null){
         if(r.ok){g.checkJobs();g.save();os.refresh();os.openFile(path,s);}else this.foot.textContent=r.err;
       }));
       const filter=el('input','field');filter.placeholder='Filter names';filter.value=this.filter||'';filter.setAttribute('aria-label','Filter current folder');
-      const applyFilter=()=>{this.filter=filter.value;this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
+      const applyFilter=()=>{this.filter=filter.value;filter.blur();this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
       this.bar.append(filter,btn('Refresh',()=>this.refresh()));
       const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied virtual item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
       if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
         const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
         const local=localFileSession(g),r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder);this.refresh();this.foot.textContent=r.err||r.message;
       }));
+      }
       const scroll=this.list.scrollTop;
       this.list.textContent='';
       const info=k=>sessionMetadata(g,s,(this.path==='/'?'':this.path)+'/'+k);
@@ -216,7 +221,7 @@ export function makeExplorer(os,id='files',session=null){
         const state=transferState(os);
         const copy=()=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){this.foot.textContent='Item unavailable.';return;}state.clipboard=source;this.foot.textContent='Copied '+name+' — use Paste in a destination folder.';};
         if(ok){
-          it.draggable=true;
+          it.draggable=!explicitInputMode();
           it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
           it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
           it.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();copy();}});
@@ -266,13 +271,15 @@ export function makeExplorer(os,id='files',session=null){
           const current=readSessionNode(os.g,s,p);
           if(current&&current!==c)return [];
           const options=[{label:'Open',disabled:!current,run:()=>it.click()}];
-          for(const control of [...line.querySelectorAll('button')].slice(1)){
+          for(const control of [...line.querySelectorAll('button.file-inline-action')]){
             const label=control.textContent;
             options.push({label:label==='Copy item'?'Copy':label==='Copy'?'Copy to…':label,disabled:control.disabled,run:()=>control.click()});
           }
           if(current?.t==='d')options.push(this.folderActions(p)[0]);
           return options;
         };
+        for(const control of [...line.querySelectorAll('button')].slice(1))control.classList.add('file-inline-action');
+        const more=btn('More',()=>this.openContext({type:'keydown'},actions(),it),'btn file-more');more.setAttribute('aria-label','Actions for '+name);line.append(more);
         line.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();this.openContext(e,actions(),it);});
         it.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();this.openContext(e,actions(),it);}});
         this.list.append(line);
@@ -729,14 +736,16 @@ export function makeApps(os) {
       body.classList.add('browser-app');
       this.sessions = {};this.authRevision=0;
       this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
-      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
       const bar = el('div', 'wtoolbar');
       this.bBack = btn('‹', () => this.back(), 'wtb');
       this.bFwd = btn('›', () => this.fwd(), 'wtb');
       this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
-      this.addr = el('input', 'waddr'); this.addr.placeholder = 'Search Greple or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search Greple or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
       this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
       this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
       bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
       this.bmBar = el('div', 'wbookmarks');
       this.content = el('div', 'wcontent');
@@ -770,6 +779,7 @@ export function makeApps(os) {
     switchTab(index,capture=true){
       if(index===this.activeTab&&capture||!this.tabs[index])return;
       if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
       this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
       this.go(this.cur()||web.SEARCH_HOST,false);
       if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
@@ -785,20 +795,22 @@ export function makeApps(os) {
       else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
     },
     renderTabs(){
-      if(!this.tabBar)return;this.tabBar.textContent='';
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
       for(const [i,t] of this.tabs.entries()){
         const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
         const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
         const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
         this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
       }
-      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
     },
     goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
     cur() { return this.history[this.hidx]; },
     open(url) {
       url = (url || '').trim(); if (!url) return;
       if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
       this.go(url, true);
     },
     go(url, push) {
@@ -850,7 +862,7 @@ export function makeApps(os) {
       }
     },
     isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
-    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked()); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
     toggleBookmark() {
       const u = this.cur(); if (!u) return;
       const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);

@@ -11,7 +11,7 @@ import { viewportGeometry, COMPACT_WINDOW_QUERY } from '../js/mobile-viewport.js
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
 import { renderProgramInterface } from '../js/program-interface.js';
-import { el } from '../js/wm.js';
+import { el,WindowManager } from '../js/wm.js';
 import { packageProgram,readExecutable,startExecutable } from '../js/program-package.js';
 import { saveAppPreferences,appPreferences,setAppShortcut,appShortcuts } from '../js/program-app-settings.js';
 
@@ -38,6 +38,19 @@ try{
  check(!viewportGeometry({touch:false,width:1280,height:800,layoutHeight:800})&&!viewportGeometry({touch:true,width:220,height:400,layoutHeight:956,scale:2}),'desktop and pinch zoom keep native viewport behavior');
  check(!viewportGeometry({touch:true,width:440,height:620,layoutHeight:956,editing:false}).keyboard,'browser chrome does not mark keyboard without editing');
  check(COMPACT_WINDOW_QUERY.includes('pointer: coarse')&&COMPACT_WINDOW_QUERY.includes('max-height: 600px'),'compact window policy includes landscape touch devices');
+ const testDesk=el('div'),testIcons=el('div'),testTasks=el('div');testDesk.style.cssText='width:440px;height:400px';fixture.append(testDesk,testIcons,testTasks);
+ const compactWM=new WindowManager({desk:testDesk,icons:testIcons,tasks:testTasks});compactWM.mobile={matches:true};compactWM.saved={};compactWM.persist=()=>{};
+ for(const id of ['one','two'])compactWM.define({id,title:id,glyph:'',mount(body){body.append(el('input'));}});
+ const one=compactWM.open('one'),two=compactWM.open('two');
+ check(one.w.inert&&!two.w.inert&&one.w.getAttribute('aria-hidden')==='true','Compact background windows are inaccessible');
+ const taskOne=testTasks.querySelector('[data-task=one]');taskOne.click();
+ check(!one.w.inert&&two.w.inert&&compactWM.active==='one','Taskbar switches active compact window');
+ testTasks.querySelector('[data-task=one]').focus();testTasks.querySelector('[data-task=one]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+ check(document.activeElement.dataset.task==='two','Taskbar supports keyboard navigation');
+ compactWM.minimize('one');check(!two.w.inert&&one.w.inert,'Minimize exposes next compact window');
+ compactWM.showDesktop();check(one.w.inert&&two.w.inert,'Show Desktop removes background windows from navigation');
+ compactWM.showDesktop();compactWM.mobile={matches:false};compactWM.syncWindowAccess();check(!one.w.inert&&!two.w.inert,'Desktop restores access to non-minimized windows');
+ testDesk.remove();testIcons.remove();testTasks.remove();
  g=Game.newGame('m17test','m17-browser');
  const existing=await Game.listSaves();
  key=Game.newSlotKey();g.saveKey=key;
@@ -59,6 +72,8 @@ try{
  const explorer=apps.find(a=>a.id==='files'),body=mount(explorer);
  check(body.textContent.includes('M17 smoke.txt'),'local Explorer lists actual file');
  const address=body.querySelector('[aria-label="Virtual folder path"]');
+ address.focus();address.value='/unfinished';address.setSelectionRange(3,3);explorer.refresh();
+ check(document.activeElement===address&&address.value==='/unfinished'&&address.selectionStart===3,'Explorer refresh preserves active path draft and caret');
  address.value='/';button(body,'Go').click();
  check(explorer.path==='/','direct virtual folder navigation');
  button(body,'Back').click();check(explorer.path===local.cwd,'history back');
@@ -68,6 +83,8 @@ try{
  filter.value='M17 smoke';filter.dispatchEvent(new Event('change'));
  check(body.textContent.includes('M17 smoke.txt')&&!body.textContent.includes('README.txt'),'filename filtering');
  const item=[...body.querySelectorAll('button')].find(b=>b.textContent.includes('M17 smoke.txt'));
+ const more=body.querySelector('[aria-label="Actions for M17 smoke.txt"]');more.click();
+ check(!!body.querySelector('[role="menu"]')&&[...body.querySelectorAll('[role="menuitem"]')].some(b=>b.textContent==='Copy'),'Explicit file actions open the same permission-aware context menu');explorer.closeContext();
  item.click();check(opened?.p===path&&opened.s.local,'file opens in pinned local context');
  const copyFolder=local.cwd+'/Explorer copies';
  put(local.m.fs,copyFolder,{t:'d',o:g.p.user,p:false,c:{}},g.clock.min);

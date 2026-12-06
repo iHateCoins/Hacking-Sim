@@ -13,7 +13,7 @@ export function makeProgramManager(os,glyph){
  return {
   id:'programs',title:'Program Manager',glyph,size:[660,560],
   mount(body){
-   body.classList.add('app');this.files=el('select','field');this.files.setAttribute('aria-label','Packaged applications');
+   body.classList.add('app','program-manager');this.files=el('select','field');this.files.setAttribute('aria-label','Packaged applications');
    this.path=field('Virtual executable path');this.path.placeholder='~/Applications/My App.gex';
    this.form=el('div','card');this.list=el('div','list cards');this.foot=el('div','foot dim','Build an application in Developer Studio, then launch it here.');
    this.console=el('pre','studio-console','Select a process to view its output.');

@@ -659,3 +659,41 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .files-list .item { min-height:40px; }
   .file-context-action { min-height:40px; }
 }
+
+/* M21.5 final compact layout: preserve working area and expose explicit actions. */
+.file-more { display:none; }
+@media (max-width:700px), (pointer:coarse) and (max-width:1100px) and (max-height:600px) {
+  .file-explorer .toolbar { max-height:32%;overflow:auto;overscroll-behavior:contain; }
+  .file-explorer .files-list > .card-head { align-items:center;gap:6px; }
+  .file-explorer .files-list > .card-head > .item { flex:1;min-width:0; }
+  .file-explorer .files-list > .card-head > .file-inline-action { display:none; }
+  .file-explorer .file-more { display:inline-flex;align-items:center;justify-content:center;min-height:44px;flex:none; }
+  .file-explorer .file-properties { max-height:20%; }
+  .app .foot { white-space:normal;overflow-wrap:anywhere;max-height:22%;overflow:auto;min-height:24px; }
+  .app .card-head { flex-wrap:wrap; }
+  .app .card,.app .desc { overflow-wrap:anywhere; }
+  .app .actions { flex-wrap:wrap; }
+  .app .toolbar input,.app .toolbar select { max-width:100%; }
+  .wtoolbar .waddr { flex:1 1 130px; }
+  .wtb,.wbm { min-height:36px; }
+  .wtabs,.wbookmarks,#tasks { overscroll-behavior-x:contain; }
+  .map-card { max-height:85%;overflow:auto;overscroll-behavior:contain; }
+  .map-toolbar { max-height:30%;overflow:auto; }
+  .map-toolbar button,.map-fit,.map-tog { min-height:36px; }
+  .studio-head { flex:none;max-height:34%;overflow:auto;overscroll-behavior:contain; }
+  .studio-body { padding-left:3px; }
+  .studio-block,.studio-condition { padding:4px;overflow-wrap:anywhere; }
+  .studio-row .field { min-height:36px;max-width:100%; }
+  .studio-console { flex-shrink:1;min-height:24px;max-height:22%; }
+  .program-manager > .card { flex:none;max-height:40%;overflow:auto;overscroll-behavior:contain; }
+  .win-btns button { min-width:44px; }
+  #tasks .task { min-height:36px; }
+}
+@media (pointer:coarse) {
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--cyan);outline-offset:-2px; }
+  .studio input.field,.studio select.field,.studio textarea.field { font-size:16px; }
+}
+.keyboard-open.short-viewport .studio-head,.keyboard-open.short-viewport .file-explorer .toolbar { max-height:30%; }
+.keyboard-open.short-viewport .wbookmarks { display:none; }
+.keyboard-open.short-viewport .wtb { min-height:30px; }
+.keyboard-open.short-viewport .win-btns button { min-width:36px; }
