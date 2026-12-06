@@ -230,7 +230,7 @@ textarea.note[readonly] { color: var(--ink); }
 
 /* ---------- phones ---------- */
 @media (pointer: coarse) { .keys { display: flex; } }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) and (max-width: 1100px) and (max-height: 600px) {
   .keys { display: flex; }
   body { font-size: 13px; }
   #bar { gap: 3px 12px; font-size: 12px; padding: 5px 10px; }
@@ -423,7 +423,7 @@ textarea.note[readonly] { color: var(--ink); }
 .profile-sign { min-height:64px; }
 .profile-delete { min-width:64px; }
 #login .login-foot, #login .login-sub, #new-profile small { color:#9da7b3; }
-@media (max-width:700px) {
+@media (max-width:700px), (pointer: coarse) and (max-width:1100px) and (max-height:600px) {
   #icons { overflow-y:auto; }
   #taskbar { gap:4px; padding:0 6px; }
   #showdesk, #newterm { width:36px; }
@@ -438,7 +438,7 @@ textarea.note[readonly] { color: var(--ink); }
   #start-menu:not([hidden]) { animation:menu-in .13s ease-out; }
   @keyframes menu-in { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 }
-@media (max-width:700px) {
+@media (max-width:700px), (pointer: coarse) and (max-width:1100px) and (max-height:600px) {
   .desktop-brand { right:18px; bottom:17px; }
   .desktop-edition { font-size:9px; }
   #start-button { padding:0 8px; gap:4px; }
@@ -589,3 +589,47 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .touch-assisted .touch-chip { min-height: 44px; }
 }
 .keys [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+
+/* M21.5.03: visible viewport, including standalone iOS/PWA keyboard and landscape. */
+:root { --visible-height: 100dvh; --visible-width: 100vw; }
+.visual-shell #os, .visual-shell #login {
+  position: fixed; top: var(--visible-top, 0px); left: var(--visible-left, 0px);
+  width: var(--visible-width); height: var(--visible-height); min-height: 0;
+}
+.visual-shell #login {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-right: max(12px, env(safe-area-inset-right));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  align-items: safe center;
+}
+#desk, .win-body, .screen, .wcontent, .list, .reader { min-height: 0; }
+.visual-shell #start-menu, .visual-shell #network-flyout {
+  max-height: max(72px, calc(var(--visible-height) - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-width: calc(var(--visible-width) - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.visual-shell #start-apps, .visual-shell #network-list { max-height: calc(var(--visible-height) * .44); }
+.visual-shell .touch-assisted .touch-clipboard:not([hidden]) { max-height: calc(var(--visible-height) * .25); }
+.visual-shell .map-card .map-links { max-height: calc(var(--visible-height) * .28); }
+.keyboard-open #os { padding-bottom: 0; }
+.keyboard-open.short-viewport #bar { display: none; }
+.keyboard-open.short-viewport .touch-tools, .keyboard-open.short-viewport .touch-clipboard { display: none; }
+.keyboard-open.short-viewport .keys { flex-wrap: nowrap; overflow-x: auto; padding: 2px 4px; }
+.keyboard-open.short-viewport .keys button { flex: 1 0 34px; min-width: 34px; min-height: 32px; height: 32px; padding: 0 3px; }
+.keyboard-open.short-viewport .keys [data-k="keyboard"] { flex-basis: 76px; }
+.keyboard-open.short-viewport .win-bar { height: 30px; }
+.keyboard-open.short-viewport #taskbar { height: 32px; }
+.keyboard-open.short-viewport #taskbar > button, .keyboard-open.short-viewport .task { height: 30px; }
+@media (pointer: coarse) {
+  .inline { flex-wrap: wrap; }
+  .inline .prompt { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .inline .cmd { flex: 1 1 10ch; }
+  .wcontent, .list, .reader, .screen { overscroll-behavior: contain; }
+  .wcontent { overflow-x: auto; }
+  .wbody, .wpad, .msg, .desc, .card { overflow-wrap: anywhere; }
+  .winline, .wsearch, .wtoolbar { flex-wrap: wrap; }
+  .winline input, .wsearch input { flex: 1 1 120px; max-width: 100%; }
+  .wtable { table-layout: auto; }
+  .wtable th, .wtable td { white-space: normal; overflow-wrap: anywhere; }
+}

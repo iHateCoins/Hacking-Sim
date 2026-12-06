@@ -33,6 +33,7 @@ jobs:
           for f in js/*.js local-writing/*.js; do node --check "$f"; done
           node tests/native-writing.mjs
           node tests/model-cache.mjs
+          node tests/pwa.mjs
           node tests/m20.5.mjs
       - name: Browser smoke and disposable IndexedDB profile
         shell: bash

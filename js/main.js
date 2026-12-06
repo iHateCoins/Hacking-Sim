@@ -1,5 +1,6 @@
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
+import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
@@ -26,6 +27,7 @@ import { hashStr } from './rng.js';
 import {mapLogin} from './network-discovery.js';
 
 const $ = id => document.getElementById(id);
+installMobileViewport();
 // Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
 const SPEED = location.hash === '#dev' ? 90 : 1;
 let g = null, mode = 'login';

@@ -42,6 +42,7 @@ const FILES=[
   "js/living.js",
   "js/main.js",
   "js/map.js",
+  "js/mobile-viewport.js",
   "js/netgen.js",
   "js/network-discovery.js",
   "js/news.js",

@@ -7,6 +7,7 @@ import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
 import { focusForTyping, dismissTouchInput } from '../js/input-focus.js';
+import { viewportGeometry, COMPACT_WINDOW_QUERY } from '../js/mobile-viewport.js';
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
 import { renderProgramInterface } from '../js/program-interface.js';
@@ -30,6 +31,13 @@ function button(body,label){
  return b;
 }
 try{
+ const portrait=viewportGeometry({touch:true,width:440,height:620,layoutHeight:956,editing:true});
+ check(portrait.keyboard&&portrait.height===620&&!portrait.short,'portrait keyboard shrinks visual shell');
+ const landscape=viewportGeometry({touch:true,width:956,height:205,layoutHeight:440,offsetTop:24,editing:true});
+ check(landscape.keyboard&&landscape.short&&landscape.top===24,'landscape keyboard uses visible viewport and offset');
+ check(!viewportGeometry({touch:false,width:1280,height:800,layoutHeight:800})&&!viewportGeometry({touch:true,width:220,height:400,layoutHeight:956,scale:2}),'desktop and pinch zoom keep native viewport behavior');
+ check(!viewportGeometry({touch:true,width:440,height:620,layoutHeight:956,editing:false}).keyboard,'browser chrome does not mark keyboard without editing');
+ check(COMPACT_WINDOW_QUERY.includes('pointer: coarse')&&COMPACT_WINDOW_QUERY.includes('max-height: 600px'),'compact window policy includes landscape touch devices');
  g=Game.newGame('m17test','m17-browser');
  const existing=await Game.listSaves();
  key=Game.newSlotKey();g.saveKey=key;
@@ -120,6 +128,13 @@ try{
    const assist=new TouchAssistant({wrap,term,clipboard:clip,enabled:()=>enabled,context:()=>touchSuggestions({local:true,kind:'shell'},true),allowed:()=>allowed,confirmReplace:()=>false});assist.refresh();return {term,assist,wrap};
  }
  const first=touchFixture(),second=touchFixture();
+ const scrollTerm=touchFixture().term;
+ Object.assign(scrollTerm.screen.style,{height:'80px',overflowY:'auto'});
+ for(let i=0;i<30;i++)scrollTerm.out('scroll test '+i);
+ check(scrollTerm.atBottom(),'terminal follows new output when at bottom');
+ scrollTerm.screen.scrollTop=0;scrollTerm.out('background message');
+ check(scrollTerm.screen.scrollTop===0&&!scrollTerm.atBottom(),'terminal output respects manual scroll position');
+ scrollTerm.scroll();scrollTerm.out('follow again');check(scrollTerm.atBottom(),'terminal resumes following when returned to bottom');
  const desktopFocus=touchFixture(()=>false);
  desktopFocus.term.focus();check(document.activeElement===desktopFocus.term.input,'desktop terminal still auto-focuses');
  desktopFocus.term.input.blur();desktopFocus.term.screen.click();check(document.activeElement===desktopFocus.term.input,'desktop output click still focuses');
