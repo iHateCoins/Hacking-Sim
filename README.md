@@ -2,6 +2,10 @@
 
 A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the normal game shell can be served directly. V15 adds optional, entirely local NPC writing via a verified model pack.
 
+## Current development roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the current completed baseline, detailed proposed M23–M28 packages and beta plan. See [AGENTS.md](AGENTS.md) for development constraints and the current handoff. The older milestone notes below are historical; the consolidated roadmap supersedes their outdated status and ordering.
+
 ## Play on GitHub Pages
 
 1. Set Settings → Pages → Build and deployment → Source to **GitHub Actions** for the production repository.
