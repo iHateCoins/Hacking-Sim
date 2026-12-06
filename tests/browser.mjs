@@ -60,6 +60,18 @@ try{
  check(body.textContent.includes('M17 smoke.txt')&&!body.textContent.includes('README.txt'),'filename filtering');
  const item=[...body.querySelectorAll('button')].find(b=>b.textContent.includes('M17 smoke.txt'));
  item.click();check(opened?.p===path&&opened.s.local,'file opens in pinned local context');
+ const copyFolder=local.cwd+'/Explorer copies';
+ put(local.m.fs,copyFolder,{t:'d',o:g.p.user,p:false,c:{}},g.clock.min);
+ const destApp=makeExplorer(os,'copy-destination',local),destBody=mount(destApp);destApp.navigate(copyFolder);
+ const dt=new DataTransfer();item.dispatchEvent(new DragEvent('dragstart',{dataTransfer:dt,bubbles:true,cancelable:true}));
+ check(dt.getData('application/x-greyline-file')==='virtual-item','Explorer drag carries only a virtual marker');
+ destApp.list.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));await Promise.resolve();await Promise.resolve();
+ check(getNode(local.m.fs,copyFolder+'/M17 smoke.txt')?.c==='original'&&getNode(local.m.fs,path)?.c==='original','Explorer drag copies without moving source');
+ item.dispatchEvent(new DragEvent('dragend',{dataTransfer:dt,bubbles:true}));
+ const pasteFolder=local.cwd+'/Explorer paste';put(local.m.fs,pasteFolder,{t:'d',o:g.p.user,p:false,c:{}},g.clock.min);
+ destApp.navigate(pasteFolder);button(body,'Copy item').click();await destApp.paste();
+ check(getNode(local.m.fs,pasteFolder+'/M17 smoke.txt')?.c==='original','Explorer shared clipboard copies between windows');
+ button(body,'Properties').click();check(explorer.details.textContent.includes('Write allowed'),'Explorer properties display effective permissions');
  const editor=apps.find(a=>a.id==='notepad');mount(editor);editor.load(path,local);
  editor.text.value='changed';editor.text.dispatchEvent(new Event('input'));editor.write();
  check(getNode(local.m.fs,path).c==='changed','Notepad save writes real virtual file');

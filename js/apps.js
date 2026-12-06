@@ -6,7 +6,7 @@ import { makeSoftwareApp } from './software-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
-import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata } from './file-access.js';
+import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata, explorerCopySource, explorerCopyTo } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { DiscoveredMapView } from './map.js';
@@ -46,14 +46,21 @@ function btn(text, fn, cls = 'btn') { const b = el('button', cls, text); b.addEv
 
 // Each explorer holds one session identity. Local Files is always available
 // without an open terminal; remote windows never silently follow another shell.
+const explorerTransfers=new WeakMap();
+function transferState(os){if(!explorerTransfers.has(os))explorerTransfers.set(os,{drag:null,clipboard:null});return explorerTransfers.get(os);}
 export function makeExplorer(os,id='files',session=null){
   return {
     id,title:'Files',glyph:GLYPHS.files,size:[560,430],transient:id!=='files',resourceKind:'files',
     mount(body){
       body.classList.add('app');
       this.bar=el('div','toolbar');this.list=el('div','list files-list');this.foot=el('div','foot dim');
-      this.details=el('div','foot dim');
+      this.details=el('div','foot dim file-properties');
       body.append(this.bar,this.list,this.details,this.foot);
+      this.bindDrop(this.list,()=>this.path);
+      body.addEventListener('keydown',e=>{
+        if(!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
+        if(e.key.toLowerCase()==='v'){e.preventDefault();this.paste();}
+      });
     },
     onOpen(){
       if(!this.session){
@@ -63,6 +70,23 @@ export function makeExplorer(os,id='files',session=null){
         this.path=this.session.cwd;this.history=[this.path];this.historyIndex=0;
       }
       this.refresh();
+    },
+    async paste(source=transferState(os).clipboard,folder=this.path){
+      if(this.transferring)return;
+      this.transferring=true;this.foot.textContent='Copying virtual item…';
+      try{
+        const result=await explorerCopyTo(os.g,source,this.session,folder,{download:os.downloadFile,upload:os.uploadFile});
+        if(result.ok){os.g.checkJobs();os.g.save();os.refresh();}
+        this.refresh();this.foot.textContent=result.err||result.message;
+      }catch(e){this.foot.textContent='Copy failed: '+String(e?.message||e);}
+      finally{this.transferring=false;}
+    },
+    bindDrop(element,folder){
+      const state=transferState(os);
+      const valid=()=>state.drag?.game===os.g&&!!state.drag&&canModifyNode(os.g,this.session,folder());
+      element.addEventListener('dragover',e=>{if(!valid())return;e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';element.classList.add('file-drop-target');});
+      element.addEventListener('dragleave',e=>{if(!element.contains(e.relatedTarget))element.classList.remove('file-drop-target');});
+      element.addEventListener('drop',e=>{element.classList.remove('file-drop-target');if(!valid())return;e.preventDefault();e.stopPropagation();const source=state.drag;state.drag=null;this.paste(source,folder());});
     },
     navigate(path,record=true){
       const n=readSessionNode(os.g,this.session,path);
@@ -114,10 +138,12 @@ export function makeExplorer(os,id='files',session=null){
       const filter=el('input','field');filter.placeholder='Filter names';filter.value=this.filter||'';filter.setAttribute('aria-label','Filter current folder');
       const applyFilter=()=>{this.filter=filter.value;this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
       this.bar.append(filter,btn('Refresh',()=>this.refresh()));
+      const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied virtual item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
       if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
         const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
         const local=localFileSession(g),r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder);this.refresh();this.foot.textContent=r.err||r.message;
       }));
+      const scroll=this.list.scrollTop;
       this.list.textContent='';
       const info=k=>sessionMetadata(g,s,(this.path==='/'?'':this.path)+'/'+k);
       const names=Object.keys(node.c).filter(k=>!this.filter||k.toLowerCase().includes(this.filter.toLowerCase())).sort((a,b)=>{const folder=(node.c[b].t==='d')-(node.c[a].t==='d');if(folder)return folder;
@@ -136,13 +162,23 @@ export function makeExplorer(os,id='files',session=null){
           if(current.t==='d')this.navigate(p);else if(s.local&&current.x&&p.endsWith('.gex'))os.openExecutable(p,s);else os.openFile(p,s);
         });
         const line=row('card-head',it);
+        const state=transferState(os);
+        const copy=()=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){this.foot.textContent='Item unavailable.';return;}state.clipboard=source;this.foot.textContent='Copied '+name+' — use Paste in a destination folder.';};
+        if(ok){
+          it.draggable=true;
+          it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
+          it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
+          it.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();copy();}});
+          if(c.t==='d')this.bindDrop(it,()=>p);
+          line.append(btn('Copy item',copy));
+        }
         const showProperties=()=>{
-          const m=sessionMetadata(os.g,s,p);if(!m){this.details.textContent='File unavailable.';return;}
+          const m=sessionMetadata(os.g,s,p);if(!m){this.details.textContent=name+' · Read denied · Write denied · Current account: '+s.user;return;}
           const date=v=>v==null?'Unknown (legacy)':fmt(v).long+' '+fmt(v).time;
-          this.details.textContent=name+' · '+m.type+' · '+m.owner+' · '+(m.public?'Public read':'Private')+(m.size==null?'':' · '+m.size+' B')+' | Created: '+date(m.created)+' | Modified: '+date(m.modified);
+          this.details.textContent=name+' · '+m.type+' · Owner: '+m.owner+' · Account: '+s.user+' · Read allowed · '+(canModifyNode(g,s,p)?'Write allowed':'Write denied')+' · '+(m.public?'Public read':'Private')+(m.size==null?'':' · '+m.size+' B')+' | Created: '+date(m.created)+' | Modified: '+date(m.modified);
         };
-        if(meta&&this.propertyPath===p)showProperties();
-        if(meta)line.append(btn('Properties',()=>{this.propertyPath=p;showProperties();}));
+        if(this.propertyPath===p)showProperties();
+        line.append(btn('Properties',()=>{this.propertyPath=p;showProperties();}));
         if(meta&&s.kind==='shell')line.append(btn('Copy',()=>{
           const target=window.prompt('Copy to folder or new path',p+'.copy');if(!target)return;
           const r=copySessionNode(g,s,p,normalize(target,this.path,s.user==='root'?'/root':'/home/'+s.user),false,c,false);
@@ -177,6 +213,7 @@ export function makeExplorer(os,id='files',session=null){
         }));
         this.list.append(line);
       }
+      this.list.scrollTop=scroll;
       const env=s.m.environment;
       const detail=env&&s.kind==='shell'?' · '+env.hardware.cores+' cores · '+env.hardware.ram+' GB RAM':'';
       this.foot.textContent=s.m.host+' · '+(s.local?'local':s.m.lan)+' · '+s.user+' · '+(s.kind==='file'?'File access (read-only)':'Shell access')+detail;

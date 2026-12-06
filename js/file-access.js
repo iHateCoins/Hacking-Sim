@@ -108,14 +108,19 @@ export function copySessionNode(g,s,source,destination,move=false,expected=null,
   markModified(dest.parent,g.clock?.min);
   g.auditEvent?.(s,'mutation',destination);return {ok:true};
 }
-export async function downloadSessionFile(g,s,path,progress){
+export async function downloadSessionFile(g,s,path,progress,destination=null,expected=null){
   if(!transferAvailable(g,s))return {err:'A live connected remote session is required.'};
   const n=readSessionNode(g,s,path);
-  if(!n||n.t!=='f')return {err:'File unavailable or permission denied.'};
+  if(!n||n.t!=='f'||(expected&&expected!==n))return {err:'File unavailable or permission denied.'};
+  const local=localFileSession(g),hm=local.m,dl=destination??local.cwd+'/Downloads',base=parentOf(path)[1];
+  const target=destination===null?null:readSessionNode(g,local,dl);
+  if(destination!==null&&(target?.t!=='d'||!canModifyNode(g,local,dl)))return {err:'Destination folder unavailable or read-only.'};
+  if(destination!==null&&Object.hasOwn(target.c,base))return {err:'Destination already exists.'};
+  const epoch=g.connectionEpoch||0;
   const content=n.c,exec=!!n.x,modified=n.modified;
   if(!await progress('transferring',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
-  if(!transferAvailable(g,s)||readSessionNode(g,s,path)!==n||n.c!==content||!!n.x!==exec||n.modified!==modified)return {err:'Connection or file changed during transfer.'};
-  const local=localFileSession(g),hm=local.m,dl=local.cwd+'/Downloads',base=parentOf(path)[1];
+  if(!transferAvailable(g,s)||(g.connectionEpoch||0)!==epoch||readSessionNode(g,s,path)!==n||n.c!==content||!!n.x!==exec||n.modified!==modified)return {err:'Connection or file changed during transfer.'};
+  if(destination!==null&&(readSessionNode(g,local,dl)!==target||!canModifyNode(g,local,dl)||Object.hasOwn(target.c,base)))return {err:'Destination changed during transfer.'};
   if(!validName(base))return {err:'Invalid file name.'};
   if(!readSessionNode(g,local,dl)){
     const r=createSessionNode(g,local,dl,'d');if(!r.ok)return {err:'Downloads folder unavailable.'};
@@ -127,22 +132,22 @@ export async function downloadSessionFile(g,s,path,progress){
   put(hm.fs,dl+'/'+name,file(content,g.p.user,false,exec),g.clock?.min);
   g.auditEvent?.(s,'transfer',path);
   g.trafficDownload?.(s,n);
-  return {ok:true,message:'Saved to ~/Downloads/'+name};
+  return {ok:true,message:'Saved to '+(destination===null?'~/Downloads':dl)+'/'+name};
 }
 
 // Single existing virtual file, writable existing directory, no replacement.
-export async function uploadSessionFile(g,s,source,folder,progress){
+export async function uploadSessionFile(g,s,source,folder,progress,expected=null){
   if(!transferAvailable(g,s)||!sessionCanModify(g,s))return deny();
   const local=localFileSession(g),n=readSessionNode(g,local,source);
-  if(!n||n.t!=='f')return {err:'Local virtual file unavailable.'};
+  if(!n||n.t!=='f'||(expected&&expected!==n))return {err:'Local virtual file unavailable.'};
   const name=parentOf(source)[1];
   if(!validName(name))return {err:'Invalid file name.'};
   const target=readSessionNode(g,s,folder);
   if(target?.t!=='d'||!canModifyNode(g,s,folder))return deny();
   if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
-  const content=n.c,exec=!!n.x,modified=n.modified;
+  const epoch=g.connectionEpoch||0,content=n.c,exec=!!n.x,modified=n.modified;
   if(!await progress('uploading',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
-  if(!transferAvailable(g,s)||!sessionCanModify(g,s)||readSessionNode(g,local,source)!==n||
+  if(!transferAvailable(g,s)||(g.connectionEpoch||0)!==epoch||!sessionCanModify(g,s)||readSessionNode(g,local,source)!==n||
      n.c!==content||!!n.x!==exec||n.modified!==modified||
      readSessionNode(g,s,folder)!==target||!canModifyNode(g,s,folder))return {err:'Connection, file or destination changed during transfer.'};
   if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
@@ -152,4 +157,27 @@ export async function uploadSessionFile(g,s,source,folder,progress){
   g.auditEvent?.(s,'mutation',path);
   g.trafficUpload?.(s,target.c[name]);
   return {ok:true,message:'Uploaded to '+path};
+}
+
+// In-game Explorer copy descriptor. Never accepts host files, URLs or external clipboard payloads.
+export function explorerCopySource(g,s,path){
+  const node=readSessionNode(g,s,path);
+  if(!node||path==='/'||explorerError(g,s))return null;
+  return {game:g,session:s,path,node};
+}
+export async function explorerCopyTo(g,source,target,folder,{download,upload}={}){
+  if(!source||source.game!==g||explorerError(g,source.session)||explorerError(g,target)||readSessionNode(g,source.session,source.path)!==source.node)return {err:'Copied item or session is no longer available.'};
+  if(readSessionNode(g,target,folder)?.t!=='d'||!canModifyNode(g,target,folder))return {err:'Destination folder is read-only or unavailable.'};
+  const s=source.session,p=source.path,n=source.node;
+  if(s.m===target.m&&s.user===target.user&&s.kind===target.kind){
+    if(!sessionCanModify(g,s))return deny();
+    const path=(folder==='/'?'':folder)+'/'+parentOf(p)[1];
+    if(Object.hasOwn(readSessionNode(g,target,folder).c,parentOf(p)[1]))return {err:'Destination already exists.'};
+    const r=copySessionNode(g,s,p,path,false,n,false);
+    return r.ok?{ok:true,message:'Copied to '+path}:r;
+  }
+  if(n.t!=='f')return {err:'Cross-computer copying currently supports individual files.'};
+  if(!s.local&&target.local&&download)return download(s,p,folder,n);
+  if(s.local&&!target.local&&upload)return upload(target,p,folder,n);
+  return {err:'Use a local folder as the intermediate destination between remote computers.'};
 }

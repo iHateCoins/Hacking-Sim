@@ -99,8 +99,8 @@ const os = {
     if(existing){wm.open(existing.app.id);return;}
     const id='explorer'+(++seq);wm.define(makeExplorer(os,id,s));wm.open(id);
   },
-  async downloadFile(s,path){return os.fileTransfer(s,(game,progress)=>downloadSessionFile(game,s,path,progress));},
-  async uploadFile(s,source,folder){return os.fileTransfer(s,(game,progress)=>uploadSessionFile(game,s,source,folder,progress));},
+  async downloadFile(s,path,folder=null,expected=null){return os.fileTransfer(s,(game,progress)=>downloadSessionFile(game,s,path,progress,folder,expected));},
+  async uploadFile(s,source,folder,expected=null){return os.fileTransfer(s,(game,progress)=>uploadSessionFile(game,s,source,folder,progress,expected));},
   async fileTransfer(s,transfer){
     const entry=terminals.find(t=>t.open&&t.shell?.sessions.includes(s));
     if(!entry||entry.term.busy)return {err:'Originating terminal is unavailable or busy.'};
