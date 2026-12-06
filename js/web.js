@@ -72,7 +72,7 @@ function orgForHost(game, host) {
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   req.sessions = sessions;
-  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false});
+  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
   if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   const status=hostingStatus(game,req.host);
   if(!status.ok)return offline(req);
@@ -102,7 +102,7 @@ function searchIndex(game) {
   return out;
 }
 
-function page(req, title, body, extra) { return { ok: true, title, body, bookmarkable: true, ...extra }; }
+function page(req, title, body, extra) { return { ok: true, title, body, host:req.host, url:req.url, bookmarkable: true, ...extra }; }
 function offline(req) {
   return { ok: false, title: 'Not found', host: req.host, url: req.url, bookmarkable: false,
     body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">${esc(req.host)} did not respond. The address may be wrong, or the site may no longer exist.</p></div>` };

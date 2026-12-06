@@ -66,7 +66,12 @@ try{
   await evaluate("history.replaceState(null,'','#dev');document.getElementById('profile-handle').value='v15smoke';document.getElementById('new-profile').requestSubmit();true");
   await until("!!window.__greyline?.s.v14History&&document.getElementById('v14-enable')?.checked");
   if(!await evaluate("document.getElementById('v14-backend').value==='auto'&&document.getElementById('v14-budget').value==='0'&&document.getElementById('v14-threads').value==='2'"))throw Error('Default local writing settings incorrect');
-  await evaluate("(()=>{const g=window.__greyline;g.timeScale=0;const b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return true;})()");
+  // Freeze the clock and let any auto-started generation finish before
+  // changing a backend that the UI intentionally locks during inference.
+  await evaluate("window.__greyline.timeScale=0;true");
+  await until("!document.getElementById('v14-backend').disabled",180);
+  const configured=await evaluate("(()=>{const g=window.__greyline,b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return g.s.v14Writing.hardware.backend==='wasm4'&&g.s.v14Writing.hardware.budget===100;})()");
+  if(!configured)throw Error('Explicit V4 CPU selection was not applied');
   await until("window.__greyline.s.v14Writing?.slots?.length>0");
   await evaluate("(()=>{const g=window.__greyline,s=g.s.v14Writing;const slots=s.slots.filter(r=>r.kind==='email'&&!r.tried).slice(0,3);if(slots.length!==3)throw Error('No suitable mail fixtures');const due=Math.min((s.day+1)*1440-1,g.clock.min+300);if(due-g.clock.min<90)throw Error('Insufficient fixture deadline');slots.forEach((r,i)=>r.due=due+i*.01);s.slots=slots;g.timeScale=1;return true;})()");
   console.log('V15: real offline V4 CPU generation in native desktop');
@@ -124,7 +129,14 @@ try{
    document.getElementById('start-site-title').value='Consensus shortcut';document.getElementById('start-site-url').value='consensus.net';document.getElementById('start-add-site').click();
    check(g.s.desktopLayout.websites.some(x=>x.url==='consensus.net')&&document.querySelector('#icons .icon[data-app^="web-shortcut-"]'),'Website shortcut missing');
    const row=rows().find(r=>r.firstChild.textContent==='Contracts');row.firstChild.click();
-   check(document.querySelector('.waddr')?.value.includes('/work'),'Contracts did not open its virtual web page');
+   check(document.querySelector('.waddr')?.value.includes('/work'),'Offline Contracts shortcut lost its requested route');
+   check(document.querySelector('.wcontent').textContent.includes('establish an internet connection'),'Offline page missing');
+   const originalLink=g.s.living.link,originalPlayer={...g.s.underground.player};
+   g.s.living.link='shared';Object.assign(g.s.underground.player,{invited:true,joined:true,alias:'fixture'});
+   [...document.querySelectorAll('.wtoolbar button')].find(x=>x.textContent==='⟳').click();
+   check(document.querySelector('.wcontent').textContent.includes('Contract exchange'),'Online Contracts page did not render');
+   check(!!document.querySelector('.wcontent form[data-action="contract-accept"]'),'Contract accept action absent');
+   g.s.living.link=originalLink;Object.assign(g.s.underground.player,originalPlayer);
    document.querySelector('.win[aria-label="Browser"] .b-close').click();
    document.querySelector('#icons .icon[data-app="map"]').click();
    check(document.querySelector('.map-meta').textContent.startsWith('0 discovered devices'),'Initial map exposes hidden topology');
