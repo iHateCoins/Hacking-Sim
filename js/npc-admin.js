@@ -3,6 +3,7 @@ import { DAY } from './clock.js';
 import { RNG,hashStr } from './rng.js';
 import { hostingStatus } from './hosting-status.js';
 import { serviceHealth,serviceMode,installServicePackage } from './software-state.js';
+import { applicationFaults,repairApplication } from './application-state.js';
 export function npcAdminRoutine(g,net,desk,snap,minute){
  if(net.player||desk.role!=='staff'||desk.powered===false||!snap.active||Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
  const sim=g.world.sim,org=sim.orgs[net.orgId],p=sim.people[desk.personId];
@@ -53,4 +54,49 @@ export function npcAdminRoutine(g,net,desk,snap,minute){
  const id=g.npcEventId(minute,net.ip+':'+desk.lan+':service-review');
  g.npcRoutineRecord(net,desk,'Service review · website '+org.serviceReview.website+' · '+powered.length+'/'+servers.length+' servers powered'+(patched?' · maintenance completed':'')+(repaired?' · software repaired':'')+(org.softwareRepair?' · repair requested':''),id,minute);
  return true;
+}
+
+// Independent small local maintenance request for resident-owned/staff apps and
+// household services. No action on routers, powered-off equipment or pinned jobs.
+function eligible(g,net,m,minute){
+ return !net.player&&!m.isRouter&&m.powered!==false&&!(net.alertUntil>minute)&&
+ !(g.s.admin||[]).some(a=>a.ip===net.ip)&&
+ ![...(g.s.jobs?.open||[]),...(g.s.jobs?.active||[])].some(j=>j.ip===net.ip&&(j.lan===m.lan||j.type==='audit'));
+}
+function localFaults(m,apps=true){
+ const a=apps?applicationFaults(m).map(name=>({kind:'app',name})):[],s=(m.services||[]).filter(s=>m.softwareSchema===1&&serviceHealth(m,s).state==='Unavailable'&&serviceMode(m,s.name)!=='maintenance').map(s=>({kind:'service',name:s.name,version:s.ver}));
+ return [...a,...s];
+}
+function recover(g,net,m,minute,apps=true){
+ if(!eligible(g,net,m,minute))return false;
+ const day=Math.floor(minute/DAY),faults=localFaults(m,apps);
+ const t=m.localMaintenance;
+ if(t?.checked===day)return false;
+ if(!faults.length){if(t)delete m.localMaintenance;return false;}
+ const match=t&&faults.find(x=>x.kind===t.kind&&x.name===t.name&&x.version===t.version);
+ if(match&&day>t.day){
+  t.checked=day;
+  const ok=match.kind==='app'?repairApplication(m,match.name,minute):installServicePackage(m,m.services.find(s=>s.name===match.name),minute);
+  if(!ok)return false;
+  delete m.localMaintenance;
+  g.npcRoutineRecord?.(net,m,'Local software maintenance completed',g.npcEventId?.(minute,net.ip+':'+m.lan+':local-repair'),minute);return true;
+ }
+ const fault=faults[0];m.localMaintenance={...fault,day,checked:day};
+ g.npcRoutineRecord?.(net,m,'Local software maintenance requested',g.npcEventId?.(minute,net.ip+':'+m.lan+':local-diagnosis'),minute);return true;
+}
+export function residentMaintenance(g,net,m,snap,minute){
+ if(!snap.active||!['home','staff'].includes(m.role)||Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
+ const p=g.world.sim.people[m.personId];
+ if(!p||!m.users.includes(p.login)||(m.role==='staff'&&p.employer!==net.orgId))return false;
+ g.localMaintenanceChecks??=new WeakMap();
+ const day=Math.floor(minute/DAY);
+ if(g.localMaintenanceChecks.get(m)===day)return false;
+ g.localMaintenanceChecks.set(m,day);
+ return recover(g,net,m,minute);
+}
+export function platformMaintenance(g){
+ const day=Math.floor(g.clock.min/DAY);
+ if(g.platformMaintenanceDay===day)return;
+ g.platformMaintenanceDay=day;
+ for(const net of Object.values(g.world.nets))if(net.type==='hosting')for(const m of net.machines)if(m.role==='server')recover(g,net,m,g.clock.min,false);
 }

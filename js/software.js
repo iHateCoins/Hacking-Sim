@@ -2,6 +2,7 @@
 import { SHOP_ITEMS } from './data.js';
 import { serviceHealth,packageVersions,stagedService } from './software-state.js';
 import { purposeAppBonus } from './npc-tasks.js';
+import { applicationAvailable,enrollApplications } from './application-state.js';
 export const NPC_PACKAGES={
  'GreyOS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
  'GreyOS Server':{cost:[1,.06,0],purpose:'Server environment',kind:'system'},
@@ -35,7 +36,7 @@ export function installedNpcPackages(net,m){
  const names=new Set(m.environment?.packages||[]);
  names.add(m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop');
  if(net.sec>=3)names.add('Security Monitor');
- return [...names].map(name=>({name,kind:'application',purpose:'Installed package',...NPC_PACKAGES[name]}));
+ return [...names].map(name=>({name,kind:'application',purpose:'Installed package',...NPC_PACKAGES[name],available:applicationAvailable(m,name)}));
 }
 export function clearResidentSoftware(m){
  if(!m.environment)return;
@@ -52,6 +53,7 @@ export function reconcileNpcPackages(m,person){
  if(/admin|engineer|developer|design|technician|it manager/i.test(person?.role||''))names.push('Developer Studio');
  if(m.role==='home'&&m.environment.hardware?.gpu==='Dedicated')names.push('Media Studio');
  m.environment.packages=[...new Set([...(m.environment.packages||[]),...names])];
+ if(m.environment.appDescriptors)enrollApplications(m);
 }
 // Relative preferences only; installed packages and normal activity/RAM gates
 // still determine which applications are available.
@@ -107,7 +109,7 @@ export const softwareMethods={
   }
   if(!net.player){
    const running=new Set(this.npcSnapshot(net,m).rows.map(r=>r.name));
-   return [...installedNpcPackages(net,m).map(p=>({...p,active:running.has(p.name)})),...services.map(p=>({...p,active:p.active&&running.has(p.name)}))];
+   return [...installedNpcPackages(net,m).map(p=>({...p,state:p.available?undefined:'Unavailable',active:p.available&&running.has(p.name)})),...services.map(p=>({...p,active:p.active&&running.has(p.name)}))];
   }
   if(net!==this.homeNet)return [];
   if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'GreyRoute':'GreyOS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];

@@ -160,3 +160,67 @@ assert.ok(npcAdminRoutine(adminGame,office,desk,{active:true},adminGame.clock.mi
 assert.equal(company.softwareRepair,undefined);
 assert.equal(serviceMode(server,'http'),'maintenance');
 console.log('M22 functional configuration, delayed maintenance and bounded business availability checks passed.');
+
+// Final integration: resident application availability, maintenance permissions,
+// and public utility distribution, all in disposable virtual worlds.
+import {enrollApplications,applicationAvailable,repairApplication} from '../js/application-state.js';
+import {residentMaintenance,platformMaintenance} from '../js/npc-admin.js';
+import {maintainVirtualService,sessionServiceRows} from '../js/software-maintenance.js';
+import {publishNpcUtility,publicUtilities,downloadUtility} from '../js/software-public.js';
+import {taskBoardPackage,TASK_BOARD} from '../js/npc-software.js';
+import {parseExecutable} from '../js/program-package.js';
+const appDevice={...configuration,role:'home',personId:'operator',users:['root','operator'],environment:{packages:['Notepad','Browser']}};
+appDevice.fs=JSON.parse(JSON.stringify(configuration.fs));enrollApplications(appDevice);
+assert.ok(applicationAvailable(appDevice,'Notepad'));
+delete getNode(appDevice.fs,'/opt/greyos/apps').c['notepad.gap'];
+enrollApplications(appDevice);assert.equal(applicationAvailable(appDevice,'Notepad'),false);
+const appNet={ip:'residence',type:'home',machines:[appDevice]};
+assert.equal(residentMaintenance(adminGame,appNet,appDevice,{active:false},adminGame.clock.min),false);
+assert.ok(residentMaintenance(adminGame,appNet,appDevice,{active:true},adminGame.clock.min));
+assert.equal(applicationAvailable(appDevice,'Notepad'),false);
+adminGame.clock.min+=1440;
+assert.ok(residentMaintenance(adminGame,appNet,appDevice,{active:true},adminGame.clock.min));
+assert.ok(applicationAvailable(appDevice,'Notepad'));
+const virtualHost={...server,services:[{...svc}],fs:JSON.parse(JSON.stringify(server.fs))};
+assert.ok(setServiceMode(virtualHost,'http','ready',adminGame.clock.min));
+getNode(virtualHost.fs,'/opt/greyos/settings/http.gcf').c='invalid fixture';
+const hostNet={ip:'platform',type:'hosting',machines:[virtualHost]};
+adminGame.world.nets.platform=hostNet;
+platformMaintenance(adminGame);assert.ok(virtualHost.localMaintenance);
+platformMaintenance(adminGame);assert.equal(serviceOperational(virtualHost,virtualHost.services[0]),false);
+adminGame.clock.min+=1440;platformMaintenance(adminGame);
+assert.ok(serviceOperational(virtualHost,virtualHost.services[0]));
+// Current virtual session identity, package verification, no implicit routing changes.
+const remoteSession={net:hostNet,m:virtualHost,user:'operator',kind:'shell'};
+const remoteShell={sessions:[remoteSession],sess:remoteSession};
+const maintenanceGame={...adminGame,homeNet:{},shells:new Set([remoteShell]),devicePowered:()=>true,livingOnline:()=>true};
+assert.equal(sessionServiceRows(maintenanceGame,remoteSession)[0].state,'Running');
+assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'repair','http').err);
+remoteSession.user='root';
+assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'repair','http','/missing.gpk').err);
+put(virtualHost.fs,'/root/recovery.gpk',file(release('http',ver).text));
+assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'repair','http','/root/recovery.gpk').ok);
+assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'maintenance','http').ok);
+assert.equal(sessionServiceRows(maintenanceGame,remoteSession)[0].state,'Stopped');
+assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'ready','http').ok);
+maintenanceGame.shells.clear();assert.ok(maintainVirtualService(maintenanceGame,remoteSession,'repair','http','/root/recovery.gpk').err);
+// A published utility is derived from a known public template; private notes
+// and source machine paths are not exposed or copied.
+g.livingOnline=()=>true;
+const publisherNet=Object.values(g.world.nets).find(n=>!n.player&&n.machines.some(m=>m.role==='home'&&m.personId&&g.world.sim.people[m.personId]?.login&&m.users.includes(g.world.sim.people[m.personId].login)));
+assert.ok(publisherNet);
+const publisherMachine=publisherNet.machines.find(m=>m.role==='home'&&m.personId&&g.world.sim.people[m.personId]?.login&&m.users.includes(g.world.sim.people[m.personId].login));
+const publisher=g.world.sim.people[publisherMachine.personId];
+publisher.npcSoftwareRelease={ip:publisherNet.ip,lan:publisherMachine.lan,day:Math.floor(g.clock.min/1440)-1};
+const utilityPath='/home/'+publisher.login+'/Desktop/'+TASK_BOARD+'.gex';
+put(publisherMachine.fs,utilityPath,file(JSON.stringify(taskBoardPackage(publisher)),publisher.login,false,true));
+assert.ok(publishNpcUtility(g,publisherNet,publisherMachine,{active:true,app:'Developer Studio'},g.clock.min));
+assert.equal(publishNpcUtility(g,publisherNet,publisherMachine,{active:true,app:'Developer Studio'},g.clock.min),false);
+const published=publicUtilities(g).find(x=>x.id===publisher.npcPublicRelease);
+assert.ok(published&&parseExecutable(published.text).ok);
+assert.ok(resolve(g,REPOSITORY_HOST+'/community').body.includes(TASK_BOARD));
+const dl=downloadUtility(g,published.id);assert.ok(dl.ok);
+assert.equal(getNode(local.fs,dl.path).x,true);
+assert.equal(getNode(local.fs,dl.path).c,published.text);
+assert.ok(downloadUtility(g,published.id).ok);
+console.log('M22 final integration: application fault persistence, recovery, session permissions and public utilities passed.');

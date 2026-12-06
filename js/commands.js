@@ -8,6 +8,7 @@ import * as W from './world.js';
 import {deviceKey,rememberLogin} from './network-discovery.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import { serviceOperational } from './software-state.js';
+import { sessionServiceRows,maintainVirtualService } from './software-maintenance.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
@@ -266,6 +267,19 @@ export const COMMANDS = {
     }
   },
 
+  service: {
+    group:'system',usage:'service [status|start|stop|maintenance|ready|repair] [name] [archive]',help:'Inspect or maintain virtual GreyOS service packages in the current authorized session.',
+    run(ctx,[action='status',name,path]){
+      const {g,sh}=ctx,s=sh.sess;
+      if(!needShell(ctx)||!sessionLive(g,s))return;
+      if(action==='status'){
+        for(const row of sessionServiceRows(g,s))ctx.out(row.name+' '+row.version+' | '+row.state+' | '+row.reason);
+        return;
+      }
+      const result=maintainVirtualService(g,s,action,name,path?ctx.res(path):null);
+      ctx.out(result.err||result.message||'Service updated.',result.err?'err':'accent');
+    }
+  },
   netscope: {
     group:'system',usage:'netscope',item:'netscope',help:'Opens your read-only NetScope network monitor.',
     run(ctx){if(!ctx.g.hasItem('netscope'))return ctx.out('NetScope is not installed.','err');ctx.openApp('netscope');}

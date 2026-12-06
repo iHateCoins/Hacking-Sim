@@ -4,6 +4,7 @@ import {getNode,put,file,updateContent} from './fs.js';
 import {hashStr} from './rng.js';
 import {DAY} from './clock.js';
 import {purposeFinanceApp} from './npc-tasks.js';
+import {applicationAvailable} from './application-state.js';
 export const FINANCE_APPS=['Personal Budget','Business Summary'];
 const accounting=role=>/account|teller|loan|clerk|office/i.test(role||'');
 export function financeAppFor(m,p,net){
@@ -15,7 +16,7 @@ export function financeAppFor(m,p,net){
 // Stable daily slot, distributed across devices. No missed-slot replay.
 export function financeSlot(seed,net,m,p,minute){
  const name=financeAppFor(m,p,net);
- if(!name||m.powered===false||!m.environment?.packages?.includes(name))return null;
+ if(!name||m.powered===false||!m.environment?.packages?.includes(name)||!applicationAvailable(m,name))return null;
  const day=Math.floor(minute/DAY),hour=Math.floor((minute-day*DAY)/60);
  const slot=(name==='Personal Budget'?18:10)+hashStr(seed+':'+net.ip+':'+m.lan+':'+p.id)%3;
  if(hour!==slot||name==='Business Summary'&&[0,6].includes((day+2)%7))return null;
@@ -57,7 +58,7 @@ export function financeInputs(g,net,m,name){
 export function runNpcFinance(g,net,m,name,minute,foreground=null){
  // Routine activity may reconstruct past hourly sessions; do not run a
  // missed financial task with today's ledger and a historical timestamp.
- if(Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
+ if(Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!applicationAvailable(m,name))return false;
  const p=g.world.sim.people[m.personId];
  if(financeSlot(g.s.seed,net,m,p,minute)!==name&&!(name==='Personal Budget'&&financeAppFor(m,p,net)===name&&m.powered!==false&&m.environment?.packages?.includes(name)&&m.environment.packages.includes(foreground)&&purposeFinanceApp(p,minute,foreground)===name))return false;
  const day=Math.floor(minute/DAY),prev=m.environment.financeRun;

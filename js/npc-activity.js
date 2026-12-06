@@ -1,5 +1,6 @@
 import {personalPriority} from './npc-goals.js';
-import {npcAdminRoutine} from './npc-admin.js';
+import {npcAdminRoutine,residentMaintenance,platformMaintenance} from './npc-admin.js';
+import { applicationAvailable } from './application-state.js';
 import {businessPriority} from './npc-business.js';
 import {activePurpose,purposeHosts,rememberResearch,researchNote,purposeFinanceApp} from './npc-tasks.js';
 import {hostingStatus} from './hosting-status.js';
@@ -15,6 +16,7 @@ import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js
 import { npcPlannerActivity } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
+import { publishNpcUtility } from './software-public.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
@@ -37,10 +39,10 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const rows=[make(router?'GreyRoute':server?'GreyOS Server':'GreyOS Desktop','system')];
   for(const svc of m.services||[])if(serviceOperational(m,svc))rows.push(make(svc.name+' service','service'));
   if(net.sec>=3)rows.push(make('Security Monitor','system'));
-  if(server&&packages.some(p=>p.name==='Service Console'))rows.push(make('Service Console'));
+  if(server&&packages.some(p=>p.name==='Service Console'&&p.available))rows.push(make('Service Console'));
   let app=null;
   if(active){
-    const pool=packages.filter(x=>x.interactive);
+    const pool=packages.filter(x=>x.interactive&&x.available);
     const preferred=staff?pool.filter(x=>x.work):pool;
     const choices=preferred.length?preferred:pool;
     app=selectNpcApp(choices,p,staff,r,minute);
@@ -51,7 +53,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   if(app&&total()>hardware.ram){rows.pop();app=null;}
   let scheduled=null;
   const scheduledName=financeSlot(seed,net,m,p,minute)||(home&&m.environment?.packages?.includes('Personal Budget')?purposeFinanceApp(p,minute,app):null);
-  if(scheduledName){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
+  if(scheduledName&&applicationAvailable(m,scheduledName)){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
   const cpu=clamp(rows.reduce((n,x)=>n+x.cpu,0)*4/hardware.cores/Math.max(.2,hardware.condition/100),0,1);
   const gpu=hardware.gpu==='Dedicated'?clamp(rows.reduce((n,x)=>n+x.gpu,0),0,1):0;
   return {active,app,scheduled,rows,ram:total(),cpu:Math.round(cpu*100),gpu:Math.round(gpu*100),hardware};
@@ -66,7 +68,7 @@ export const npcActivityMethods={
     if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
     const p=this.world.sim.people[m.personId],env=m.environment;
     const inputs=[this.s.seed,Math.floor(minute/60),net.ip,net.orgId,net.sec,m.lan,m.role,m.personId,p?.id,p?.login,p?.employer,p?.role,p?.goal?.kind,activePurpose(p,minute)?.kind,
-      !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,...(m.services||[]).map(s=>s.name+':'+serviceOperational(m,s)),...(env?.packages||[])];
+      !!p&&m.users.includes(p.login),env?.hardware?.ram,m.powered,...(m.services||[]).map(s=>s.name+':'+serviceOperational(m,s)),...(env?.packages||[]).map(name=>name+':'+applicationAvailable(m,name))];
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
@@ -245,11 +247,12 @@ export const npcActivityMethods={
             }
             this.npcServiceActivity(net,m,snap,minute);
             npcAdminRoutine(this,net,m,snap,minute);
+            residentMaintenance(this,net,m,snap,minute);
             this.npcHousekeeping(net,m,snap,minute);
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
-            if(snap.app==='Developer Studio')developNpcSoftware(this,net,m,snap,minute);
+            if(snap.app==='Developer Studio'){developNpcSoftware(this,net,m,snap,minute);publishNpcUtility(this,net,m,snap,minute);}
             if(snap.app==='Personal Planner'||snap.app==='Mail')adoptNpcSoftware(this,net,m,snap,minute);
             if(snap.app==='Task Board')useNpcSoftware(this,net,m,snap,minute);
           }
@@ -258,6 +261,7 @@ export const npcActivityMethods={
         }
       }
     }
+    platformMaintenance(this);
     a.activityMinute=now;
   },
   npcMailAudit(from,to,msg){

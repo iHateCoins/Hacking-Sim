@@ -28,6 +28,7 @@ import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import { PARTS, SLOTS } from './rig.js';
 import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
+import { publicUtilities,downloadUtility } from './software-public.js';
 import { packageVersions } from './software-state.js';
 
 export const SEARCH_HOST = 'greple.net';
@@ -990,20 +991,23 @@ registerSite({
 
 registerSite({
  id:'packages',match:(game,host)=>host===REPOSITORY_HOST?{}:null,
- index(){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions().map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')}))];},
+ index(game){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions().map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility checklist application'}))];},
  render(game,req){
   let body='<h1>GreyOS Packages</h1><p>Official virtual release archive. Downloaded packages are saved to your GreyOS Downloads folder. Install them using Software Center on your own computers.</p>';
   if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
   const catalog=packageVersions();
   if(req.path==='/'){
    body+=catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('');
+  }else if(req.path==='/community'){
+   body+='<h2>Community utilities</h2><p>Resident-published utilities, separate from official releases. Downloads are virtual GreyOS applications and never launch automatically.</p>'+ (publicUtilities(game).map(p=>'<div class="wart"><h3>'+esc(p.title)+'</h3><p>'+esc(p.author)+'</p><form class="wform" data-action="utility"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download utility</button></form></div>').join('')||'<p>No published utilities yet.</p>');
   }else if(req.path.startsWith('/package/')){
    const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
    body+='<h2>'+esc(p.library)+'</h2>'+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
   }else return offline(req);
-  return page(req,'GreyOS Packages',chrome('GreyOS Packages',body,link(REPOSITORY_HOST,'Catalogue')));
+  return page(req,'GreyOS Packages',chrome('GreyOS Packages',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')));
  },
  submit(game,req,action,f){
+  if(action==='utility'){const r=downloadUtility(game,f.id);if(r.ok)game.save();return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};}
   if(action!=='download')return {goto:REPOSITORY_HOST};
   const r=downloadRelease(game,f.name,f.version);if(r.ok)game.save();
   const item=release(f.name,f.version);

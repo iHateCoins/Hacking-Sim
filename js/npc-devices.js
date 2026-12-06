@@ -2,9 +2,10 @@
 // society, network, credential or contract generation. No real hardware access.
 import { RNG } from './rng.js';
 import { reconcileNpcPackages } from './software.js';
+import { enrollApplications } from './application-state.js';
 export function ensureNpcEnvironment(seed, net, m, person) {
   if(net.player)return m.environment;
-  if(m.environment){reconcileNpcPackages(m,person);return m.environment;}
+  if(m.environment){reconcileNpcPackages(m,person);enrollApplications(m);return m.environment;}
   const r=new RNG('device:'+seed+':'+net.ip+':'+m.lan);
   const router=m.isRouter, server=m.role==='server', staff=m.role==='staff';
   const technical=/admin|engineer|developer|design|technician|it manager/i.test(person?.role||'');
@@ -18,7 +19,7 @@ export function ensureNpcEnvironment(seed, net, m, person) {
   if(staff && /account|teller|loan|clerk|office/i.test(person?.role||'')) packages.push('Ledger Desk','Business Summary');
   if(!router&&!server&&technical) packages.push('Developer Studio');
   if(!router&&!server&&tier>=2&&!staff) packages.push('Media Studio');
-  return m.environment={hardware,packages};
+  m.environment={hardware,packages};enrollApplications(m);return m.environment;
 }
 export function initNpcEnvironments(world,seed){
   for(const net of Object.values(world.nets))if(!net.player)
