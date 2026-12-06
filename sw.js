@@ -36,6 +36,7 @@ const FILES=[
   "js/fs.js",
   "js/game.js",
   "js/hosting-status.js",
+  "js/input-focus.js",
   "js/justice.js",
   "js/lifecycle.js",
   "js/living.js",

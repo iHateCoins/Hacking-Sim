@@ -2,6 +2,7 @@
 // `os` (from main.js) gives: g (current Game), term, wm, quiet(cmd, args) -> lines, refresh()
 
 import { el } from './wm.js';
+import { focusForTyping } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
@@ -249,7 +250,7 @@ export function makeNotepad(os,id='notepad'){
       const s=this.doc?.s;
       if(s&&!s.local&&!explorerError(os.g,s)&&s.kind==='shell')this.target.append(new Option(s.m.host+' ('+s.user+')','document'));
       this.target.value=this.target.options.length>1?'document':'local';
-      this.defaultPath();this.location.hidden=false;this.address.focus();
+      this.defaultPath();this.location.hidden=false;focusForTyping(this.address);
     },
     writeAs(raw,s){
       if(!raw?.trim()||explorerError(os.g,s)||this.doc?.node.x){this.foot.textContent='Choose a valid writable file location.';return false;}
@@ -351,7 +352,7 @@ export function makeApps(os) {
       const field=(label,key,max,tag='input')=>{const wrap=el('label','mail-field',label),input=el(tag,'field');input.maxLength=max;input.value=this.draft[key];input.setAttribute('aria-label',label);input.oninput=()=>{this.draft[key]=input.value;};wrap.append(input);this.view.append(wrap);return input;};
       this.view.append(el('div','subj','New message'),el('div','dim','From '+os.g.p.email));
       const dest=field('To','to',160);field('Subject','subj',80);field('Message','body',2000,'textarea');
-      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));dest.focus();
+      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));focusForTyping(dest);
     },
     send(){
       const g=os.g,d=this.draft;if(!d)return;

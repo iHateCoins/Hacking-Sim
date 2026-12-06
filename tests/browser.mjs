@@ -6,6 +6,7 @@ import { makeApps, makeExplorer, makeNotepad, makeWritingMonitor } from '../js/a
 import { localFileSession } from '../js/file-access.js';
 import { getNode, put, file } from '../js/fs.js';
 import { Terminal,parse } from '../js/terminal.js';
+import { focusForTyping, dismissTouchInput } from '../js/input-focus.js';
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
 import { renderProgramInterface } from '../js/program-interface.js';
@@ -112,13 +113,22 @@ try{
  // Touch assistance tests use actual command metadata and real DOM events.
  let enabled=false,submitted=0,allowed=true,valid=true;
  const clip=new GreyClipboard();
- function touchFixture(){
+ function touchFixture(explicitInput=()=>true){
    const wrap=document.createElement('div');wrap.innerHTML='<div class="screen"><div class="out"></div><span class="prompt"></span><input class="cmd"></div><nav class="keys"></nav>';fixture.append(wrap);
-   const term=new Terminal({out:wrap.querySelector('.out'),input:wrap.querySelector('.cmd'),prompt:wrap.querySelector('.prompt'),screen:wrap.querySelector('.screen')});
+   const term=new Terminal({out:wrap.querySelector('.out'),input:wrap.querySelector('.cmd'),prompt:wrap.querySelector('.prompt'),screen:wrap.querySelector('.screen'),explicitInput});
    term.onSubmit=()=>submitted++;
    const assist=new TouchAssistant({wrap,term,clipboard:clip,enabled:()=>enabled,context:()=>touchSuggestions({local:true,kind:'shell'},true),allowed:()=>allowed,confirmReplace:()=>false});assist.refresh();return {term,assist,wrap};
  }
  const first=touchFixture(),second=touchFixture();
+ const desktopFocus=touchFixture(()=>false);
+ desktopFocus.term.focus();check(document.activeElement===desktopFocus.term.input,'desktop terminal still auto-focuses');
+ desktopFocus.term.input.blur();desktopFocus.term.screen.click();check(document.activeElement===desktopFocus.term.input,'desktop output click still focuses');
+ desktopFocus.term.input.blur();
+ first.term.focus();first.term.screen.click();check(document.activeElement!==first.term.input,'touch terminal automatic focus and output clicks do not focus');
+ check(first.term.toggleKeyboard()&&document.activeElement===first.term.input,'explicit keyboard button focuses');
+ check(!first.term.toggleKeyboard()&&document.activeElement!==first.term.input,'explicit keyboard button dismisses');
+ check(!focusForTyping(first.term.input,{touch:true})&&document.activeElement!==first.term.input,'touch general input does not auto-focus');
+ first.term.input.focus();check(dismissTouchInput(first.wrap,true)&&document.activeElement!==first.term.input,'window departure dismisses touch input');
  check(touchEnabled('auto',true)&&!touchEnabled('auto',false)&&touchEnabled('on',false)&&!touchEnabled('off',true),'touch preference modes');
  const desktop=first.term.out('plain desktop output','',[{command:'ls',copy:'ls'}]);
  check(desktop.textContent==='plain desktop output'&&!desktop.querySelector('button')&&first.assist.bar.hidden,'desktop output unchanged');
@@ -130,12 +140,14 @@ try{
  check(!!fileRow?.querySelector('button[title^="Prepare cat"]'),'real ls supplies file action');
  fileRow.querySelector('button[title^="Prepare cat"]').click();
  check(parse(first.term.input.value)[1]===path&&submitted===0,'touch prepares quoted path without executing');
+ check(document.activeElement!==first.term.input,'suggested command does not request keyboard');
  fileRow.querySelector('button[title^="Save "]').click();
  check(clip.items[0]?.value===path,'clipboard receives explicit selected value');
  second.assist.refresh();second.assist.controls.lastChild.click();
  second.term.input.value='cat ';second.term.input.setSelectionRange(4,4);
  second.assist.panel.querySelector('button[title="Insert"]').click();
  check(parse(second.term.input.value)[1]===path&&submitted===0,'shared clipboard inserts quoted argument without execution');
+ check(document.activeElement!==second.term.input,'clipboard insertion does not request keyboard');
  first.term.input.value='draft';fileRow.querySelector('button[title^="Prepare cat"]').click();
  check(first.term.input.value==='draft','existing draft protected');
  first.term.input.value='';valid=false;fileRow.querySelector('button[title^="Prepare cat"]').click();

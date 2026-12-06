@@ -1,8 +1,11 @@
 // Terminal UI: output, prompt, input, history, tab completion, progress bars.
 // Knows nothing about game rules; main.js wires it to commands.
 
+import { explicitInputMode, focusForTyping } from './input-focus.js';
+
 export class Terminal {
-  constructor({ out, input, prompt, screen }) {
+  constructor({ out, input, prompt, screen, explicitInput = explicitInputMode }) {
+    this.explicitInput = explicitInput;
     this.outEl = out;
     this.input = input;
     this.promptEl = prompt;
@@ -15,12 +18,18 @@ export class Terminal {
     this.onComplete = null;
 
     input.addEventListener('keydown', e => this.key(e));
-    screen.addEventListener('click', () => {
+    screen.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, textarea, select, [contenteditable]')) return;
       if (!window.getSelection().toString()) this.focus();
     });
   }
 
-  focus() { this.input.focus({ preventScroll: true }); }
+  focus(explicit = false) { return focusForTyping(this.input, { explicit, touch: this.explicitInput() }); }
+
+  toggleKeyboard() {
+    if (document.activeElement === this.input) { this.input.blur(); return false; }
+    return this.focus(true);
+  }
 
   key(e) {
     if (e.ctrlKey && e.key.toLowerCase() === 'c') { e.preventDefault(); this.interrupt(); return; }

@@ -1,4 +1,5 @@
 import { Terminal, parse } from './terminal.js';
+import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { COMMANDS, complete } from './commands.js';
@@ -173,7 +174,8 @@ function buildTerminalDOM() {
     '<nav class="keys" aria-label="Terminal keys">' +
     '<button data-k="tab">Tab</button><button data-k="up">&uarr;</button><button data-k="down">&darr;</button>' +
     '<button data-k="ctrlc">^C</button><button data-k="ls ">ls</button><button data-k="jobs">jobs</button>' +
-    '<button data-k="enter" class="go">&crarr;</button></nav>';
+    '<button data-k="keyboard" aria-label="Toggle keyboard" aria-pressed="false" title="Toggle keyboard">Keyboard</button>' +
+    '<button data-k="enter" class="go" aria-label="Execute command">&crarr;</button></nav>';
   return {
     wrap,
     out: wrap.querySelector('.out'), input: wrap.querySelector('.cmd'),
@@ -203,9 +205,15 @@ function createTerminal() {
 
   term.onSubmit = line => run(entry, line);
   term.onComplete = line => (g && mode === 'play' && entry.shell ? complete(g, entry.shell, line) : null);
+  const keyboard=dom.keys.querySelector('[data-k="keyboard"]');
+  const syncKeyboard=()=>keyboard.setAttribute('aria-pressed',String(document.activeElement===dom.input));
+  dom.input.addEventListener('focus',syncKeyboard);
+  dom.input.addEventListener('blur',syncKeyboard);
+  dom.keys.addEventListener('pointerdown',e=>{if(explicitInputMode()||e.target.closest('[data-k="keyboard"]'))e.preventDefault();});
   dom.keys.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', e => {
     e.preventDefault();
     const k = b.dataset.k;
+    if (k === 'keyboard') { term.toggleKeyboard(); return; }
     if (k === 'tab') term.tab();
     else if (k === 'up') term.histMove(-1);
     else if (k === 'down') term.histMove(1);
@@ -226,7 +234,7 @@ function createTerminal() {
     onFocus(win, focusInput = true) {
       activeTerm = entry;
       if (entry.shell) refresh();
-      if (focusInput) setTimeout(() => { if (entry.open && wm.active === id) term.focus(); }, 0);
+      if (focusInput && !explicitInputMode()) setTimeout(() => { if (entry.open && wm.active === id && !entry.dom.closest('.win')?.hidden) term.focus(); }, 0);
     },
     onClosed() {
       entry.open = false;
@@ -485,6 +493,7 @@ function enterDesktop(game, fresh) {
   greyClipboard.clear();
   g = game; mode = 'play';
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
+  dismissTouchInput($('login'));
   $('login').hidden = true; $('os').hidden = false;
   $('start-user').textContent = g.p.user;
   syncApplicationShortcuts(os,GLYPHS.resources);syncDesktopLayout();
@@ -515,7 +524,7 @@ let networkKey='',selectedAP=null;
 const netEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 function showNetwork(open){
   $('network-flyout').hidden=!open;$('network-tray').setAttribute('aria-expanded',String(open));
-  if(open){$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=g.s.living.linkLab.work?.id||null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
+  if(open){dismissTouchInput();$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=g.s.living.linkLab.work?.id||null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
 }
 function networkAction(fn){
   const r=fn();$('network-feedback').textContent=r.err||r.message||'Connection updated.';
@@ -591,10 +600,11 @@ $('network-close').addEventListener('click',()=>{showNetwork(false);$('network-t
 $('network-settings').addEventListener('click',()=>{showNetwork(false);wm.open('living');});
 
 function setStart(open) {
-  if(open)showNetwork(false);
+  if(open){showNetwork(false);dismissTouchInput();}
+  else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
-  if(open){$('start-error').textContent='';renderStartApplications();$('start-search').focus({preventScroll:true});}
+  if(open){$('start-error').textContent='';renderStartApplications();focusForTyping($('start-search'));}
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-search').addEventListener('input',renderStartApplications);

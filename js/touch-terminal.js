@@ -38,7 +38,7 @@ export class TouchAssistant{
   prepare(command,valid=()=>true){
     if(!this.enabled()||this.term.busy||!valid()||!this.allowed(command))return this.message('Unavailable in this session.');
     if(this.term.input.value.trim()&&this.term.input.value!==command&&!this.confirmReplace())return;
-    this.term.input.value=command;this.term.focus();this.message('Ready — press Enter to run.');
+    this.term.input.value=command;this.term.input.setSelectionRange(command.length,command.length);this.term.focus();this.message('Ready — press Enter to run.');
   }
   insert(item){
     if(!this.enabled()||this.term.busy)return this.message('Wait for the current command.');
@@ -46,7 +46,7 @@ export class TouchAssistant{
     const left=input.value.slice(0,start),right=input.value.slice(end);
     const prefix=left&&!/\s$/.test(left)?' ':'',suffix=right&&!/^\s/.test(right)?' ':'';
     input.value=left+prefix+item.insert+suffix+right;const pos=left.length+prefix.length+item.insert.length+suffix.length;
-    input.focus({preventScroll:true});input.setSelectionRange(pos,pos);this.message('Inserted into draft.');
+    this.term.focus();input.setSelectionRange(pos,pos);this.message('Inserted into draft.');
   }
   message(text){this.feedback.textContent=text;}
   decorate(line,actions){

@@ -2,13 +2,13 @@ name: Greyline regression
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'development/m20.5']
+    branches: [main, 'development/m20.5', 'development/m21.5']
     paths: ['js/**', 'tests/**', '.github/workflows/regression.yml']
 permissions:
   contents: read
 jobs:
   regression:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.05') || contains(github.event.head_commit.message, 'M20.5.11')
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/m21.5' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.05') || contains(github.event.head_commit.message, 'M20.5.11')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

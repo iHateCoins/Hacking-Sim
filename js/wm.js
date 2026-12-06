@@ -8,6 +8,8 @@ export function el(tag, cls, text) {
   return e;
 }
 
+import { dismissTouchInput } from './input-focus.js';
+
 const UI_KEY = 'greyline.ui.v1';
 
 export class WindowManager {
@@ -170,6 +172,7 @@ export class WindowManager {
   focus(id, focusInput = true) {
     const win = this.wins[id];
     if (!win || !win.open || win.min) return;
+    if (this.active !== id && this.wins[this.active]) dismissTouchInput(this.wins[this.active].w);
     win.w.style.zIndex = ++this.z;
     for (const w of Object.values(this.wins)) w.w.classList.toggle('active', w === win);
     this.active = id;
@@ -183,6 +186,7 @@ export class WindowManager {
 
   minimize(id) {
     const win = this.wins[id];
+    dismissTouchInput(win.w);
     win.min = true;
     win.w.hidden = true;
     const next = this.topOpen();
@@ -213,7 +217,7 @@ export class WindowManager {
 
   showDesktop() {
     const open = Object.values(this.wins).filter(w => w.open && !w.min);
-    if (open.length) open.forEach(w => { w.min = true; w.w.hidden = true; });
+    if (open.length) open.forEach(w => { dismissTouchInput(w.w); w.min = true; w.w.hidden = true; });
     else Object.values(this.wins).filter(w => w.open).forEach(w => { w.min = false; w.w.hidden = false; });
     this.active = null;
     const top = this.topOpen();
