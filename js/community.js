@@ -1,5 +1,6 @@
 // Public community discussions. No private mail, finances, credentials or rival identities.
 import { DAY } from './clock.js';
+import { relationshipWeight,playerImpression,recordPlayerContact,recordRelationshipContact } from './relationships.js';
 export const COMMUNITY_HOST = 'townsquare.net';
 const MAX_THREADS = 80, MAX_REPLIES = 20;
 export const BOARDS = Object.freeze({town:'Around town', work:'Work & business', tech:'Computers & technology'});
@@ -93,8 +94,12 @@ export function communityStep(game){
     const t=select('reply-thread-'+i,old.filter(t=>!(t.replies||[]).some(r=>r.minute>=day*DAY&&!r.author.player)),t=>1+(t.author.player?2:0)+(t.replies.length?1:0));
     if(!t)break;
     const eligible=people.filter(p=>p.id!==t.author.personId&&!t.replies.some(r=>r.author.personId===p.id));
-    const p=select('reply-author-'+t.id,eligible,p=>participation(p)*(t.board==='tech'&&technical(p)?4:1)*(p.contacts?.includes(t.author.personId)?2:1));
-    if(p)t.replies.push({author:author(p),body:opinion(p,t,keyHash('opinion-'+t.id)),minute:game.clock.min});
+    const p=select('reply-author-'+t.id,eligible,p=>participation(p)*(t.board==='tech'&&technical(p)?4:1)*(t.author.player?1+Math.min(.3,(playerImpression(game,p.id)?.trust||0)/200):relationshipWeight(game,p.id,t.author.personId)));
+    if(p){
+      t.replies.push({author:author(p),body:opinion(p,t,keyHash('opinion-'+t.id)),minute:game.clock.min});
+      if(t.author.player){recordPlayerContact(game,p.id,'community','received');recordPlayerContact(game,p.id,'community','answered');}
+      else recordRelationshipContact(game,p.id,t.author.personId,'comment');
+    }
   }
 }
 export function communityPost(game,fields){
@@ -110,7 +115,9 @@ export function communityPost(game,fields){
   if(fields.thread!=null){
     const t=s.threads.find(t=>String(t.id)===String(fields.thread));
     if(!t||t.replies.length>=MAX_REPLIES)return {err:'Thread unavailable or full.'};
-    t.replies.push({author,body,minute});s.playerPostCount++;return {ok:true,id:t.id};
+    t.replies.push({author,body,minute});s.playerPostCount++;
+    if(!t.author.player)recordPlayerContact(game,t.author.personId,'community','received');
+    return {ok:true,id:t.id};
   }
   const board=fields.board,title=clean(fields.title,80);
   if(!Object.hasOwn(BOARDS,board)||!title)return {err:'Choose a board and enter a title.'};

@@ -103,52 +103,77 @@ export function relationshipStep(g){
  }
 }
 
-// A resident's impressions of the player are scoped to the identity actually
-// encountered. Mail and Consensus are intentionally separate from each other
-// and from Relay; there is no automatic identity correlation.
-const PLAYER_CHANNELS=['mail','consensus'];
-const newImpression=day=>({familiarity:0,trust:0,reputation:0,first:day,last:day,lastDecay:day,received:null,answered:null,contacts:0,replies:0});
-function initPlayerContacts(g){
- const old=g.s.relationships.player||{},next={mail:{},consensus:{}},day=dayOf(g);
- for(const channel of PLAYER_CHANNELS)for(const [id,e] of Object.entries(old[channel]||{})){
-  if(!person(g,id)||!e||typeof e!=='object')continue;
-  const row=newImpression(day);
-  for(const k of Object.keys(row))if(Number.isFinite(e[k]))row[k]=['familiarity','trust','reputation'].includes(k)?clamp(Math.round(e[k]),k==='reputation'?-100:0,100):['contacts','replies'].includes(k)?clamp(Math.floor(e[k]),0,65535):Math.min(day,Math.floor(e[k]));
-  next[channel][id]=row;
+// Civilian services share an impression of the same person. Relay stays
+// alias-only. Channel bookkeeping is just delivery evidence, not identity.
+const PLAYER_CHANNELS=['mail','consensus','community','technical','commerce'];
+const newImpression=day=>({familiarity:0,trust:0,reputation:0,first:day,last:day,lastDecay:day,received:null,answered:null,contacts:0,replies:0,channels:{}});
+const dateValue=(v,day)=>Number.isFinite(v)?Math.min(day,Math.floor(v)):null;
+const latest=(a,b)=>a===null?b:b===null?a:Math.max(a,b);
+function normalizeImpression(e,day){
+ const row=newImpression(day);
+ for(const k of Object.keys(row)){
+  if(k==='channels'||!Number.isFinite(e[k]))continue;
+  row[k]=['familiarity','trust','reputation'].includes(k)?clamp(Math.round(e[k]),k==='reputation'?-100:0,100):['contacts','replies'].includes(k)?clamp(Math.floor(e[k]),0,65535):dateValue(e[k],day);
  }
- g.s.relationships.player=next;
+ for(const channel of PLAYER_CHANNELS){
+  const t=e.channels?.[channel];
+  if(t&&typeof t==='object')row.channels[channel]={received:dateValue(t.received,day),answered:dateValue(t.answered,day)};
+ }
+ return row;
 }
-export function playerImpression(g,id,channel){
- const rows=g.s.relationships?.player?.[channel];
- return PLAYER_CHANNELS.includes(channel)&&rows&&own(rows,id)?rows[id]:null;
+function initPlayerContacts(g){
+ const old=g.s.relationships.player||{},civilian={},day=dayOf(g);
+ if(old.civilian&&typeof old.civilian==='object'){
+  for(const [id,e] of Object.entries(old.civilian))if(person(g,id)&&e&&typeof e==='object')civilian[id]=normalizeImpression(e,day);
+ }else{
+  // One-time migration of the two former independent pools. Combine earned
+  // progress with caps; never import Relay contacts, aliases or reputation.
+  for(const channel of PLAYER_CHANNELS)for(const [id,e] of Object.entries(old[channel]||{})){
+   if(!person(g,id)||!e||typeof e!=='object')continue;
+   const row=normalizeImpression(e,day),prev=civilian[id];
+   row.channels[channel]={received:row.received,answered:row.answered};
+   if(!prev){civilian[id]=row;continue;}
+   for(const k of ['familiarity','trust','reputation','contacts','replies'])
+    prev[k]=clamp(prev[k]+row[k],k==='reputation'?-100:0,['contacts','replies'].includes(k)?65535:100);
+   prev.first=Math.min(prev.first,row.first);
+   for(const k of ['last','lastDecay','received','answered'])prev[k]=latest(prev[k],row[k]);
+   Object.assign(prev.channels,row.channels);
+  }
+ }
+ g.s.relationships.player={civilian};
+}
+export function playerImpression(g,id,channel='civilian'){
+ const rows=g.s.relationships?.player?.civilian;
+ return (channel==='civilian'||PLAYER_CHANNELS.includes(channel))&&rows&&own(rows,id)?rows[id]:null;
 }
 export function recordPlayerContact(g,id,channel,direction){
- if(!PLAYER_CHANNELS.includes(channel)||!person(g,id)||!['received','answered'].includes(direction)||!g.s.relationships?.player)return false;
- const day=dayOf(g),rows=g.s.relationships.player[channel];
+ if(!PLAYER_CHANNELS.includes(channel)||!person(g,id)||!['received','answered'].includes(direction)||!g.s.relationships?.player?.civilian)return false;
+ const day=dayOf(g),rows=g.s.relationships.player.civilian;
  if(!own(rows,id)){
-  if(direction==='answered')return false; // no invented prior interaction
+  if(direction==='answered')return false;
   rows[id]=newImpression(day);
  }
- const e=rows[id];
- if(e[direction]===day)return false;
- if(direction==='answered'&&(e.received===null||day-e.received>7||(e.answered!==null&&e.answered>=e.received)))return false;
- e[direction]=day;e.last=day;e.lastDecay=day;
- if(direction==='received'){e.familiarity=clamp(e.familiarity+2);e.contacts=Math.min(65535,e.contacts+1);}
- else{
-  e.familiarity=clamp(e.familiarity+3);e.trust=clamp(e.trust+2);e.reputation=clamp(e.reputation+1,-100,100);e.replies=Math.min(65535,e.replies+1);
+ const e=rows[id],t=e.channels[channel]??={received:null,answered:null};
+ if(t[direction]===day)return false;
+ if(direction==='answered'&&(t.received===null||day-t.received>7||(t.answered!==null&&t.answered>=t.received)))return false;
+ t[direction]=day;e.last=day;e.lastDecay=day;
+ // A genuine first event on each channel is valid, but score growth is
+ // capped per resident/day across all civilian services, not per account.
+ if(e[direction]!==day){
+  e[direction]=day;
+  if(direction==='received'){e.familiarity=clamp(e.familiarity+2);e.contacts=Math.min(65535,e.contacts+1);}
+  else{e.familiarity=clamp(e.familiarity+3);e.trust=clamp(e.trust+2);e.reputation=clamp(e.reputation+1,-100,100);e.replies=Math.min(65535,e.replies+1);}
  }
  return true;
 }
 function decayPlayerContacts(g,day){
- for(const channel of PLAYER_CHANNELS){
-  const rows=g.s.relationships.player?.[channel]||{};
-  for(const [id,e] of Object.entries(rows)){
-   if(!person(g,id)){delete rows[id];continue;}
-   const periods=Math.floor((day-Math.max(e.lastDecay,e.last+21))/7);
-   if(periods<=0)continue;
-   e.familiarity=clamp(e.familiarity-2*periods);e.trust=clamp(e.trust-periods);e.lastDecay+=periods*7;
-   if(!e.familiarity&&!e.trust&&!e.reputation&&day-e.last>90)delete rows[id];
-  }
+ const rows=g.s.relationships.player?.civilian||{};
+ for(const [id,e] of Object.entries(rows)){
+  if(!person(g,id)){delete rows[id];continue;}
+  const baseDay=Math.max(e.lastDecay,e.last+21),periods=Math.floor((day-baseDay)/7);
+  if(periods<=0)continue;
+  e.familiarity=clamp(e.familiarity-2*periods);e.trust=clamp(e.trust-periods);e.lastDecay=baseDay+periods*7;
+  if(!e.familiarity&&!e.trust&&!e.reputation&&day-e.last>90)delete rows[id];
  }
 }
 export function replyLikelihood(g,p,channel='mail'){
@@ -181,4 +206,22 @@ export function contactPriority(g,from,to){
  const e=relationship(g,from,to),day=dayOf(g);
  const gap=e?day-(e.lastContact??e.since):0;
  return relationshipWeight(g,from,to)*(1+Math.min(.5,Math.max(0,gap-3)/28));
+}
+
+// Optional, private introductions to existing public material. No invented
+// stock, rewards, secrets, jobs or identity links. Called once per day by Game.
+export function civilianOpportunity(g,getReferences){
+ if(!g.s.relationships||g.s.busted)return false;
+ const day=dayOf(g),rows=g.s.relationships.player?.civilian||{};
+ const s=g.s.relationships.opportunities??={checked:null,last:null,recent:[]};
+ if(s.checked===day)return false;s.checked=day;
+ if(s.last!==null&&day-s.last<7)return false;
+ const eligible=new Set(Object.keys(rows).filter(id=>person(g,id)?.email&&rows[id].trust>=12&&rows[id].familiarity>=25&&day-rows[id].last<=30));
+ if(!eligible.size)return false;
+ const candidates=getReferences().filter(x=>eligible.has(x.author)&&typeof x.url==='string'&&typeof x.title==='string'&&x.minute<=g.clock.min&&x.minute>=g.clock.min-14*DAY&&!s.recent.includes(x.url));
+ if(!candidates.length)return false;
+ candidates.sort((a,b)=>rows[b.author].trust-rows[a.author].trust||b.minute-a.minute||a.url.localeCompare(b.url));
+ const item=candidates[0],p=person(g,item.author);
+ if(!g.sendEmail(p.email,g.p.email,'Thought you might find this useful','Hi, I thought you might be interested in this public '+item.kind+': '+item.title+'.\n\n'+item.url+'\n\nNo obligation to respond.').ok)return false;
+ s.last=day;s.recent.unshift(item.url);s.recent=s.recent.slice(0,24);return true;
 }

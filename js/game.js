@@ -12,7 +12,8 @@ import { securityMethods } from './security.js';
 import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
 import { societyMethods } from './society.js';
-import { initRelationships } from './relationships.js';
+import { initRelationships,civilianOpportunity } from './relationships.js';
+import { publicReferences } from './public-links.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
@@ -312,6 +313,7 @@ export class Game {
     technicalStep(this);
     hostingStep(this);
     socialShareStep(this);
+    civilianOpportunity(this,()=>publicReferences(this));
     this.npcActivityStep();
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();

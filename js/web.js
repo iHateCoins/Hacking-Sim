@@ -790,7 +790,7 @@ registerSite({
         body='<h2>'+esc(p.name)+'</h2><p>'+esc(p.bio)+'</p>';
         if(p.employer)body+='<p>Works at '+link(p.employer.domain,p.employer.name)+'</p>';
         if(blogSite(game,p.id))body+='<p>'+link(BLOG_HOST+'/site/'+p.id,blogSite(game,p.id).title)+'</p>';
-        if(p.player)body+=form('bio','Save profile',null,'<label>Public display name<input name="displayName" maxlength="32" value="'+esc(s.playerName||'')+'" placeholder="'+esc(game.p.user)+'"></label><p class="wdim">Optional display name for Consensus only. Your mail and Relay identities are separate.</p>'+textfield('bio','Public bio',160,p.bio));
+        if(p.player)body+=form('bio','Save profile',null,'<label>Public display name<input name="displayName" maxlength="32" value="'+esc(s.playerName||'')+'" placeholder="'+esc(game.p.user)+'"></label><p class="wdim">Optional display name for Consensus. Your civilian reputation is shared across ordinary services; your Relay identity remains separate.</p>'+textfield('bio','Public bio',160,p.bio));
         else{
           body+='<p>'+link(DIR_HOST+'/person/'+p.id,'GreyPages listing')+'</p>';
           if(s.playerJoined)body+=form('follow',s.following.includes(id)?'Unfollow':'Follow',id);

@@ -104,7 +104,7 @@ export function socialStep(game){
   for(const post of s.posts){
     if(replies>=2)break;
     const p=sim.people[post.author],e=p&&playerImpression(game,p.id,'consensus');
-    if(!p||!e||e.answered===day||post.comments.length>=12)continue;
+    if(!p||!e||e.channels?.consensus?.answered===day||post.comments.length>=12)continue;
     const last=post.comments.filter(c=>c.author==='self'&&c.minute>=minute-7*DAY&&c.minute<minute).at(-1);
     if(!last||post.comments.some(c=>c.author===p.id&&c.replyTo===last.minute))continue;
     if(h('player-reply-'+post.id)%100>=35+Math.min(15,e.trust))continue;

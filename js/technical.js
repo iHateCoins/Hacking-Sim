@@ -1,6 +1,7 @@
 // Stackline: public GreyOS technical questions, practical guidance and references.
 // Only documented GreyOS capabilities; no private files or unpublished NPC programs.
 import { DAY } from './clock.js';
+import { recordPlayerContact,recordRelationshipContact } from './relationships.js';
 import { SYSTEM_INSTRUCTIONS, SYSTEM_GROUPS } from './program-library.js';
 import { EXAMPLES } from './program-examples.js';
 export const TECH_HOST='stackline.net';
@@ -46,6 +47,8 @@ export function technicalStep(g){
   const p=choose('answer-'+q.id,technical.filter(p=>p.id!==q.author));if(!p)continue;
   const t=TOPICS[q.topic];if(!t)continue;
   q.answers.push({id:s.nextId++,author:p.id,body:q.generated?t.answer:'For this topic, this GreyOS reference may be useful. '+t.answer,guide:t.guide,minute:g.clock.min});
+  if(q.author==='self'){recordPlayerContact(g,p.id,'technical','received');recordPlayerContact(g,p.id,'technical','answered');}
+  else recordRelationshipContact(g,p.id,q.author,'comment');
  }
 }
 export function technicalAction(g,action,f={}){
@@ -66,6 +69,7 @@ export function technicalAction(g,action,f={}){
  if(action==='answer'){
   if(!q||q.answers.length>=MAX_ANSWERS)return {err:'Question unavailable or full.'};
   q.answers.push({id:s.nextId++,author:'self',body,minute:g.clock.min});s.postCount++;
+  if(q.author!=='self')recordPlayerContact(g,q.author,'technical','received');
   return {ok:true,path:'/question/'+q.id};
  }
  const title=clean(f.title,100),topic=f.topic;
