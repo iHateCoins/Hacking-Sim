@@ -776,8 +776,8 @@ export const COMMANDS = {
     },
   },
 
-  report: {
-    group:'game',file:true,usage:'report <event> <client-email> "<conclusion>" <record> [record ...]',help:'Send an investigation report through Mail. Quote paths or conclusions containing spaces; use a visited event reference or local file path. Responses arrive after 1–2 game hours or at the next business opening.',
+  mailreport: {
+    group:'game',file:true,usage:'mailreport <event> <client-email> "<conclusion>" <record> [record ...]',help:'Send an investigation report through Mail. Quote paths or conclusions containing spaces; use a visited event reference or local file path. Responses arrive after 1–2 game hours or at the next business opening.',
     run(ctx,[event,recipient,conclusion,...records]){
       const refs=records.filter(x=>/^EV-[1-9][0-9]*$/.test(x)),files=records.filter(x=>!/^EV-[1-9][0-9]*$/.test(x));
       const result=sendPlayerMail(ctx.g,{intent:'investigation.submit',to:recipient,event,conclusion,references:refs.join('\n'),attachments:files.join('\n')});

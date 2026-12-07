@@ -1,6 +1,9 @@
 // M24 event identity, causal links, real observed records, funded case lifecycle.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
+import {COMMANDS} from '../js/commands.js';
+assert.ok(!Object.hasOwn(COMMANDS,'report'),'preserve report as an installable player command');
+assert.ok(Object.hasOwn(COMMANDS,'mailreport'));
 import {publicEvent,worldEvent} from '../js/world-events.js';
 import {recordIncidentObservation,recordIncidentResponse,refreshIncidentReviews,INCIDENT_REVIEW,FINANCIAL_REVIEW,recordFinancialObservation} from '../js/investigations.js';
 import {getNode,put,file} from '../js/fs.js';
@@ -343,7 +346,11 @@ processStructuredMail(restored);assert.equal(restored.acctBalance(restored.p.acc
 g.s.structuredMail.pending=[];
 const rejectBefore=g.acctBalance(g.p.accChk);
 put(fs,mailPath,file(rc.observation.line,g.p.user,false));
-const rejection=sendPlayerMail(g,{...fields,event:re.id,references:re.id,conclusion:'fraud confirmed'});assert.ok(rejection.ok);
+const terminalLines=[];
+COMMANDS.mailreport.run({g,out:(message,color)=>terminalLines.push({message,color})},[re.id,client.email,'fraud confirmed',re.id,mailPath]);
+assert.equal(terminalLines.at(-1).color,'ok');
+assert.equal(g.s.structuredMail.pending.length,1);
+const rejection=g.s.structuredMail.pending[0];
 assert.equal(g.acctBalance(g.p.accChk),rejectBefore);
 g.clock.min=rejection.at;processStructuredMail(g);assert.equal(g.acctBalance(g.p.accChk),rejectBefore);assert.ok(!rc.settlement);
 assert.ok(g.p.mail.at(-1).body.includes('does not establish'));
