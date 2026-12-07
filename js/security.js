@@ -20,7 +20,7 @@ export const securityMethods = {
   scheduleAdmin(net, m, eventId=null) {
     if (net.player) return;
     if (this.s.admin.some(a => a.ip === net.ip && a.lan === m.lan)) return; // one response pending at a time
-    const delay = Math.max(45, 240 - net.sec * 35) + Math.floor(Math.random() * 60); // in-game minutes
+    const delay = Math.max(45, 240 - net.sec * 35) + new RNG('admin-delay:'+this.s.seed+':'+net.ip+':'+m.lan+':'+(eventId||Math.floor(this.clock.min))).int(0,59); // in-game minutes
     this.s.admin.push({ ip: net.ip, lan: m.lan, at: this.s.clock.min + delay, ...(eventId?{eventId}:{}) });
   },
 
