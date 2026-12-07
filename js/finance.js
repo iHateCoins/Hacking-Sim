@@ -1,4 +1,4 @@
-import {recordFinancialObservation,recordPersonalObservation} from './investigations.js';
+import {recordFinancialObservation,recordPersonalObservation,recordPersonalRecovery} from './investigations.js';
 // The financial subsystem. One authoritative place for accounts, transactions
 // and loans — mixed onto Game.prototype like the other subsystems.
 //
@@ -388,10 +388,56 @@ export const financeMethods = {
     const interest = loan.balance * loan.rate * (loan.periodDays / 365);
     const due = Math.min(loan.payment, Math.round(loan.balance + interest));
     if (this.acctBalance(borrower.accChk) >= due) {
-      this.tx(borrower.accChk, bank.accOp, due, `Loan payment ${loan.no}`);
+      const previousMissed=loan.missed,transaction=this.tx(borrower.accChk, bank.accOp, due, `Loan payment ${loan.no}`);
       loan.balance = Math.max(0, Math.round(loan.balance + interest - due));
       loan.missed = 0;
       if (loan.balance <= 1) { loan.status = 'paid'; }
+      if(previousMissed>=2&&transaction&&borrower.email&&this.sendEmail){
+        const event=this.recordEvent('finance',1,borrower.full+' resumed scheduled payments to '+bank.name+'.',true,{org:bank.id});
+        const notice=this.sendEmail('collections@'+bank.domain,borrower.email,'Payment received — '+loan.no,'Payment of 
+      loan.missed++;
+      loan.balance = Math.min(Math.max(loan.balance, Math.round(loan.principal * 1.5)), Math.round(loan.balance + interest + loan.payment * 0.08)); // interest + late fee
+      const missedEvent=this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
+      // The bank writes to the borrower — a real, discoverable dunning notice.
+      if (loan.missed <= 3 && borrower.email && this.sendEmail) {
+        const dire = loan.missed >= 3;
+        const notice=this.sendEmail(`collections@${bank.domain}`, borrower.email, `${dire ? 'FINAL NOTICE' : 'Payment overdue'} — ${loan.no}`,
+          `${dire ? 'Your loan is now in default.' : 'Our records show a missed payment.'} Loan ${loan.no}, outstanding balance $${Math.round(loan.balance).toLocaleString()}. Please bring the account current${dire ? ' immediately to avoid collection.' : ' to avoid late fees.'}`);
+        if(loan.missed===2)recordPersonalObservation(this,missedEvent,loan,borrower,notice);
+      }
+      if (loan.missed >= 3 && loan.status === 'active') {
+        loan.status = 'default';
+        this.recordEvent('finance', 2, `${borrower.full} defaulted on a loan at ${bank.name}.`, true, { org: bank.id });
+      }
+    }
+    loan.nextDue += loan.periodDays * DAY;
+  },
+  loansOf(personId) { return Object.values(this.s.fin.loans).filter(l => l.borrower === personId && l.status !== 'paid' && l.status !== 'erased' && l.status !== 'void'); },
+  payLoanFrom(loanId, fromAccId, amount) {
+    const loan = this.s.fin.loans[loanId];
+    if (!loan || (loan.status !== 'active' && loan.status !== 'default')) return { error: 'Loan not found.' };
+    amount = Math.round(amount);
+    if (!(amount > 0)) return { error: 'Enter an amount.' };
+    if (this.acctBalance(fromAccId) < amount) return { error: 'Insufficient funds.' };
+    const bank = this.world.sim.orgs[loan.bank];
+    if (!bank) return { error: 'Bank unavailable.' };
+    const pay = Math.min(amount, loan.balance);
+    this.tx(fromAccId, bank.accOp, pay, `Loan payment ${loan.no}`);
+    loan.balance = Math.max(0, loan.balance - pay);
+    if (loan.balance <= 1) { loan.status = 'paid'; }
+    return { ok: true };
+  },
+  // Wipe a loan from existence (a hacked/deleted record) — real consequence for
+  // debt contracts sourced from actual loans.
+  eraseLoan(loanId) {
+    const loan = this.s.fin.loans[loanId];
+    if (!loan) return;
+    loan.status = 'erased'; loan.balance = 0;
+  },
+};
++transaction.amount+' received. Scheduled payments have resumed; this receipt does not establish that the debt is forgiven.');
+        recordPersonalRecovery(this,event,loan,borrower,notice,transaction,previousMissed);
+      }
     } else {
       loan.missed++;
       loan.balance = Math.min(Math.max(loan.balance, Math.round(loan.principal * 1.5)), Math.round(loan.balance + interest + loan.payment * 0.08)); // interest + late fee

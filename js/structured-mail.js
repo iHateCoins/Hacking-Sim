@@ -7,7 +7,7 @@ import {normalize,file,put,getNode} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {discoveredReports,isWorldReview,submitIndependentReport,submitIncidentReview,requestReviewRecord,reviewMailContext} from './investigations.js';
 
-export const CONCLUSIONS=['documented response','cash recovery','capital received','missed payment recorded','inconclusive','confirmed breach','identified actor','fraud confirmed','loan forgiven'];
+export const CONCLUSIONS=['documented response','cash recovery','capital received','missed payment recorded','operating shortfall','payment resumed','inconclusive','confirmed breach','identified actor','fraud confirmed','loan forgiven'];
 const field=(key,label,kind='text',options=null)=>({key,label,kind,options});
 export const MAIL_INTENTS=Object.freeze({
  general:{label:'Custom / general correspondence',fields:[field('subj','Subject')],attachments:true},

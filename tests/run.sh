@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 node tests/m24.5-a.mjs
 node tests/m24.5-b.mjs
 node tests/m24.5-c.mjs
+node tests/m24.5-d.mjs
 node tests/m24.mjs
 node tests/m17.mjs
 node tests/balance.mjs

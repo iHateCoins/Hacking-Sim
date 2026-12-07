@@ -1,6 +1,6 @@
 // Bad Connection native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
-const RELEASE='v15-native-009';
+const RELEASE='v15-native-010';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -98,6 +98,7 @@ const FILES=[
   "js/software-maintenance.js",
   "js/software-public.js",
   "js/storage.js",
+  "js/review-truth.js",
   "js/job-state.js",
   "js/due-queue.js",
   "js/save-codec.js",
