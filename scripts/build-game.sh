@@ -23,7 +23,10 @@ s,n=re.subn(r"const RELEASE='[^']+';",f"const RELEASE='v15-{commit}-{edition}';"
 assert n==1
 sw.write_text(s)
 if edition=='preview':
- (p/'js/deployment.js').write_text("// Isolated V15 preview saves; production keeps the original database.\nexport const profileDatabase='greyline.research.v15.profiles';\n")
+ deployment=p/'js/deployment.js'
+ source=deployment.read_text()
+ assert source.count('export const developerBuild = false;')==1
+ deployment.write_text(source.replace('export const developerBuild = false;', 'export const developerBuild = true;'))
 assert sum(f.stat().st_size for f in p.rglob('*') if f.is_file())<=1_000_000_000
 PY
 touch "$out/.nojekyll"
