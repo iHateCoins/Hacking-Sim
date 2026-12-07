@@ -1,0 +1,18 @@
+name: M24.5 focused checks
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/m24-5-focused.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  block-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/m24.5-a.mjs
