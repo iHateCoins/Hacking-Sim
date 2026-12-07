@@ -518,7 +518,7 @@ $('new-profile').addEventListener('submit', async e => {
     enterDesktop(game, true);
   } catch (err) { mode='login'; console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
 });
-// Network tray: only fictional Greyline links, no access to host Wi-Fi.
+// Network tray: only fictional Bad Connection links, no access to host Wi-Fi.
 const networkSvg=(wired,signal=0)=>wired
   ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M7 21h10M7 8h10v5H7zM9 11v2m3-2v2m3-2v2"/></svg>'
   : '<svg viewBox="0 0 24 24" aria-hidden="true"><path opacity="'+(signal>=3?1:.32)+'" d="M2 7a16 16 0 0 1 20 0"/><path opacity="'+(signal>=2?1:.32)+'" d="M5 11a11 11 0 0 1 14 0"/><path opacity="'+(signal>=1?1:.32)+'" d="M8 15a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>'+(signal===0?'<path d="M17 17l5 5m0-5-5 5"/>':'')+'</svg>';

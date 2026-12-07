@@ -73,7 +73,7 @@ export class Game {
     this.initFinance();  // build/repair the financial subsystem (idempotent)
     this.initNpc();      // personalities, circumstances and the email system
     this.initCommerce(); // products, prices, reputation and market metrics
-    this.initCrypto();   // NullCoin market, wallets and the exchange
+    this.initCrypto();   // HushCoin market, wallets and the exchange
     this.consolidateBanks(); // migrate excess banks in older saves
     initRelationships(this); // private sparse relationship state, migrated from existing contacts
     this.initUnderground(); // migrate existing profiles without resetting them

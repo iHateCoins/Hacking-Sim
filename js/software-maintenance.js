@@ -1,4 +1,4 @@
-// Maintenance of Greyline's virtual objects only; no host API or shell.
+// Maintenance of Bad Connection's virtual objects only; no host API or shell.
 import {sessionLive,readSessionNode} from './file-access.js';
 import {parseRelease} from './software-repository.js';
 import {serviceHealth,stagedService,installServicePackage,setServiceMode} from './software-state.js';

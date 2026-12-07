@@ -120,7 +120,7 @@ export const economyMethods = {
       reviewBusiness(this,org,ECON.overheadPerHead,ECON.overheadRent);
     }
 
-    this.cryptoStep();        // advance the NullCoin market for the day
+    this.cryptoStep();        // advance the HushCoin market for the day
     this.commerceBegin(days); // roll market metrics, adjust prices, run B2B trade
 
     // Today's itemized shoppers: a rotating slice who buy from real businesses by

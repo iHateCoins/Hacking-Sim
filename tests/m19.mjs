@@ -73,11 +73,12 @@ hostingStep(h,true);assert(!hostingStatus(h,'statusphere.net').ok);
 put(hosted.m.fs,'/srv/www/site.txt',manifest);assert(hostingStatus(h,'statusphere.net').ok);
 const ip=h.world.domains['statusphere.net'];delete h.world.domains['statusphere.net'];assert(!hostingStatus(h,'statusphere.net').ok);h.world.domains['statusphere.net']=ip;
 assert(!hostingStatus(h,'unknown.net').ok);
+for(const host of ['webseek.net','citydirectory.net','statusphere.net','softwaredepot.net','hushx.market'])assert(hostingStatus(h,host).ok);
 assert(resolve(h,'softwaredepot.net/reference/resources').body.includes('Read computer resources'));
 assert(resolve(h,'softwaredepot.net/reference').body.includes('METHOD — LANGUAGE REFERENCE'));
 assert(resolve(h,'softwaredepot.net/examples').body.includes('Example Calculator'));
 assert(!resolve(h,'softwaredepot.net/reference/constructor').ok);
-for(const retired of ['townsquare.net','localpost.net','openpages.net','stackline.net']){
+for(const retired of ['townsquare.net','localpost.net','openpages.net','stackline.net','greple.net','greypages.net','consensus.net','packages.greyos.net','nullx.market','relay.hidden']){
  assert(!hostingStatus(h,retired).ok);assert(!resolve(h,retired).ok);
  assert(!h.world.domains[retired]);assert(!h.s.webHosting.sites[retired]);
 }

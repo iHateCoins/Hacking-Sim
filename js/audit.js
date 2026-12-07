@@ -1,4 +1,4 @@
-// Fictional Greyline incident and activity records. No host or external I/O.
+// Fictional Bad Connection incident and activity records. No host or external I/O.
 // NPC activity is separate from player incident evidence.
 import { getNode } from './fs.js';
 import { RNG } from './rng.js';

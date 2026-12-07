@@ -1,4 +1,4 @@
-// Bounded GreyOS adapter: local operations, owned-device views and existing-session metadata only. No host APIs.
+// Bounded Prestige OS adapter: local operations, owned-device views and existing-session metadata only. No host APIs.
 import {normalize,parentOf} from './fs.js';
 import {sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
 import {createExecutionContext} from './program-context.js';

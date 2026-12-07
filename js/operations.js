@@ -1,6 +1,6 @@
 import { installServicePackage } from './software-state.js';
 import {latestServiceVersion} from './technology.js';
-// Advanced contracts operate exclusively on Greyline's fictional world.
+// Advanced contracts operate exclusively on Bad Connection's fictional world.
 import * as D from './data.js';
 import { RNG } from './rng.js';
 import { DAY } from './clock.js';

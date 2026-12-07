@@ -1,4 +1,4 @@
-// Official GreyOS archive: inert fictional packages, never host downloads or code.
+// Official Prestige OS archive: inert fictional packages, never host downloads or code.
 import {SERVICES,LIB_VERSIONS} from './data.js';
 import {knownServiceVersion,availableServiceVersions} from './technology.js';
 import {servicePackageText,libraryText} from './software-state.js';

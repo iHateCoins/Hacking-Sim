@@ -1,4 +1,4 @@
-// Greyline-only declarative service packages. No native executables, host
+// Bad Connection-only declarative service packages. No native executables, host
 // networking or host filesystem. The existing virtual service definitions
 // remain the installed-service registry during M22 migration.
 import {SERVICES,LIB_VERSIONS} from './data.js';

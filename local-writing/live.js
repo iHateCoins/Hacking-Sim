@@ -1,4 +1,4 @@
-// Native Greyline browser adapter. Frozen V14.3.2 writing policy, production lifecycle.
+// Native Bad Connection browser adapter. Frozen V14.3.2 writing policy, production lifecycle.
 import {LiveWriting,settings} from './v14-content.js';
 import {effectiveBudget,metricSummary,mobileWritingDevice,writingBudget,writingRestMs,writingThreads} from './v14-policy.js';
 const $=id=>document.getElementById(id);

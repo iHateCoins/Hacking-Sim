@@ -19,7 +19,7 @@ The owner-approved sequence is M23, M23.5, then M24–M28. Revised M23 scope is 
 | M21.5 | [Mobile usability](M21.5-ROADMAP.md) | Automated baseline complete; physical iOS check open |
 | M21.6 | [Performance and thermal management](M21.6-ROADMAP.md) | Automated baseline complete; physical thermal check open |
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
-| M23.5 | Rebranding & Internet Consolidation | In progress |
+| M23.5 | Rebranding & Internet Consolidation | Implementation complete; final regression pending |
 | M24 | Emergent Investigations & Opportunities | Planned |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
@@ -133,7 +133,7 @@ Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Re
 | M23.5.11 | Documentation, roadmap and AGENTS.md |
 | M23.5.12 | Final integration, full regression and publication |
 
-Implementation: entry shell and PWA branding; runtime and extension cutovers; domain changes; four redundant sites removed from active hosting, search, NPC objectives and simulation; programming documentation consolidated; resident-authored Statusphere posts retain optional civilian referrals; revised fixtures for active features; retired modules removed from offline shell. Final integration checks, full regression and publication remain pending. Preserve historical milestone records as historical records.
+Implementation: entry shell and PWA branding; runtime and extension cutovers; domain changes; four redundant sites removed from active hosting, search, NPC objectives and simulation; programming documentation consolidated; resident-authored Statusphere posts retain optional civilian referrals; revised fixtures for active features; retired modules removed from offline shell. Final integration source audit complete; obsolete source modules deleted. Full regression and publication verification pending on the final integration commit. Preserve historical milestone records as historical records.
 
 ## M24 — Emergent Investigations & Opportunities
 
