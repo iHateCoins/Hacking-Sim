@@ -4,6 +4,7 @@ import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
+import { foregroundDelta } from './clock.js';
 import { COMMANDS, complete, resolveCommand } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
@@ -645,16 +646,20 @@ document.addEventListener('keydown', e => {
 window.addEventListener('pagehide', () => { if (mode === 'play' && g && !g.saveDisabled) g.save(); });
 
 document.addEventListener('visibilitychange', () => {
+  // Reset the wall-time baseline on both transitions; background time is never simulated.
+  last = performance.now();
   if (document.hidden && mode === 'play' && g && !g.saveDisabled) saveCurrent();
 });
+window.addEventListener('pageshow', () => { last = performance.now(); });
 
 const phoneRender=mobileWritingDevice(navigator);
 let last = performance.now(),lastStatus=0;
 setInterval(() => {
   const now = performance.now();
-  const dt = (now - last) / 1000; last = now;
-  if (g && mode === 'play') {
-    g.tick(dt); // Simulation cadence unchanged, including deadlines and autosaves.
+  const dt = foregroundDelta((now - last) / 1000, document.visibilityState === 'visible');
+  last = now;
+  if (g && mode === 'play' && dt > 0) {
+    g.tick(dt); // No hidden catch-up; foreground callback gaps capped to one second.
     if(document.visibilityState==='visible'&&(!phoneRender||now-lastStatus>=500)){lastStatus=now;status();$('clock').textContent=g.timeText().time;}
   }else if(document.visibilityState==='visible')$('clock').textContent = new Date().toTimeString().slice(0, 5);
 }, 250);
