@@ -34,7 +34,7 @@ export function makeNotebook(os,glyph){
     }
     const leads=el('div','card');leads.append(el('div','card-title','Visited public reports'));
     const seen=discoveredReports(g);
-    if(!seen.length)leads.append(el('div','dim','No retained investigation reports visited yet. Read The Dispatch.'));
+    if(!seen.length)leads.append(el('div','dim','No public reports visited yet. Read The Dispatch.'));
     for(const item of seen){leads.append(el('div','desc',item.id+' · '+item.text),button('Start notes for '+item.id,()=>{const r=createNote(g,item.id+' — investigation');if(!r.ok){this.foot.textContent=r.err;return;}editNote(g,r.item.id,{event:item.id,notes:item.text});this.selected=r.item.id;g.save();this.render();}));}
     this.list.append(leads);return;
    }

@@ -1,6 +1,7 @@
 // M24 world-backed investigation contracts. All sources are virtual simulation records.
 // Capture observations at the event boundary, never on demand for a contract.
 import {DAY,fmt} from './clock.js';
+import {publicEvent} from './world-events.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {playerImpression} from './relationships.js';
@@ -80,13 +81,14 @@ export function recordFinancialObservation(g,event,org,detail){
 export function retainedPublicReport(g,id){const c=lookup(g,id);return c?{id:c.id,text:c.report,m:c.minute}:null;}
 // Called only on the actual Dispatch article/detail rendering boundary.
 export function observePublicReport(g,id,text){
- const c=lookup(g,id);
- if(!c||c.report!==text)return false;
- const s=state(g);
- if(!s.viewed.some(v=>v.id===id)){
-  s.viewed.unshift({id,minute:g.clock.min});if(s.viewed.length>128)s.viewed.length=128;
- }
- return true;
+ const event=publicEvent(g,id),archived=(g.s.news||[]).flatMap(e=>e.items||[]).find(it=>it.eventId===id),retained=retainedPublicReport(g,id);
+ const publicText=event?.text||archived?.b||retained?.text;
+ if(typeof publicText!=='string'||publicText!==text)return false;
+ const s=state(g),existing=s.viewed.find(v=>v.id===id);
+ if(existing?.text===text)return true;
+ if(existing){existing.text=text;existing.eventMinute=event?.m??retained?.m??existing.minute;}
+ else{s.viewed.unshift({id,minute:g.clock.min,eventMinute:event?.m??retained?.m??g.clock.min,text});if(s.viewed.length>128)s.viewed.length=128;}
+ g.save?.();return true;
 }
 export function incidentReviewDoable(g,j){
  const c=lookup(g,j.eventId),org=c&&g.world.sim.orgs[c.org],client=g.world.sim.people[j.clientId];
@@ -191,7 +193,7 @@ export function closeIncidentReview(g,j,status){
 
 // Only reports actually visited through the public browser; no hidden facts.
 export function discoveredReports(g){
- return state(g).viewed.map(v=>lookup(g,v.id)).filter(c=>c&&g.clock.min-c.minute<=AGE).map(c=>({id:c.id,text:c.report,minute:c.minute}));
+ return state(g).viewed.filter(v=>g.clock.min-v.minute<=AGE).map(v=>{const fallback=retainedPublicReport(g,v.id);return {id:v.id,text:v.text??fallback?.text,minute:v.eventMinute??fallback?.m??v.minute};}).filter(v=>typeof v.text==='string');
 }
 // A report may be offered directly to the relevant fictional organization.
 // No Accomplice membership, prior jobs or external subsidy required.

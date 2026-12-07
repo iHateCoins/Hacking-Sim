@@ -147,6 +147,10 @@ const independent=g.recordEvent('finance',3,bank.name+' received emergency capit
 assert.ok(recordFinancialObservation(g,independent,bank,{kind:'capital',transaction:capitalTx}));
 const ic=g.s.investigations.financials.find(c=>c.id===independent.id);
 assert.ok(!discoveredReports(g).some(x=>x.id===independent.id));
+const ordinaryNews=g.recordEvent('business',0,'An ordinary public announcement.',true);
+assert.ok(resolve(g,newsHost(g)+'/event/'+ordinaryNews.id).ok);
+assert.ok(discoveredReports(g).some(x=>x.id===ordinaryNews.id&&x.text==='An ordinary public announcement.'));
+assert.ok(!discoveredReports(g).some(x=>x.id===secret.id));
 const client=g.world.sim.people[bank.adminId];
 put(fs,home+'/treasury.txt',file(ic.observation.line,g.p.user,false));
 const report={event:independent.id,recipient:client.email,conclusion:'capital received',records:[home+'/treasury.txt',independent.id]};

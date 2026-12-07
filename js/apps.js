@@ -5,6 +5,7 @@ import { el } from './wm.js';
 import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
 import {makeNotebook} from './notebook-app.js';
+import {isWorldReview,worldReviewChoices} from './investigations.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
@@ -507,7 +508,14 @@ export function makeApps(os) {
       c.append(el('div', 'desc', j.desc));
       const act = el('div', 'actions');
       if (active) {
-        if (j.type === 'creds' || (g.advancedJob(j)&&j.stage===0)) {
+        if(isWorldReview(j)){
+          const inp=el(j.stage<2?'input':'select','field');
+          if(j.stage<2){inp.placeholder='local record path or public event reference';inp.autocapitalize='off';}
+          else{const blank=el('option',null,'Select a conclusion');blank.value='';inp.append(blank);for(const answer of worldReviewChoices(j))inp.append(el('option',null,answer));}
+          act.append(inp,btn('Submit finding',()=>{this.say(os.quiet('submit',[String(j.id),inp.value.trim()]));os.refresh();}));
+          if((j.verified||[]).some(v=>v.kind!=='public report'))act.append(btn('Close with limited findings',()=>{if(confirm('Close the review for reduced pay?')){this.say(os.quiet('submit',[String(j.id),'inconclusive']));os.refresh();}}));
+          if(j.stage<2&&!j.requestedRecord)act.append(btn('Ask client for a retained record',()=>{this.say(os.quiet('jobs',['request-record',String(j.id)]));os.refresh();}));
+        }else if (j.type === 'creds' || (g.advancedJob(j)&&j.stage===0)) {
           const inp = el('input', 'field');
           inp.placeholder = j.type==='creds'?'password':'observed service version';
           inp.autocapitalize = 'off';
@@ -524,7 +532,7 @@ export function makeApps(os) {
     },
     refresh() {
       const J = os.g.s.jobs;
-      const focusId = document.activeElement && this.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+      const focusId = document.activeElement && this.list.contains(document.activeElement) && ['INPUT','SELECT'].includes(document.activeElement.tagName);
       if (focusId) return; // don't wipe an answer being typed
       const scroll=this.list.scrollTop;this.timers={};
       this.list.textContent = '';

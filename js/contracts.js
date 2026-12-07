@@ -357,7 +357,7 @@ export const contractsMethods = {
     this.operationHistory(job,'completed');
     this.mail(job.client, `re: ${job.title}`, job.outcome==='partial'?`Limited findings accepted. Paid you ${paid}; the review is closed.`:`Done. Paid you ${paid}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your HushX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
-    this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
+    this.recordEvent('contract', 0, job.outcome==='partial'?`Closed "${job.title}" with limited findings for ${job.client}.`:`Completed "${job.title}" for ${job.client}.`); // private to you
     // A debt contract wipes a real loan from the bank's books.
     if (job.loanId && this.s.fin.loans[job.loanId]) {
       this.eraseLoan(job.loanId);
