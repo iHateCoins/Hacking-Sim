@@ -10,6 +10,7 @@ import * as C from './clock.js';
 import { publishEdition } from './news.js';
 import {initWorldEvents,appendWorldEvent} from './world-events.js';
 import {refreshIncidentReviews} from './investigations.js';
+import {processStructuredMail} from './structured-mail.js';
 import { securityMethods } from './security.js';
 import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
@@ -306,6 +307,7 @@ export class Game {
     civilianOpportunity(this,()=>publicReferences(this));
     this.npcActivityStep();
     this._processReplies(); // deliver scheduled email replies as they come due
+    processStructuredMail(this);
     this.processAdmin();
     this.operationExpire();
     refreshIncidentReviews(this);

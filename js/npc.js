@@ -72,10 +72,10 @@ export const npcMethods = {
   _trim(arr, cap) { if (arr && arr.length > cap) arr.splice(0, arr.length - cap); },
   // Deliver one message: into the recipient's inbox and the sender's sent box,
   // timestamped, with bounded histories.
-  sendEmail(fromAddr, toAddr, subj, body) {
+  sendEmail(fromAddr, toAddr, subj, body, attachments=[], structured=null) {
     const to = this.personByEmail(toAddr);
     if (!to) return { ok: false };
-    const msg = { from: fromAddr, to: toAddr, subj: subj || '(no subject)', body: body || '', t: this.s.clock.min, read: false };
+    const msg = { from: fromAddr, to: toAddr, subj: subj || '(no subject)', body: body || '', t: this.s.clock.min, read: false, ...(attachments.length?{attachments:attachments.map(({name,content,executable})=>({name,content,executable:!!executable}))}:{}), ...(structured?{structured}: {}) };
     const inbox = this._inboxOf(to); if (!inbox) return { ok: false };
     inbox.push(msg); this._trim(inbox, to.player ? 40 : 24);
     const from = this.personByEmail(fromAddr);
@@ -85,8 +85,8 @@ export const npcMethods = {
     return { ok: true, msg };
   },
   // The player composes/replies from webmail; NPCs may answer after a short delay.
-  playerSendEmail(toAddr, subj, body) {
-    const res = this.sendEmail(this.s.player.email, toAddr, subj, body);
+  playerSendEmail(toAddr, subj, body, attachments=[]) {
+    const res = this.sendEmail(this.s.player.email, toAddr, subj, body,attachments);
     if (!res.ok) { this.sendEmail('mailer-daemon@greymail', this.s.player.email, 'Delivery failed', `No account at ${toAddr}. The message was not delivered.`); return { ok: false }; }
     const to = this.personByEmail(toAddr);
     if (to && to.personId != null) {

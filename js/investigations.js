@@ -186,11 +186,19 @@ function localEvidence(g,answer,expected){
  const n=readSessionNode(g,s,path);
  return n?.t==='f'&&!n.x&&typeof n.c==='string'&&n.c.split(/\r?\n/).includes(expected.line);
 }
-function evidenceMatches(g,c,answer,expected){
- if(expected.kind==='public report')return answer===c.id&&state(g).viewed.some(v=>v.id===c.id);
+function evidenceMatches(g,c,answer,expected,snapshot=null){
+ if(expected.kind==='public report')return answer===c.id&&(snapshot?snapshot.visited.includes(c.id):state(g).viewed.some(v=>v.id===c.id));
+ if(snapshot){const match=/^attachment:(\d+)$/.exec(answer),a=match&&snapshot.attachments[Number(match[1])];return !!a&&!a.executable&&typeof a.content==='string'&&a.content.split(/\r?\n/).includes(expected.line);}
  return localEvidence(g,answer,expected);
 }
-export function submitIncidentReview(g,j,answer){
+// Used only to schedule correspondence; never expose case or recipient eligibility to UI.
+export function reviewMailContext(g,event,j,personId){
+ const c=lookup(g,event||j?.eventId);
+ if(c?.borrower)return false;
+ if(c)return true;
+ return Object.values(g.world.sim.orgs).some(o=>o.adminId===personId);
+}
+export function submitIncidentReview(g,j,answer,snapshot=null){
  if(!g.s.jobs.active.includes(j)||g.s.busted||g.clock.min>=j.deadline||!incidentReviewDoable(g,j))return {err:'Investigation unavailable.'};
  if(typeof answer!=='string'||answer.length>256)return {err:'Enter a record path or a conclusion.'};
  answer=answer.trim();
@@ -206,7 +214,7 @@ export function submitIncidentReview(g,j,answer){
   return {ok:true,message:'Limited findings accepted. Review closed for $'+reward+'; the remaining escrow was returned.'};
  }
  if(j.stage<2){
-  const expected=[c.observation,c.response].find(e=>e&&!j.verified.some(v=>v.kind===e.kind)&&evidenceMatches(g,c,answer,e));
+  const expected=[c.observation,c.response].find(e=>e&&!j.verified.some(v=>v.kind===e.kind)&&evidenceMatches(g,c,answer,e,snapshot));
   if(!expected)return {err:'No new matching observation found. Check the record or public report reference.'};
   j.verified.push({kind:expected.kind,eventId:expected.eventId,minute:g.clock.min});
   j.stage=j.verified.length;j.desc=incidentReviewBrief(g,j);
@@ -228,18 +236,19 @@ export function discoveredReports(g){
 }
 // A report may be offered directly to the relevant fictional organization.
 // No Accomplice membership, prior jobs or external subsidy required.
-export function submitIndependentReport(g,report){
- if(g.s.busted||!g.livingOnline()||!g.p.email)return {err:'Connect to the network and set up email first.'};
+export function submitIndependentReport(g,report,options={}){
+ const snapshot=options.snapshot||null;
+ if(g.s.busted||(!snapshot&&!g.livingOnline())||!g.p.email)return {err:'Connect to the network and set up email first.'};
  if(!report||typeof report.event!=='string'||typeof report.recipient!=='string'||typeof report.conclusion!=='string'||!Array.isArray(report.records)||report.records.length<1||report.records.length>8||report.records.some(x=>typeof x!=='string'||x.length>256))return {err:'Provide an event, client email, conclusion and up to eight record references.'};
  const id=report.event.trim(),c=lookup(g,id);
- if(!c||!state(g).viewed.some(v=>v.id===id)||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
+ if(!c||!(snapshot?snapshot.visited.includes(id):state(g).viewed.some(v=>v.id===id))||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
  const {org,client,payer}=reviewClient(g,c);
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
  if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};
  if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
  const conclusion=report.conclusion.trim().toLowerCase();
  const records=[...new Set(report.records.map(x=>x.trim()))];
- const evidence=[c.observation,c.response].filter(e=>e&&records.some(a=>evidenceMatches(g,c,a,e)));
+ const evidence=[c.observation,c.response].filter(e=>e&&records.some(a=>evidenceMatches(g,c,a,e,snapshot)));
  const full=!!c.response&&evidence.length===2&&conclusion===(c.conclusion||'documented response');
  const partial=!full&&evidence.some(e=>e.line)&&conclusion==='inconclusive';
  if(!full&&!partial)return {err:'The report does not establish that conclusion. Corroborate the records or explicitly report an inconclusive finding.'};
@@ -255,7 +264,7 @@ export function submitIndependentReport(g,report){
  c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',outcome:full?'complete':'partial',verified:evidence.map(e=>e.kind)};
  applyReviewConsequences(g,c);
  const body=(full?'The report is supported by the retained records.':'The limited findings are useful, but do not establish a complete explanation.')+' Payment: $'+reward+'. This event is settled.';
- g.sendEmail(client.email,g.p.email,'Report decision — '+id,body);
+ if(!options.mail)g.sendEmail(client.email,g.p.email,'Report decision — '+id,body);
  return {ok:true,outcome:full?'complete':'partial',amount:reward,message:body};
 }
 
