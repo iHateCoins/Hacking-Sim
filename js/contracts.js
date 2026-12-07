@@ -1,3 +1,4 @@
+import {isWorldReview} from './investigations.js';
 // Contracts: feasibility (what access a machine yields), lead generation from
 // the simulation's real structure, completion and its economic fallout, and
 // board upkeep. Mixed onto Game.prototype.
@@ -367,7 +368,7 @@ export const contractsMethods = {
     const sim = this.world.sim;
     const ext = this.s.fin.extWorld;
     const tOrg = job.targetOrg && sim.orgs[job.targetOrg];
-    if (tOrg && job.type!=='audit' && job.type!=='incidentReview' && (job.source === 'espionage' || job.type !== 'creds')) {
+    if (tOrg && job.type!=='audit' && !isWorldReview(job) && (job.source === 'espionage' || job.type !== 'creds')) {
       const loss = 5000 + Math.floor(Math.random() * 7000);
       if (tOrg.accOp) this.tx(tOrg.accOp, ext, loss, 'Breach losses'); else tOrg.cash = (tOrg.cash || 0) - loss;
       const cOrg = job.clientOrg && sim.orgs[job.clientOrg];

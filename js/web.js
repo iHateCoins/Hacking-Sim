@@ -25,7 +25,8 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
-import {INCIDENT_REVIEW} from './investigations.js';
+import {isWorldReview,worldReviewChoices,observePublicReport} from './investigations.js';
+import {publicEvent} from './world-events.js';
 import { PARTS, SLOTS } from './rig.js';
 import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
 import { publicUtilities,downloadUtility,downloadUtilitySource } from './software-public.js';
@@ -523,9 +524,18 @@ registerSite({
     const sim = game.world.sim;
     const brand = `The ${sim.town} Dispatch`;
     const eds = game.s.news || [];
+    if(req.path.startsWith('/event/')){
+      const id=req.path.slice(7),event=publicEvent(game,id);
+      const archived=eds.flatMap(e=>e.items).find(it=>it.eventId===id);
+      const text=event?.text||archived?.b;
+      if(!text)return offline(req);
+      observePublicReport(game,id,text);
+      return page(req,brand+' — '+id,chrome(brand,'<h2>Public event report</h2><p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p>'+link(newsHost(game),'Recent editions')+'</p>'));
+    }
     const m = req.path.match(/^\/ed\/(\d+)/);
     const ed = m ? eds.find(e => e.idx === +m[1]) : eds[0];
     if (!ed) return page(req, brand, chrome(brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">No editions yet. The first paper comes out at 5am.</p>`));
+    for(const it of ed.items)if(it.eventId)observePublicReport(game,it.eventId,it.b);
     if(!ed.read){ed.read=true;game.save?.();}
     const archive = eds.slice(0, 8).map(e => link(newsHost(game) + '/ed/' + e.idx, e.date)).join(' · ');
     const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div>${it.eventId?'<p class="wdim">Event reference: '+esc(it.eventId)+'</p>':''}</div>`).join('');
@@ -584,8 +594,9 @@ registerSite({
         if(j.sponsor)html+='<p class="wpos">Switchboard · private referral</p>';
         if(game.advancedJob(j))html+='<p class="wdim">'+esc(game.operationTime(j))+(active?' · Stage '+(j.stage+1):' · '+Math.round(j.duration/60)+' game hours after acceptance')+'</p>';
         html+='<p style="white-space:pre-wrap">'+esc(j.desc)+'</p>';
+        if(isWorldReview(j))html+='<p>'+link(newsHost(game)+'/event/'+j.eventId,'Public event report')+'</p>';
         if(active){
-          if(j.type===INCIDENT_REVIEW)html+=form('submit',j,'Submit finding',j.stage<2?'<label>Local record path<input name="answer" maxlength="256" autocomplete="off"></label>':'<label>Conclusion<select name="answer"><option>documented response</option><option>confirmed breach</option><option>identified actor</option></select></label>');
+          if(isWorldReview(j))html+=form('submit',j,'Submit finding',j.stage<2?'<label>Local record path or public event reference<input name="answer" maxlength="256" autocomplete="off"></label>':'<label>Conclusion<select name="answer"><option value="">Select a conclusion</option>'+worldReviewChoices(j).map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>');
           else if(j.type==='creds'||game.advancedJob(j)&&j.stage===0)html+=form('submit',j,'Submit','<label>'+esc(j.type==='creds'?'Password':'Observed service version')+'<input name="answer" maxlength="256" autocomplete="off"></label>');
           if(j.type==='audit'&&j.stage===1)html+=form('remediate',j,'Complete remediation');
           html+=form('drop',j,'Drop contract');

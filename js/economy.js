@@ -1,3 +1,4 @@
+import {recordFinancialObservation} from './investigations.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
 // surplus, and live balances are written into the fictional ledgers. Mixed onto
 // Game.prototype. Tuning lives in ECON.
@@ -198,7 +199,10 @@ export const economyMethods = {
       const before = cash0[org.id];
       org.redDays = org.cash < 0 ? (org.redDays || 0) + days : 0;
       if (before >= 0 && org.cash < 0) this.recordEvent('business', 2, `${org.name} is struggling to make payroll.`, true, { org: org.id, kind: 'struggling' });
-      else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
+      else if (before < 12000 && org.cash >= 12000 && r.chance(0.4)) {
+        const event=this.recordEvent('business', 1, `${org.name} is posting strong numbers and looking to hire.`, true, { org: org.id, kind: 'thriving' });
+        recordFinancialObservation(this,event,org,{kind:'recovery',before,after:org.cash});
+      }
     }
     for (const id of sim.order) this._residentMajorExpense(sim.people[id], days, r);
     this.financeStep(days); // service loans and handle defaults

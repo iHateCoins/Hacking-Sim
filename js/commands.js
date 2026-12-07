@@ -776,8 +776,10 @@ export const COMMANDS = {
 
   submit: {
     group: 'game', usage: 'submit <job> <answer>', file: true, help: 'Hands in an answer, like a cracked password.',
-    run(ctx, [id, ans]) {
+    run(ctx, [id, ...parts]) {
       const { g } = ctx;
+      const j=g.jobById(parseInt(id,10));
+      const ans=j?.type==='incidentReview'||j?.type==='financialReview'?parts.join(' '):parts[0];
       const r=g.contractBoardAction('submit',parseInt(id,10),ans);ctx.out(r.err||r.message,r.err?'err':'ok');
     },
   },

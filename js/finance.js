@@ -1,3 +1,4 @@
+import {recordFinancialObservation} from './investigations.js';
 // The financial subsystem. One authoritative place for accounts, transactions
 // and loans — mixed onto Game.prototype like the other subsystems.
 //
@@ -284,9 +285,10 @@ export const financeMethods = {
       // Its cumulative cost is tracked separately from income and borrowing.
       if (bank.cash < 0) {
         const amount = target - bank.cash;
-        this.tx(ext, bank.accOp, amount, 'Emergency bank recapitalization');
+        const transaction=this.tx(ext, bank.accOp, amount, 'Emergency bank recapitalization');
         b.capital += amount; b.recapitalized += amount;
-        this.recordEvent('finance', 3, `${bank.name} received emergency capital after a liquidity crisis.`, true, { org: bank.id });
+        const event=this.recordEvent('finance', 3, `${bank.name} received emergency capital after a liquidity crisis.`, true, { org: bank.id });
+        recordFinancialObservation(this,event,bank,{kind:'capital',transaction});
       }
       if (b.centralDebt > 0 && bank.cash > target) {
         const amount = Math.min(b.centralDebt, bank.cash - target);
