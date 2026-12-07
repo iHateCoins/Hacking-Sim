@@ -81,7 +81,7 @@ export function retainedPublicReport(g,id){const c=lookup(g,id);return c?{id:c.i
 // Called only on the actual Dispatch article/detail rendering boundary.
 export function observePublicReport(g,id,text){
  const c=lookup(g,id);
- if(!c?.family||c.report!==text)return false;
+ if(!c||c.report!==text)return false;
  const s=state(g);
  if(!s.viewed.some(v=>v.id===id)){
   s.viewed.unshift({id,minute:g.clock.min});if(s.viewed.length>128)s.viewed.length=128;
@@ -115,7 +115,7 @@ export function refreshIncidentReviews(g){
  const jobs=[...g.s.jobs.open,...g.s.jobs.active];
  for(const c of cases(g).sort((a,b)=>b.minute-a.minute||a.id.localeCompare(b.id))){
   const type=c.family?FINANCIAL_REVIEW:INCIDENT_REVIEW;
-  if(jobs.some(j=>j.type===type)||c.offered||!c.response||g.clock.min-c.minute>AGE||g.clock.min<c.response.minute)continue;
+  if(jobs.some(j=>j.type===type)||c.offered||c.settlement||!c.response||g.clock.min-c.minute>AGE||g.clock.min<c.response.minute)continue;
   const net=g.world.nets[c.ip],m=machine(g,c),org=g.world.sim.orgs[c.org],client=org&&g.world.sim.people[org.adminId];
   if(!net||!m||!client?.accChk||!org.accOp||!lineExists(m,c.observation.line,c.observation.path)||(!c.family&&!lineExists(m,c.response.line,c.response.path)))continue;
   if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan))continue;
@@ -176,5 +176,41 @@ export function submitIncidentReview(g,j,answer){
 }
 export function closeIncidentReview(g,j,status){
  const c=lookup(g,j.eventId);
- if(c){c.status=status;c.closed=g.clock.min;}
+ if(c){c.status=status;c.closed=g.clock.min;if(status==='completed')c.settlement={minute:g.clock.min,amount:j.reward,conclusion:j.conclusion,route:'contract'};}
+}
+
+// Only reports actually visited through the public browser; no hidden facts.
+export function discoveredReports(g){
+ return state(g).viewed.map(v=>lookup(g,v.id)).filter(c=>c&&g.clock.min-c.minute<=AGE).map(c=>({id:c.id,text:c.report,minute:c.minute}));
+}
+// A report may be offered directly to the relevant fictional organization.
+// No Accomplice membership, prior jobs or external subsidy required.
+export function submitIndependentReport(g,report){
+ if(g.s.busted||!g.livingOnline()||!g.p.email)return {err:'Connect to the network and set up email first.'};
+ if(!report||typeof report.event!=='string'||typeof report.recipient!=='string'||typeof report.conclusion!=='string'||!Array.isArray(report.records)||report.records.length<1||report.records.length>8||report.records.some(x=>typeof x!=='string'||x.length>256))return {err:'Provide an event, client email, conclusion and up to eight record references.'};
+ const id=report.event.trim(),c=lookup(g,id);
+ if(!c||!state(g).viewed.some(v=>v.id===id)||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
+ const org=g.world.sim.orgs[c.org],client=org&&g.world.sim.people[org.adminId];
+ if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
+ if(c.settlement||c.status==='completed')return {err:'This event has already been settled.'};
+ if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
+ const conclusion=report.conclusion.trim().toLowerCase();
+ const records=[...new Set(report.records.map(x=>x.trim()))];
+ const evidence=[c.observation,c.response].filter(e=>e&&records.some(a=>evidenceMatches(g,c,a,e)));
+ const full=!!c.response&&evidence.length===2&&conclusion===(c.conclusion||'documented response');
+ const partial=!full&&evidence.some(e=>e.line)&&conclusion==='inconclusive';
+ if(!full&&!partial)return {err:'The report does not establish that conclusion. Corroborate the records or explicitly report an inconclusive finding.'};
+ if(!org.accOp||!g.acct(org.accOp)||!g.acct(g.p.accChk))return {err:'Client payment account unavailable.'};
+ const open=g.s.jobs.open.find(j=>isWorldReview(j)&&j.eventId===id);
+ const ownEscrow=open?.escrowSrc===org.accOp?open.escrow||0:0;
+ const available=g.acctBalance(org.accOp)+ownEscrow;
+ const reward=Math.min(full?800:200,Math.floor(available*.1/50)*50);
+ if(!Number.isFinite(reward)||reward<(full?MIN_REWARD:100))return {err:'The client cannot fund this report at present.'};
+ if(open){g.s.jobs.open=g.s.jobs.open.filter(j=>j!==open);g.refundJob(open,'superseded by independent report');}
+ if(g.acctBalance(org.accOp)<reward||!g.tx(org.accOp,g.p.accChk,reward,'Independent report '+id))return {err:'Client funding unavailable.'};
+ c.offered=true;c.status=full?'independent completed':'independent partial';c.closed=g.clock.min;
+ c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',verified:evidence.map(e=>e.kind)};
+ const body=(full?'The report is supported by the retained records.':'The limited findings are useful, but do not establish a complete explanation.')+' Payment: $'+reward+'. This event is settled.';
+ g.sendEmail(client.email,g.p.email,'Report decision — '+id,body);
+ return {ok:true,outcome:full?'complete':'partial',amount:reward,message:body};
 }

@@ -538,7 +538,7 @@ registerSite({
     for(const it of ed.items)if(it.eventId)observePublicReport(game,it.eventId,it.b);
     if(!ed.read){ed.read=true;game.save?.();}
     const archive = eds.slice(0, 8).map(e => link(newsHost(game) + '/ed/' + e.idx, e.date)).join(' · ');
-    const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div>${it.eventId?'<p class="wdim">Event reference: '+esc(it.eventId)+'</p>':''}</div>`).join('');
+    const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div>${it.eventId?'<p class="wdim">Event reference: '+link(newsHost(game)+'/event/'+it.eventId,it.eventId)+'</p>':''}</div>`).join('');
     return page(req, brand + ' — ' + ed.date, chrome(brand, `<div class="wmast">${esc(brand)}</div><div class="wdim">${esc(ed.date)}</div>${items}<div class="warch">Recent: ${archive}</div>`));
   },
 });

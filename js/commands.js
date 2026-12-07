@@ -15,6 +15,7 @@ import { commandArgument } from './touch-terminal.js';
 import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
+import {submitIndependentReport} from './investigations.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -774,6 +775,14 @@ export const COMMANDS = {
     },
   },
 
+  report: {
+    group:'game',file:true,usage:'report <event> <client-email> "<conclusion>" <record> [record ...]',help:'Offer independently collected findings to a relevant client. Quote paths or conclusions containing spaces; use a visited event reference or local file path.',
+    run(ctx,[event,recipient,conclusion,...records]){
+      const result=submitIndependentReport(ctx.g,{event,recipient,conclusion,records});
+      ctx.out(result.err||result.message,result.err?'err':'ok');
+      if(result.ok)ctx.g.save();
+    }
+  },
   submit: {
     group: 'game', usage: 'submit <job> <answer>', file: true, help: 'Hands in an answer, like a cracked password.',
     run(ctx, [id, ...parts]) {
