@@ -201,4 +201,16 @@ const openedGLS=readGLSProject(savedGLS.text);
 check(savedGLS.ok&&openedGLS.ok&&openedGLS.source==='// retain comments\nprint("test")'&&openedGLS.program.interface.components[0].text==='Run','GLS source comments and project metadata persist');
 check(!readGLSProject('// greyline-project: bad\nprint(1)').ok,'reject invalid source header');
 check(readGLSProject('print("plain")').ok,'ordinary source file accepted');
+
+const nestedGLS=compileGLS("function double(n)\n return n * 2\nend function\nfunction fact(n)\n if n <= 1 then\n  return 1\n end if\n return n * fact(n - 1)\nend function\nprint(double(double(3)) + fact(5))\nflag = double(2) == 4 and not false\nprint(flag)\nif false and double(missing) == 2 then\n print(\"bad\")\nend if");
+check(nestedGLS.ok&&runProgram(nestedGLS.program).output.join('|')==='132|true','nested/recursive expressions, boolean assignment and short circuit');
+const nestedExport=exportGLS(nestedGLS.program);
+assert.deepEqual(compileGLS(nestedExport.source,nestedExport.metadata).program,nestedGLS.program);
+const yieldingGLS=compileGLS('function ask()\n answer = input("Name?")\n return answer\nend function\nprint("Hi " + ask())');
+const nestedRun=programExecution(yieldingGLS.program);
+let nestedNext=nestedRun.next();while(!nestedNext.done&&nestedNext.value.inputPrompt===undefined)nestedNext=nestedRun.next();
+check(!nestedNext.done&&nestedNext.value.inputPrompt==='Name?','nested call yields for interactive input');
+nestedNext=nestedRun.next('GreyOS');while(!nestedNext.done)nestedNext=nestedRun.next();
+check(nestedNext.value.ok&&nestedNext.value.output[0]==='Hi GreyOS','nested call resumes after input');
+check(!compileGLS('print(unknown(1))').ok&&!compileGLS('print(host.exec("x"))').ok,'reject unknown nested calls');
 console.log(count+' visual and textual program checks passed.');

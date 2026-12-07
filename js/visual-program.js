@@ -39,6 +39,8 @@ export function validateProgram(p){
    const keys=new Set();e.fields.forEach((x,i)=>{if(!exact(x,['key','value'])||!keyOK(x.key)||keys.has(x.key))fail(path,'invalid or duplicate record key');keys.add(x.key);expr(x.value,d+1,path+'.field '+(i+1));});return;
   }
   if(exact(e,['kind','op','args'])&&e.kind==='operation'&&own(operations,e.op)&&Array.isArray(e.args)&&e.args.length===arity(e.op)){e.args.forEach((x,i)=>expr(x,d+1,path+'.operand '+(i+1)));return;}
+  if(exact(e,['kind','name','args'])&&e.kind==='functionValue'&&nameOK(e.name)&&Array.isArray(e.args)&&signatures.get(e.name)===e.args.length){e.args.forEach((x,i)=>expr(x,d+1,path+'.argument '+(i+1)));return;}
+  if(exact(e,['kind','condition'])&&e.kind==='conditionValue'){cond(e.condition,d+1,path+'.condition');return;}
   fail(path,'invalid value or variable name');
  }
  function cond(c,d,path){
@@ -238,24 +240,27 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
   if((op==='div'||op==='mod')&&b===0)throw new ProgramFault('Division by zero');
   return op==='add'?a+b:op==='sub'?a-b:op==='mul'?a*b:op==='div'?a/b:a%b;
  }
- function value(e,frame){
+ function* values(items,frame){const out=[];for(const item of items)out.push(yield* value(item,frame));return out;}
+ function* value(e,frame){
   step();
   if(e.kind==='literal')return e.value;
   if(e.kind==='variable'){if(!own(frame,e.name))throw new ProgramFault('Variable "'+e.name+'" has not been set');return frame[e.name];}
-  if(e.kind==='list')return bounded(e.items.map(x=>value(x,frame)));
-  if(e.kind==='record')return bounded(Object.fromEntries(e.fields.map(x=>[x.key,value(x.value,frame)])));
-  return bounded(operation(e.op,e.args.map(x=>value(x,frame))));
+  if(e.kind==='list')return bounded(yield* values(e.items,frame));
+  if(e.kind==='record'){const out=[];for(const x of e.fields)out.push([x.key,yield* value(x.value,frame)]);return bounded(Object.fromEntries(out));}
+  if(e.kind==='functionValue')return bounded(yield* invoke(e,frame));
+  if(e.kind==='conditionValue')return yield* test(e.condition,frame);
+  return bounded(operation(e.op,yield* values(e.args,frame)));
  }
  function equal(a,b){
   step();if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
   const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&equal(a[k],b[k]));
  }
- function test(c,frame){
+ function* test(c,frame){
   step();
-  if(c.kind==='all')return c.items.every(x=>test(x,frame));
-  if(c.kind==='any')return c.items.some(x=>test(x,frame));
-  if(c.kind==='not')return !test(c.item,frame);
-  const l=value(c.left,frame),r=value(c.right,frame);
+  if(c.kind==='all'){for(const item of c.items)if(!(yield* test(item,frame)))return false;return true;}
+  if(c.kind==='any'){for(const item of c.items)if(yield* test(item,frame))return true;return false;}
+  if(c.kind==='not')return !(yield* test(c.item,frame));
+  const l=yield* value(c.left,frame),r=yield* value(c.right,frame);
   if(c.op==='eq')return equal(l,r);
   if(c.op==='ne')return !equal(l,r);
   if(c.op==='has'){if(Array.isArray(l))return l.some(x=>equal(x,r));if(obj(l)&&keyOK(r))return own(l,r);throw new ProgramFault('Has requires a list or a record and key');}
@@ -266,37 +271,37 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
   if(typeof l!=='number'||typeof r!=='number')throw new ProgramFault('Numeric comparison requires two numbers');
   return c.op==='gt'?l>r:c.op==='gte'?l>=r:c.op==='lt'?l<r:l<=r;
  }
- function* call(s,frame){
+ function* invoke(s,frame){
   if(frames.length>LIMITS.callDepth)throw Error('Function call depth exceeded');
-  const fn=defs.get(s.name),args=s.args.map(x=>value(x,frame)),child=Object.create(null);
+  const caller=at,fn=defs.get(s.name),args=yield* values(s.args,frame),child=Object.create(null);
   frames.push(child);frameNames.push(fn.name);let returned;
   try{fn.params.forEach((name,i)=>assign(child,name,args[i]));returned=yield* run(fn.body,'Function '+fn.name,child);}
   finally{frames.pop();frameNames.pop();}
-  assign(frame,s.into,returned?.signal===RETURN?returned.value:null);
+  at=caller;return returned?.signal===RETURN?returned.value:null;
  }
  function* run(body,path,frame){
   for(let i=0;i<body.length;i++){
    const s=body[i];at=path+'.'+(i+1);const here=at;yield checkpoint();step();trace.push({path:at,kind:s.kind});
-   if(s.kind==='set')assign(frame,s.name,value(s.value,frame));
+   if(s.kind==='set')assign(frame,s.name,(yield* value(s.value,frame)));
    else if(s.kind==='display'){
     if(output.length>=LIMITS.output)throw Error('Output limit reached');
-    const x=value(s.value,frame),line=typeof x==='object'?JSON.stringify(x):String(x);
+    const x=(yield* value(s.value,frame)),line=typeof x==='object'?JSON.stringify(x):String(x);
     const size=outputBytes+line.length;if(size>LIMITS.memory)throw Error('Output size limit reached');reserve(frameSize()+size);outputBytes=size;output.push(line);
    }else if(s.kind==='if'){
     let matched=false,signal;
     for(let j=0;j<s.branches.length;j++){
      at=here+'.condition '+(j+1);
-     if(test(s.branches[j].when,frame)){signal=yield* run(s.branches[j].body,here+'.branch '+(j+1),frame);matched=true;break;}
+     if((yield* test(s.branches[j].when,frame))){signal=yield* run(s.branches[j].body,here+'.branch '+(j+1),frame);matched=true;break;}
     }
     if(!matched&&s.otherwise!==null)signal=yield* run(s.otherwise,here+'.else',frame);
     if(signal)return signal;
    }else if(['repeat','while','each'].includes(s.kind)){
-    const n=s.kind==='repeat'?value(s.count,frame):null,list=s.kind==='each'?value(s.list,frame):null;
+    const n=s.kind==='repeat'?(yield* value(s.count,frame)):null,list=s.kind==='each'?(yield* value(s.list,frame)):null;
     if(s.kind==='repeat'&&(!Number.isSafeInteger(n)||n<0))throw new ProgramFault('Repeat count must be a nonnegative integer');
     if(s.kind==='each'&&!Array.isArray(list))throw new ProgramFault('For each requires a list');
     for(let j=0;;j++){
      at=here+'.iteration '+(j+1);yield checkpoint(false);step();
-     if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!test(s.when,frame))break;
+     if(s.kind==='repeat'?j>=n:s.kind==='each'?j>=list.length:!(yield* test(s.when,frame)))break;
      if(s.kind==='each')assign(frame,s.name,list[j]);
      const signal=yield* run(s.body,at,frame);
      if(signal?.signal===BREAK)break;
@@ -308,20 +313,20 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
     catch(e){if(!(e instanceof ProgramFault))throw e;assign(frame,s.error,{message:e.message,path:at});signal=yield* run(s.recover,here+'.recover',frame);}
     if(signal)return signal;
    }else if(s.kind==='raise'){
-    const message=value(s.value,frame);if(typeof message!=='string')throw new ProgramFault('Raise error requires text');throw new ProgramFault(message);
+    const message=(yield* value(s.value,frame));if(typeof message!=='string')throw new ProgramFault('Raise error requires text');throw new ProgramFault(message);
    }else if(s.kind==='input'){
-    const prompt=value(s.prompt,frame);
+    const prompt=(yield* value(s.prompt,frame));
     if(typeof prompt!=='string'||prompt.length>512)throw new ProgramFault('Input prompt requires text of at most 512 characters');
     const answer=yield {...checkpoint(false),inputPrompt:prompt};
     if(typeof answer!=='string'||answer.length>LIMITS.text)throw Error('Invalid interactive response');
     assign(frame,s.name,answer);
    }else if(s.kind==='wait'){
-    const minutes=value(s.minutes,frame);
+    const minutes=(yield* value(s.minutes,frame));
     if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<=0||minutes>LIMITS.waitMinutes)throw new ProgramFault('Wait must be greater than zero and at most 1440 game minutes');
     yield {...checkpoint(false),waitMinutes:minutes};
    }else if(s.kind==='system'){
     if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');
-    const args=s.args.map(x=>value(x,frame));
+    const args=yield* values(s.args,frame);
     let response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
     if(response?.pending===true){
      if(!Number.isFinite(response.workSeconds)||response.workSeconds<=0||response.workSeconds>60||typeof response.complete!=='function')throw Error('Invalid timed operation');
@@ -331,8 +336,8 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
     }
     if(!exact(response,['ok','value','error'])||typeof response.ok!=='boolean'||(response.ok?response.error!==null:response.value!==null||typeof response.error!=='string'))throw Error('Invalid system result');
     assign(frame,s.into,response);
-   }else if(s.kind==='call')yield* call(s,frame);
-   else if(s.kind==='return')return {signal:RETURN,value:value(s.value,frame)};
+   }else if(s.kind==='call')assign(frame,s.into,yield* invoke(s,frame));
+   else if(s.kind==='return')return {signal:RETURN,value:(yield* value(s.value,frame))};
    else return {signal:s.kind==='break'?BREAK:CONTINUE};
   }
  }

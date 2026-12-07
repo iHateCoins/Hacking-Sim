@@ -14,6 +14,8 @@ function expr(e){
   case 'list':return '['+e.items.map(expr).join(', ')+']';
   case 'record':return '{'+e.fields.map(f=>JSON.stringify(f.key)+': '+expr(f.value)).join(', ')+'}';
   case 'operation':return call('op.'+e.op,e.args);
+  case 'functionValue':return call('valuecall.'+e.name,e.args);
+  case 'conditionValue':return cond(e.condition);
   default:throw Error('Unsupported value: '+e.kind);
  }
 }

@@ -53,8 +53,14 @@ class Parser{
  lineEnd(){if(this.token.kind==='eof')return;if(this.token.kind!=='nl')fail(this.token,'Expected end of line.');this.skipLines();}
  skipLines(){while(this.token.kind==='nl')this.take();}
  nested(fn){if(++this.depth>LIMITS.depth*2)fail(this.token,'Source nesting limit exceeded.');try{return fn();}finally{this.depth--;}}
- value(e,t=this.token){if(isCondition(e)||e.kind==='invoke')fail(t,'This expression requires a condition or direct call assignment.');return e;}
- condition(e,t=this.token){if(e.kind==='invoke')fail(t,'Assign call results before testing them.');return isCondition(e)?e:{kind:'compare',op:'eq',left:e,right:literal(true)};}
+ value(e,t=this.token){
+  if(isCondition(e))return {kind:'conditionValue',condition:e};
+  if(e.kind==='invoke'){
+   if(e.name.includes('.'))fail(e.token,'System instructions require direct assignment; unknown expression '+e.name+'.');
+   this.calls.push({name:e.name,args:e.args,token:e.token});return {kind:'functionValue',name:e.name,args:e.args};
+  }return e;
+ }
+ condition(e,t=this.token){return isCondition(e)?e:{kind:'compare',op:'eq',left:this.value(e,t),right:literal(true)};}
  args(close){const a=[];if(this.match(close))return a;do{if(a.length>=LIMITS.collection)fail(this.token,'Too many items.');a.push(this.value(this.expr()));}while(this.match(','));this.expect(close);return a;}
  primary(){
   const t=this.token;let e;
@@ -85,7 +91,9 @@ class Parser{
     }else{
      const args=this.args(')'),op=escaped?null:resolvePureInstruction(full);
      if(op){if(args.length!==operationOperands[op].length)fail(t,'Incorrect argument count for '+full+'.');e=operation(op,args);}
-     else e={kind:'invoke',name:full,args,token:t};
+     else if(!escaped&&full.startsWith('valuecall.')){
+      const name=full.slice(10);this.calls.push({name,args,token:t});e={kind:'functionValue',name,args};
+     }else e={kind:'invoke',name:full,args,token:t};
     }
    }else e=variable(name);
   }

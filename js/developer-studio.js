@@ -334,8 +334,8 @@ export function makeDeveloperStudio(os,glyph){
   },
   renderValue(e,replace,label,depth=0){
    const kind=kindOf(e),out=el('div','studio-row studio-value');
-   const kinds=[['string','Text'],['number','Number'],['boolean','True / false'],['null','Empty value'],['variable','Variable'],['list','List'],['record','Record'],['operation','Calculation / data operation']];
-   out.append(select(depth>=LIMITS.depth-2?kinds.slice(0,5):kinds,kind,k=>{replace(['list','record','operation','variable'].includes(k)?expression(k):literal(k==='number'?0:k==='boolean'?true:k==='null'?null:''));this.rerender();},label+' type'));
+   const kinds=[['string','Text'],['number','Number'],['boolean','True / false'],['null','Empty value'],['variable','Variable'],['list','List'],['record','Record'],['operation','Calculation / data operation'],['conditionValue','Boolean condition'],...(this.program.functions.length||kind==='functionValue'?[['functionValue','Function result']]:[])];
+   out.append(select(depth>=LIMITS.depth-2?kinds.slice(0,5):kinds,kind,k=>{replace(k==='functionValue'?{kind:k,name:this.program.functions[0]?.name||'function1',args:(this.program.functions[0]?.params||[]).map(()=>literal(null))}:k==='conditionValue'?{kind:k,condition:condition()}:['list','record','operation','variable'].includes(k)?expression(k):literal(k==='number'?0:k==='boolean'?true:k==='null'?null:''));this.rerender();},label+' type'));
    if(kind==='variable')out.append(input(e.name,v=>{e.name=v;this.changed();},label+' variable'));
    else if(kind==='boolean')out.append(select([['true','True'],['false','False']],String(e.value),v=>{e.value=v==='true';this.changed();},label));
    else if(kind==='list'){
@@ -346,7 +346,13 @@ export function makeDeveloperStudio(os,glyph){
     const fields=el('div','studio-expression');
     e.fields.forEach((item,i)=>fields.append(row('studio-row',input(item.key,v=>{item.key=v;this.changed();},'Field name'),button('Remove field',()=>{e.fields.splice(i,1);this.rerender();})),this.renderValue(item.value,v=>{item.value=v;},'Field value',depth+1)));
     if(e.fields.length<LIMITS.collection)fields.append(button('+ Field',()=>{let n=e.fields.length+1;while(e.fields.some(x=>x.key==='field'+n))n++;e.fields.push({key:'field'+n,value:literal('')});this.rerender();}));out.append(fields);
-   }else if(kind==='operation'){
+   }else if(kind==='functionValue'){
+    const fn=this.program.functions.find(f=>f.name===e.name),opts=[...new Set([e.name,...this.program.functions.map(f=>f.name)])].map(n=>[n,n]);
+    const box=el('div','studio-expression');box.append(select(opts,e.name,n=>{e.name=n;e.args=(this.program.functions.find(f=>f.name===n)?.params||[]).map(()=>literal(null));this.rerender();},'Function result'));
+    if(fn&&fn.params.length!==e.args.length)box.append(button('Match function parameters',()=>{e.args=fn.params.map((_,i)=>e.args[i]||literal(null));this.rerender();}));
+    e.args.forEach((a,i)=>box.append(this.renderValue(a,v=>{e.args[i]=v;},'Argument '+(i+1),depth+1)));out.append(box);
+   }else if(kind==='conditionValue')out.append(this.renderCondition(e.condition,v=>{e.condition=v;},depth+1));
+   else if(kind==='operation'){
     const ops=el('div','studio-expression');
     ops.append(select(Object.entries(operations),e.op,v=>{e.op=v;e.args=Array.from({length:operandCount(v)},(_,i)=>e.args[i]||literal(0));this.rerender();},'Operation',expressionGroups));
     if(['get','with'].includes(e.op))ops.append(el('div','dim','List positions start at 1. Record keys are text.'));
