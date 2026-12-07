@@ -78,4 +78,17 @@ check(unattended.status==='error'&&unattended.result.error.includes('Interactive
 const cancelledInput=g.programs.start(interactiveProject,'Cancel input',{interactive:true}).job;
 for(let i=0;i<100&&cancelledInput.status==='running';i++)g.programs.tick(.25);
 check(g.programs.stop(cancelledInput)&&cancelledInput.status==='stopped'&&!g.programs.respond(cancelledInput,'late'),'cancelled input cannot resume');
+
+const dependencyProgram=compileGLS('wait(5)').program;
+const required=packageProgram(g,dependencyProgram,'Dependency fixture');
+const dependent=packageProgram(g,dependencyProgram,'Dependent fixture',null,{requires:[{name:'Dependency fixture',minRevision:1}]});
+check(required.ok&&dependent.ok,'versioned dependency package build');
+const dependentRun=startExecutable(g,dependent.path);
+check(dependentRun.ok,'dependency satisfied on launch');
+const dependencyNode=getNode(desktop.fs,required.path),dependencyContent=dependencyNode.c;
+dependencyNode.c='invalid package';g.programs.tick(.25);
+check(dependentRun.job.status==='stopped'&&!g.resourceTasks.has(dependentRun.job.id),'dependency failure immediately stops run');
+check(!startExecutable(g,dependent.path).ok,'missing or incompatible dependency denies launch');
+dependencyNode.c=dependencyContent;
+check(startExecutable(g,dependent.path).ok,'restored dependency permits launch');g.programs.stopAll('Fixture cleanup');
 console.log(count+' focused M18/M23 lifecycle checks passed.');

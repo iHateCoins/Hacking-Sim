@@ -20,7 +20,7 @@ export class ProgramRuntime{
   const id='visual-program:'+ ++this.seq,label='Program: '+String(name).slice(0,48);
   const sourceUnits=v.text.length,ram=programRam(sourceUnits+JSON.stringify(launch.values).length);
   if(!g.resourceStartTask(id,label,'cpu',ram,session))return {ok:false,error:'Insufficient available memory to run program.'};
-  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,workValid:null,history:[],session,context,interactive:options.interactive===true,inputPrompt:null};
+  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,workValid:null,history:[],session,context,dependencyCheck:options.dependencyCheck||null,interactive:options.interactive===true,inputPrompt:null};
   const reserve=units=>{const next=programRam(sourceUnits+units);if(!g.resourceResizeTask(id,next))return false;job.ram=next;job.peakRam=Math.max(job.peakRam,next);return true;};
   job.execution=programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true,context}),launch.values,reserve);
   this.jobs.set(id,job);
@@ -42,7 +42,7 @@ export class ProgramRuntime{
    else if(job.source&&job.breakpoints.has(job.source))this.pause(job,'Breakpoint');
   }
  }
- release(job){job.inputPrompt=null;job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;job.workRemaining=null;job.workValid=null;job.ram=0;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
+ release(job){job.dependencyCheck=null;job.inputPrompt=null;job.inspect=null;job.execution=null;job.credit=0;job.stepOnce=false;job.wakeAt=null;job.remainingWait=null;job.workRemaining=null;job.workValid=null;job.ram=0;this.game.resourceEndTask(job.id);if(this.jobs.delete(job.id)){this.recent.unshift(job);this.recent.length=Math.min(8,this.recent.length);}}
  list(){return [...this.jobs.values(),...this.recent];}
  find(id){return this.list().find(j=>j.id===id||j.id==='visual-program:'+id)||null;}
  fail(job,e){job.status='error';job.result={ok:false,error:String(e?.message||e),output:[],variables:{},trace:[],steps:job.steps};this.release(job);}
@@ -68,6 +68,7 @@ export class ProgramRuntime{
  respond(job,value){
   if(this.jobs.get(job?.id)!==job||job.status!=='input'||typeof value!=='string'||value.length>LIMITS.text)return false;
   const g=this.game;if(!job.context.available()){this.stop(job,'Computer or profile unavailable.');return false;}
+  const deps=job.dependencyCheck?.();if(deps&&!deps.ok){this.stop(job,deps.error);return false;}
   job.status='running';job.inputPrompt=null;job.credit=0;const t=g.resourceTasks.get(job.id);if(t)t.kind='cpu';
   try{this.accept(job,job.execution.next(value));}catch(e){this.fail(job,e);}
   return true;
@@ -82,7 +83,7 @@ export class ProgramRuntime{
  tick(dt){
   const g=this.game;if(!this.jobs.size)return;
   if(g.s.busted||g.saveDisabled){this.stopAll('Computer or profile unavailable.');return;}
-  for(const job of [...this.jobs.values()])if(!job.context.available())this.stop(job,'Computer or execution session unavailable.');
+  for(const job of [...this.jobs.values()]){if(!job.context.available())this.stop(job,'Computer or execution session unavailable.');else{const deps=job.dependencyCheck?.();if(deps&&!deps.ok)this.stop(job,deps.error);}}
   if(!Number.isFinite(dt)||dt<=0)return;
   // Capacity is enforced per actual virtual machine (including jobs sharing a session host).
   const groups=new Map();

@@ -5,7 +5,7 @@ import {EXAMPLES,exampleProject} from './program-examples.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {compileGLS} from './gls-compiler.js';
 import {exportGLS,readGLSProject,writeGLSProject} from './gls-export.js';
-import {packageProgram,readExecutable} from './program-package.js';
+import {packageProgram,readExecutable,parseRequirements} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,operationOperands,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
 const row=(cls,...children)=>{const n=el('div',cls);n.append(...children);return n;};
@@ -53,7 +53,7 @@ export function makeDeveloperStudio(os,glyph){
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Save library',()=>this.save(true)),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Save library',()=>this.save(true)),button('Build app',()=>this.buildApp()),button('Build with dependencies',()=>this.buildApp(false,true)),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
     row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual and GLS logic • system instructions can modify permitted virtual files'));
    this.promptLabel=el('label','desc','');this.promptField=input('',()=>{},'Program response');this.promptField.maxLength=LIMITS.text;
    const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
@@ -137,7 +137,7 @@ export function makeDeveloperStudio(os,glyph){
    this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+ext;this.status.textContent='Saved to ~/Projects/'+name+ext;this.renderTabs();
    g.save();
   },
-  buildApp(rebuild=false){
+  buildApp(rebuild=false,configure=false){
    if(this.running()||!os.g||!this.applyText())return;
    const name=this.project.trim();let expected=null;
    if(rebuild){
@@ -146,7 +146,9 @@ export function makeDeveloperStudio(os,glyph){
     if(!expected.ok){this.status.textContent=expected.error;return;}
     if(!window.confirm('Replace '+name+'.gex revision '+expected.revision+' with a new build? Future scheduled launches use the new version. Running copies are unchanged.'))return;
    }
-   const r=packageProgram(os.g,this.program,name,expected);
+   let options={};
+   if(configure){const text=window.prompt('Required installed applications: Name@minimum revision, Name@minimum revision (leave empty for none).','');if(text===null)return;const parsed=parseRequirements(text);if(!parsed.ok){this.status.textContent=parsed.error;return;}options={requires:parsed.requires};}
+   const r=packageProgram(os.g,this.program,name,expected,options);
    this.status.textContent=r.ok?'Built '+r.path+' (revision '+r.revision+') — open Program Manager or use run in Terminal.':r.error;
    if(r.ok){os.g.save();os.refresh();}
   },

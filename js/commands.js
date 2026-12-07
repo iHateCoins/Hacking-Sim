@@ -229,6 +229,15 @@ export const COMMANDS = {
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
+  package: {
+    group:'system',usage:'package <file.gex>',help:'Inspect a virtual executable revision and declared dependencies.',
+    run(ctx,[path]){
+      if(!needShell(ctx)||!path)return ctx.out('usage: package <file.gex>','err');
+      const r=readExecutable(ctx.g,ctx.res(path),ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
+      ctx.out(r.name+' · revision '+r.revision,'hi');
+      ctx.out(r.requires.length?'Requires: '+r.requires.map(d=>d.name+'@'+d.minRevision+'+').join(', '):'No external application dependencies.');
+    }
+  },
   commands: {
     group:'system',usage:'commands [list | install <name> <file.gex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
     run(ctx,[action='list',name,path]){

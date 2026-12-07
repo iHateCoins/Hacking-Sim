@@ -39,6 +39,7 @@ export function makeProgramManager(os,glyph){
    this.form.replaceChildren();this.loaded=null;this.customUI=null;this.customJob=null;this.pin=null;
    if(!r.ok){this.foot.textContent=r.error;return;}
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
+   if(r.requires?.length)this.form.append(el('div','desc','Requires: '+r.requires.map(d=>d.name+' revision '+d.minRevision+'+').join(', ')));
    const running=()=>os.g.programs.list().find(j=>j.managerAction&&j.packagePath===r.path&&active(j));
    const launch=(values,handler='')=>{if(this.customUI&&running()){this.foot.textContent='This application already has an active manager run.';return;}const start=startExecutable(os.g,r.path,values,r.text,handler);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){start.job.managerAction=true;this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
    let values;

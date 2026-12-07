@@ -6,15 +6,24 @@ import {interfaceEntry} from './program-interface.js';
 const FORMAT='greyline.executable',VERSION=1;
 const validName=name=>typeof name==='string'&&/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name);
 const error=error=>({ok:false,error});
+const validRequirements=rows=>Array.isArray(rows)&&rows.length<=8&&rows.every(x=>x&&typeof x==='object'&&Object.keys(x).length===2&&validName(x.name)&&Number.isSafeInteger(x.minRevision)&&x.minRevision>=1)&&new Set(rows.map(x=>x.name)).size===rows.length;
+export function parseRequirements(text){
+ if(typeof text!=='string'||text.length>512)return error('Dependency list too long.');
+ if(!text.trim())return {ok:true,requires:[]};
+ const requires=text.split(',').map(part=>{const [name,version,...extra]=part.trim().split('@');return {name:name.trim(),minRevision:extra.length||!version||!/^\d+$/.test(version.trim())?NaN:Number(version)};});
+ return validRequirements(requires)?{ok:true,requires}:error('Use Name@revision, Name@revision (maximum eight).');
+}
 export function parseExecutable(text){
- if(typeof text!=='string'||text.length>LIMITS.bytes+512)return error('Invalid or oversized executable.');
+ if(typeof text!=='string'||text.length>LIMITS.bytes+4096)return error('Invalid or oversized executable.');
  try{
   const p=JSON.parse(text);
-  if(!p||typeof p!=='object'||!['format','version','name','program'].every(k=>Object.hasOwn(p,k))||Object.keys(p).some(k=>!['format','version','name','program','revision'].includes(k))||p.format!==FORMAT||p.version!==VERSION||!validName(p.name)||(Object.hasOwn(p,'revision')&&(!Number.isSafeInteger(p.revision)||p.revision<1)))return error('Unsupported GreyOS executable.');
-  const v=serializeProgram(p.program);return v.ok?{ok:true,name:p.name,program:p.program,revision:p.revision??1}:v;
+  if(!p||typeof p!=='object'||!['format','version','name','program'].every(k=>Object.hasOwn(p,k))||Object.keys(p).some(k=>!['format','version','name','program','revision','requires'].includes(k))||p.format!==FORMAT||p.version!==VERSION||!validName(p.name)||(Object.hasOwn(p,'revision')&&(!Number.isSafeInteger(p.revision)||p.revision<1)))return error('Unsupported GreyOS executable.');
+  const requires=Object.hasOwn(p,'requires')?p.requires:[];
+  if(!validRequirements(requires)||requires.some(x=>x.name===p.name))return error('Invalid executable dependencies.');
+  const v=serializeProgram(p.program);return v.ok?{ok:true,name:p.name,program:p.program,revision:p.revision??1,requires}:v;
  }catch{return error('Invalid GreyOS executable.');}
 }
-export function packageProgram(g,program,name,expected=null){
+export function packageProgram(g,program,name,expected=null,options={}){
  if(!validName(name))return error('Use 1–48 letters, numbers, spaces, underscores or hyphens.');
  const v=serializeProgram(program);if(!v.ok)return v;
  const s=localFileSession(g);if(!sessionLive(g,s)||g.saveDisabled||!g.devicePowered(s.net,s.m))return error('Local computer unavailable.');
@@ -25,7 +34,9 @@ export function packageProgram(g,program,name,expected=null){
   if(!current.ok||expected.path!==path||expected.node!==current.node||expected.text!==current.text)return error('Executable changed or is unavailable. Open it again before rebuilding.');
   revision=current.revision+1;
  }
- const content=JSON.stringify({format:FORMAT,version:VERSION,name,revision,program:JSON.parse(v.text)});
+ const requires=options.requires??expected?.requires??[];
+ if(!validRequirements(requires)||requires.some(x=>x.name===name))return error('Invalid executable dependencies.');
+ const content=JSON.stringify({format:FORMAT,version:VERSION,name,revision,program:JSON.parse(v.text),...(requires.length?{requires}: {})});
  if(!parseExecutable(content).ok)return error('Executable could not be validated.');
  if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return error(r.err);}
  if(expected!==null)return replaceSessionExecutable(g,s,path,expected.node,expected.text,content)?{ok:true,path,revision}:error('Executable cannot be rebuilt.');
@@ -44,11 +55,32 @@ export function listExecutables(g){
  if(n?.t!=='d')return [];
  return Object.keys(n.c).filter(name=>name.endsWith('.gex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
 }
+// Resolve dependencies on this computer only. Recheck during execution, caching
+// parsed immutable text per launch to avoid reparsing unchanged packages.
+export function executableDependencies(g,s,pkg,cache=new Map()){
+ const home=s.user==='root'?'/root':'/home/'+s.user,active=new Set([pkg.name]),done=new Map();
+ let checked=0;
+ function visit(r){
+  for(const dep of r.requires||[]){
+   if(active.has(dep.name))return 'Circular dependency: '+dep.name;
+   if(done.has(dep.name)){if(done.get(dep.name)<dep.minRevision)return 'Incompatible dependency: '+dep.name;continue;}
+   if(++checked>32)return 'Dependency graph limit exceeded.';
+   const path=home+'/Applications/'+dep.name+'.gex',n=readSessionNode(g,s,path);
+   if(n?.t!=='f'||!n.x)return 'Missing dependency: '+dep.name;
+   let parsed=cache.get(path);if(!parsed||parsed.text!==n.c){parsed={text:n.c,result:parseExecutable(n.c)};if(cache.size>=32)cache.clear();cache.set(path,parsed);}
+   const value=parsed.result;if(!value.ok||value.name!==dep.name||value.revision<dep.minRevision)return 'Incompatible dependency: '+dep.name+' (requires revision '+dep.minRevision+'+)';
+   active.add(dep.name);const problem=visit(value);active.delete(dep.name);if(problem)return problem;done.set(dep.name,value.revision);
+  }return null;
+ }
+ const problem=visit(pkg);return problem?error(problem):{ok:true};
+}
 export function startExecutable(g,path,inputs={},expectedText=null,handler='',options={}){
  const r=readExecutable(g,path,options.session||null);if(!r.ok)return r;
  if(expectedText!==null&&r.text!==expectedText)return error('Executable changed. Open it again before launching.');
+ const session=options.session||localFileSession(g),cache=new Map(),checkDependencies=()=>executableDependencies(g,session,r,cache);
+ const deps=checkDependencies();if(!deps.ok)return deps;
  const entry=interfaceEntry(r.program,handler);if(!entry.ok)return entry;
- const started=g.programs.start(entry.program,r.name,{inputs,session:options.session||null,interactive:options.interactive===true});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
+ const started=g.programs.start(entry.program,r.name,{inputs,session:options.session||null,interactive:options.interactive===true,dependencyCheck:r.requires.length?checkDependencies:null});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
 }
 export function parseExecutableArgs(program,args){
  const defs=new Map((program.inputs||[]).map(x=>[x.name,x])),values=Object.create(null);
