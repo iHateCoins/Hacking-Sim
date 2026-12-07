@@ -18,7 +18,7 @@ export const auditMethods={
   },
   auditMonitor(net){
     if(net.player||net.sec<3)return false;
-    return net.sec>=4||net.alertUntil>this.clock.min||Math.random()<.55;
+    return net.sec>=4||net.alertUntil>this.clock.min||new RNG('audit-monitor:'+this.s.seed+':'+net.ip+':'+Math.floor(this.clock.min)).chance(.55);
   },
   auditEvent(s,kind,path=''){
     if(!s||s.local||s.net.player||this.s.busted)return;
@@ -82,7 +82,7 @@ export const auditMethods={
       // qualify; ordinary NPC records never enter this attribution path.
       const evidence=r.auditId?!!r.retained||content.includes('[incident '+r.auditId+']'):content.split('\n').some(line=>line.includes(this.p.ip)&&(/connection from |file transfer: |failed login/.test(line)));
       const chance=Math.min(1,(POLICY[net.sec]||POLICY[1]).chance+this.justiceScrutiny());
-      if(evidence&&Math.random()<chance){
+      if(evidence&&new RNG('audit-review:'+this.s.seed+':'+r.ip+':'+r.lan+':'+(r.auditId||r.at)).chance(chance)){
         const attributed=r.proven!==false&&this.auditRouteProven(r.route);
         if(attributed)this.addHeat(1,'The administrator of '+net.name+' linked a recorded intrusion to you.',{kind:'log',target:net.ip,label:net.name});
         this.recordEvent('incident',2,(attributed?'Attributed intrusion':'Unattributed unusual activity')+' reported at '+net.name+' after a security review of '+m.host+'.',true);
