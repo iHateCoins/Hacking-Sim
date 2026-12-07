@@ -8,6 +8,8 @@ import {resolve,newsHost} from '../js/web.js';
 import {recordPlayerContact,playerImpression} from '../js/relationships.js';
 import {submitIndependentReport,discoveredReports} from '../js/investigations.js';
 import {notebook,createNote,editNote,deleteNote,noteReport} from '../js/notebook.js';
+import {recordObservation} from '../js/program-observations.js';
+import {DAY} from '../js/clock.js';
 const g=Game.newGame('reviewer','m24-review');g.saveDisabled=true;g.livingWorkReady=()=>true;
 // Isolate the existing unrelated board refill while checking exact escrow balances.
 g.genJob=()=>null;g.refreshOperations=()=>{};
@@ -216,7 +218,7 @@ assert.ok(submitIndependentReport(g,{event:ce.id,recipient:client.email,conclusi
 const personalNet=Object.values(g.world.nets).find(n=>!n.player&&n.type==='home'&&n.machines.some(m=>!m.isRouter&&m.fs&&g.world.sim.people[m.personId]?.accChk&&g.world.sim.people[m.personId]?.email&&getNode(m.fs,'/var')?.t==='d'));
 assert.ok(personalNet);
 const resident=g.world.sim.people[personalNet.machines.find(m=>!m.isRouter&&m.fs&&g.world.sim.people[m.personId]?.accChk&&g.world.sim.people[m.personId]?.email&&getNode(m.fs,'/var')?.t==='d').personId];
-const held=g.acctBalance(resident.accChk);if(held>0)g.tx(resident.accChk,g.s.fin.extWorld,held,'Fixture expenses');
+const held=g.acctBalance(resident.accChk);if(held>0)g.tx(resident.accChk,g.s.fin.extWorld,held,'Fixture expenses');else if(held<0)g.tx(g.s.fin.extWorld,resident.accChk,-held,'Fixture balance');
 const loan={id:'m24-personal-fixture',no:'LN-M24',borrower:resident.id,bank:bank.id,principal:2000,rate:.08,balance:2000,payment:200,periodDays:30,nextDue:g.clock.min,missed:0,status:'active'};
 g.s.fin.loans[loan.id]=loan;
 g._serviceLoan(loan);assert.equal(loan.missed,1);
@@ -235,7 +237,42 @@ assert.equal(g.acctBalance(resident.accChk),residentBefore-settled.amount);
 assert.equal(g.acctBalance(g.p.accChk),personalPlayer+settled.amount);
 assert.equal(loan.missed,2);assert.equal(loan.status,'active'); // reporting does not rewrite debt
 assert.ok(submitIndependentReport(g,personalOffer).err);
+// Private Accomplice review compares actual retained observation snapshots.
+const intelNet=Object.values(g.world.nets).find(n=>!n.player&&Object.keys(n.fwd||{}).length);
+assert.ok(intelNet);
+const u=g.s.underground,seller=Object.values(u.actors)[0],sellerPerson=g.world.sim.people[seller.personId];
+u.player.joined=true;u.player.invited=true;u.player.alias='test-reviewer';
+u.intel=u.intel.filter(r=>r.target!==intelNet.ip);
+g.undergroundRecordIntel(seller,{net:intelNet},Math.floor(g.clock.min/DAY));
+const listing=u.intel.find(r=>r.target===intelNet.ip);assert.ok(listing?.observationFormat===1);
+const payWallet=g.playerWallets().find(w=>w.type!=='cold'),sellerWallet=g.wallet(sellerPerson.cryptoWallet);
+assert.ok(payWallet&&sellerWallet);
+if(payWallet.balance<g._nits(listing.price))g._credit(payWallet,g._nits(listing.price),'Fixture funds','fixture','legitimate');
+assert.ok(g.undergroundBuyIntel(listing.id,payWallet.id).ok);
+assert.equal(g.undergroundIntelObservations(listing.id).length,0);
+g.clock.min+=60;
+// A retained, later observation of the same simulated public target. The
+// fixture feeds the same observation boundary used by the virtual terminal.
+const count=listing.ports===0?1:listing.ports-1;
+const rows=Array.from({length:count},()=>({address:'virtual',service:'fixture',version:'1'}));
+g.saveDisabled=false;
+recordObservation(g,'services',intelNet.ip,rows,intelNet.ip);
+recordObservation(g,'services',intelNet.ip,rows,null);
+g.saveDisabled=true;
+const eligible=g.undergroundIntelObservations(listing.id);
+assert.equal(eligible.length,1);
+assert.ok(g.undergroundReviewIntel(listing.id,eligible[0].id,'unchanged',payWallet.id).err);
+assert.ok(g.undergroundReviewIntel(listing.id,eligible[0].id+1,'changed',payWallet.id).err);
+const sellerBefore=sellerWallet.balance,walletBefore=payWallet.balance;
+const privateReview=g.undergroundReviewIntel(listing.id,eligible[0].id,'changed',payWallet.id);assert.ok(privateReview.ok);
+const owned=u.player.intel.find(r=>r.id===listing.id);
+assert.equal(owned.review.conclusion,'changed');
+assert.equal(payWallet.balance-walletBefore,owned.review.rebate);
+assert.equal(sellerBefore-sellerWallet.balance,owned.review.rebate);
+assert.ok(g.undergroundReviewIntel(listing.id,eligible[0].id,'changed',payWallet.id).err);
+assert.equal(g.undergroundIntelObservations(listing.id).length,0);
+assert.ok(g.s.events.some(e=>e.kind==='intel-review'&&e.pub===false));
 for(let i=0;i<450;i++)g.recordEvent('test',0,'bounded');
 assert.equal(g.s.events.length,400);
 assert.equal(new Set(g.s.events.map(e=>e.id)).size,400);
-console.log('M24 stable events, financial and security investigations, public/private evidence, client assistance and escrow lifecycle checks passed.');
+console.log('M24 world investigations, settlement, consequences, personal and private intelligence reviews passed.');

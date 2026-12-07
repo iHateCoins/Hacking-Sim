@@ -4,6 +4,7 @@ import { RNG } from './rng.js';
 import * as D from './data.js';
 import { DAY } from './clock.js';
 import {recordIncidentObservation} from './investigations.js';
+import {serviceOperational} from './software-state.js';
 
 export const UNDERGROUND = {
   host: '198.51.100.73', legacyHost: 'accomplice.hidden', population: 6, tiers: [0,0,1,1,2,3],
@@ -191,7 +192,11 @@ export const undergroundMethods = {
     if(net.player || !Object.keys(net.fwd||{}).length)return;
     if(u.intel.some(x=>x.target===net.ip&&day-x.day<5))return;
     const org=net.orgId&&this.world.sim.orgs[net.orgId];
-    const report={id:'intel'+u.seq++,seller:h.id,target:net.ip,name:net.name,day,security:net.sec,ports:Object.keys(net.fwd).length,
+    const ports=Object.entries(net.fwd).filter(([port,lan])=>{
+      const m=net.machines.find(x=>x.lan===lan),svc=m?.services.find(s=>s.port===Number(port));
+      return m&&this.devicePowered(net,m)&&svc&&serviceOperational(m,svc);
+    }).length;
+    const report={id:'intel'+u.seq++,seller:h.id,target:net.ip,name:net.name,day,minute:this.clock.min,security:net.sec,ports,observationFormat:1,
       note:org?'Organization network. Observed '+org.kind+' activity.':'Residential network. Observation only.',
       price:3+net.sec*2};
     u.intel.unshift(report);if(u.intel.length>UNDERGROUND.intelCap)u.intel.length=UNDERGROUND.intelCap;
@@ -210,9 +215,40 @@ export const undergroundMethods = {
     const amt=this._nits(listing.price);
     if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(from.balance)||!Number.isSafeInteger(to.balance+amt)||from.balance<amt)return {err:'Insufficient funds or unavailable seller.'};
     this._debit(from,amt,'Accomplice intelligence',to.addr);this._credit(to,amt,'Accomplice intelligence',from.addr,from.prov);
-    p.intel.unshift({...listing,alias:seller.alias});if(p.intel.length>UNDERGROUND.ownedIntelCap)p.intel.length=UNDERGROUND.ownedIntelCap;
+    p.intel.unshift({...listing,alias:seller.alias,purchasedMinute:this.clock.min});if(p.intel.length>UNDERGROUND.ownedIntelCap)p.intel.length=UNDERGROUND.ownedIntelCap;
     seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);p.rep=Math.min(100,p.rep+1);
     return {ok:true};
+  },
+  // Privately compare two dated fictional observations, never disclose seller identity.
+  undergroundIntelObservations(id){
+    const p=this.s.underground.player,owned=p.intel.find(x=>x.id===id);
+    if(!p.joined||!owned||owned.review||owned.observationFormat!==1)return [];
+    return (this.s.programObservations?.reports||[]).filter(r=>r.kind==='services'&&r.publicTarget===owned.target&&r.minute>owned.minute&&r.minute>=owned.purchasedMinute&&r.minute<=this.clock.min&&this.clock.min-r.minute<=7*DAY)
+      .map(r=>({id:r.id,minute:r.minute,total:r.total}));
+  },
+  undergroundReviewIntel(id,observationId,conclusion,walletId){
+    const u=this.s.underground,p=u.player,owned=p.intel.find(x=>x.id===id);
+    if(this.s.busted||!p.joined||!this.livingOnline()||!owned||owned.review)return {err:'No eligible purchased report.'};
+    if(!Number.isSafeInteger(observationId))return {err:'Choose a later recorded observation.'};
+    const current=this.undergroundIntelObservations(id).find(r=>r.id===observationId);
+    if(!current)return {err:'Choose a recent observation of the same network, made after purchase.'};
+    if(!['changed','unchanged'].includes(conclusion)||(current.total===owned.ports)!==(conclusion==='unchanged'))return {err:'The comparison does not support that conclusion.'};
+    const seller=u.actors[owned.seller];
+    if(!seller)return {err:'Seller unavailable.'};
+    // A comparison is worth standing, and a changed count may qualify for a
+    // small seller-funded rebate. The historical observation was not necessarily false.
+    let rebate=0;
+    if(conclusion==='changed'){
+      const person=this.world.sim.people[seller.personId],from=person&&this.wallet(person.cryptoWallet),to=this.wallet(walletId),amount=this._nits(Math.floor(owned.price/2));
+      if(!to||to.owner.type!=='player'||to.type==='cold')return {err:'Choose an owned online wallet.'};
+      if(from?.owner.type==='person'&&from.owner.id===person.id&&Number.isSafeInteger(amount)&&amount>0&&Number.isSafeInteger(from.balance)&&from.balance>=amount&&Number.isSafeInteger(to.balance+amount)){
+        this._debit(from,amount,'Intelligence review rebate',to.addr);this._credit(to,amount,'Intelligence review rebate',from.addr,from.prov);rebate=amount;
+      }
+    }
+    owned.review={minute:this.clock.min,observationId,conclusion,observedCount:current.total,rebate};
+    p.rep=Math.min(100,p.rep+1);seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);
+    this.recordEvent('intel-review',0,'A purchased Accomplice observation was privately reviewed.',false);
+    return {ok:true,message:conclusion==='changed'?'Later observation differs; the historical report may be outdated.'+(rebate?' Seller paid a '+this.fmtNul(rebate)+' HUSH rebate.':' No funded rebate available.'):'The recorded service counts agree. This does not prove the whole network is unchanged.'};
   },
   undergroundCompete(h,day,r){
     const u=this.s.underground;

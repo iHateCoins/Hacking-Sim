@@ -628,7 +628,17 @@ registerSite({
         body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(h.alias)+' · '+it.price+' HUSH · '+esc(C.fmt(it.day*C.DAY).date)+'</p><form class="wform" data-action="intel"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy report</button></form></div>';
       }
       body+='<h2>Purchased reports</h2>';
-      for(const it of p.intel)body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p class="wdim">'+esc(it.alias)+' · '+esc(C.fmt(it.day*C.DAY).date)+'</p><p>'+esc(it.note)+'</p><p>Observed address: '+esc(it.target)+' · Security '+it.security+' · Exposed services '+it.ports+'</p></div>';
+      for(const it of p.intel){
+        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p class="wdim">'+esc(it.alias)+' · '+esc(C.fmt(it.day*C.DAY).date)+'</p><p>'+esc(it.note)+'</p><p>Observed address: '+esc(it.target)+' · Security '+it.security+' · Exposed services '+it.ports+'</p>';
+        if(it.review)body+='<p>Reviewed: '+esc(it.review.conclusion)+' service count · '+it.review.observedCount+' services in later observation.</p>';
+        else if(it.observationFormat===1){
+          const observations=game.undergroundIntelObservations(it.id);
+          body+='<p class="wdim">Optional private review: compare this dated report with a later observation of the same simulated network. A difference does not establish dishonesty.</p>';
+          if(observations.length)body+='<form class="wform" data-action="intel-review"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Later observation<select name="observation">'+observations.map(r=>'<option value="'+r.id+'">'+esc(C.fmt(r.minute).date+' '+C.fmt(r.minute).time+' · '+r.total+' services')+'</option>').join('')+'</select></label><label>Conclusion<select name="conclusion"><option value="">Select a conclusion</option><option value="changed">Service count changed</option><option value="unchanged">Service count unchanged</option></select></label><label>Rebate wallet<select name="wallet">'+wallets+'</select></label><button type="submit">Submit private review</button></form>';
+          else body+='<p class="wdim">No later recorded observation available. A later public-address service observation can be compared here.</p>';
+        }
+        body+='</div>';
+      }
       body+='<p>'+link(CRYPTO.exHost,'Open HushX exchange')+'</p>';
     }else if(req.path==='/factions'){
       const f=game.s.factions;
@@ -678,6 +688,7 @@ registerSite({
     else if(action==='tool-buy'){result=game.buySoftware(f.id);path='/tools';}
     else if(action==='purchase'){result=game.undergroundPurchase(f.item,f.wallet);path='/market';}
     else if(action==='intel'){result=game.undergroundBuyIntel(f.item,f.wallet);path='/market';}
+    else if(action==='intel-review'){result=game.undergroundReviewIntel(f.item,Number(f.observation),f.conclusion,f.wallet);path='/market';}
     else if(action==='share-reference'){result=game.factionShare(f.key);path='/factions';}
     else if(action==='request-reference'){result=game.factionRequestReference();path='/factions';}
     else if(action==='request-referral'){result=game.factionRequestReferral();path='/factions';}

@@ -1,11 +1,11 @@
 // Player-observed fictional network results only. Never performs a probe or resolves a target.
 const MAX_REPORTS=32,MAX_ROWS=128;
 const text=(x,n=128)=>String(x??'').slice(0,n);
-export function recordObservation(g,kind,subject,rows){
+export function recordObservation(g,kind,subject,rows,publicTarget=null){
  if(g.s.busted||g.saveDisabled||!['lan','services'].includes(kind)||!Array.isArray(rows))return;
  const journal=g.s.programObservations??={seq:0,reports:[]};
  const safe=rows.slice(0,MAX_ROWS).map(r=>kind==='lan'?{address:text(r.address,64),host:text(r.host),router:!!r.router,self:!!r.self}:{address:text(r.address,64),service:text(r.service,64),version:text(r.version,64)});
- journal.reports.unshift({id:++journal.seq,kind,subject:text(subject),minute:g.clock.min,total:rows.length,rows:safe});
+ journal.reports.unshift({id:++journal.seq,kind,subject:text(subject),minute:g.clock.min,total:rows.length,rows:safe,...(kind==='services'&&typeof publicTarget==='string'&&publicTarget?{publicTarget:text(publicTarget,64)}:{})});
  journal.reports.length=Math.min(journal.reports.length,MAX_REPORTS);
 }
 const validPosition=x=>Number.isSafeInteger(x)&&x>=1;

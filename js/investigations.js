@@ -35,7 +35,7 @@ function retainLine(g,m,path,line,marker){
 // A resident's own delivered bank notice, not a new allegation or public disclosure.
 // Public reporting is already emitted by the existing missed-payment simulation.
 export function recordPersonalObservation(g,event,loan,borrower,notice){
- if(event?.kind!=='finance'||event.pub!==true||event.tags?.org!==loan?.bank||loan.missed!==2||loan.borrower!==borrower?.id||g.s.fin.loans[loan.id]!==loan||lookup(g,event.id))return false;
+ if(event?.kind!=='finance'||event.pub!==true||event.tags?.org!==loan?.bank||loan.missed!==2||!borrower||loan.borrower!==borrower.id||g.s.fin.loans[loan.id]!==loan||lookup(g,event.id))return false;
  if(!notice?.ok||!borrower.mail?.includes(notice.msg)||notice.msg.to!==borrower.email||!notice.msg.subj?.includes(loan.no)||notice.msg.t!==event.m)return false;
  const bank=g.world.sim.orgs[loan.bank];
  if(!bank||notice.msg.from!=='collections@'+bank.domain)return false;
@@ -263,7 +263,7 @@ export function submitIndependentReport(g,report){
 // Anonymous contract work never creates civilian or alias identity linkage.
 function applyReviewConsequences(g,c){
  const settlement=c.settlement;if(!settlement||settlement.effect)return;
- const {org,client}=reviewClient(g,c),m=machine(g,c),net=g.world.nets[c.ip],full=settlement.outcome==='complete';
+ const {client}=reviewClient(g,c),m=machine(g,c),net=g.world.nets[c.ip],full=settlement.outcome==='complete';
  settlement.effect='recorded';
  if(settlement.route==='independent'&&client)recordInvestigationImpression(g,client.id,full);
  if(full&&!c.family&&net&&m){

@@ -550,7 +550,7 @@ export const COMMANDS = {
           rows.push([port, s.name, s.ver, lan]);
         }
       }
-      recordObservation(g,'services',a,rows.map(r=>({address:r[3],service:r[1],version:r[2]})));
+      recordObservation(g,'services',a,rows.map(r=>({address:r[3],service:r[1],version:r[2]})),loc.m?null:loc.net.ip);
       if (!rows.length) ctx.out('All ports closed.', 'warn');
       else {
         ctx.out(`${pad('PORT', 6)}${pad('SERVICE', 8)}${pad('VER', 7)}LAN`, 'accent');
