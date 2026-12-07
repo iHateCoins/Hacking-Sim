@@ -69,7 +69,7 @@ export function exportGLS(program){
 // Editable .gls source; an optional reserved first-line comment stores launch
 // defaults and GUI layout. Source lines in Studio exclude this metadata header.
 const PROJECT_HEADER='// greyline-project: ';
-export function readGLSProject(text){
+export function readGLSProject(text,options={}){
  if(typeof text!=='string'||text.length>LIMITS.bytes*2+PROJECT_HEADER.length+1)return {ok:false,error:'Invalid or oversized GLS project.'};
  let source=text,metadata={};
  if(text.startsWith(PROJECT_HEADER)){
@@ -77,11 +77,11 @@ export function readGLSProject(text){
   try{metadata=JSON.parse(text.slice(PROJECT_HEADER.length,end));}catch{return {ok:false,error:'Invalid GLS project metadata.'};}
   source=text.slice(end+1);
  }
- const compiled=compileGLS(source,metadata);
+ const compiled=compileGLS(source,metadata,options);
  return compiled.ok?{...compiled,source}:compiled;
 }
-export function writeGLSProject(source,metadata={}){
- const compiled=compileGLS(source,metadata);if(!compiled.ok)return compiled;
+export function writeGLSProject(source,metadata={},options={}){
+ const compiled=compileGLS(source,metadata,options);if(!compiled.ok)return compiled;
  if(source.startsWith(PROJECT_HEADER))return {ok:false,error:'The first-line project header is reserved.'};
  const header=JSON.stringify(metadata);
  return {...compiled,text:PROJECT_HEADER+header+'\n'+source};

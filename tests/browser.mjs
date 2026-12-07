@@ -411,6 +411,8 @@ try{
  check(studio.job.status==='input'&&!studio.promptRow.hidden,'Studio interactive prompt visible');
  studio.promptField.value='GreyOS';button(studioBody,'Submit response').click();finishStudio();
  check(studio.console.textContent.includes('Hello GreyOS'),'Studio text execution accepts input');
+ const lineBP=studioBody.querySelector('[aria-label="Breakpoint line"]');lineBP.value='2';button(studioBody,'Toggle line breakpoint').click();
+ button(studioBody,'Run test').click();for(let i=0;i<100&&studio.job.status==='running';i++)g.programs.tick(.25);studio.liveUpdate();check(studio.job.status==='paused'&&studio.console.textContent.includes('Line 2'),'source breakpoint pauses at line');button(studioBody,'Stop').click();button(studioBody,'Toggle line breakpoint').click();
  button(studioBody,'Save').click();
  const glsPath='/home/'+g.p.user+'/Projects/Browser GLS.gls';
  check(getNode(local.m.fs,glsPath)?.c.includes('// browser GLS draft'),'GLS source persisted');

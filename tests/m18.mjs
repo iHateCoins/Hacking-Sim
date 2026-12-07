@@ -213,4 +213,15 @@ check(!nestedNext.done&&nestedNext.value.inputPrompt==='Name?','nested call yiel
 nestedNext=nestedRun.next('GreyOS');while(!nestedNext.done)nestedNext=nestedRun.next();
 check(nestedNext.value.ok&&nestedNext.value.output[0]==='Hi GreyOS','nested call resumes after input');
 check(!compileGLS('print(unknown(1))').ok&&!compileGLS('print(host.exec("x"))').ok,'reject unknown nested calls');
+
+const glsLibraries={"mathutils.glib":"import \"base.glib\"\nfunction twice(n)\n return add(n,n)\nend function","base.glib":"function add(a,b)\n return a+b\nend function"},glsOptions={loadLibrary:name=>glsLibraries[name]??null};
+const linkedSource="import \"mathutils.glib\"\nimport \"base.glib\"\nprint(twice(21))",linked=compileGLS(linkedSource,{},glsOptions);
+check(linked.ok&&runProgram(linked.program).output[0]==='42'&&linked.imports.length===2,'linked library dependencies execute once');
+check(linked.locations['Function twice.1'].file==='mathutils.glib','imported function source file retained');
+const linkedSaved=writeGLSProject(linkedSource,{},glsOptions);
+check(readGLSProject(linkedSaved.text,glsOptions).source===linkedSource,'import directives persist in source');
+check(!compileGLS('import "../bad.glib"',{},glsOptions).ok&&!compileGLS('import "missing.glib"',{},glsOptions).ok,'invalid/missing library denied');
+check(!compileGLS('import "a.glib"',{},{loadLibrary:n=>n==='a.glib'?'import "b.glib"':'import "a.glib"'}).ok,'library cycle rejected');
+check(!compileGLS('import "bad.glib"',{},{loadLibrary:()=> 'print("no")'}).ok,'library entry point rejected');
+check(!compileGLS('import "base.glib"\nfunction add(a,b)\n return 0\nend function',{},glsOptions).ok,'duplicate imported functions rejected');
 console.log(count+' visual and textual program checks passed.');

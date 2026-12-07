@@ -40,7 +40,7 @@ export function makeDeveloperStudio(os,glyph){
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Save library',()=>this.save(true)),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
     row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual and GLS logic • system instructions can modify permitted virtual files'));
    this.promptLabel=el('label','desc','');this.promptField=input('',()=>{},'Program response');this.promptField.maxLength=LIMITS.text;
    const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
@@ -48,13 +48,13 @@ export function makeDeveloperStudio(os,glyph){
    this.promptRow=row('studio-row studio-prompt',this.promptLabel,this.promptField,button('Submit response',submit));this.promptRow.hidden=true;
    body.append(this.head,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
-  resetText(){this.mode='visual';this.textSource='';this.textSignature=null;this.sourceLocations=null;this.runLocations=null;},
+  resetText(){this.mode='visual';this.textSource='';this.textSignature=null;this.sourceLocations=null;this.runLocations=null;this.textBreakpoints=new Set();},
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
   refresh(){
    if(!this.projects||!os.g)return;
    this.liveUpdate();
    const s=localFileSession(os.g),folder=readSessionNode(os.g,s,s.cwd+'/Projects');
-   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>/\.(gvs|gls)$/.test(k)&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
+   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>/\.(gvs|gls|glib)$/.test(k)&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
    const key=JSON.stringify(paths);if(key===this.projectKey)return;this.projectKey=key;
    const old=this.projects.value;this.projects.replaceChildren();
    const first=el('option','','Saved projects');first.value='';this.projects.append(first);
@@ -74,15 +74,18 @@ export function makeDeveloperStudio(os,glyph){
    this.program=example.program;this.resetText();this.project=example.name;this.projectName.value=this.project;this.loaded=null;this.dirty=true;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();
    this.status.textContent='Example loaded as an editable unsaved project. Run a test, change blocks or build an app.';
   },
-  save(){
+  libraryOptions(rootName=null){const g=os.g,s=localFileSession(g);return {rootName,loadLibrary:name=>{const n=readSessionNode(g,s,s.cwd+'/Projects/'+name);return n?.t==='f'&&!n.x?n.c:null;}};},
+  save(asLibrary=false){
    const g=os.g;if(!g||this.running()||!this.applyText())return;
    const name=this.project.trim();
    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Use 1–48 letters, numbers, spaces, underscores or hyphens.';return;}
-   const textMode=this.mode==='text'||this.loaded?.path.endsWith('.gls'),ext=textMode?'.gls':'.gvs';
+   const library=asLibrary||this.loaded?.path.endsWith('.glib'),textMode=library||this.mode==='text'||this.loaded?.path.endsWith('.gls'),ext=library?'.glib':textMode?'.gls':'.gvs';
+   if(library&&(this.program.body.length||this.program.inputs.length||this.program.interface)){this.status.textContent='A library contains only imports and functions (no main instructions, inputs or GUI).';return;}
    let serialized;
    if(textMode){const canonical=exportGLS(this.program);if(!canonical.ok){this.status.textContent=canonical.error;return;}
     const source=this.mode==='text'||this.textSignature===this.signature(canonical)?this.textSource:canonical.source;
-    serialized=writeGLSProject(source,canonical.metadata);
+    serialized=library?{ok:true,text:source}:writeGLSProject(source,canonical.metadata,this.libraryOptions(name+ext));
+    if(library){const valid=compileGLS(source,{},this.libraryOptions(name+ext));if(!valid.ok){this.status.textContent='Line '+valid.line+': '+valid.error;return;}}
    }else serialized=serializeProgram(this.program);
    if(!serialized.ok){this.status.textContent=serialized.error;return;}
    const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+ext;
@@ -117,15 +120,15 @@ export function makeDeveloperStudio(os,glyph){
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    const s=localFileSession(g),path=s.cwd+'/Projects/'+name,n=readSessionNode(g,s,path);
    if(!n||n.t!=='f'||n.x){this.status.textContent='Project unavailable.';return;}
-   const isText=name.endsWith('.gls'),r=isText?readGLSProject(n.c):parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
-   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.resetText();if(isText){this.mode='text';this.textSource=r.source;this.textSignature=this.signature(exportGLS(this.program));this.sourceLocations=r.locations;}this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
+   const isText=/\.(gls|glib)$/.test(name),r=isText?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
+   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.resetText();if(isText){this.mode='text';this.textSource=r.source;this.textSignature=this.signature(exportGLS(this.program));this.sourceLocations=r.locations;}this.project=name.replace(/\.(gvs|gls|glib)$/,'');this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
   importProjectFunctions(){
    if(this.running()||!os.g)return;
    if(this.mode==='text'){this.status.textContent='Switch to visual mode to import project functions.';return;}
    const name=this.projects.value;if(!name){this.status.textContent='Select a saved project to import functions from.';return;}
    const g=os.g,s=localFileSession(g),n=readSessionNode(g,s,s.cwd+'/Projects/'+name);
-   const source=n?.t==='f'&&!n.x?(name.endsWith('.gls')?readGLSProject(n.c):parseProgram(n.c)):{ok:false,error:'Source project unavailable.'};
+   const source=n?.t==='f'&&!n.x?(/\.(gls|glib)$/.test(name)?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c)):{ok:false,error:'Source project unavailable.'};
    if(!source.ok){this.status.textContent=source.error;return;}
    const r=importFunctions(this.program,source.program);if(!r.ok){this.status.textContent=r.error;return;}
    this.program.functions=r.functions;this.rerender();this.status.textContent='Imported '+r.added+' function(s) from '+name+'. Copies are independent of source.';
@@ -166,7 +169,7 @@ export function makeDeveloperStudio(os,glyph){
    this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
    os.g?.save();
   },
-  locationText(path){const loc=this.runLocations?.[String(path).replace(/\.iteration \d+/g,'.loop')];return loc?'Line '+loc.line+' · '+path:path;},
+  locationText(path){const loc=this.runLocations?.[String(path).replace(/\.iteration \d+/g,'.loop')];return loc?(loc.file?loc.file+' ':'')+'Line '+loc.line+' · '+path:path;},
   historyText(j){return (j.history||[]).map(x=>x.steps+' · '+this.locationText(x.path)+' · '+x.phase).join('\n');},
   lockEditor(lock){
    for(const e of [this.projectName,...this.editor.querySelectorAll('input,select,button,textarea')]){
@@ -175,6 +178,7 @@ export function makeDeveloperStudio(os,glyph){
    }
   },
   breakpointPaths(){
+   if(this.mode==='text')return Object.entries(this.sourceLocations||{}).filter(([,loc])=>!loc.file&&this.textBreakpoints.has(loc.line)).map(([path])=>path);
    const paths=[];
    const walk=(body,path)=>body.forEach((s,i)=>{
     const here=path+'.'+(i+1);if(this.breakpoints.has(s))paths.push(here);
@@ -203,7 +207,7 @@ export function makeDeveloperStudio(os,glyph){
   applyText(){
    if(this.mode!=='text')return true;
    const metadata={inputs:this.program.inputs||[]};if(Object.hasOwn(this.program,'interface'))metadata.interface=this.program.interface;
-   const c=compileGLS(this.textSource,metadata);
+   const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.project.trim()+'.glib'));
    if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error;return false;}
    const next=exportGLS(c.program),old=exportGLS(this.program);
    if(this.signature(next)!==this.signature(old)){
@@ -219,7 +223,7 @@ export function makeDeveloperStudio(os,glyph){
    else{
     const converted=exportGLS(this.program);if(!converted.ok){this.status.textContent=converted.error;return;}
     const signature=this.signature(converted);
-    if(signature!==this.textSignature)this.textSource=converted.source;
+    if(signature!==this.textSignature){this.textSource=converted.source;this.textBreakpoints.clear();}
     this.textSignature=signature;this.mode='text';
    }
    this.render();this.status.textContent=this.mode==='text'?'GLS text mode. Check syntax, run or build when ready.':'Visual mode. Program behavior preserved.';
@@ -228,11 +232,16 @@ export function makeDeveloperStudio(os,glyph){
   render(){
    this.modeButton.textContent=this.mode==='text'?'Visual mode':'Text mode';
    if(this.mode==='text'){
-    const source=el('textarea','field studio-source');source.value=this.textSource;source.spellcheck=false;source.autocapitalize='off';source.setAttribute('aria-label','Greyline Script source');source.maxLength=LIMITS.bytes;source.oninput=()=>{this.textSource=source.value;this.changed();};
-    const gutter=el('pre','studio-gutter');const update=()=>{gutter.textContent=Array.from({length:source.value.split('\n').length},(_,i)=>i+1).join('\n');gutter.scrollTop=source.scrollTop;};
+    const source=el('textarea','field studio-source');source.value=this.textSource;source.spellcheck=false;source.autocapitalize='off';source.setAttribute('aria-label','Greyline Script source');source.maxLength=LIMITS.bytes;source.oninput=()=>{this.textSource=source.value;this.textBreakpoints.clear();this.changed();};
+    const gutter=el('pre','studio-gutter');const update=()=>{gutter.textContent=Array.from({length:source.value.split('\n').length},(_,i)=>(this.textBreakpoints.has(i+1)?'● ':'  ')+(i+1)).join('\n');gutter.scrollTop=source.scrollTop;};
     source.addEventListener('input',update);source.addEventListener('scroll',()=>{gutter.scrollTop=source.scrollTop;});update();
     const code=row('studio-code',gutter,source);
-    this.editor.replaceChildren(row('studio-row',button('Check syntax',()=>{if(this.applyText())this.status.textContent='GLS syntax valid.';})),el('div','dim','GLS • Save creates a .gls project. Switch to visual mode to edit GUI layouts and input definitions.'),code,this.renderInputs());
+    const lineField=input('',()=>{},'Breakpoint line','number');lineField.min='1';
+    const toggle=()=>{const n=Number(lineField.value);if(!Number.isSafeInteger(n)||n<1||n>source.value.split('\n').length){this.status.textContent='Choose a valid source line.';return;}if(!this.applyText())return;if(!Object.values(this.sourceLocations||{}).some(loc=>!loc.file&&loc.line===n)){this.status.textContent='Choose an executable source line.';return;}if(this.textBreakpoints.has(n))this.textBreakpoints.delete(n);else this.textBreakpoints.add(n);update();this.status.textContent='Breakpoints: '+([...this.textBreakpoints].sort((a,b)=>a-b).join(', ')||'none');};
+    const find=input('',()=>{},'Find source text'),replacement=input('',()=>{},'Replacement source text');
+    const findNext=()=>{if(!find.value)return;let at=source.value.indexOf(find.value,source.selectionEnd);if(at<0)at=source.value.indexOf(find.value);if(at>=0){source.focus();source.setSelectionRange(at,at+find.value.length);}else this.status.textContent='No match.';};
+    source.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const start=source.selectionStart,line=source.value.slice(0,start).split('\n').at(-1);const indent=line.match(/^\s*/)[0];e.preventDefault();source.setRangeText('\n'+indent,start,source.selectionEnd,'end');source.dispatchEvent(new Event('input'));}});
+    this.editor.replaceChildren(row('studio-row',button('Check syntax',()=>{if(this.applyText())this.status.textContent='GLS syntax valid.';}),lineField,button('Toggle line breakpoint',toggle)),row('studio-row',find,button('Find next',findNext),replacement,button('Replace selection',()=>{if(!find.value||source.value.slice(source.selectionStart,source.selectionEnd)!==find.value){findNext();return;}source.setRangeText(replacement.value,source.selectionStart,source.selectionEnd,'end');source.dispatchEvent(new Event('input'));})),el('div','dim','GLS • Save creates .gls; Save library creates .glib from functions. Use import "name.glib" to link library functions. Visual edits may flatten imported functions into the source.'),code,this.renderInputs());
     this.lockEditor(this.running());return;
    }
    this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions(),this.renderInputs(),this.renderInterface());

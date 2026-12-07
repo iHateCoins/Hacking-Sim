@@ -43,7 +43,7 @@ const mathOps={'+':'plus','-':'sub','*':'mul','/':'div','%':'mod'};
 const operation=(op,args)=>({kind:'operation',op,args});
 const isCondition=e=>['compare','all','any','not'].includes(e.kind);
 class Parser{
- constructor(tokens,metadata){this.tokens=tokens;this.i=0;this.depth=0;this.program=newProgram();this.locations=Object.create(null);this.calls=[];if(Object.hasOwn(metadata,'inputs'))this.program.inputs=metadata.inputs;if(Object.hasOwn(metadata,'interface'))this.program.interface=metadata.interface;}
+ constructor(tokens,metadata){this.tokens=tokens;this.i=0;this.depth=0;this.program=newProgram();this.locations=Object.create(null);this.calls=[];this.imports=[];if(Object.hasOwn(metadata,'inputs'))this.program.inputs=metadata.inputs;if(Object.hasOwn(metadata,'interface'))this.program.interface=metadata.interface;}
  get token(){return this.tokens[this.i];}
  at(value){return (this.token.kind==='word'||this.token.kind==='symbol')&&this.token.value===value;}
  take(){return this.tokens[this.i++];}
@@ -158,22 +158,50 @@ class Parser{
  parse(){
   this.skipLines();
   while(this.token.kind!=='eof'){
-   if(this.match('function')){
+   if(this.match('import')){
+    const token=this.token,name=token.kind==='string'?this.take().value:this.word()+'.glib';
+    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}\.glib$/.test(name))fail(token,'Import requires a library filename in Projects.');
+    this.imports.push({name,token});this.lineEnd();
+   }else if(this.match('function')){
     const name=this.word(),params=[];this.expect('(');if(!this.match(')')){do{params.push(this.word());}while(this.match(','));this.expect(')');}
     this.lineEnd();const body=this.body('Function '+name,['end']);this.finish('function');this.program.functions.push({name,params,body});
    }else{const at='Program.'+(this.program.body.length+1),t=this.token;this.locations[at]={line:t.line,column:t.column};this.program.body.push(this.statement(at));}
   }
-  for(const c of this.calls){const def=this.program.functions.find(f=>f.name===c.name);if(!def||def.params.length!==c.args.length)fail(c.token,'Unknown function or incorrect argument count: '+c.name+'.');}
-  const checked=validateProgram(this.program);
-  if(!checked.ok){const path=checked.error.split(':')[0],loc=this.locations[path.replace(/\.(repeat|each|while)\./g,'.loop.')];fail(loc||{line:1,column:1},checked.error);}
-  return {ok:true,program:this.program,locations:this.locations};
+  return this;
  }
 }
-export function compileGLS(source,metadata={}){
+function link(root,loadLibrary,rootName){
+ const loaded=new Set(),active=new Set(rootName?[rootName]:[]),functions=[],calls=[],locations=Object.create(null);let total=0;
+ const names=new Set();
+ function visit(parser,file){
+  for(const imp of parser.imports){
+   if(active.has(imp.name))fail(imp.token,'Circular import: '+imp.name);
+   if(loaded.has(imp.name))continue;
+   if(loaded.size+active.size>=16)fail(imp.token,'Library import limit exceeded.');
+   if(typeof loadLibrary!=='function')fail(imp.token,'Library unavailable: '+imp.name);
+   const source=loadLibrary(imp.name);if(typeof source!=='string')fail(imp.token,'Library unavailable: '+imp.name);
+   total+=source.length;if(total>LIMITS.bytes)fail(imp.token,'Combined library source limit exceeded.');
+   active.add(imp.name);
+   try{const dep=new Parser(lexGLS(source),{}).parse();if(dep.program.body.length)fail(imp.token,'Libraries may contain only imports and functions.');visit(dep,imp.name);}
+   catch(e){if(e instanceof SyntaxFault)fail(imp.token,imp.name+' line '+e.line+': '+e.message);throw e;}
+   active.delete(imp.name);loaded.add(imp.name);
+  }
+  for(const fn of parser.program.functions){if(names.has(fn.name))fail({line:1,column:1},'Duplicate function: '+fn.name);names.add(fn.name);functions.push(fn);}
+  for(const c of parser.calls)calls.push({...c,file});
+  for(const [path,loc] of Object.entries(parser.locations))locations[path]=file?{...loc,file}:loc;
+ }
+ visit(root,null);
+ root.program.functions=functions;
+ for(const c of calls){const def=functions.find(f=>f.name===c.name);if(!def||def.params.length!==c.args.length)fail(c.token,(c.file?c.file+': ':'')+'Unknown function or incorrect argument count: '+c.name+'.');}
+ const checked=validateProgram(root.program);
+ if(!checked.ok){const path=checked.error.split(':')[0],loc=locations[path.replace(/\.(repeat|each|while)\./g,'.loop.')];fail(loc||{line:1,column:1},checked.error);}
+ return {ok:true,program:root.program,locations,imports:[...loaded]};
+}
+export function compileGLS(source,metadata={},options={}){
  try{
   if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||Object.keys(metadata).some(k=>!['inputs','interface'].includes(k)))return {ok:false,error:'Invalid GLS project metadata.',line:1,column:1};
   const serialized=JSON.stringify(metadata);if(serialized.length>LIMITS.bytes)return {ok:false,error:'Oversized GLS project metadata.',line:1,column:1};
-  return new Parser(lexGLS(source),JSON.parse(serialized)).parse();
+  return link(new Parser(lexGLS(source),JSON.parse(serialized)).parse(),options.loadLibrary,options.rootName);
  }
  catch(e){return {ok:false,error:e instanceof SyntaxFault?e.message:'Invalid GLS source.',line:e.line||1,column:e.column||1};}
 }
