@@ -17,17 +17,23 @@ export function makeSoftwareApp(os,glyph){
   },
   refresh(){
    const g=os.g;if(!g)return;
-   this.list.textContent='';
+   if(this.communityGame!==g){this.communityGame=g;this.communityKey=null;this.communityDraft={path:'',description:'',open:false};}
+   const files=this.view==='community'?listExecutables(g):[];
+   const key=this.view==='community'?JSON.stringify([files,(g.s.softwarePublic||[]).map(x=>[x.id,x.revision]),g.p.user]):null;
+   if(key!==null&&key===this.communityKey)return;
+   this.communityKey=key;this.list.textContent='';
    if(this.view==='sources'){
     this.list.append(el('div','section','Working open-source utilities'));
     for(const e of sourceExamples()){const c=card(e.title,e.description+' · edit and rebuild in Developer Studio');c.append(btn('Save GLS source',()=>{const r=downloadExampleSource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok){g.save();os.refresh();}}));this.list.append(c);}
    }else if(this.view==='community'){
     this.list.append(el('div','section','Free community utilities · civilian account '+g.p.user));
     const selected=el('select','field');selected.setAttribute('aria-label','Executable to publish');
-    for(const f of listExecutables(g)){const o=el('option','',f.name);o.value=f.path;selected.append(o);}
-    const desc=el('input','field');desc.maxLength=240;desc.placeholder='Release description';desc.setAttribute('aria-label','Release description');
-    const open=el('input');open.type='checkbox';const label=el('label','desc','Publish editable source (canonical GLS) ');label.append(open);
-    const publish=btn('Publish free release',()=>{if(!selected.value)return;if(!window.confirm('Publish this executable'+(open.checked?' and its editable source':'')+' to the civilian community repository?'))return;const r=publishPlayerUtility(g,selected.value,desc.value,open.checked);this.foot.textContent=r.err||r.message;if(r.ok){g.save();this.refresh();}});
+    for(const f of files){const o=el('option','',f.name);o.value=f.path;selected.append(o);}
+    if(files.some(f=>f.path===this.communityDraft.path))selected.value=this.communityDraft.path;
+    selected.onchange=()=>{this.communityDraft.path=selected.value;};
+    const desc=el('input','field');desc.maxLength=240;desc.placeholder='Release description';desc.setAttribute('aria-label','Release description');desc.value=this.communityDraft.description;desc.oninput=()=>{this.communityDraft.description=desc.value;};
+    const open=el('input');open.type='checkbox';open.checked=this.communityDraft.open;open.onchange=()=>{this.communityDraft.open=open.checked;};const label=el('label','desc','Publish editable source (canonical GLS) ');label.append(open);
+    const publish=btn('Publish free release',()=>{if(!selected.value)return;if(!window.confirm('Publish this executable'+(open.checked?' and its editable source':'')+' to the civilian community repository?'))return;const r=publishPlayerUtility(g,selected.value,desc.value,open.checked);this.foot.textContent=r.err||r.message;if(r.ok){this.communityDraft={path:selected.value,description:'',open:false};g.save();this.refresh();}});
     this.list.append(card('Publish application','Releases are immutable; rebuild to publish a higher revision.'),selected,desc,label,publish);
     for(const e of publicUtilities(g).slice().reverse()){
      const c=card(e.title+' · revision '+(e.revision||1),e.author+' · '+(e.source?'Open source':'Executable only')+(e.description?' · '+e.description:''));

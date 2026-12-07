@@ -430,6 +430,11 @@ try{
  studioBody.querySelector('[aria-label="Project tab 1"]').click();check(studio.project==='Browser GLS'&&studio.textSource.includes('// browser GLS draft'),'Switching tabs restores source and metadata');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
+ button(studioBody,'GLS reference').click();check(!studio.reference.hidden&&studio.reference.textContent.includes('fs.cat('),'generated reference available offline in Studio');button(studioBody,'GLS reference').click();
+ button(softwareBody,'Community').click();const publicationDraft=softwareBody.querySelector('[aria-label="Release description"]');publicationDraft.value='Draft fixture';publicationDraft.dispatchEvent(new Event('input'));software.refresh();
+ check(softwareBody.querySelector('[aria-label="Release description"]')===publicationDraft&&publicationDraft.value==='Draft fixture','community refresh preserves publishing draft');
+ button(softwareBody,'Source examples').click();check(softwareBody.textContent.includes('Example Task Board'),'Software Center shows editable utility examples');
+ button(softwareBody,'Installed').click();
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
  check(netBody.textContent.includes('not installed'),'NetScope license gate');
  // Fixture-only state: test purchase/ledger without requiring the tutorial.

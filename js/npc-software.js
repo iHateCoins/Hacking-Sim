@@ -5,6 +5,8 @@ import {getNode,put,file,updateContent} from './fs.js';
 import {hashStr} from './rng.js';
 import {DAY} from './clock.js';
 import {purposeChecklist} from './npc-tasks.js';
+import {hostingStatus} from './hosting-status.js';
+import {REPOSITORY_HOST} from './software-repository.js';
 export const TASK_BOARD='Task Board';
 const technical=role=>/admin|engineer|developer|design|technician|it manager/i.test(role||'');
 const owns=(net,m,p)=>!!p&&!net.player&&!m.isRouter&&m.powered!==false&&m.personId===p.id&&m.users.includes(p.login)&&(m.role==='home'||m.role==='staff'&&p.employer===net.orgId);
@@ -27,9 +29,8 @@ export function taskBoardPackage(author,revision=1){
 // Recognition is structural, not a player-supplied category or executable name.
 export function recognizedCommunityUtility(program,requires=[]){
  if(requires.length)return null;
- const template=taskBoardPackage({login:'Community developer'}).program;
  const stable=value=>JSON.stringify(value,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
- return stable(program)===stable(template)?'checklist':null;
+ const text=stable(program);return [1,2].some(revision=>text===stable(taskBoardPackage({login:'Community developer'},revision).program))?'checklist':null;
 }
 const matches=(node,owner,text,executable)=>node?.t==='f'&&node.o===owner&&!node.p&&!!node.x===executable&&node.c===text;
 const record=(g,net,m,minute,action,text)=>g.npcRoutineRecord(net,m,text,g.npcEventId(minute,net.ip+':'+m.lan+':'+action),minute);
@@ -66,7 +67,17 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
  const folder=desktop(m,p);if(!folder)return false;
  const path=folder+'/'+TASK_BOARD+'.gex',installed=getNode(m.fs,path),state=m.environment.npcTaskBoard;
  if(m.environment.packages.includes(TASK_BOARD)){
-  if(!state||state.owner!==p.id||state.publicId||state.author===p.id||(state.revision||1)>=2)return false;
+  if(!state||state.owner!==p.id)return false;
+  if(state.publicId){
+   if(day%7!==hashStr(g.s.seed+':community:'+p.id)%7||!hostingStatus(g,REPOSITORY_HOST).ok)return false;
+   const entries=g.s.softwarePublic||[],old=entries.find(x=>x.id===state.publicId&&x.owner==='player');
+   if(!old||!matches(installed,p.login,old.text,true))return false;
+   const next=entries.filter(x=>x.owner==='player'&&x.title===old.title&&x.category==='checklist'&&x.revision>old.revision&&x.minute<minute-DAY).sort((a,b)=>b.revision-a.revision)[0];
+   if(!next)return false;let pkg;try{pkg=JSON.parse(next.text);}catch{return false;}
+   if(!recognizedCommunityUtility(pkg.program,pkg.requires||[]))return false;
+   updateContent(installed,next.text,minute);state.publicId=next.id;record(g,net,m,minute,'software-update','Updated community checklist · revision '+next.revision);return true;
+  }
+  if(state.author===p.id||(state.revision||1)>=2)return false;
   const author=sim.people[state.author],release=author?.npcSoftwareRelease;if(!author||!release||release.revision!==2||release.day>=day||!(p.contacts||[]).includes(author.id))return false;
   if(!matches(installed,p.login,JSON.stringify(taskBoardPackage(author,1)),true))return false;
   const src=g.world.nets[release.ip],device=src?.machines.find(x=>x.lan===release.lan),sourceFolder=device&&desktop(device,author),next=JSON.stringify(taskBoardPackage(author,2));
@@ -92,7 +103,7 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
  // Public adoption is deliberately infrequent and only for an exact known
  // checklist template; arbitrary uploaded logic is never run by NPCs.
  if(day%7!==hashStr(g.s.seed+':community:'+p.id)%7)return false;
- if(!g.s.softwarePublic?.length)return false;
+ if(!g.s.softwarePublic?.length||!hostingStatus(g,REPOSITORY_HOST).ok)return false;
  const releases=g.s.softwarePublic.filter(x=>x?.owner==='player'&&x.category==='checklist'&&x.minute<minute-DAY).slice(0,16).reverse();
  for(const entry of releases){
   let pkg;try{pkg=JSON.parse(entry.text);}catch{continue;}

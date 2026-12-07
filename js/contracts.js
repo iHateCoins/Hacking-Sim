@@ -6,6 +6,7 @@ import { RNG } from './rng.js';
 import { getNode, put, file, walk } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
+import {weaknessDisclosed} from './technology.js';
 
 const r_pick = (...a) => a[Math.floor(Math.random() * a.length)];
 
@@ -20,7 +21,7 @@ export const contractsMethods = {
   caps(net, m) {
     const seed = this.s.seed;
     const ok = (mm) => (v) => v.reqs.every(q => q.k === 'active' || W.reqMet(q, net, mm));
-    const svcVulns = (mm, services) => services.flatMap(s => W.getVulns(seed, s.lib, s.ver).filter(ok(mm)));
+    const svcVulns = (mm, services) => services.filter(s=>weaknessDisclosed(this,s.lib,s.ver)).flatMap(s => W.getVulns(seed, s.lib, s.ver).filter(ok(mm)));
     const fwd = (mm) => mm.services.filter(s => net.fwd[s.port] === mm.lan);
     const router = net.machines[0];
     const pivot = W.getVulns(seed, D.ROUTER_LIB, router.routerVer).filter(ok(router)).some(v => v.result === 'shell')

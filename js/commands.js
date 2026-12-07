@@ -12,7 +12,7 @@ import { sessionServiceRows,maintainVirtualService } from './software-maintenanc
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
-import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,removeCommand} from './program-package.js';
+import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 
@@ -239,16 +239,16 @@ export const COMMANDS = {
     }
   },
   commands: {
-    group:'system',usage:'commands [list | install <name> <file.gex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
+    group:'system',usage:'commands [list | install <name> <file.gex> | update <name> <file.gex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
     run(ctx,[action='list',name,path]){
       const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
-      if(action==='install'){
+      if(action==='install'||action==='update'){
         if(!name||!path||Object.hasOwn(COMMANDS,name))return ctx.out('Choose a non-built-in command name and executable path.','err');
-        const r=installCommand(g,s,name,ctx.res(path));return ctx.out(r.ok?'Installed '+name:r.error,r.ok?'ok':'err');
+        const r=(action==='update'?updateInstalledCommand:installCommand)(g,s,name,ctx.res(path));return ctx.out(r.ok?(action==='update'?'Updated ':'Installed ')+name:r.error,r.ok?'ok':'err');
       }
       if(action==='remove'){const r=removeCommand(g,s,name);return ctx.out(r.ok?'Removed '+name:r.error,r.ok?'ok':'err');}
-      ctx.out('usage: commands [list | install <name> <file.gex> | remove <name>]','err');
+      ctx.out('usage: commands [list | install <name> <file.gex> | update <name> <file.gex> | remove <name>]','err');
     }
   },
   run: {

@@ -91,4 +91,12 @@ check(dependentRun.job.status==='stopped'&&!g.resourceTasks.has(dependentRun.job
 check(!startExecutable(g,dependent.path).ok,'missing or incompatible dependency denies launch');
 dependencyNode.c=dependencyContent;
 check(startExecutable(g,dependent.path).ok,'restored dependency permits launch');g.programs.stopAll('Fixture cleanup');
+import {installCommand,updateInstalledCommand,installedCommand,removeCommand} from '../js/program-package.js';
+import {localFileSession} from '../js/file-access.js';
+const commandSession=localFileSession(g),commandSource=packageProgram(g,dependencyProgram,'Command update fixture');
+check(commandSource.ok&&installCommand(g,commandSession,'updatefixture',commandSource.path).ok,'install command snapshot');
+check(!updateInstalledCommand(g,commandSession,'updatefixture',commandSource.path).ok,'same revision cannot update command');
+const rebuilt=packageProgram(g,dependencyProgram,'Command update fixture',readExecutable(g,commandSource.path));
+check(rebuilt.ok&&updateInstalledCommand(g,commandSession,'updatefixture',commandSource.path).ok&&installedCommand(g,commandSession,'updatefixture').revision===2,'installed command upgrades atomically');
+check(removeCommand(g,commandSession,'updatefixture').ok&&!installedCommand(g,commandSession,'updatefixture'),'updated command removable');
 console.log(count+' focused M18/M23 lifecycle checks passed.');

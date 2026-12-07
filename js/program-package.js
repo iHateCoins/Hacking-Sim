@@ -117,6 +117,13 @@ export function installCommand(g,s,name,path){
  const result=createSessionNode(g,s,target,'executable',source.text);
  return result.ok?{ok:true,path:target}:error(result.err);
 }
+export function updateInstalledCommand(g,s,name,path){
+ const installed=installedCommand(g,s,name);if(!installed)return error('Installed command unavailable.');
+ const current=readExecutable(g,installed.path,s),source=readExecutable(g,path,s);
+ if(!current.ok||!source.ok)return error('Current or replacement executable unavailable.');
+ if(source.name!==current.name||source.revision<=current.revision)return error('Choose a newer revision of the same executable.');
+ return replaceSessionExecutable(g,s,installed.path,current.node,current.text,source.text,true)?{ok:true,path:installed.path,revision:source.revision}:error('Command update denied or changed.');
+}
 export function removeCommand(g,s,name){
  const installed=installedCommand(g,s,name);if(!installed)return error('Installed command unavailable.');
  const result=deleteSessionNode(g,s,installed.path);

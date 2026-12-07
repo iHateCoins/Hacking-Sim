@@ -9,10 +9,10 @@ import {getNode,nodeMetadata} from './fs.js';
 import {DAY} from './clock.js';
 import {hostingStatus} from './hosting-status.js';
 import {REPOSITORY_HOST} from './software-repository.js';
-const CAP=32,PLAYER_CAP=16;
+const CAP=32,PLAYER_CAP=16,UPDATE_CAP=32;
 const rows=g=>Array.isArray(g.s.softwarePublic)?g.s.softwarePublic:[];
 const validEntry=x=>x&&typeof x.id==='string'&&typeof x.author==='string'&&parseExecutable(x.text).ok;
-export function publicUtilities(g){return [...rows(g).filter(x=>x?.owner!=='player').slice(0,CAP),...rows(g).filter(x=>x?.owner==='player').slice(0,PLAYER_CAP)].filter(validEntry);}
+export function publicUtilities(g){const all=rows(g);return [...all.filter(x=>x?.owner!=='player'&&(x?.revision||1)===1).slice(0,CAP),...all.filter(x=>x?.owner!=='player'&&x?.revision===2).slice(0,UPDATE_CAP),...all.filter(x=>x?.owner==='player').slice(0,PLAYER_CAP)].filter(validEntry);}
 export function publishNpcUtility(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],r=p?.npcSoftwareRelease;
  if(!r||(p.npcPublicRevision||(p.npcPublicRelease?1:0))>=(r.revision||1)||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
@@ -23,8 +23,9 @@ export function publishNpcUtility(g,net,m,snap,minute){
  const revision=r.revision||1,text=JSON.stringify(taskBoardPackage({login:p.full||'Resident developer'},revision));
  if(!parseExecutable(text).ok)return false;
  const entries=g.s.softwarePublic??=[];
- const count=entries.filter(x=>x?.owner!=='player').length;if(count>=CAP)return false;
- const id='utility-'+(count+1);
+ const resident=entries.filter(x=>x?.owner!=='player'),count=resident.filter(x=>(x.revision||1)===revision).length;
+ if(count>=(revision===1?CAP:UPDATE_CAP))return false;
+ const id='utility-'+(resident.length+1);
  entries.push({id,author:p.full||'Resident developer',title:TASK_BOARD,minute,text,revision,description:revision===2?'Checklist review output added.':'Daily checklist utility.'});
  p.npcPublicRelease=id;p.npcPublicRevision=revision;return true;
 }
@@ -36,6 +37,7 @@ export function publishPlayerUtility(g,path,description='',openSource=false){
  if(typeof description!=='string'||description.length>240||typeof openSource!=='boolean')return {err:'Invalid release description.'};
  const r=readExecutable(g,path),s=localFileSession(g);if(!r.ok||r.node.o!==s.user)return {err:'Choose an executable owned by this civilian account.'};
  const entries=g.s.softwarePublic??=[],prior=entries.filter(x=>x?.owner==='player');
+ if(entries.some(x=>x?.owner!=='player'&&x.text===r.text))return {err:'This resident release cannot be republished as your own work.'};
  if(prior.length>=PLAYER_CAP)return {err:'Community publication limit reached (16 player releases).'};
  if(prior.some(x=>x.title===r.name&&x.revision>=r.revision))return {err:'Publish a higher executable revision for this title.'};
  let source=null;
