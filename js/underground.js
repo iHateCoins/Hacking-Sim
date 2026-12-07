@@ -5,7 +5,7 @@ import * as D from './data.js';
 import { DAY } from './clock.js';
 
 export const UNDERGROUND = {
-  host: '198.51.100.73', legacyHost: 'relay.hidden', population: 6, tiers: [0,0,1,1,2,3],
+  host: '198.51.100.73', legacyHost: 'accomplice.hidden', population: 6, tiers: [0,0,1,1,2,3],
   graceDays: 7, playerCooldown: [3,7], actorCooldown: [7,21],
   maxPlayerOperations: 1, playerAttacks: true,
   forumCap: 60, operationCap: 40, competitionDays: 7, jobAgeDays: 3,

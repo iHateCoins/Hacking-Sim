@@ -26,7 +26,7 @@ export const CRYPTO = {
   slipK: 0.55, slipCap: 0.25, // large-order slippage
   reserveNul: 60000,        // exchange crypto liquidity (HUSH)
   reserveFiat: 500000,      // exchange fiat liquidity (USD)
-  exHost: 'nullx.market',
+  exHost: 'hushx.market',
 };
 const PROV = ['legitimate', 'unverified', 'suspicious', 'restricted'];
 const WORDS = ['ember', 'quartz', 'harbor', 'cedar', 'violet', 'cobalt', 'river', 'copper', 'onyx', 'cipher', 'vault', 'shard', 'relay', 'static', 'umbra', 'nexus'];
@@ -45,7 +45,7 @@ export const cryptoMethods = {
       addrs: {},
     };
     // The exchange's fiat liquidity lives on the real ledger (no duplication).
-    c.fiatAcct = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-NULLX', cap: 0 });
+    c.fiatAcct = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-HUSHX', cap: 0 });
     this.acct(c.fiatAcct).bal = CRYPTO.reserveFiat;
     // A holding account for escrowed crypto, and the "rest of network" sink.
     c.escrow = this._newWallet({ type: 'system', owner: { type: 'ext' }, label: 'escrow' }, r).id;
@@ -60,7 +60,7 @@ export const cryptoMethods = {
   },
   _cryptoReconcile() {
     const c = this.s.crypto;
-    if (c.fiatAcct == null || !this.s.fin.accounts[c.fiatAcct]) { c.fiatAcct = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-NULLX', cap: 0 }); this.acct(c.fiatAcct).bal = CRYPTO.reserveFiat; }
+    if (c.fiatAcct == null || !this.s.fin.accounts[c.fiatAcct]) { c.fiatAcct = this._openAccount({ type: 'ext', owner: { type: 'ext' }, field: 'bal', no: 'EXT-HUSHX', cap: 0 }); this.acct(c.fiatAcct).bal = CRYPTO.reserveFiat; }
     if (!c.escrow || !c.wallets[c.escrow]) c.escrow = this._newWallet({ type: 'system', owner: { type: 'ext' }, label: 'escrow' }, new RNG('nul:re:' + this.s.seed)).id;
   },
 
@@ -76,7 +76,7 @@ export const cryptoMethods = {
   _newWallet(spec, r) {
     const c = this.s.crypto;
     const id = 'w' + (c.seq++);
-    let addr; do { addr = 'NUL1' + r.hex(10); } while (c.addrs[addr]);
+    let addr; do { addr = 'HUSH1' + r.hex(10); } while (c.addrs[addr]);
     c.addrs[addr] = id;
     const seed = Array.from({ length: 6 }, () => r.pick(WORDS)).join(' ');
     const w = { id, addr, label: spec.label || 'Wallet', type: spec.type, owner: spec.owner, balance: 0, seed, created: this.s.clock.min, prov: 'legitimate', history: [] };

@@ -174,7 +174,7 @@ export const COMMANDS = {
   },
 
   browse: {
-    group: 'net', usage: 'browse [address]', file: true, help: 'Opens the web browser, optionally at an address (e.g. browse greple.net).',
+    group: 'net', usage: 'browse [address]', file: true, help: 'Opens the web browser, optionally at an address (e.g. browse webseek.net).',
     run(ctx, [url]) {
       if (!ctx.browse) return ctx.out('The browser needs the desktop interface.', 'err');
       ctx.browse(url);
@@ -209,7 +209,7 @@ export const COMMANDS = {
 
   hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(describeExecutionSession(ctx.sh.sess).host);}},
   id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=describeExecutionSession(ctx.sh.sess);ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
-  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'GreyRoute':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
+  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'Prestige Router':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
   date: {group:'system',usage:'date',file:true,help:'Shows the current game date and time.',run(ctx){COMMANDS.time.run(ctx,[]);}},
   man: {group:'system',usage:'man <command>',file:true,help:'Displays command help.',run(ctx,args){COMMANDS.help.run(ctx,args);}},
   echo: {group:'system',usage:'echo [text...]',file:true,help:'Prints literal text.',run(ctx,args){ctx.out(args.join(' '));}},

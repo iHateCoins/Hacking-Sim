@@ -1,13 +1,13 @@
 // M20 purposeful activity. Read current private objectives; no new scheduling or fake visits.
 import { hashStr } from './rng.js';
 const PURPOSES=Object.freeze({
- save:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['greple.net','localpost.net']},
- payoff:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['greple.net']},
- employment:{apps:{Browser:4,'Personal Planner':2,Mail:2,Notepad:1},sites:['greple.net','greypages.net','localpost.net']},
- promotion:{apps:{Browser:2,'Personal Planner':2,'Developer Studio':2,Notepad:1},sites:['stackline.net','greypages.net']},
- contact:{apps:{Mail:4,Browser:2,'Personal Planner':1},sites:['consensus.net','townsquare.net']},
- upgradeCondition:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop','localpost.net','stackline.net']},
- upgradeRam:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop','localpost.net','stackline.net']}
+ save:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['webseek.net']},
+ payoff:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['webseek.net']},
+ employment:{apps:{Browser:4,'Personal Planner':2,Mail:2,Notepad:1},sites:['webseek.net','citydirectory.net']},
+ promotion:{apps:{Browser:2,'Personal Planner':2,'Developer Studio':2,Notepad:1},sites:['softwaredepot.net','citydirectory.net']},
+ contact:{apps:{Mail:4,Browser:2,'Personal Planner':1},sites:['statusphere.net']},
+ upgradeCondition:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop']},
+ upgradeRam:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop']}
 });
 const goalDomain=kind=>({save:'finance',payoff:'finance',employment:'career',promotion:'career',contact:'social',upgradeRam:'technology',upgradeCondition:'technology'})[kind];
 const validGoal=o=>o?.status==='active'&&Object.hasOwn(PURPOSES,o.kind);

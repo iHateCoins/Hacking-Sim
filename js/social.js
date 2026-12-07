@@ -3,7 +3,7 @@
 import { DAY } from './clock.js';
 import { publicReference, publicReferences } from './public-links.js';
 import { relationshipWeight,recordRelationshipContact,recordPlayerContact,playerImpression } from './relationships.js';
-export const SOCIAL_HOST='consensus.net';
+export const SOCIAL_HOST='statusphere.net';
 export const SOCIAL_TAGLINE='Be Seen.';
 const MAX_POSTS=180, MAX_FOLLOWS=100, MAX_REACTIONS=60;
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};

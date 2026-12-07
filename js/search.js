@@ -1,5 +1,5 @@
-// Greple ranking over explicitly published in-game pages. Pure, no save mutations.
-export const SEARCH_CATEGORIES=Object.freeze({all:'All',people:'People',business:'Businesses',news:'News',discussion:'Discussions',social:'Social',classified:'Classifieds',blog:'Websites & blogs',technical:'Technical',services:'Services'});
+// WebSeek ranking over explicitly published in-game pages. Pure, no save mutations.
+export const SEARCH_CATEGORIES=Object.freeze({all:'All',people:'People',business:'Businesses',news:'News',social:'Social',technical:'Technical',services:'Services'});
 export const SEARCH_PAGE_SIZE=20;
 const norm=v=>String(v??'').toLowerCase().replace(/\s+/g,' ').trim();
 const words=v=>new Set(norm(v).match(/[\p{L}\p{N}]+/gu)||[]);
@@ -20,11 +20,7 @@ export function categoryFor(handler,url){
  if(handler==='directory')return path.startsWith('person/')?'people':'services';
  if(handler==='business')return path.startsWith('news?')?'news':'business';
  if(handler==='news')return 'news';
- if(handler==='community')return 'discussion';
  if(handler==='consensus')return path.startsWith('profile/')?'people':'social';
- if(handler==='classifieds')return 'classified';
- if(handler==='openpages')return 'blog';
- if(handler==='technical')return 'technical';
  return 'services';
 }
 export function rankSearch(entries,raw,options={}){

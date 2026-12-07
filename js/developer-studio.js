@@ -4,7 +4,7 @@ import {newInterface,renderProgramInterface,UI_LIMIT} from './program-interface.
 import {EXAMPLES,exampleProject} from './program-examples.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {compileGLS} from './gls-compiler.js';
-import {glsReference} from './gls-library.js';
+import {glsReference,madReference} from './gls-library.js';
 import {exportGLS,readGLSProject,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,parseRequirements} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
@@ -55,7 +55,7 @@ export function makeDeveloperStudio(os,glyph){
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
    this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Save library',()=>this.save(true)),button('Build app',()=>this.buildApp()),button('Build with dependencies',()=>this.buildApp(false,true)),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
-    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample()),button('Method reference',()=>{if(this.reference.hidden){this.reference.textContent=glsReference();this.reference.hidden=false;}else this.reference.hidden=true;})),el('div','dim','Visual and Method logic • system instructions can modify permitted virtual files'));
+    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample()),button('Method reference',()=>this.showReference(glsReference())),button('MAD guide',()=>this.showReference(madReference()))),el('div','dim','Visual and Method logic • system instructions can modify permitted virtual files'));
    this.promptLabel=el('label','desc','');this.promptField=input('',()=>{},'Program response');this.promptField.maxLength=LIMITS.text;
    const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
    this.promptField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}};
@@ -63,6 +63,7 @@ export function makeDeveloperStudio(os,glyph){
    this.reference=el('pre','studio-reference');this.reference.hidden=true;this.reference.setAttribute('aria-label','Method reference');
    body.append(this.head,this.tabBar,this.reference,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
+  showReference(text){if(!this.reference.hidden&&this.reference.textContent===text){this.reference.hidden=true;return;}this.reference.textContent=text;this.reference.hidden=false;},
   resetText(){this.mode='visual';this.textSource='';this.textSignature=null;this.sourceLocations=null;this.runLocations=null;this.textBreakpoints=new Set();},
   tabState(){const keys=['program','project','loaded','dirty','collapsed','breakpoints','launchValues','mode','textSource','textSignature','sourceLocations','textBreakpoints','runLocations'];return {...Object.fromEntries(keys.map(k=>[k,this[k]])),consoleText:this.console.textContent};},
   renderTabs(){

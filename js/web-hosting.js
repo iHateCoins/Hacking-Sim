@@ -8,23 +8,19 @@ import { baseFS, publicIP } from './netgen.js';
 import { ensureNpcEnvironment } from './npc-devices.js';
 import { file, put, getNode, stampTree } from './fs.js';
 import { SERVICES, LIB_VERSIONS, MAIL_PROVIDERS } from './data.js';
-import { COMMUNITY_HOST } from './community.js';
 import { SOCIAL_HOST } from './social.js';
-import { CLASSIFIED_HOST } from './classifieds.js';
-import { BLOG_HOST } from './blogs.js';
-import { TECH_HOST } from './technical.js';
 import { REPOSITORY_HOST } from './software-repository.js';
 import { CRYPTO } from './crypto.js';
 
 const own=(o,k)=>Object.hasOwn(o,k);
 const dispatch=g=>String(g.world.sim.town).toLowerCase().replace(/[^a-z0-9]+/g,'')+'.news';
 function platforms(g){
- return [['greple.net','Greple','Public search index'],['greypages.net','GreyPages','Public directory'],
-  [COMMUNITY_HOST,'TownSquare','Community discussions'],[SOCIAL_HOST,'Consensus','Social profiles and posts'],
-  [CLASSIFIED_HOST,'LocalPost','Classified notices'],[BLOG_HOST,'OpenPages','Personal sites and journals'],
-  [REPOSITORY_HOST,'GreyOS Packages','Official virtual release archive'],[TECH_HOST,'Stackline','Technical questions and reference'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
+ return [['webseek.net','WebSeek','Public search index'],['citydirectory.net','City Directory','Public directory'],
+  [SOCIAL_HOST,'Statusphere','Social profiles and posts'],
+  
+  [REPOSITORY_HOST,'Software Depot','Official virtual release archive'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
   ['rebyte.market','ReByte','Used hardware listings'],['circuitdirect.shop','CircuitDirect','Hardware catalogue'],
-  [CRYPTO.exHost,'NullX','Exchange application'],...MAIL_PROVIDERS.map(h=>[h,h,'Authenticated webmail application'])];
+  [CRYPTO.exHost,'HushX','Exchange application'],...MAIL_PROVIDERS.map(h=>[h,h,'Authenticated webmail application'])];
 }
 function root(g,r){
  const p=makePassword(r,8);g.world.sim.pw[fakeHash(p.pw)]={pw:p.pw,s:p.s};return p.pw;
@@ -43,7 +39,7 @@ function installManifest(g,m,host,label,description){
  if(!getNode(m.fs,path)&&!m.webManifest){
   const parent=getNode(m.fs,'/srv/www'),srv=getNode(m.fs,'/srv');
   if((parent&&parent.t!=='d')||(srv&&srv.t!=='d'))return null;
-  put(m.fs,path,file(label+'\nDomain: '+host+'\nApplication: '+description+'\nRuntime: GreyOS HTTP\n','root',true),g.clock.min);
+  put(m.fs,path,file(label+'\nDomain: '+host+'\nApplication: '+description+'\nRuntime: Prestige OS HTTP\n','root',true),g.clock.min);
  }
  m.webManifest=true;return path;
 }

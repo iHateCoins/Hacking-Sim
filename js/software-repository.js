@@ -5,7 +5,7 @@ import {servicePackageText,libraryText} from './software-state.js';
 import {hostingStatus} from './hosting-status.js';
 import {localFileSession,readSessionNode,createSessionNode} from './file-access.js';
 import {nodeMetadata} from './fs.js';
-export const REPOSITORY_HOST='packages.greyos.net';
+export const REPOSITORY_HOST='softwaredepot.net';
 export function release(name,version){
  if(!knownServiceVersion(name,version))return null;
  const spec={name,...SERVICES[name],ver:version};

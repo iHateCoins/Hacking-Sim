@@ -19,12 +19,8 @@ import { publicReferences } from './public-links.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
 import { npcMethods } from './npc.js';
-import { initCommunity, communityStep } from './community.js';
 import { initSocial, socialStep } from './social.js';
-import { initClassifieds, classifiedStep } from './classifieds.js';
-import { initBlogs, blogStep } from './blogs.js';
 import { initBusinessPublic, businessPublicStep } from './business-public.js';
-import { initTechnical, technicalStep } from './technical.js';
 import { initWebHosting, hostingStep } from './web-hosting.js';
 import { socialShareStep } from './social.js';
 import { commerceMethods } from './commerce.js';
@@ -95,20 +91,12 @@ export class Game {
     initNpcEnvironments(this.world,this.s.seed);
     this.initAudit();
     this.syncHomeFirewall();
-    initCommunity(this);
     initSocial(this);
-    initClassifieds(this);
-    initBlogs(this);
     initBusinessPublic(this);
-    initTechnical(this);
     initWebHosting(this);
     initTechnology(this);initWorldSoftware(this.world,this.clock.min);
-    communityStep(this);
     socialStep(this);
-    classifiedStep(this);
-    blogStep(this);
     businessPublicStep(this);
-    technicalStep(this);
     hostingStep(this,true);
     socialShareStep(this);
   }
@@ -128,7 +116,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('GreyOS offline. Click the wireless icon in the taskbar to find a nearby access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Click the wireless icon in the taskbar to find a nearby access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }
@@ -307,12 +295,8 @@ export class Game {
       this.publishPaper(pIdx);
       this.s.econ.paperIdx = pIdx;
     }
-    communityStep(this);
     socialStep(this);
-    classifiedStep(this);
-    blogStep(this);
     businessPublicStep(this);
-    technicalStep(this);
     hostingStep(this);
     socialShareStep(this);
     civilianOpportunity(this,()=>publicReferences(this));

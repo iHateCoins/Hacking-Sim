@@ -36,3 +36,15 @@ export function glsReference(){
  ];
  return sections.join('\n\n');
 }
+
+// Practical visual guidance, shared by MAD Studio and Software Depot.
+export function madReference(){return [
+ 'MAD STUDIO — QUICK START',
+ 'Open Example projects, choose a project and select Load example. Run test, inspect the output, then edit and save your own .mad project. Text mode uses Method; both modes share one runtime.',
+ 'Use Resource Monitor to inspect CPU, GPU, RAM and network use. Read computer resources returns a snapshot; Example Resource Dashboard demonstrates how to present it.',
+ 'Create text file or Append text to file can produce reports on writable paths. Check the instruction result before proceeding.',
+ 'Build an application interface, bind a value or table component to a variable, and use a button to run the program. Example Software Inventory demonstrates a paginated table.',
+ 'Use Program Manager for saved schedules. List scheduled applications reads status and launch counts; Read system time supplies timestamps.',
+ 'Read own protection status and Read own security audit provide local settings and summary counts for maintenance checklists.',
+ 'Build an app to create a .pex executable. Open it in Program Manager or use Terminal. Use the Method reference for the full generated instruction catalogue.'
+ ].join('\n\n');}
