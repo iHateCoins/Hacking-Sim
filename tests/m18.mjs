@@ -190,4 +190,9 @@ const escapedExport=exportGLS(escapedGLS.program);
 assert.deepEqual(compileGLS(escapedExport.source,escapedExport.metadata).program,escapedGLS.program);
 check(!compileGLS('print(1)',{evil:true}).ok,'reject unknown project metadata');
 
+const promptProgram=compileGLS('name = input("Name?")\nprint("Hello " + name)');
+check(promptProgram.ok,'GLS input compiles');
+const promptExport=exportGLS(promptProgram.program);
+assert.deepEqual(compileGLS(promptExport.source,promptExport.metadata).program,promptProgram.program);
+check(!runProgram(promptProgram.program).ok,'synchronous runs cannot wait for input');
 console.log(count+' visual and textual program checks passed.');

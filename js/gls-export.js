@@ -29,6 +29,7 @@ function body(rows,depth,lines){
  for(const s of rows)switch(s.kind){
   case 'set':line(identifier(s.name)+' = '+expr(s.value));break;
   case 'display':line('print('+expr(s.value)+')');break;
+  case 'input':line(identifier(s.name)+' = input('+expr(s.prompt)+')');break;
   case 'wait':line('wait('+expr(s.minutes)+')');break;
   case 'raise':line('raise('+expr(s.value)+')');break;
   case 'return':line('return '+expr(s.value));break;

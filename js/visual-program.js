@@ -18,7 +18,7 @@ export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
 export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='try'?{kind,body:[],error:'error',recover:[]}:kind==='raise'?{kind,value:literal('Operation failed')}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='input'?{kind,name:'answer',prompt:literal('Enter text:')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='try'?{kind,body:[],error:'error',recover:[]}:kind==='raise'?{kind,value:literal('Operation failed')}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -54,6 +54,7 @@ export function validateProgram(p){
    const at=path+'.'+(i+1);count(d+1,at);
    if(exact(s,['kind','name','value'])&&s.kind==='set'&&nameOK(s.name)){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','value'])&&s.kind==='display'){expr(s.value,d+2,at);return;}
+   if(exact(s,['kind','name','prompt'])&&s.kind==='input'&&nameOK(s.name)){expr(s.prompt,d+2,at);return;}
    if(exact(s,['kind','minutes'])&&s.kind==='wait'){expr(s.minutes,d+2,at);return;}
    if(exact(s,['kind','value'])&&s.kind==='raise'){expr(s.value,d+2,at);return;}
    if(exact(s,['kind','body','error','recover'])&&s.kind==='try'&&nameOK(s.error)){body(s.body,d+2,at+'.try',loop,inFunction);body(s.recover,d+2,at+'.recover',loop,inFunction);return;}
@@ -137,7 +138,7 @@ export const result=(value=null,error=null)=>({ok:error===null,value:error===nul
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
 export function runProgram(program,system=null,inputs={}){
  const execution=programExecution(program,system,inputs);
- let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled GreyOS runtime.')):execution.next();return next.value;
+ let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined||next.value.inputPrompt!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled GreyOS runtime.')):execution.next();return next.value;
 }
 export function* programExecution(program,system=null,inputs={},reserveMemory=null){
  const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
@@ -308,6 +309,12 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
     if(signal)return signal;
    }else if(s.kind==='raise'){
     const message=value(s.value,frame);if(typeof message!=='string')throw new ProgramFault('Raise error requires text');throw new ProgramFault(message);
+   }else if(s.kind==='input'){
+    const prompt=value(s.prompt,frame);
+    if(typeof prompt!=='string'||prompt.length>512)throw new ProgramFault('Input prompt requires text of at most 512 characters');
+    const answer=yield {...checkpoint(false),inputPrompt:prompt};
+    if(typeof answer!=='string'||answer.length>LIMITS.text)throw Error('Invalid interactive response');
+    assign(frame,s.name,answer);
    }else if(s.kind==='wait'){
     const minutes=value(s.minutes,frame);
     if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<=0||minutes>LIMITS.waitMinutes)throw new ProgramFault('Wait must be greater than zero and at most 1440 game minutes');

@@ -64,4 +64,18 @@ check(removeSavedAppPreferences(g,exe.path).ok&&savedAppPreferences(g).length===
 check(setAppShortcut(g,exe.path,false).ok&&appShortcuts(g).length===0,'remove shortcut releases settings entry');
 for(let i=0;i<10;i++){const run=startExecutable(g,replaced.path);check(run.ok,'additional run admitted');for(let k=0;k<100&&g.programs.active;k++)g.programs.tick(.25);}
 check(g.programs.recent.length===8&&!g.programs.list().includes(started.job),'recent results bounded');
-console.log(count+' focused M18 lifecycle checks passed.');
+import {compileGLS} from '../js/gls-compiler.js';
+const interactiveProject=compileGLS('name = input("Name?")\nprint("Hello " + name)').program;
+const inputRun=g.programs.start(interactiveProject,'Input',{interactive:true}).job;
+for(let i=0;i<100&&inputRun.status==='running';i++)g.programs.tick(.25);
+check(inputRun.status==='input'&&inputRun.inputPrompt==='Name?'&&g.resourceTasks.get(inputRun.id).kind==='idle','interactive input waits without CPU');
+check(!g.programs.respond(inputRun,123)&&g.programs.respond(inputRun,'GreyOS'),'validate and submit response');
+for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
+check(inputRun.status==='finished'&&inputRun.result.output[0]==='Hello GreyOS','interactive response resumes shared interpreter');
+const unattended=g.programs.start(interactiveProject,'Unattended').job;
+for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
+check(unattended.status==='error'&&unattended.result.error.includes('Interactive input unavailable'),'unattended launch fails instead of hanging');
+const cancelledInput=g.programs.start(interactiveProject,'Cancel input',{interactive:true}).job;
+for(let i=0;i<100&&cancelledInput.status==='running';i++)g.programs.tick(.25);
+check(g.programs.stop(cancelledInput)&&cancelledInput.status==='stopped'&&!g.programs.respond(cancelledInput,'late'),'cancelled input cannot resume');
+console.log(count+' focused M18/M23 lifecycle checks passed.');

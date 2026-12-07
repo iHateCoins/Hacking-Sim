@@ -136,7 +136,9 @@ class Parser{
    return t.value==='wait'?{kind:'wait',minutes:value}:{kind:t.value==='print'?'display':'raise',value};
   }
   if(this.match('return')){const value=this.value(this.expr());this.lineEnd();return {kind:'return',value};}
-  const name=this.word();this.expect('=');const e=this.expr();this.lineEnd();
+  const name=this.word();this.expect('=');
+  if(this.match('input')){this.expect('(');const prompt=this.value(this.expr());this.expect(')');this.lineEnd();return {kind:'input',name,prompt};}
+  const e=this.expr();this.lineEnd();
   if(e.kind==='invoke'){
    const op=resolveSystemInstruction(e.name);
    if(op){if(e.args.length!==SYSTEM_INSTRUCTIONS[op].args.length)fail(e.token,'Incorrect argument count for '+e.name+'.');return {kind:'system',op,args:e.args,into:name};}

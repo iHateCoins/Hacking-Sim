@@ -697,3 +697,5 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .keyboard-open.short-viewport .wbookmarks { display:none; }
 .keyboard-open.short-viewport .wtb { min-height:30px; }
 .keyboard-open.short-viewport .win-btns button { min-width:36px; }
+
+.studio-prompt{padding:6px 8px;flex-shrink:0;}.studio-prompt[hidden]{display:none;}

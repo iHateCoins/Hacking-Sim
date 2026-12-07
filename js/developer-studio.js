@@ -18,11 +18,11 @@ function input(value,change,label,type='text'){
  const n=el('input','field');n.type=type;n.value=String(value??'');n.setAttribute('aria-label',label);n.autocomplete='off';n.spellcheck=false;
  n.oninput=()=>change(n.value);return n;
 }
-const names={set:'Set variable',display:'Display value',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
+const names={set:'Set variable',display:'Display value',input:'Ask for text input',if:'If / Then',repeat:'Repeat a number of times',while:'While condition is true',each:'For each list item',call:'Call function',return:'Return value',break:'Break loop',continue:'Continue loop',system:'GreyOS instruction',wait:'Wait (game minutes)',try:'Try / On error',raise:'Raise error'};
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>operationOperands[op].length;
-const expressionGroups={'Arithmetic':['add','sub','mul','div','mod','round','sum','min','max','mean'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy','pluck','filterBy','countBy']};
-const instructionGroups={'Values and system':['set','display','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
+const expressionGroups={'Arithmetic':['plus','add','sub','mul','div','mod','round','sum','min','max','mean'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy','pluck','filterBy','countBy']};
+const instructionGroups={'Values and system':['set','display','input','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
 export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
@@ -39,7 +39,11 @@ export function makeDeveloperStudio(os,glyph){
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
    this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
     row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual logic • system instructions can modify local files'));
-   body.append(this.head,this.editor,this.console,this.status);this.render();this.refresh();
+   this.promptLabel=el('label','desc','');this.promptField=input('',()=>{},'Program response');this.promptField.maxLength=LIMITS.text;
+   const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
+   this.promptField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}};
+   this.promptRow=row('studio-row studio-prompt',this.promptLabel,this.promptField,button('Submit response',submit));this.promptRow.hidden=true;
+   body.append(this.head,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
   refresh(){
@@ -115,11 +119,11 @@ export function makeDeveloperStudio(os,glyph){
    const r=importFunctions(this.program,source.program);if(!r.ok){this.status.textContent=r.error;return;}
    this.program.functions=r.functions;this.rerender();this.status.textContent='Imported '+r.added+' function(s) from '+name+'. Copies are independent of source.';
   },
-  running(){return !!this.job&&['running','paused','waiting'].includes(this.job.status);},
+  running(){return !!this.job&&['running','paused','waiting','input'].includes(this.job.status);},
   run(debug=false){
    if(!os.g||os.g.s.busted||this.running())return;
    const inputs=Object.fromEntries(this.program.inputs.map(x=>[x.name,this.launchValues.has(x)?this.launchValues.get(x):x.default]));
-   const r=os.g.programs.start(this.program,this.project,{inputs,breakpoints:this.breakpointPaths(),debug});
+   const r=os.g.programs.start(this.program,this.project,{inputs,breakpoints:this.breakpointPaths(),debug,interactive:true});
    if(!r.ok){this.status.textContent=r.error;return;}
    this.job=r.job;this.lastRunKey='';this.liveUpdate();os.refresh();
   },
@@ -137,13 +141,13 @@ export function makeDeveloperStudio(os,glyph){
    if(!this.job||!this.runButton)return;
    const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining+'|'+j.ram;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
-   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=this.stopButton.disabled=!running;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
+   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=!running||j.status==='input';this.stopButton.disabled=!running;this.promptRow.hidden=j.status!=='input';if(j.status==='input')this.promptLabel.textContent=j.inputPrompt;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
    this.lockEditor(running);
    for(const block of this.editor.querySelectorAll('[data-source]'))block.classList.toggle('studio-current',running&&block.dataset.source===j.source);
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000)+'\n\nRecent execution checkpoints\n'+this.historyText(j);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='input'?'Waiting for input: '+j.inputPrompt:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000)+'\n\nRecent execution checkpoints\n'+this.historyText(j);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;
@@ -243,6 +247,7 @@ export function makeDeveloperStudio(os,glyph){
     if(!this.collapsed.has(s)){
      if(s.kind==='set')block.append(row('studio-row',el('span','','Set'),input(s.name,v=>{s.name=v;this.changed();},'Variable name'),el('span','','to')),this.renderValue(s.value,v=>{s.value=v;},'Assigned value'));
      if(s.kind==='display')block.append(this.renderValue(s.value,v=>{s.value=v;},'Display value'));
+     if(s.kind==='input')block.append(row('studio-row',input(s.name,v=>{s.name=v;this.changed();},'Response variable')),this.renderValue(s.prompt,v=>{s.prompt=v;},'Input prompt'),el('div','dim','Waits for text in Developer Studio. Unattended launches fail at this instruction.'));
      if(s.kind==='wait')block.append(this.renderValue(s.minutes,v=>{s.minutes=v;},'Game minutes'),el('div','dim','Wait without CPU use; memory remains reserved. Maximum 1440 game minutes per wait.'));
      if(s.kind==='try')block.append(el('strong','studio-logic','TRY'),this.renderBody(s.body,depth+2,loop,inFunction,here+'.try'),row('studio-row',el('strong','studio-logic','ON ERROR'),input(s.error,v=>{s.error=v;this.changed();},'Error variable')),el('div','dim','Error record contains message and path. Stop and engine limits cannot be caught.'),this.renderBody(s.recover,depth+2,loop,inFunction,here+'.recover'));
      if(s.kind==='raise')block.append(this.renderValue(s.value,v=>{s.value=v;},'Error message'));
