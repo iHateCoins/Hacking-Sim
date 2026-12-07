@@ -12,7 +12,7 @@ import { sessionServiceRows,maintainVirtualService } from './software-maintenanc
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
-import {readExecutable,startExecutable,parseExecutableArgs} from './program-package.js';
+import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 
@@ -85,7 +85,7 @@ export const COMMANDS = {
     help: 'Lists commands, or explains one.',
     run(ctx, [c]) {
       if (c) {
-        const cmd = COMMANDS[c];
+        const cmd = resolveCommand(ctx.g,ctx.sh?.sess,c);
         if (!cmd) return ctx.out(`no help for "${c}"`, 'err');
         ctx.out(cmd.usage, 'hi');
         ctx.out(cmd.help);
@@ -99,6 +99,8 @@ export const COMMANDS = {
           ctx.out(`  ${pad(name, 10)}${cmd.help.split('.')[0]}`);
         }
       }
+      const custom=installedCommands(ctx.g,ctx.sh?.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name));
+      if(custom.length){ctx.out('\nInstalled commands','accent');for(const x of custom)ctx.out('  '+x.name+' · revision '+x.revision);}
       ctx.out('\n"help <command>" for details. Tab completes.', 'dim');
     },
   },
@@ -227,6 +229,19 @@ export const COMMANDS = {
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
+  commands: {
+    group:'system',usage:'commands [list | install <name> <file.gex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
+    run(ctx,[action='list',name,path]){
+      const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
+      if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
+      if(action==='install'){
+        if(!name||!path||Object.hasOwn(COMMANDS,name))return ctx.out('Choose a non-built-in command name and executable path.','err');
+        const r=installCommand(g,s,name,ctx.res(path));return ctx.out(r.ok?'Installed '+name:r.error,r.ok?'ok':'err');
+      }
+      if(action==='remove'){const r=removeCommand(g,s,name);return ctx.out(r.ok?'Removed '+name:r.error,r.ok?'ok':'err');}
+      ctx.out('usage: commands [list | install <name> <file.gex> | remove <name>]','err');
+    }
+  },
   run: {
     group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged GreyOS program on the current authorized virtual computer. Use programs for output and input.',
     run(ctx,[path,...args]){
@@ -820,12 +835,19 @@ function copyMove(ctx,a,b,move){
   if(r.err)ctx.out(r.err,'err');
 }
 
+// Resolve built-ins first; an installed name is scoped to the current virtual shell.
+export function resolveCommand(g,s,name){
+ if(Object.hasOwn(COMMANDS,name))return COMMANDS[name];
+ const custom=installedCommand(g,s,name);if(!custom)return null;
+ return {group:'system',usage:name+' [name=value ...]',help:'Installed GreyOS utility (revision '+custom.revision+').',run(ctx,args){return COMMANDS.run.run(ctx,[custom.path,...args]);}};
+}
+
 // Tab completion: commands for the first word, paths after.
 export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
-  if (parts.length === 1) options = Object.keys(COMMANDS).filter(c => (!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess)));
+  if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => (!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
   else {
     const s = shell.sess;
     const slash = last.lastIndexOf('/');

@@ -1,6 +1,6 @@
 // Portable GreyOS executable container. Data only, never host executable code.
 import {serializeProgram,validateLaunchInputs,LIMITS} from './visual-program.js';
-import {localFileSession,readSessionNode,createSessionNode,sessionLive,replaceSessionExecutable} from './file-access.js';
+import {localFileSession,readSessionNode,createSessionNode,sessionLive,replaceSessionExecutable,deleteSessionNode} from './file-access.js';
 import {normalize} from './fs.js';
 import {interfaceEntry} from './program-interface.js';
 const FORMAT='greyline.executable',VERSION=1;
@@ -60,4 +60,33 @@ export function parseExecutableArgs(program,args){
   else values[name]=raw;
  }
  return validateLaunchInputs(program,values);
+}
+
+// A command installation is a private per-user executable snapshot on the
+// current virtual machine, not a reference to host files or another machine.
+const commandName=name=>typeof name==='string'&&/^[a-z][a-z0-9_-]{0,31}$/.test(name)&&!['constructor','prototype','__proto__'].includes(name);
+const commandFolder=s=>(s.user==='root'?'/root':'/home/'+s.user)+'/Commands';
+const commandSession=(g,s)=>s&&s.kind==='shell'&&!s.m.isRouter&&sessionLive(g,s)&&g.devicePowered(s.net,s.m)&&!g.saveDisabled;
+export function installedCommand(g,s,name){
+ if(!commandName(name)||!commandSession(g,s))return null;
+ const path=commandFolder(s)+'/'+name+'.gex',r=readExecutable(g,path,s);
+ return r.ok?{name,path,revision:r.revision}:null;
+}
+export function installedCommands(g,s){
+ if(!commandSession(g,s))return [];
+ const folder=readSessionNode(g,s,commandFolder(s));if(folder?.t!=='d')return [];
+ return Object.keys(folder.c).filter(k=>k.endsWith('.gex')).sort().map(k=>installedCommand(g,s,k.slice(0,-4))).filter(Boolean);
+}
+export function installCommand(g,s,name,path){
+ if(!commandName(name)||!commandSession(g,s))return error('Use a live shell and a lowercase command name (1–32 characters).');
+ const source=readExecutable(g,path,s);if(!source.ok)return source;
+ const folder=commandFolder(s),target=folder+'/'+name+'.gex';
+ if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return error(r.err);}
+ const result=createSessionNode(g,s,target,'executable',source.text);
+ return result.ok?{ok:true,path:target}:error(result.err);
+}
+export function removeCommand(g,s,name){
+ const installed=installedCommand(g,s,name);if(!installed)return error('Installed command unavailable.');
+ const result=deleteSessionNode(g,s,installed.path);
+ return result.ok?{ok:true}:error(result.err);
 }

@@ -166,6 +166,13 @@ export function makeProgramSystem(g,{timed=false,context=createExecutionContext(
   if(id==='backupStatus'){
    const b=g.s.defense.backup;return ok({available:!!b,minute:b?.t??null,size:b?.size??0});
   }
+  if(id==='financeAccounts'||id==='financeHistory'){
+   const own=g.playerAccounts().map(id=>g.acct(id)).filter(a=>a?.owner?.type==='player');
+   if(id==='financeAccounts')return ok({items:own.map(a=>({type:a.type,balance:g.acctBalance(a.id)}))});
+   if(!['checking','savings'].includes(args[0])||!position(args[1]))return err('Choose checking or savings and a positive starting position.');
+   const account=own.find(a=>a.type===args[0]);if(!account)return err('Own account unavailable.');
+   const all=account.history.slice().reverse().map(e=>({minute:e.t??e.minute??null,amount:e.amount??e.delta??null,note:String(e.memo??e.desc??e.reason??'').slice(0,512)}));return ok(page(all,args[1],24));
+  }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
   const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
   const path=resolve(raw);

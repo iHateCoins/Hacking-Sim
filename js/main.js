@@ -3,7 +3,7 @@ import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-fo
 import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
-import { COMMANDS, complete } from './commands.js';
+import { COMMANDS, complete, resolveCommand } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
 import {NPC_PACKAGES as writingPackages} from './software.js';
@@ -41,7 +41,7 @@ const assistEnabled=()=>touchEnabled(touchMode,touchMedia.matches);
 function refreshTouch(){for(const entry of terminals)entry.touch?.refresh();}
 function canPrepare(entry,line){
   if(mode!=='play'||!g||!entry.open||!entry.shell||g.s.busted)return false;
-  const [name]=parse(line),cmd=COMMANDS[name];if(!cmd||cmd.item&&!g.hasItem(cmd.item))return false;
+  const [name]=parse(line),cmd=resolveCommand(g,entry.shell.sess,name);if(!cmd||cmd.item&&!g.hasItem(cmd.item))return false;
   if(entry.shell.sess.kind==='file'&&!cmd.file)return false;
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return false;
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return false;
@@ -367,7 +367,7 @@ async function run(entry, line, expectedMapTarget=null) {
   const words = parse(line);
   if (!words.length) return;
   const [name, ...args] = words;
-  const cmd = COMMANDS[name];
+  const cmd = resolveCommand(g,entry.shell.sess,name);
   if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
