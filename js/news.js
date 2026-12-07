@@ -23,7 +23,7 @@ export function publishEdition(game, idx) {
   const day = game.s.events.filter(e => e.pub && e.m >= from && e.m < at);
   const items = [];
   for (const e of day.sort((a, b) => b.sev - a.sev).slice(0, 5)) {
-    items.push({ h: headline(e), b: e.text });
+    items.push({ h: headline(e), b: e.text, ...(e.id?{eventId:e.id}:{}) });
   }
   const orgN = Object.keys(sim.orgs).length;
   const wealth = game.residentWealth();

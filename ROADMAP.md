@@ -19,8 +19,8 @@ The owner-approved sequence is M23, M23.5, then M24–M28. Revised M23 scope is 
 | M21.5 | [Mobile usability](M21.5-ROADMAP.md) | Automated baseline complete; physical iOS check open |
 | M21.6 | [Performance and thermal management](M21.6-ROADMAP.md) | Automated baseline complete; physical thermal check open |
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
-| M23.5 | Rebranding & Internet Consolidation | Implementation complete; final regression pending |
-| M24 | Emergent Investigations & Opportunities | Planned |
+| M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
+| M24 | Emergent Investigations & Opportunities | Approved; Block A / initial B implementation |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
@@ -138,6 +138,8 @@ Implementation: entry shell and PWA branding; runtime and extension cutovers; do
 ## M24 — Emergent Investigations & Opportunities
 
 **Goal:** Make the living world itself a source of unscripted gameplay and meaningful opportunities, including outside accepted contracts.
+
+Owner approved December 6, 2026. Blocks A (.01–.02) and B (.03–.05) precede midpoint regression; C (.06–.08), D (.09–.10) precede final regression. Retain beginner contracts and existing services; no new websites, mandatory social progression or model-authored facts. Use actual client funding for new opportunities, distinguish claims from established observations, allow uncertainty. Notebook optional; no hidden discovery. Initial A/B slice adds stable bounded event IDs, linked actual incident/response observations, Dispatch references and fully funded staged incident reviews using existing contract escrow and local file checks. Further case families and flexible corroboration remain open; runtime not verified yet.
 
 | Package | Proposed scope |
 |---|---|

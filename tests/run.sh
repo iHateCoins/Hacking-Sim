@@ -15,4 +15,5 @@ node tests/m20.5.mjs
 node tests/m21.7.mjs
 node tests/m21.mjs
 node tests/m22.mjs
+node tests/m24.mjs
 node tests/regression.mjs

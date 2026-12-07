@@ -3,6 +3,7 @@
 import { RNG } from './rng.js';
 import * as D from './data.js';
 import { DAY } from './clock.js';
+import {recordIncidentObservation} from './investigations.js';
 
 export const UNDERGROUND = {
   host: '198.51.100.73', legacyHost: 'accomplice.hidden', population: 6, tiers: [0,0,1,1,2,3],
@@ -272,10 +273,11 @@ export const undergroundMethods = {
     const success=!!m&&r.chance(clamp(0.30+(h.tier+1-t.net.sec)*0.12,0.05,0.65));
     if(success){h.successes++;h.reputation=Math.min(100,h.reputation+1);this.undergroundRecordIntel(h,t,day);}
     const noticed=!!m&&r.chance(0.35+t.net.sec*0.1);
-    this.npcIncidentAudit?.(t.net,m,success,noticed,h);
+    const observation=this.npcIncidentAudit?.(t.net,m,success,noticed,h);
     if(noticed){
-      this.scheduleAdmin(t.net,m);
-      this.recordEvent('incident',1,'Suspicious network activity reported at '+t.net.name+'.',true);
+      const event=this.recordEvent('incident',1,'Suspicious network activity reported at '+t.net.name+'.',true,t.net.orgId?{org:t.net.orgId}:null);
+      const retained=recordIncidentObservation(this,event,t.net,m,observation);
+      this.scheduleAdmin(t.net,m,retained?event.id:null);
     }
     u.operations.unshift({day,actor:h.id,target:t.net.ip,targetAlias:t.alias,success,noticed});
     if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;

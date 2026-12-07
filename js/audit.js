@@ -98,8 +98,9 @@ export const auditMethods={
     // rival aliases, civilian identity, or operational procedures.
     if(noticed||r.chance(.55)){
       const id=this.npcEventId(this.clock.min,'anonymous:'+net.ip+':'+m.lan+':'+(this.s.audit.rivalSeq=(this.s.audit.rivalSeq||0)+1));
-      this.log(m,'[security] ['+id+'] Unattributed '+(success?'unusual session':'activity alert'));
+      const line=this.log(m,'[security] ['+id+'] Unattributed '+(success?'unusual session':'activity alert'));
       if(net.sec>=3)this.log(net.machines[0],'[security] ['+id+'] Monitor report · '+m.host);
+      return line;
     }
   }
 };

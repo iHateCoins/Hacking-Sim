@@ -56,7 +56,7 @@ export function businessPublicStep(g){
     const st=stateFor(g,org.id),key=e.m+'|'+e.text;
     if(st.news.some(n=>n.key===key))continue;
     // Public reports remain attributed, not represented as invented company statements.
-    st.news.unshift({id:s.nextId++,title:'In the local news',body:clean(e.text,500),minute:e.m,key,source:'dispatch'});
+    st.news.unshift({id:s.nextId++,title:'In the local news',body:clean(e.text,500),minute:e.m,key,source:'dispatch',...(e.id?{eventId:e.id}:{})});
     if(st.news.length>MAX_NEWS)st.news.length=MAX_NEWS;
   }
   // Official announcements derive from actual public-facing catalogue data.

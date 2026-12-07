@@ -8,6 +8,8 @@ import * as D from './data.js';
 import { Shell } from './shell.js';
 import * as C from './clock.js';
 import { publishEdition } from './news.js';
+import {initWorldEvents,appendWorldEvent} from './world-events.js';
+import {refreshIncidentReviews} from './investigations.js';
 import { securityMethods } from './security.js';
 import { economyMethods } from './economy.js';
 import { lifecycleMethods } from './lifecycle.js';
@@ -69,6 +71,7 @@ export class Game {
       state.clock = { min: C.START_MIN }; state.events = []; state.news = [];
       state.econ = { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 };
     }
+    initWorldEvents(this);
     if (!state.admin) state.admin = []; // pending administrator responses
     this.initFinance();  // build/repair the financial subsystem (idempotent)
     this.initNpc();      // personalities, circumstances and the email system
@@ -237,6 +240,7 @@ export class Game {
     const lines=(n?.c?n.c.split('\n'):[]).concat(line);
     const content=lines.slice(-120).join('\n');
     if(n)updateContent(n,content,Math.max(n.modified??minute,minute));else put(m.fs,'/var/system.log',file(content,'root',true),minute);
+    return line;
   }
 
   addHeat(n, why, evidence=null) {
@@ -304,6 +308,7 @@ export class Game {
     this._processReplies(); // deliver scheduled email replies as they come due
     this.processAdmin();
     this.operationExpire();
+    refreshIncidentReviews(this);
     // Daily safety net also repairs unpinned desks in older v4 worlds.
     if(this.lastDeskDay!==dayNow){this.lastDeskDay=dayNow;this.reconcileReleasedDesks();}
     this.livingTick();
@@ -312,9 +317,8 @@ export class Game {
     this.mentorTick();
   }
 
-  recordEvent(kind, sev, text, pub = false, tags = null) {
-    this.s.events.push({ m: this.s.clock.min, kind, sev, text, pub, tags });
-    if (this.s.events.length > 400) this.s.events.splice(0, this.s.events.length - 400);
+  recordEvent(kind, sev, text, pub = false, tags = null, cause = null) {
+    return appendWorldEvent(this,kind,sev,text,pub,tags,cause);
   }
 
   // The newspaper lives in news.js; the game just triggers it at each 5am.

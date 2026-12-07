@@ -1,5 +1,6 @@
 import { installServicePackage } from './software-state.js';
 import {latestServiceVersion} from './technology.js';
+import {INCIDENT_REVIEW,incidentReviewDoable,submitIncidentReview,closeIncidentReview} from './investigations.js';
 // Advanced contracts operate exclusively on Bad Connection's fictional world.
 import * as D from './data.js';
 import { RNG } from './rng.js';
@@ -7,7 +8,7 @@ import { DAY } from './clock.js';
 import { getNode, put, file, walk, updateContent, markModified } from './fs.js';
 
 export const OPERATIONS={unlock:4,offerDays:7,workDays:3,auditDays:2,historyCap:30};
-const isAdvanced=j=>j.type==='operation'||j.type==='audit';
+const isAdvanced=j=>j.type==='operation'||j.type==='audit'||j.type===INCIDENT_REVIEW;
 export const operationMethods={
   initOperations(){this.s.jobs.history??=[];},
   advancedJob(j){return isAdvanced(j);},
@@ -20,6 +21,7 @@ export const operationMethods={
     return {net,m,svc:m?.services.find(s=>s.port===j.port)};
   },
   operationDoable(j){
+    if(j.type===INCIDENT_REVIEW)return incidentReviewDoable(this,j);
     const {net,m,svc}=this.operationTarget(j);
     if(!net||!m||net.player||!this.world.sim.people[j.clientId]||(j.clientOrg&&!this.world.sim.orgs[j.clientOrg]))return false;
     if(j.type==='audit')return !!svc&&net.fwd[j.port]===m.lan&&svc.ver===j.version;
@@ -32,7 +34,7 @@ export const operationMethods={
   },
   operationOffer(r,sponsor,level,taken){
     if(this.s.jobs.done<OPERATIONS.unlock)return null;
-    if(!sponsor&&taken.some(j=>!j.sponsor&&isAdvanced(j)))return null;
+    if(!sponsor&&taken.some(j=>!j.sponsor&&isAdvanced(j)&&j.type!==INCIDENT_REVIEW))return null;
     const sim=this.world.sim,candidates=[];
     for(const net of Object.values(this.world.nets)){
       if(net.player||net.sec>level+1)continue;
@@ -88,7 +90,7 @@ export const operationMethods={
   refreshOperations(){
     if(this.s.busted||this.s.jobs.done<OPERATIONS.unlock)return;
     const J=this.s.jobs,day=Math.floor(this.s.clock.min/DAY);
-    if(J.lastAdvancedOfferDay===day||[...J.open,...J.active].some(j=>!j.sponsor&&isAdvanced(j)))return;
+    if(J.lastAdvancedOfferDay===day||[...J.open,...J.active].some(j=>!j.sponsor&&isAdvanced(j)&&j.type!==INCIDENT_REVIEW))return;
     J.lastAdvancedOfferDay=day;
     const level=Math.min(5,1+Math.floor(J.done/3));
     const j=this.operationOffer(new RNG('operation:'+this.s.seed+':'+day+':'+J.done),null,level,[...J.open,...J.active]);
@@ -121,6 +123,7 @@ export const operationMethods={
     j.escrow+=bonus;j.reward+=bonus;return {ok:true,message:'Client accepted a $'+bonus+' supplement.'};
   },
   operationSubmit(j,answer){
+    if(j.type===INCIDENT_REVIEW)return submitIncidentReview(this,j,answer);
     if(!isAdvanced(j)||!this.s.jobs.active.includes(j)||this.s.busted)return {err:'No active operation.'};
     if(this.s.clock.min>=j.deadline)return {err:'Deadline passed.'};
     if(j.stage!==0)return {err:'Complete the current objective first.'};
@@ -169,6 +172,7 @@ export const operationMethods={
     this.s.jobs.history??=[];
     this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null});
     if(this.s.jobs.history.length>OPERATIONS.historyCap)this.s.jobs.history.length=OPERATIONS.historyCap;
+    if(j.type===INCIDENT_REVIEW)closeIncidentReview(this,j,status);
     this.operationCleanup(j);
   },
   operationExpire(){

@@ -3,6 +3,7 @@
 // down and going on alert. Methods are mixed onto Game.prototype.
 
 import { RNG, fakeHash } from './rng.js';
+import {recordIncidentResponse} from './investigations.js';
 import { getNode, updateContent } from './fs.js';
 import { installServicePackage,serviceOperational } from './software-state.js';
 import {availableServiceVersions} from './technology.js';
@@ -16,11 +17,11 @@ export const securityMethods = {
   // ---- reactive administrators ----
   // A detected break-in prompts the admin to respond, after a delay that shrinks
   // with the network's security level (a bank reacts fast; a home barely at all).
-  scheduleAdmin(net, m) {
+  scheduleAdmin(net, m, eventId=null) {
     if (net.player) return;
     if (this.s.admin.some(a => a.ip === net.ip && a.lan === m.lan)) return; // one response pending at a time
     const delay = Math.max(45, 240 - net.sec * 35) + Math.floor(Math.random() * 60); // in-game minutes
-    this.s.admin.push({ ip: net.ip, lan: m.lan, at: this.s.clock.min + delay });
+    this.s.admin.push({ ip: net.ip, lan: m.lan, at: this.s.clock.min + delay, ...(eventId?{eventId}:{}) });
   },
 
 
@@ -30,12 +31,12 @@ export const securityMethods = {
       this.s.admin.splice(this.s.admin.indexOf(a), 1);
       const net = this.world.nets[a.ip];
       const m = net && net.machines.find(x => x.lan === a.lan);
-      if (net && m) this.adminRespond(net, m);
+      if (net && m) this.adminRespond(net, m, a.eventId);
     }
   },
 
 
-  adminRespond(net, m) {
+  adminRespond(net, m, eventId=null) {
     const r = new RNG(`admin:${this.s.seed}:${net.ip}:${m.lan}:${Math.floor(this.s.clock.min)}`);
     const sec = net.sec;
     const did = [];
@@ -48,7 +49,8 @@ export const securityMethods = {
     }
     if (sec >= 3) net.alertUntil = this.s.clock.min + C.DAY; // faster traces while on alert
     if (!did.length) return;
-    this.recordEvent('admin', sec >= 3 ? 1 : 0, `${net.name} tightened security after the break-in (${did.join(', ')}).`, sec >= 3);
+    const event=this.recordEvent('admin', sec >= 3 ? 1 : 0, `${net.name} tightened security after ${eventId?'an activity alert':'the break-in'} (${did.join(', ')}).`, sec >= 3, net.orgId?{org:net.orgId}:null,eventId);
+    if(eventId){const line=this.log(m,'[security] ['+eventId+'] Administrator response · '+did.join(', '));recordIncidentResponse(this,eventId,event,net,m,line);}
     this.revalidateJobs(); // a lockdown may have voided a contract — drop & refill
   },
 
