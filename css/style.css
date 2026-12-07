@@ -717,3 +717,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio-source-stack .studio-source{background:transparent;color:transparent;caret-color:#dbe7ef;resize:none;overflow:auto;}
 .studio-source-stack .studio-source::selection{background:#355b86;color:#fff;}
 .gls-comment{color:#8a9f93}.gls-string{color:#9fdb9d}.gls-keyword{color:#93b9fc}.gls-number{color:#f2c784}
+
+.studio-reference{margin:4px 8px;padding:10px;max-height:36vh;overflow:auto;flex-shrink:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace;background:#10161d;color:#dbe7ef;}.studio-reference[hidden]{display:none;}
+
+.program-manager .toolbar[hidden],.app .toolbar[hidden]{display:none;}

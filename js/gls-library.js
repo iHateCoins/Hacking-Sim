@@ -1,5 +1,6 @@
 // Pure GLS aliases use the existing visual expression operations, not another interpreter.
-import {operationOperands} from './visual-program.js';
+import {operationOperands,operations,comparisons,LIMITS} from './visual-program.js';
+import {SYSTEM_INSTRUCTIONS,SYSTEM_NAMESPACES} from './program-library.js';
 const aliases={
  math:{add:'add',sub:'sub',mul:'mul',div:'div',mod:'mod',sum:'sum',min:'min',max:'max',mean:'mean',round:'round'},
  text:{concat:'concat',trim:'trim',lower:'lower',upper:'upper',split:'split',join:'join',slice:'slice',replace:'replace',str:'toText',number:'toNumber',encodeJson:'encodeJson',decodeJson:'decodeJson'},
@@ -15,4 +16,23 @@ export function resolvePureInstruction(name){
  const [ns,key,...rest]=name.split('.');
  if(rest.length||!Object.hasOwn(PURE_NAMESPACES,ns)||!Object.hasOwn(PURE_NAMESPACES[ns],key))return null;
  const id=PURE_NAMESPACES[ns][key];return Object.hasOwn(operationOperands,id)?id:null;
+}
+
+// Generated from the actual parser/runtime catalogue. Kept in the offline shell.
+export function glsReference(){
+ const sections=[
+ 'GREYLINE SCRIPT — LANGUAGE REFERENCE',
+ 'Programs run only in GreyOS. Text and visual projects compile to one bounded representation. No native scripts or external APIs.',
+ 'SYNTAX\n// comment or # comment\nname = "GreyOS"\nitems = [1, 2, 3]\nrecord = {name: "Report", count: 3}\nprint(record.name)\nprint(items[1])\n\nif len(items) > 1 then\n    print("Several items")\nelseif len(items) == 1 then\n    print("One")\nelse\n    print("Empty")\nend if\n\nfor item in items\n    print(item)\nend for\nrepeat 3\n    print("Tick")\nend repeat\nwhile false\n    break\nend while',
+ 'FUNCTIONS AND ERRORS\nfunction double(n)\n    return n * 2\nend function\nprint(double(21))\ntry\n    raise("Example error")\ncatch error\n    print(error.message)\nend try\n\nanswer = input("Name?")\nprint("Hello " + answer)\nwait(5)\nInput waits without CPU, holds RAM, and fails on unattended launches. Wait uses game minutes. Stop and engine limits cannot be caught.',
+ 'SYSTEM OPERATIONS\nSystem calls are direct assignments, e.g. result = system.identity(). Read result.ok, result.value and result.error. List and text positions are one-based. A failed system operation returns a structured result; check it explicitly. Remote sessions expose a restricted subset.',
+ 'LIBRARIES AND PACKAGES\nSave functions as a .glib file in Projects; import "Math.glib" at top level. Imports link a bounded snapshot into the executable. Library functions use a flat namespace. .gls is editable text, .gvs is visual source, .gex is a compiled virtual executable. GUI and launch input definitions are stored as project metadata. Build app in Studio; run path.gex name=value in Terminal. Use commands install mytool path.gex to install a private command; package path.gex inspects revision and dependencies.',
+ 'DEBUGGING\nUse Check syntax, Debug, Step, Pause and Stop in Developer Studio. Set a source-line breakpoint on an executable line. Edits clear source breakpoints. Use programs output ID and programs respond ID text for terminal runs.',
+ 'PURE FUNCTIONS\n'+Object.entries(PURE_NAMESPACES).flatMap(([ns,entries])=>Object.entries(entries).map(([name,id])=>ns+'.'+name+'('+operationOperands[id].join(', ')+') — '+operations[id])).join('\n')+'\nShorthand: len(value), str(value), number(text), typeOf(value).\nAll operations are also available as op.<operation>(...).',
+ 'ALL PURE OPERATIONS\n'+Object.entries(operationOperands).map(([id,operands])=>'op.'+id+'('+operands.join(', ')+') — '+operations[id]).join('\n'),
+ 'COMPARISONS\n'+Object.entries(comparisons).map(([id,label])=>'condition.'+id+'(left, right) — '+label).join('\n')+'\nLogical expressions: and, or, not. Conditions may be stored as booleans.',
+ 'SYSTEM INSTRUCTION CATALOGUE\n'+Object.entries(SYSTEM_NAMESPACES).flatMap(([ns,entries])=>Object.entries(entries).map(([name,id])=>{const s=SYSTEM_INSTRUCTIONS[id];return ns+'.'+name+'('+s.args.map(([label])=>label).join(', ')+')\n  '+s.description+'\n  Result value: '+s.fields;})).join('\n\n'),
+ 'ENGINE LIMITS\n'+Object.entries(LIMITS).map(([key,value])=>key+': '+value).join('\n')
+ ];
+ return sections.join('\n\n');
 }

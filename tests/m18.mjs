@@ -224,4 +224,7 @@ check(!compileGLS('import "../bad.glib"',{},glsOptions).ok&&!compileGLS('import 
 check(!compileGLS('import "a.glib"',{},{loadLibrary:n=>n==='a.glib'?'import "b.glib"':'import "a.glib"'}).ok,'library cycle rejected');
 check(!compileGLS('import "bad.glib"',{},{loadLibrary:()=> 'print("no")'}).ok,'library entry point rejected');
 check(!compileGLS('import "base.glib"\nfunction add(a,b)\n return 0\nend function',{},glsOptions).ok,'duplicate imported functions rejected');
+import {glsReference} from '../js/gls-library.js';
+const ref=glsReference();
+check(ref.includes('finance.financeAccounts(')&&ref.includes('fs.cat(')&&ref.includes('op.mean(')&&ref.includes('condition.has('),'generated GLS reference reflects runtime catalogue');
 console.log(count+' visual and textual program checks passed.');

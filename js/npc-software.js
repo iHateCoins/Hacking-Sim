@@ -12,7 +12,7 @@ function desktop(m,p){
  const home='/home/'+p.login,folder=home+'/Desktop';
  return getNode(m.fs,home)?.o===p.login&&getNode(m.fs,folder)?.t==='d'&&getNode(m.fs,folder)?.o===p.login?folder:null;
 }
-export function taskBoardPackage(author){
+export function taskBoardPackage(author,revision=1){
  const program=newProgram();
  program.inputs=[1,2,3].map(i=>({name:'task'+i,type:'string',default:''}));
  const op=(op,...args)=>({kind:'operation',op,args});
@@ -21,7 +21,8 @@ export function taskBoardPackage(author){
   display(literal('Task Board · daily checklist')),
   {kind:'each',name:'task',list:variable('tasks'),body:[{kind:'if',branches:[{when:{kind:'compare',op:'ne',left:op('trim',variable('task')),right:literal('')},body:[display(op('concat',literal('[ ] '),variable('task')))]}],otherwise:null}]}];
  program.interface={components:[{kind:'heading',text:'Task Board'},{kind:'text',text:'Developed by '+String(author.login).slice(0,100)},...program.inputs.map((x,i)=>({kind:'input',text:'Task '+(i+1),bind:x.name})),{kind:'button',text:'Create checklist'},{kind:'output',text:'Checklist'}]};
- return {format:'greyline.executable',version:1,name:TASK_BOARD,revision:1,program};
+ if(revision===2){program.body.push(display(literal('Checklist ready for review.')));program.interface.components[0].text='Task Board · revision 2';}
+ return {format:'greyline.executable',version:1,name:TASK_BOARD,revision,program};
 }
 // Recognition is structural, not a player-supplied category or executable name.
 export function recognizedCommunityUtility(program,requires=[]){
@@ -34,28 +35,45 @@ const matches=(node,owner,text,executable)=>node?.t==='f'&&node.o===owner&&!node
 const record=(g,net,m,minute,action,text)=>g.npcRoutineRecord(net,m,text,g.npcEventId(minute,net.ip+':'+m.lan+':'+action),minute);
 export function developNpcSoftware(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],day=Math.floor(minute/DAY);
- if(!owns(net,m,p)||!technical(p.role)||!snap.active||snap.app!=='Developer Studio'||!m.environment?.packages?.includes('Developer Studio')||p.npcSoftwareRelease)return false;
+ if(!owns(net,m,p)||!technical(p.role)||!snap.active||snap.app!=='Developer Studio'||!m.environment?.packages?.includes('Developer Studio') )return false;
  // Spread releases over multiple days without using the world RNG.
  if(day%3!==hashStr(g.s.seed+':developer:'+p.id)%3)return false;
  const folder=desktop(m,p);if(!folder)return false;
- const pkg=taskBoardPackage(p),source=serializeProgram(pkg.program);if(!source.ok)return false;
+ const previous=p.npcSoftwareRelease,revision=previous?2:1;
+ if(previous&&((previous.revision||1)>=2||previous.ip!==net.ip||previous.lan!==m.lan||day<previous.day+14+hashStr(g.s.seed+':revision:'+p.id)%14))return false;
+ const pkg=taskBoardPackage(p,revision),source=serializeProgram(pkg.program);if(!source.ok)return false;
  const text=JSON.stringify(pkg),sourcePath=folder+'/'+TASK_BOARD+'.gvs',path=folder+'/'+TASK_BOARD+'.gex';
  const oldSource=getNode(m.fs,sourcePath),old=getNode(m.fs,path);
- if(oldSource&&!matches(oldSource,p.login,source.text,false)||old&&!matches(old,p.login,text,true))return false;
- if(!oldSource)put(m.fs,sourcePath,file(source.text,p.login,false),minute);
- if(!old)put(m.fs,path,file(text,p.login,false,true),minute);
- p.npcSoftwareRelease={ip:net.ip,lan:m.lan,day};
- m.environment.npcTaskBoard={owner:p.id,author:p.id};
+ if(previous){
+  const prior=taskBoardPackage(p,previous.revision||1),priorSource=serializeProgram(prior.program);
+  if(!priorSource.ok||!matches(oldSource,p.login,priorSource.text,false)||!matches(old,p.login,JSON.stringify(prior),true))return false;
+  updateContent(oldSource,source.text,minute);updateContent(old,text,minute);
+ }else{
+  if(oldSource&&!matches(oldSource,p.login,source.text,false)||old&&!matches(old,p.login,text,true))return false;
+  if(!oldSource)put(m.fs,sourcePath,file(source.text,p.login,false),minute);
+  if(!old)put(m.fs,path,file(text,p.login,false,true),minute);
+ }
+ p.npcSoftwareRelease={ip:net.ip,lan:m.lan,day,revision};
+ m.environment.npcTaskBoard={owner:p.id,author:p.id,revision};
  if(!m.environment.packages.includes(TASK_BOARD))m.environment.packages.push(TASK_BOARD);
- record(g,net,m,minute,'software-build','Developer Studio built Task Board · revision 1');
+ record(g,net,m,minute,'software-build','Developer Studio built Task Board · revision '+revision);
  return true;
 }
 export function adoptNpcSoftware(g,net,m,snap,minute){
  const sim=g.world.sim,p=sim.people[m.personId],day=Math.floor(minute/DAY);
- if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment?.packages?.includes(snap.app)||m.environment.packages.includes(TASK_BOARD))return false;
+ if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment?.packages?.includes(snap.app) )return false;
  if(day%3!==hashStr(g.s.seed+':adopter:'+p.id)%3)return false;
  const folder=desktop(m,p);if(!folder)return false;
- const path=folder+'/'+TASK_BOARD+'.gex';if(getNode(m.fs,path))return false;
+ const path=folder+'/'+TASK_BOARD+'.gex',installed=getNode(m.fs,path),state=m.environment.npcTaskBoard;
+ if(m.environment.packages.includes(TASK_BOARD)){
+  if(!state||state.owner!==p.id||state.publicId||state.author===p.id||(state.revision||1)>=2)return false;
+  const author=sim.people[state.author],release=author?.npcSoftwareRelease;if(!author||!release||release.revision!==2||release.day>=day||!(p.contacts||[]).includes(author.id))return false;
+  if(!matches(installed,p.login,JSON.stringify(taskBoardPackage(author,1)),true))return false;
+  const src=g.world.nets[release.ip],device=src?.machines.find(x=>x.lan===release.lan),sourceFolder=device&&desktop(device,author),next=JSON.stringify(taskBoardPackage(author,2));
+  if(!src||!device||!owns(src,device,author)||!sourceFolder||!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.gex'),author.login,next,true))return false;
+  updateContent(installed,next,minute);state.revision=2;record(g,net,m,minute,'software-update','Updated Task Board · revision 2');return true;
+ }
+ if(installed)return false;
  // Direct contacts only. No scanning unrelated residents or creating new relationships.
  for(const id of (p.contacts||[]).slice(0,32)){
   const author=sim.people[id],release=author?.npcSoftwareRelease;
@@ -63,10 +81,10 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
   const src=g.world.nets[release.ip],device=src?.machines.find(x=>x.lan===release.lan);
   if(!src||!device||!owns(src,device,author))continue;
   const sourceFolder=desktop(device,author);if(!sourceFolder)continue;
-  const pkg=taskBoardPackage(author),text=JSON.stringify(pkg);
+  const revision=release.revision||1,pkg=taskBoardPackage(author,revision),text=JSON.stringify(pkg);
   if(!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.gex'),author.login,text,true))continue;
   put(m.fs,path,file(text,p.login,false,true),minute);
-  m.environment.npcTaskBoard={owner:p.id,author:id};
+  m.environment.npcTaskBoard={owner:p.id,author:id,revision};
   m.environment.packages.push(TASK_BOARD);
   record(g,net,m,minute,'software-adopt','Installed Task Board · shared by '+String(author.login).slice(0,100));
   return true;
@@ -97,7 +115,7 @@ export function useNpcSoftware(g,net,m,snap,minute){
   const entry=g.s.softwarePublic?.find(x=>x?.owner==='player'&&x.id===state.publicId&&x.category==='checklist');
   if(!entry)return false;try{pkg=JSON.parse(entry.text);}catch{return false;}
   if(!recognizedCommunityUtility(pkg.program,pkg.requires||[]))return false;text=entry.text;
- }else{if(!author)return false;pkg=taskBoardPackage(author);text=JSON.stringify(pkg);}
+ }else{if(!author)return false;pkg=taskBoardPackage(author,state.revision||1);text=JSON.stringify(pkg);}
  if(!matches(getNode(m.fs,folder+'/'+TASK_BOARD+'.gex'),p.login,text,true))return false;
  const reportPath=folder+'/'+TASK_BOARD+' checklist.txt',old=getNode(m.fs,reportPath);
  if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcChecklist?.owner!==p.id||old.npcChecklist.hash!==hashStr(old.c)))return false;

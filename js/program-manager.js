@@ -7,7 +7,7 @@ import {SCHEDULE_MODES} from './program-schedule.js';
 import {listExecutables,readExecutable,startExecutable} from './program-package.js';
 const btn=(text,fn)=>{const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;};
 const row=(...children)=>{const n=el('div','toolbar');n.append(...children);return n;};
-const active=j=>!!j&&['running','paused','waiting'].includes(j.status);
+const active=j=>!!j&&['running','paused','waiting','input'].includes(j.status);
 const field=(label,type='text')=>{const n=el('input','field');n.type=type;n.setAttribute('aria-label',label);n.autocomplete='off';return n;};
 export function makeProgramManager(os,glyph){
  return {
@@ -17,8 +17,10 @@ export function makeProgramManager(os,glyph){
    this.path=field('Virtual executable path');this.path.placeholder='~/Applications/My App.gex';
    this.form=el('div','card');this.list=el('div','list cards');this.foot=el('div','foot dim','Build an application in Developer Studio, then launch it here.');
    this.console=el('pre','studio-console','Select a process to view its output.');
+   this.responseField=field('Program response');this.responseField.maxLength=4096;this.responseLabel=el('div','desc');
+   this.responseRow=row(this.responseLabel,this.responseField,btn('Submit response',()=>{const j=this.selected;if(j?.managerLaunch&&os.g.programs.respond(j,this.responseField.value)){this.responseField.value='';this.liveUpdate();os.refresh();}}));this.responseRow.hidden=true;
    this.files.onchange=()=>{this.path.value=this.files.value;this.openPackage();};
-   body.append(row(this.files,btn('Refresh',()=>{this.fileKey=null;this.refresh();})),row(this.path,btn('Open app',()=>this.openPackage())),this.form,this.list,this.console,this.foot);
+   body.append(row(this.files,btn('Refresh',()=>{this.fileKey=null;this.refresh();})),row(this.path,btn('Open app',()=>this.openPackage())),this.form,this.list,this.console,this.responseRow,this.foot);
    this.selected=null;this.loaded=null;
   },
   refresh(){
@@ -41,7 +43,7 @@ export function makeProgramManager(os,glyph){
    this.loaded=r;this.form.append(el('div','card-title',r.name+' · revision '+r.revision));
    if(r.requires?.length)this.form.append(el('div','desc','Requires: '+r.requires.map(d=>d.name+' revision '+d.minRevision+'+').join(', ')));
    const running=()=>os.g.programs.list().find(j=>j.managerAction&&j.packagePath===r.path&&active(j));
-   const launch=(values,handler='')=>{if(this.customUI&&running()){this.foot.textContent='This application already has an active manager run.';return;}const start=startExecutable(os.g,r.path,values,r.text,handler);this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){this.selected=start.job;if(this.customUI){start.job.managerAction=true;this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
+   const launch=(values,handler='')=>{if(this.customUI&&running()){this.foot.textContent='This application already has an active manager run.';return;}const start=startExecutable(os.g,r.path,values,r.text,handler,{interactive:true});this.foot.textContent=start.ok?'Started '+start.job.id:start.error;if(start.ok){start.job.managerLaunch=true;this.selected=start.job;if(this.customUI){start.job.managerAction=true;this.customJob=start.job;this.customUI.update(start.job);}this.liveUpdate();os.refresh();}};
    let values;
    if(r.program.interface){this.customUI=renderProgramInterface(this.form,r.program,{el,launch,initial:appPreferences(os.g,r)});values=this.customUI.values;this.customJob=running()||null;if(this.customJob)this.customUI.update(this.customJob);this.form.append(btn('Open application window',()=>{const result=openApplicationWindow(os,r.path,glyph);this.foot.textContent=result.ok?'Application window opened.':result.error;}));}
    else{
@@ -88,7 +90,7 @@ export function makeProgramManager(os,glyph){
     for(const j of jobs){
      const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps · '+(j.ram?j.ram.toFixed(2)+' GB RAM':j.peakRam.toFixed(2)+' GB peak RAM')+(j.packageRevision?' · revision '+j.packageRevision:'')));
      const controls=row(btn('View output',()=>{this.selected=j;this.outputKey=null;this.liveUpdate();}));
-     if(j.status==='input')controls.append(el('span','dim','Respond in the launching Studio or terminal'),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
+     if(j.status==='input')controls.append(el('span','dim',j.managerLaunch?'Select View output to respond.':'Respond in the launching app or terminal'),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      else if(['running','paused','waiting'].includes(j.status)){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      }
@@ -115,7 +117,7 @@ export function makeProgramManager(os,glyph){
     }
    }
    if(this.selected&&!jobs.includes(this.selected)){this.selected=null;this.console.textContent='Result no longer retained.';}
-   const j=this.selected;if(!j)return;
+   const j=this.selected;this.responseRow.hidden=!(j?.managerLaunch&&j.status==='input');if(!this.responseRow.hidden)this.responseLabel.textContent=j.inputPrompt;if(!j)return;
    const outKey=j.id+'|'+j.status+'|'+j.steps+'|'+j.path;if(outKey===this.outputKey)return;this.outputKey=outKey;
    const output=j.result?.output||j.inspect?.()?.output||[];
    const history=(j.history||[]).map(x=>x.steps+' · '+x.path+' · '+x.phase).join('\n');

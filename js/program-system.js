@@ -180,7 +180,7 @@ export function makeProgramSystem(g,{timed=false,context=createExecutionContext(
   const n=readSessionNode(g,s,path);
   if(id==='exists')return ok(!!n);
   if(id==='copy'||id==='move'){
-   if(n?.t!=='f'||typeof n.c!=='string'||n.c.length>128512)return err('Readable local file required (maximum 128512 characters).');
+   if(n?.t!=='f'||typeof n.c!=='string'||n.c.length>132096)return err('Readable local file required (maximum 132096 characters).');
    if(!safePath(value))return err('Expected a virtual destination path.');
    const target=resolve(value),dest=readSessionNode(g,s,target)?.t==='d'?(target==='/'?'':target)+'/'+parentOf(path)[1]:target;
    if(dest.length>512)return err('Resolved destination path is too long.');

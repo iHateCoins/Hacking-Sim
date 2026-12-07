@@ -3,7 +3,7 @@ import {readExecutable,startExecutable} from './program-package.js';
 import {renderProgramInterface} from './program-interface.js';
 import {appPreferences,saveAppPreferences,resetAppPreferences,appShortcuts} from './program-app-settings.js';
 let seq=0;
-const active=j=>!!j&&['running','paused','waiting'].includes(j.status);
+const active=j=>!!j&&['running','paused','waiting','input'].includes(j.status);
 export function openApplicationWindow(os,path,glyph){
  const g=os.g,r=g&&readExecutable(g,path);
  if(!r?.ok||!r.program.interface)return {ok:false,error:r?.error||'No graphical interface.'};
@@ -19,7 +19,7 @@ export function openApplicationWindow(os,path,glyph){
    body.classList.add('app');const panel=el('div','card');this.status=el('div','foot dim','Revision '+r.revision+' · Ready');
    this.ui=renderProgramInterface(panel,r.program,{el,initial:appPreferences(g,r),launch:(values,handler)=>{
     if(os.g!==g||active(this.job))return;
-    const start=startExecutable(g,r.path,values,r.text,handler);
+    const start=startExecutable(g,r.path,values,r.text,handler,{interactive:true});
     this.status.textContent=start.ok?'Running':start.error;
     if(start.ok){this.launchError=null;this.job=start.job;this.refresh();os.refresh();}else this.launchError=start.error;
    }});
@@ -33,9 +33,11 @@ export function openApplicationWindow(os,path,glyph){
     message.textContent=await g.save()?(reset?'Saved inputs cleared.':'Inputs saved for this revision.'):'Save failed; changes remain in this session.';
    };
    for(const [label,reset] of [['Remember inputs',false],['Reset saved inputs',true]]){const b=el('button','btn',label);b.type='button';b.onclick=()=>persist(reset);preferences.append(b);}
-   body.append(panel,stop,preferences,message,this.status);this.refresh();
+   this.promptLabel=el('div','desc');this.response=el('input','field');this.response.maxLength=4096;this.response.setAttribute('aria-label','Program response');const submit=el('button','btn','Submit response');submit.type='button';submit.onclick=()=>{if(g.programs.respond(this.job,this.response.value)){this.response.value='';this.refresh();os.refresh();}};
+   this.prompt=el('div','toolbar');this.prompt.append(this.promptLabel,this.response,submit);this.prompt.hidden=true;
+   body.append(panel,this.prompt,stop,preferences,message,this.status);this.refresh();
   },
-  refresh(){if(!this.ui)return;if(this.job&&!active(this.job)&&!g.programs.list().includes(this.job)){this.job=null;this.launchError='Previous result no longer retained.';this.ui.update(null);}else if(this.job)this.ui.update(this.job);this.stop.disabled=!active(this.job);if(this.launchError)this.status.textContent=this.launchError;else if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
+  refresh(){if(!this.ui)return;if(this.job&&!active(this.job)&&!g.programs.list().includes(this.job)){this.job=null;this.launchError='Previous result no longer retained.';this.ui.update(null);}else if(this.job)this.ui.update(this.job);this.stop.disabled=!active(this.job);this.prompt.hidden=this.job?.status!=='input';if(!this.prompt.hidden)this.promptLabel.textContent=this.job.inputPrompt;if(this.launchError)this.status.textContent=this.launchError;else if(this.job)this.status.textContent=this.job.status+(this.job.result?.error?' · '+this.job.result.error:'');},
   canClose(){if(active(this.job)){this.status.textContent='Stop the run or minimize this window.';return false;}return true;}
  };
  wm.define(app);wm.open(id);return {ok:true};

@@ -59,7 +59,7 @@ export function renderProgramInterface(root,program,{el,launch=()=>{},preview=fa
   if(c.kind==='output'){output=el('pre','studio-console','No results yet.');slot.append(el('div','desc',c.text),output);}
  }
  const update=job=>{
-  const active=!!job&&['running','paused','waiting'].includes(job.status);
+  const active=!!job&&['running','paused','waiting','input'].includes(job.status);
   for(const action of actions)action.disabled=preview||active;
   if(!job){lastJob=null;lastKey=null;if(output)output.textContent='No results yet.';for(const d of displays){d.last=undefined;d.target.textContent='No result yet.';}return;}
   const key=job.status+'|'+job.steps+'|'+job.path;if(lastJob===job&&lastKey===key)return;lastJob=job;lastKey=key;

@@ -15,18 +15,18 @@ const validEntry=x=>x&&typeof x.id==='string'&&typeof x.author==='string'&&parse
 export function publicUtilities(g){return [...rows(g).filter(x=>x?.owner!=='player').slice(0,CAP),...rows(g).filter(x=>x?.owner==='player').slice(0,PLAYER_CAP)].filter(validEntry);}
 export function publishNpcUtility(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],r=p?.npcSoftwareRelease;
- if(!r||p.npcPublicRelease||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
+ if(!r||(p.npcPublicRevision||(p.npcPublicRelease?1:0))>=(r.revision||1)||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
  if(m.role==='staff'&&p.employer!==net.orgId)return false;
  if(!['home','staff'].includes(m.role)||!hostingStatus(g,REPOSITORY_HOST).ok)return false;
  const source=getNode(m.fs,'/home/'+p.login+'/Desktop/'+TASK_BOARD+'.gex');
- if(source?.t!=='f'||!source.x||source.o!==p.login||source.c!==JSON.stringify(taskBoardPackage(p)))return false;
- const text=JSON.stringify(taskBoardPackage({login:p.full||'Resident developer'}));
+ if(source?.t!=='f'||!source.x||source.o!==p.login||source.c!==JSON.stringify(taskBoardPackage(p,r.revision||1)))return false;
+ const revision=r.revision||1,text=JSON.stringify(taskBoardPackage({login:p.full||'Resident developer'},revision));
  if(!parseExecutable(text).ok)return false;
  const entries=g.s.softwarePublic??=[];
  const count=entries.filter(x=>x?.owner!=='player').length;if(count>=CAP)return false;
  const id='utility-'+(count+1);
- entries.push({id,author:p.full||'Resident developer',title:TASK_BOARD,minute,text});
- p.npcPublicRelease=id;return true;
+ entries.push({id,author:p.full||'Resident developer',title:TASK_BOARD,minute,text,revision,description:revision===2?'Checklist review output added.':'Daily checklist utility.'});
+ p.npcPublicRelease=id;p.npcPublicRevision=revision;return true;
 }
 // Public release snapshots are immutable and explicitly confirmed by the player.
 const online=g=>!g.s.busted&&!g.saveDisabled&&g.livingOnline()&&hostingStatus(g,REPOSITORY_HOST).ok;
