@@ -455,9 +455,9 @@ try{
  check(await g.save(),'IndexedDB save succeeds');
  const loaded=await Game.load(key);
  check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
- check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
- check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
- check(getNode(loaded.homeNet.machines[1].fs,glsPath)?.c.includes('// browser Method draft'),'GLS source persists in v4 save');
+ check(loaded.s.traffic.samples.length>0&&loaded.s.v===5,'traffic and save version retained');
+ check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in current save');
+ check(getNode(loaded.homeNet.machines[1].fs,glsPath)?.c.includes('// browser Method draft'),'GLS source persists in current save');
  check(getNode(loaded.homeNet.machines[1].fs,executablePath)?.x===true&&loaded.programs.active===0,'package persists but running processes do not');
  check(loaded.programSchedules.rows.some(r=>r.id===scheduleId&&!r.enabled),'schedule persists through IndexedDB save');
  check(appPreferences(loaded,readExecutable(loaded,graphExe.path)).message==='Hello interface'&&appShortcuts(loaded).some(x=>x.path===graphExe.path),'graphical preferences and desktop pin persist through IndexedDB');

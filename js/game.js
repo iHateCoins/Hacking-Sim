@@ -50,7 +50,7 @@ import { encodeBackup, decodeBackup } from './profile-backup.js';
 const SAVE_KEY = 'greyline.save.v1';
 const SLOT_PREFIX = 'greyline.slot.';
 const validSlot = key => key === SAVE_KEY || (typeof key === 'string' && /^greyline\.slot\.[a-z0-9-]+$/.test(key));
-const SAVE_VER = 4; // IndexedDB profiles; old localStorage saves remain untouched
+const SAVE_VER = 5; // Current alpha schema; legacy records remain untouched
 const HEAT_MAX = 10;
 const HEAT_DECAY_MIN = 300; // in-game minutes per heat point shed
 
@@ -173,7 +173,7 @@ export class Game {
         let serializedAt=start, raw=null;
         try{
           const now=Date.now();this.s.savedAt=now;
-          raw=JSON.stringify(this.s);
+          raw=this.s;
           if(measuring)serializedAt=performance.now();
           const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
           await writeProfile(key,raw,meta);ok=true;
@@ -184,7 +184,7 @@ export class Game {
           if(measuring){
             this.saveDiagnostics.push({
               ok,serializeMs:serializedAt-start,totalMs:performance.now()-start,
-              utf16Chars:raw?.length??0,utf8Bytes:raw?new TextEncoder().encode(raw).byteLength:0
+              utf16Chars:0,utf8Bytes:0
             });
             if(this.saveDiagnostics.length>256)this.saveDiagnostics.splice(0,this.saveDiagnostics.length-256);
           }
