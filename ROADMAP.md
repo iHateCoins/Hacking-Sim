@@ -18,7 +18,7 @@ The owner-approved sequence is M23–M28. Revised M23 scope is approved; M24–M
 | M22 | [Independent software ecosystem](M22-ROADMAP.md) | Completed baseline |
 | M21.5 | [Mobile usability](M21.5-ROADMAP.md) | Automated baseline complete; physical iOS check open |
 | M21.6 | [Performance and thermal management](M21.6-ROADMAP.md) | Automated baseline complete; physical thermal check open |
-| M23 | Programming, Hacking & Evolving Technology | Approved; starting Block A |
+| M23 | Programming, Hacking & Evolving Technology | In progress; Block B compiler subset |
 | M24 | Emergent Investigations & Opportunities | Planned |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
@@ -35,7 +35,7 @@ The owner-approved sequence is M23–M28. Revised M23 scope is approved; M24–M
 - Unified civilian identity across ordinary services; underground alias identity is independent unless connected by legitimate in-world evidence.
 - NPC local model supplies voice, not authoritative facts or decisions. PC inference performance takes precedence over phone coverage. Mobile maximum 25% duty, 20-second minimum rest, two CPU threads; physical thermal behavior unverified.
 - All networking, code execution, software and financial mechanisms are simulated. No real targets, native execution or host API access.
-- No player-owned businesses or software monetization without explicit approval. Broader authored publishing remains proposed.
+- No player-owned businesses or software monetization without explicit approval. Free authored publishing is approved within M23.
 - Preserve v4 saves where practical, bounded resources, offline operation and existing architecture. Avoid unnecessary dependencies and refactors.
 - Work directly on main per owner direction, inspect current head/CI first, use substantial coherent blocks, focused checks during development and full regression at midpoint and end. Record actual test status and remaining limitations. Do not wait for intermediate player testing unless a material decision depends on it.
 
@@ -82,7 +82,7 @@ Persistent seeded releases, gradual adoption, fictional version-specific weaknes
 
 Acceptance: existing M18 programs, behavioral roundtrip, input/debug/cancel, source errors, permission and resource boundaries, libraries, packages, adoption, persistent evolution, v4 saves, offline/mobile baseline, native/browser regression and verified publication.
 
-Status: approved; Block A starting.
+Status: Block A initial shared identity/context and system/pure namespace foundations implemented; Block B compiler subset underway. Previous c664e42 native regression passed, browser and publish blocked by missing program-context.js in offline manifest; corrected in 9570a16. Compiler subset supports functions, direct call assignment, variables, lists/records, arithmetic, conditionals, loops, errors, print and wait. Interactive input, general expression calls, complete text/visual conversion, and editor integration are not yet implemented. UI namespace reserved. Focused compiler execution/rejection checks passed against actual interpreter; CI pending.
 
 ## M24 — Emergent Investigations & Opportunities
 

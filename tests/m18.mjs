@@ -160,4 +160,19 @@ const failedExample=runProgram(exampleProject('monitor').program,{execute:()=>({
 check(failedExample.ok&&failedExample.output[0]==='Unavailable','dashboard example handles system failure');
 const invExample=runProgram(exampleProject('inventory').program,{execute:()=>({ok:true,value:{items:[{name:'Files'}],total:1,next:null},error:null})});
 check(invExample.ok&&invExample.variables.rows[0].name==='Files','inventory example maps system results to table');
-console.log(count+' visual program checks passed.');
+
+// M23: textual compiler uses the same validated M18 execution engine.
+import {compileGLS} from '../js/gls-compiler.js';
+import {resolvePureInstruction} from '../js/gls-library.js';
+import {resolveSystemInstruction} from '../js/program-library.js';
+const gls=compileGLS("// calculator\nfunction average(numbers)\n total = 0\n for number in numbers\n  total = total + number\n end for\n return total / len(numbers)\nend function\nscores = [82, 94, 76, 88]\nresult = average(scores)\nprint(\"Average: \" + str(result))\nif result >= 80 and not false then\n print(\"pass\")\nelse\n print(\"fail\")\nend if\nidentity = system.identity()\nprint(identity.value.host)\n");
+check(gls.ok,'GLS compiles functions, loops, conditions and system calls');
+check(runProgram(gls.program,{execute:()=>({ok:true,value:{host:'fixture'},error:null})}).output.join('|')==='Average: 85|pass|fixture','GLS executes in the existing interpreter');
+check(gls.locations['Function average.2.loop.1'].line===5,'GLS source map tracks loop instruction');
+check(resolvePureInstruction('math.sum')==='sum'&&resolveSystemInstruction('fs.cat')==='cat','GLS namespaces map stable IDs');
+for(const [source,expected] of [["repeat 2\n print(\"x\")\nend repeat","x|x"],["try\n raise(\"no\")\ncatch error\n print(error.message)\nend try","no"],["x = {a: [1, 2]}\nprint(x.a[2])","2"],["n = 0\nwhile n < 3\n n = n + 1\nend while\nprint(n)","3"],["x = math.sum([1,2,3])\nprint(x)","6"]]){
+ const c=compileGLS(source);check(c.ok&&runProgram(c.program).output.join('|')===expected,'GLS core syntax '+source.slice(0,20));
+}
+for(const source of ["x = host.exec(\"bad\")","print(\"unclosed)","break","x = fs.cat(\"a\")","if true then\nprint(1)","x = 1 +","x = __proto__()","x = (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"]){const c=compileGLS(source);check(!c.ok&&c.line>=1&&c.column>=1,'GLS rejects invalid or unavailable syntax');}
+
+console.log(count+' visual and textual program checks passed.');
