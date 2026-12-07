@@ -706,3 +706,14 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio-gutter{margin:0;padding:8px 6px;overflow:hidden;text-align:right;user-select:none;font:13px/1.5 monospace;color:var(--muted);}
 
 .studio-gutter{white-space:pre;min-width:42px;}
+
+/* GLS tabs and non-executable syntax highlighting overlay */
+.studio-tabs{flex-shrink:0;overflow-x:auto;flex-wrap:nowrap;padding:4px 8px;border-bottom:1px solid var(--line);}
+.studio-tabs .btn{white-space:nowrap;flex-shrink:0;}
+.studio-tabs [aria-pressed="true"]{border-color:#6ba7e4;}
+.studio-source-stack{position:relative;flex:1;min-width:0;min-height:0;}
+.studio-source-stack .studio-source,.studio-highlight{position:absolute;inset:0;display:block;width:100%;height:100%;box-sizing:border-box;margin:0;padding:8px;border:1px solid transparent;border-radius:0;font:13px/1.5 monospace;letter-spacing:normal;tab-size:4;white-space:pre;text-align:left;}
+.studio-highlight{overflow:hidden;background:#10161d;color:#dbe7ef;pointer-events:none;}
+.studio-source-stack .studio-source{background:transparent;color:transparent;caret-color:#dbe7ef;resize:none;overflow:auto;}
+.studio-source-stack .studio-source::selection{background:#355b86;color:#fff;}
+.gls-comment{color:#8a9f93}.gls-string{color:#9fdb9d}.gls-keyword{color:#93b9fc}.gls-number{color:#f2c784}

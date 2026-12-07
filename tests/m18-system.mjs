@@ -107,6 +107,7 @@ for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
 check(runtime.recent[0].result.output[0]==='Alias','installed command executes with typed arguments');
 COMMANDS.commands.run(ctx,['remove','report']);check(!resolveCommand(g,s.sess,'report'),'command uninstallation removes alias');
 check(run('financeAccounts').ok&&run('financeHistory','checking',1).ok&&!run('financeHistory','arbitrary',1).ok,'own finance read views bounded');
+const ownChecking=g.playerAccounts().map(id=>g.acct(id)).find(a=>a.type==='checking');if(ownChecking.history.length)check(run('financeHistory','checking',1).value.items[0].amount===ownChecking.history.at(-1).amt,'own finance view preserves authoritative amount');
 const waitProgram=newProgram();waitProgram.body=[{kind:'wait',minutes:literal(5)},{kind:'display',value:literal('awake')}];
 const sleeper=runtime.start(waitProgram,'Sleeper').job;
 for(let i=0;i<100&&sleeper.status==='running';i++)runtime.tick(.25);

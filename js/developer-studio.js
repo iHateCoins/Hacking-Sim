@@ -24,6 +24,18 @@ const names={set:'Set variable',display:'Display value',input:'Ask for text inpu
 const kindOf=e=>e.kind!=='literal'?e.kind:e.value===null?'null':typeof e.value;
 const operandCount=op=>operationOperands[op].length;
 const expressionGroups={'Arithmetic':['plus','add','sub','mul','div','mod','round','sum','min','max','mean'],'Text':['concat','trim','lower','upper','split','join','slice','replace','toText','toNumber','encodeJson','decodeJson'],'Collections':['append','get','length','with','keys','remove','merge','sort','reverse','unique','typeOf','getOr','findIndex','sortBy','pluck','filterBy','countBy']};
+// Highlight with text nodes only, never interpret source as markup.
+function paintGLS(target,source){
+ target.replaceChildren();if(source.length>24000){target.textContent=source+'\n';return;}
+ const re=/(\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\\n])*"?|\b(?:if|then|else|elseif|end|while|for|in|repeat|function|return|break|continue|try|catch|raise|wait|print|true|false|null|and|or|not|import|input)\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)/g;
+ const fragment=document.createDocumentFragment();let at=0;
+ for(const match of source.matchAll(re)){
+  if(match.index>at)fragment.append(document.createTextNode(source.slice(at,match.index)));
+  const token=match[0],kind=token.startsWith('//')||token.startsWith('#')?'comment':token.startsWith('"')?'string':/^\d/.test(token)?'number':'keyword';
+  fragment.append(el('span','gls-'+kind,token));at=match.index+token.length;
+ }
+ fragment.append(document.createTextNode(source.slice(at)+'\n'));target.append(fragment);
+}
 const instructionGroups={'Values and system':['set','display','input','system'],'Control flow':['if','repeat','while','each','break','continue','wait'],'Functions and errors':['call','return','try','raise']};
 export function makeDeveloperStudio(os,glyph){
  return {
@@ -36,6 +48,7 @@ export function makeDeveloperStudio(os,glyph){
    this.status=el('div','foot dim','Create a project to build and run GreyOS software.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
+   this.tabStates=new Map([[1,null]]);this.tabId=1;this.tabSeq=1;this.tabBar=el('div','studio-row studio-tabs');
    this.modeButton=button('Text mode',()=>this.switchMode());
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
@@ -46,10 +59,33 @@ export function makeDeveloperStudio(os,glyph){
    const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
    this.promptField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}};
    this.promptRow=row('studio-row studio-prompt',this.promptLabel,this.promptField,button('Submit response',submit));this.promptRow.hidden=true;
-   body.append(this.head,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
+   body.append(this.head,this.tabBar,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
   resetText(){this.mode='visual';this.textSource='';this.textSignature=null;this.sourceLocations=null;this.runLocations=null;this.textBreakpoints=new Set();},
-  changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
+  tabState(){const keys=['program','project','loaded','dirty','collapsed','breakpoints','launchValues','mode','textSource','textSignature','sourceLocations','textBreakpoints','runLocations'];return {...Object.fromEntries(keys.map(k=>[k,this[k]])),consoleText:this.console.textContent};},
+  renderTabs(){
+   if(!this.tabBar)return;this.tabBar.replaceChildren();
+   for(const [id,state] of this.tabStates){const active=id===this.tabId,name=active?this.project:state.project,dirty=active?this.dirty:state.dirty;
+    const b=button((name||'Untitled')+(dirty?' *':''),()=>this.selectTab(id));b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-label','Project tab '+id);b.disabled=this.running();this.tabBar.append(b);}
+   const add=button('+ Tab',()=>this.newTab()),close=button('Close tab',()=>this.closeTab());add.disabled=this.running()||this.tabStates.size>=8;close.disabled=this.running();this.tabBar.append(add,close);
+  },
+  restoreTab(id){
+   const state=this.tabStates.get(id);this.tabId=id;const {consoleText,...fields}=state;Object.assign(this,fields);this.job=null;this.lastRunKey='';this.projectName.value=this.project;this.console.textContent=consoleText;this.promptRow.hidden=true;
+   this.runButton.disabled=this.debugButton.disabled=this.modeButton.disabled=false;this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;this.pauseButton.textContent='Pause';this.render();this.status.textContent=this.dirty?'Unsaved changes':'Project tab opened.';
+  },
+  selectTab(id){if(this.running()||id===this.tabId||!this.tabStates.has(id))return;this.tabStates.set(this.tabId,this.tabState());this.restoreTab(id);},
+  newTab(){
+   if(this.running()||this.tabStates.size>=8)return;
+   this.tabStates.set(this.tabId,this.tabState());this.tabId=++this.tabSeq;this.tabStates.set(this.tabId,null);
+   this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.job=null;this.resetText();this.projectName.value=this.project;this.console.textContent='';this.render();this.status.textContent='New project tab.';
+  },
+  closeTab(){
+   if(this.running())return;
+   if(this.tabStates.size===1){this.fresh();return;}
+   if(this.dirty&&!window.confirm('Discard unsaved changes in this tab?'))return;
+   this.tabStates.delete(this.tabId);this.restoreTab([...this.tabStates.keys()].at(-1));
+  },
+  changed(){this.dirty=true;this.status.textContent='Unsaved changes';this.renderTabs();},
   refresh(){
    if(!this.projects||!os.g)return;
    this.liveUpdate();
@@ -61,7 +97,7 @@ export function makeDeveloperStudio(os,glyph){
    for(const p of paths){const o=el('option','',p);o.value=p;this.projects.append(o);}
    this.projects.value=paths.includes(old)?old:'';
   },
-  canClose(){if(this.running()){this.status.textContent='Stop the program or minimize this window.';return false;}return !this.dirty||window.confirm('Close Developer Studio? Unsaved draft stays in this window until logout.');},
+  canClose(){if(this.running()){this.status.textContent='Stop the program or minimize this window.';return false;}return !(this.dirty||[...this.tabStates.entries()].some(([id,state])=>id!==this.tabId&&state?.dirty))||window.confirm('Close Developer Studio? Unsaved drafts stay in this window until logout.');},
   fresh(){
    if(this.running()){this.status.textContent='Stop the running program first.';return;}
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
@@ -98,7 +134,7 @@ export function makeDeveloperStudio(os,glyph){
     if(this.loaded?.path===path){this.status.textContent='Project was deleted. Choose a new name to save a copy.';return;}
     const r=createSessionNode(g,s,path,'f',serialized.text);if(!r.ok){this.status.textContent=r.err;return;}
    }
-   this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+ext;this.status.textContent='Saved to ~/Projects/'+name+ext;
+   this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+ext;this.status.textContent='Saved to ~/Projects/'+name+ext;this.renderTabs();
    g.save();
   },
   buildApp(rebuild=false){
@@ -156,7 +192,7 @@ export function makeDeveloperStudio(os,glyph){
    const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining+'|'+j.ram;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
    const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=!running||j.status==='input';this.stopButton.disabled=!running;this.modeButton.disabled=running;this.promptRow.hidden=j.status!=='input';if(j.status==='input')this.promptLabel.textContent=j.inputPrompt;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
-   this.lockEditor(running);
+   this.lockEditor(running);this.renderTabs();
    for(const block of this.editor.querySelectorAll('[data-source]'))block.classList.toggle('studio-current',running&&block.dataset.source===j.source);
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
@@ -165,11 +201,11 @@ export function makeDeveloperStudio(os,glyph){
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;
-   this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')+'\n\nRecent execution checkpoints\n'+this.historyText(j);
+   this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+this.locationText(r?.error?.split(':')[0]||j.path)+' · '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')+'\n\nRecent execution checkpoints\n'+this.historyText(j);
    this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
    os.g?.save();
   },
-  locationText(path){const loc=this.runLocations?.[String(path).replace(/\.iteration \d+/g,'.loop')];return loc?(loc.file?loc.file+' ':'')+'Line '+loc.line+' · '+path:path;},
+  locationText(path){let key=String(path).replace(/\.iteration \d+/g,'.loop'),loc;while(key&&!loc){loc=this.runLocations?.[key];const dot=key.lastIndexOf('.');if(dot<0)break;key=key.slice(0,dot);}return loc?(loc.file?loc.file+' ':'')+'Line '+loc.line+' · '+path:path;},
   historyText(j){return (j.history||[]).map(x=>x.steps+' · '+this.locationText(x.path)+' · '+x.phase).join('\n');},
   lockEditor(lock){
    for(const e of [this.projectName,...this.editor.querySelectorAll('input,select,button,textarea')]){
@@ -230,12 +266,13 @@ export function makeDeveloperStudio(os,glyph){
   },
   rerender(){this.changed();this.render();},
   render(){
-   this.modeButton.textContent=this.mode==='text'?'Visual mode':'Text mode';
+   this.renderTabs();this.modeButton.textContent=this.mode==='text'?'Visual mode':'Text mode';
    if(this.mode==='text'){
     const source=el('textarea','field studio-source');source.value=this.textSource;source.spellcheck=false;source.autocapitalize='off';source.setAttribute('aria-label','Greyline Script source');source.maxLength=LIMITS.bytes;source.oninput=()=>{this.textSource=source.value;this.textBreakpoints.clear();this.changed();};
-    const gutter=el('pre','studio-gutter');const update=()=>{gutter.textContent=Array.from({length:source.value.split('\n').length},(_,i)=>(this.textBreakpoints.has(i+1)?'● ':'  ')+(i+1)).join('\n');gutter.scrollTop=source.scrollTop;};
-    source.addEventListener('input',update);source.addEventListener('scroll',()=>{gutter.scrollTop=source.scrollTop;});update();
-    const code=row('studio-code',gutter,source);
+    source.wrap='off';const highlight=el('pre','studio-highlight');highlight.setAttribute('aria-hidden','true');
+    const gutter=el('pre','studio-gutter');const sync=()=>{gutter.scrollTop=source.scrollTop;highlight.scrollTop=source.scrollTop;highlight.scrollLeft=source.scrollLeft;};const update=()=>{paintGLS(highlight,source.value);gutter.textContent=Array.from({length:source.value.split('\n').length},(_,i)=>(this.textBreakpoints.has(i+1)?'● ':'  ')+(i+1)).join('\n');gutter.scrollTop=source.scrollTop;};
+    source.addEventListener('input',()=>{update();sync();});source.addEventListener('scroll',sync);update();
+    const code=row('studio-code',gutter,row('studio-source-stack',highlight,source));
     const lineField=input('',()=>{},'Breakpoint line','number');lineField.min='1';
     const toggle=()=>{const n=Number(lineField.value);if(!Number.isSafeInteger(n)||n<1||n>source.value.split('\n').length){this.status.textContent='Choose a valid source line.';return;}if(!this.applyText())return;if(!Object.values(this.sourceLocations||{}).some(loc=>!loc.file&&loc.line===n)){this.status.textContent='Choose an executable source line.';return;}if(this.textBreakpoints.has(n))this.textBreakpoints.delete(n);else this.textBreakpoints.add(n);update();this.status.textContent='Breakpoints: '+([...this.textBreakpoints].sort((a,b)=>a-b).join(', ')||'none');};
     const find=input('',()=>{},'Find source text'),replacement=input('',()=>{},'Replacement source text');

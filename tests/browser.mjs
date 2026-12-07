@@ -419,6 +419,9 @@ try{
  button(studioBody,'Visual mode').click();check(studio.mode==='visual'&&!!studioBody.querySelector('.studio-input'),'GLS converts to editable input instruction');
  button(studioBody,'Text mode').click();check(studioBody.querySelector('[aria-label="Greyline Script source"]').value.includes('// browser GLS draft'),'unchanged roundtrip preserves draft comment');
  studio.projects.value='Browser GLS.gls';button(studioBody,'Open project').click();check(studio.mode==='text'&&studio.textSource.includes('// browser GLS draft'),'Studio reopens GLS source');
+ check(!!studioBody.querySelector('.studio-highlight .gls-string'),'GLS syntax highlighting uses source text');
+ button(studioBody,'+ Tab').click();check(studio.project==='Untitled'&&studio.tabStates.size===2,'Studio opens independent project tab');
+ studioBody.querySelector('[aria-label="Project tab 1"]').click();check(studio.project==='Browser GLS'&&studio.textSource.includes('// browser GLS draft'),'Switching tabs restores source and metadata');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);

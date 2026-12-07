@@ -87,7 +87,7 @@ export function makeProgramManager(os,glyph){
     for(const j of jobs){
      const c=el('div','card');c.append(el('div','card-title',j.label),el('div','desc',j.id+' · '+j.status+' · '+j.steps+' steps · '+(j.ram?j.ram.toFixed(2)+' GB RAM':j.peakRam.toFixed(2)+' GB peak RAM')+(j.packageRevision?' · revision '+j.packageRevision:'')));
      const controls=row(btn('View output',()=>{this.selected=j;this.outputKey=null;this.liveUpdate();}));
-     if(j.status==='input')controls.append(el('span','dim','Respond in Developer Studio'),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
+     if(j.status==='input')controls.append(el('span','dim','Respond in the launching Studio or terminal'),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      else if(['running','paused','waiting'].includes(j.status)){
       controls.append(btn(j.status==='paused'?'Resume':'Pause',()=>{if(j.status==='paused')runtime.resume(j);else runtime.pause(j);this.liveUpdate();os.refresh();}),btn('Stop',()=>{runtime.stop(j);this.liveUpdate();os.refresh();}));
      }
