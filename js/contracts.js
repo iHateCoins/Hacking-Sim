@@ -1,4 +1,4 @@
-import {isWorldReview} from './investigations.js';
+import {isWorldReview,requestReviewRecord} from './investigations.js';
 // Contracts: feasibility (what access a machine yields), lead generation from
 // the simulation's real structure, completion and its economic fallout, and
 // board upkeep. Mixed onto Game.prototype.
@@ -319,6 +319,7 @@ export const contractsMethods = {
     }
     const j=J.active.find(x=>x.id===id);
     if(!j)return {err:'no active contract #'+id};
+    if(action==='request-record')return requestReviewRecord(this,j);
     if(action==='drop'){
       J.active=J.active.filter(x=>x!==j);this.refundJob(j,'abandoned');this.factionContractDropped(j);
       this.prepareStarterBoard();while(this.normalOpenCount()<4)if(!this.genJob())break;

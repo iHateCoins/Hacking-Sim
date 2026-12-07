@@ -24,7 +24,7 @@ export function appendWorldEvent(g,kind,sev,text,pub=false,tags=null,cause=null)
  if(g.s.events.length>LIMIT)g.s.events.splice(0,g.s.events.length-LIMIT);
  return row;
 }
-export function worldEvent(g,id){return validId(id)?g.s.events.find(e=>e.id===id)||null:null;}
+export function worldEvent(g,id){return validId(id)?(g.s.events||[]).find(e=>e.id===id)||null:null;}
 export function publicEvent(g,id){
  const e=worldEvent(g,id);
  return e?.pub===true?{id:e.id,m:e.m,kind:e.kind,sev:e.sev,text:e.text}:null;

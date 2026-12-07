@@ -170,7 +170,7 @@ export const operationMethods={
   operationHistory(j,status){
     if(!isAdvanced(j))return;
     this.s.jobs.history??=[];
-    this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null});
+    this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null,...(isWorldReview(j)?{eventId:j.eventId,conclusion:status==='completed'?j.conclusion:null,verified:(j.verified||[]).map(v=>v.kind)}:{})});
     if(this.s.jobs.history.length>OPERATIONS.historyCap)this.s.jobs.history.length=OPERATIONS.historyCap;
     if(isWorldReview(j))closeIncidentReview(this,j,status);
     this.operationCleanup(j);

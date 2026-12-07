@@ -3,6 +3,7 @@
 import {DAY,fmt} from './clock.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
+import {playerImpression} from './relationships.js';
 
 export const INCIDENT_REVIEW='incidentReview', FINANCIAL_REVIEW='financialReview';
 export const isWorldReview=j=>j?.type===INCIDENT_REVIEW||j?.type===FINANCIAL_REVIEW;
@@ -15,7 +16,9 @@ function state(g){
 const cases=g=>{const s=state(g);return [...s.incidents,...s.financials];};
 const lookup=(g,id)=>cases(g).find(x=>x.id===id);
 const machine=(g,c)=>g.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan);
-const lineExists=(m,line,path='/var/system.log')=>typeof line==='string'&&!!line&&getNode(m?.fs,path)?.c?.split('\n').includes(line);
+const lineExists=(m,line,path='/var/system.log')=>{
+ const n=m?.fs&&getNode(m.fs,path);return typeof line==='string'&&!!line&&n?.t==='f'&&typeof n.c==='string'&&n.c.split('\n').includes(line);
+};
 const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>isWorldReview(j)&&j.eventId===id);
 function trim(g){
  const s=state(g);
@@ -50,6 +53,8 @@ export function recordFinancialObservation(g,event,org,detail){
  if(detail.kind==='capital'){
   const t=detail.transaction;
   if(event.kind!=='finance'||org.kind!=='bank'||!t||t.dst!==org.accOp||t.desc!=='Emergency bank recapitalization'||!Number.isFinite(t.amount)||t.amount<=0||t.t!==event.m)return false;
+  const account=g.acct(org.accOp);
+  if(!account?.history?.some(h=>h.t===t.t&&h.amt===t.amount&&h.desc===t.desc))return false;
   line=event.id+' | Treasury receipt '+t.id+' | Emergency capital received: $'+t.amount;
   conclusion='capital received';
  }else if(detail.kind==='recovery'){
@@ -61,7 +66,7 @@ export function recordFinancialObservation(g,event,org,detail){
  const m=net?.machines.find(m=>m.role==='server'&&!m.isRouter&&m.fs)||net?.machines.find(m=>m.personId===org.adminId&&!m.isRouter&&m.fs);
  if(!m)return false;
  const parent=getNode(m.fs,'/var'),old=getNode(m.fs,FIN_PATH);
- if(parent?.t!=='d'||old&&(old.t!=='f'||old.o!=='root'||old.p||old.x||old.financeReview!==true))return false;
+ if(parent?.t!=='d'||old&&(old.t!=='f'||typeof old.c!=='string'||old.o!=='root'||old.p||old.x||old.financeReview!==true))return false;
  const content=(old?.c?old.c.split('\n'):[]).concat(line).slice(-16).join('\n');
  const n=old||put(m.fs,FIN_PATH,file(content,'root',false),g.clock.min);
  if(old)updateContent(n,content,g.clock.min);
@@ -71,6 +76,8 @@ export function recordFinancialObservation(g,event,org,detail){
   response:{eventId:event.id,minute:event.m,kind:'public report'},offered:false,status:'observed'};
  state(g).financials.unshift(c);trim(g);return !!lookup(g,c.id);
 }
+// Retained case reports originated as public events; never include private observations.
+export function retainedPublicReport(g,id){const c=lookup(g,id);return c?{id:c.id,text:c.report,m:c.minute}:null;}
 // Called only on the actual Dispatch article/detail rendering boundary.
 export function observePublicReport(g,id,text){
  const c=lookup(g,id);
@@ -97,7 +104,7 @@ export function incidentReviewBrief(g,j){
  const base='Review '+c.id+' · '+when.date+' '+when.time+'. '+c.report+' ';
  if(missing.length){
   const instructions=c.family?'Collect the internal accounting record from '+j.host+' ('+j.where+'), '+FIN_PATH+', and the public report in The Dispatch. Submit a readable local record path, or visit the relevant Dispatch article and submit its event reference '+c.id+'. ':'Collect the actual observation and administrator response from '+j.host+' ('+j.where+'), /var/system.log. Submit a readable local copy or transcription. ';
-  return base+instructions+'Records may be submitted in either order. Still needed: '+missing.map(e=>labels[e.kind]).join(', ')+'.';
+  return base+instructions+'Records may be submitted in either order. Still needed: '+missing.map(e=>labels[e.kind]).join(', ')+'. '+(!j.requestedRecord?'A trusted client may supply one retained record on request.':'Client-assisted record already requested.');
  }
  return base+'Submit the supported conclusion: '+worldReviewChoices(j).map(x=>'"'+x+'"').join(', ')+'. Report only what the records establish.';
 }
@@ -123,6 +130,21 @@ export function refreshIncidentReviews(g){
   g.s.jobs.open.push(j);c.offered=true;c.status='offered';return j;
  }
  return null;
+}
+// A relationship offers an alternative to remote discovery, not extra authority.
+// At most one still-missing private record, from the actual commissioning admin.
+export function requestReviewRecord(g,j){
+ if(!isWorldReview(j)||!g.s.jobs.active.includes(j)||g.s.busted||g.clock.min>=j.deadline||!incidentReviewDoable(g,j))return {err:'No active investigation.'};
+ if(j.requestedRecord)return {err:'The client has already supplied a record for this review.'};
+ const trust=playerImpression(g,j.clientId);
+ if(!trust||trust.trust<12||trust.familiarity<25)return {err:'The client is not sufficiently familiar with you to share an internal record.'};
+ const c=lookup(g,j.eventId),m=machine(g,c),client=g.world.sim.people[j.clientId];
+ const evidence=[c.observation,c.response].find(e=>e?.line&&!j.verified.some(v=>v.kind===e.kind)&&lineExists(m,e.line,e.path));
+ if(!evidence||!client.email||!g.p.email)return {err:'No retained record is available for sharing.'};
+ const result=g.sendEmail(client.email,g.p.email,'Review '+c.id+' — retained record',evidence.line+'\n\nThis is the retained '+labels[evidence.kind]+'. Save a readable transcription and submit it with your other observation.');
+ if(!result.ok)return {err:'Client correspondence could not be delivered.'};
+ j.requestedRecord=evidence.kind;j.desc=incidentReviewBrief(g,j);
+ return {ok:true,message:'One retained record was sent to your webmail. Other evidence and a supported conclusion are still required.'};
 }
 function localEvidence(g,answer,expected){
  if(typeof answer!=='string'||answer.length>256||!expected?.line)return false;

@@ -25,7 +25,7 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
-import {isWorldReview,worldReviewChoices,observePublicReport} from './investigations.js';
+import {isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import { PARTS, SLOTS } from './rig.js';
 import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
@@ -527,7 +527,7 @@ registerSite({
     if(req.path.startsWith('/event/')){
       const id=req.path.slice(7),event=publicEvent(game,id);
       const archived=eds.flatMap(e=>e.items).find(it=>it.eventId===id);
-      const text=event?.text||archived?.b;
+      const text=event?.text||archived?.b||retainedPublicReport(game,id)?.text;
       if(!text)return offline(req);
       observePublicReport(game,id,text);
       return page(req,brand+' — '+id,chrome(brand,'<h2>Public event report</h2><p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p>'+link(newsHost(game),'Recent editions')+'</p>'));
@@ -598,6 +598,7 @@ registerSite({
         if(active){
           if(isWorldReview(j))html+=form('submit',j,'Submit finding',j.stage<2?'<label>Local record path or public event reference<input name="answer" maxlength="256" autocomplete="off"></label>':'<label>Conclusion<select name="answer"><option value="">Select a conclusion</option>'+worldReviewChoices(j).map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>');
           else if(j.type==='creds'||game.advancedJob(j)&&j.stage===0)html+=form('submit',j,'Submit','<label>'+esc(j.type==='creds'?'Password':'Observed service version')+'<input name="answer" maxlength="256" autocomplete="off"></label>');
+          if(isWorldReview(j)&&j.stage<2&&!j.requestedRecord)html+=form('request-record',j,'Ask client for a retained record');
           if(j.type==='audit'&&j.stage===1)html+=form('remediate',j,'Complete remediation');
           html+=form('drop',j,'Drop contract');
         }else{

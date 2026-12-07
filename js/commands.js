@@ -744,13 +744,13 @@ export const COMMANDS = {
 
   // ---------------- work ----------------
   jobs: {
-    group: 'game', usage: 'jobs [n] | jobs accept/drop/negotiate/remediate <n>', file: true, help: 'Contract board. Accept up to 3 at once.',
+    group: 'game', usage: 'jobs [n] | jobs accept/drop/negotiate/remediate/request-record <n>', file: true, help: 'Contract board. Accept up to 3 at once.',
     run(ctx, [a, b]) {
       const { g } = ctx;
       const J = g.s.jobs;
       g.operationExpire();
       g.prepareStarterBoard();
-      if(['accept','drop','negotiate','remediate'].includes(a)){
+      if(['accept','drop','negotiate','remediate','request-record'].includes(a)){
         const r=g.contractBoardAction(a,parseInt(b,10));
         ctx.out(r.err||r.message,r.err?'err':'ok');
         if(r.ok&&r.job){const j=r.job;ctx.out(j.desc);if(g.beginnerContract(j))ctx.out('Beginner assignment: direct route, starter tools, one terminal. Type "tutorial '+j.id+'" for contextual help.','dim');if(g.advancedJob(j))ctx.out(g.operationTime(j),'warn');}
