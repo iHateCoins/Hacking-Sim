@@ -3,5 +3,5 @@
 // A dedicated local preview build may set developerBuild=true; it uses a
 // separate IndexedDB database and cannot see ordinary player profiles.
 export const developerBuild = false;
-export const profileDatabase = developerBuild ? 'greyline.profiles.preview' : 'greyline.profiles';
+export const profileDatabase = developerBuild ? 'greyline.research.v15.profiles' : 'greyline.profiles';
 export const developerSession = hash => developerBuild && hash === '#dev';
