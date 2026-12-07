@@ -3,6 +3,7 @@ import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-fo
 import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
+import { developerSession } from './deployment.js';
 import { COMMANDS, complete, resolveCommand } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
@@ -28,8 +29,10 @@ import {mapLogin} from './network-discovery.js';
 
 const $ = id => document.getElementById(id);
 installMobileViewport();
-// Normal time is 1 in-game minute per second; #dev runs ~90x so papers arrive fast.
-const SPEED = location.hash === '#dev' ? 90 : 1;
+// Only an explicit preview build can enable the #dev testing shortcut.
+// Published builds always run at normal speed, regardless of URL fragments.
+const DEV = developerSession(location.hash);
+const SPEED = DEV ? 90 : 1;
 let g = null, mode = 'login';
 const terminals = [];
 let activeTerm = null, seq = 0;
@@ -51,8 +54,8 @@ touchMedia.addEventListener?.('change',refreshTouch);
 
 const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
 const os = {
-  devMode:location.hash==='#dev',writingSnapshot:writingMonitorSnapshot,
-  devSpeed(value){if(location.hash==='#dev'&&g&&[1,90].includes(value))g.timeScale=value;},
+  devMode:DEV,writingSnapshot:writingMonitorSnapshot,
+  devSpeed(value){if(DEV&&g&&[1,90].includes(value))g.timeScale=value;},
   get g() { return mode === 'play' ? g : null; },
   wm,
   shell() { return activeTerm && activeTerm.shell; },
@@ -393,9 +396,8 @@ function welcome(entry, fresh) {
 function hook(entry) {
   g.onMessage = (t, c) => { (activeTerm && activeTerm.term || entry.term).out(t, c); refresh(); };
   g.timeScale = SPEED; // developer mode accelerates in-game time (not trace/autosave)
-  // Testing aid: open the game with #dev in the URL to start flush with cash and
-  // expose the game on window for console inspection.
-  if (location.hash === '#dev') { g.p.money = Math.max(g.p.money, 100000); window.__greyline = g; }
+  // Preview-only fixture tools. The preview build uses isolated profile storage.
+  if (DEV) { g.p.money = Math.max(g.p.money, 100000); window.__greyline = g; }
 }
 
 // ---- login screen / independent local save profiles ----
