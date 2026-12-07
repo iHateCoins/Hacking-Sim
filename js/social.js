@@ -166,7 +166,7 @@ export function socialAction(game,action,f={}){
 export function socialShareStep(g){
  initSocial(g);const s=g.s.social,day=Math.floor(g.clock.min/DAY);
  if(s.shareDay===day)return;s.shareDay=day;
- const recent=publicReferences(g).filter(r=>r.minute>=g.clock.min-3*DAY&&!s.posts.some(p=>p.reference?.url===r.url));
+ const recent=publicReferences(g).filter(r=>r.kind!=='status post'&&r.minute>=g.clock.min-3*DAY&&!s.posts.some(p=>p.reference?.url===r.url));
  const members=Object.keys(s.profiles).filter(id=>g.world.sim.people[id]);
  if(!recent.length||!members.length)return;
  const h=k=>hash(g.s.seed+'|public-share|'+day+'|'+k);

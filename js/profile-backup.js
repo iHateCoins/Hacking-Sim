@@ -6,7 +6,7 @@ export function decodeBackup(text,saveVersion){
   let packet;
   try{packet=JSON.parse(text,(key,value)=>{if(key==='__proto__')throw Error('Unsafe key');return value;});}
   catch{throw Error('Invalid backup JSON.');}
-  if(packet?.format!==FORMAT||packet.version!==1)throw Error('Not a supported Greyline backup.');
+  if(packet?.format!==FORMAT||packet.version!==1)throw Error('Not a supported Bad Connection backup.');
   return validateState(packet.state,saveVersion);
 }
 export function validateState(s,saveVersion){

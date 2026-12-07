@@ -129,7 +129,7 @@ assert.equal(researchNote(taskResident,102),null);
 taskResident.intent.focus='finance';taskResident.intent.goals.finance={kind:'payoff',created:103,status:'active'};taskResident.intent.updated=103;
 assert.equal(purposeHosts(taskResident,103,{orgs:{bank:{domain:'town.bank'}}})[0],'town.bank');
 assert.equal(purposeAppBonus('Personal Planner',taskResident,false,103),3);
-assert.equal(purposeAppBonus('Developer Studio',taskResident,false,103),0);
+assert.equal(purposeAppBonus('MAD Studio',taskResident,false,103),0);
 console.log('M20 purposeful activity checks passed');
 
 import {npcHardwareQuote,npcBuyHardware} from '../js/npc-hardware.js';
@@ -155,23 +155,18 @@ assert.equal(balances.chk,2880);assert.equal(balances.op,2820);
 console.log('M20 hardware purchase checks passed');
 
 import {socialPurposePost} from '../js/social.js';
-import {technicalPurposeQuestion} from '../js/technical.js';
-import {classifiedPurposeNotice} from '../js/classifieds.js';
 import {purposefulParticipation} from '../js/npc-public.js';
 const author={id:'author',full:'Resident Author',age:30,email:'author@mailbox.net',contacts:['friend'],intent:{updated:100,focus:'technology',goals:{technology:{kind:'upgradeRam',status:'active',created:100}}}};
 const pg={clock:{min:120},s:{seed:'m20-public',social:{profiles:{author:{}},posts:[{id:1,author:'friend',body:'Public discussion',minute:100,comments:[],likes:[]}]}},world:{sim:{people:{author,friend:{id:'friend'}},orgs:{}},nets:{},domains:{}}};
 assert.equal(socialPurposePost(pg,author),true);
 assert.equal(pg.s.social.posts[0].comments[0].author,'author');
 assert.equal(socialPurposePost(pg,author),false);
-assert.equal(technicalPurposeQuestion(pg,author,'upgradeRam'),true);
-assert.equal(technicalPurposeQuestion(pg,author,'upgradeRam'),false);
-assert.equal(classifiedPurposeNotice(pg,author,'upgradeRam'),true);
-assert.equal(classifiedPurposeNotice(pg,author,'upgradeRam'),false);
-assert.equal(pg.s.classifieds.notices[0].author,'author');
-assert.equal(JSON.stringify(pg.s.technical).includes('intent'),false);
-assert.equal(purposefulParticipation(pg,author,'stackline.net',0),false);
-assert.equal(purposefulParticipation(pg,{...author},'stackline.net',120),false);
+assert.equal(purposefulParticipation(pg,author,'stackline.net',120),false);
+assert.equal(purposefulParticipation(pg,author,'localpost.net',120),false);
+assert.equal(purposefulParticipation(pg,{...author},'statusphere.net',120),false);
+assert.equal(purposefulParticipation(pg,author,'statusphere.net',0),false);
 assert.equal(purposefulParticipation(pg,author,'mailbox.net',120),false);
+assert(!pg.s.technical&&!pg.s.classifieds);
 console.log('M20 purposeful public participation checks passed');
 
 import {purposeFinanceApp,purposeChecklist} from '../js/npc-tasks.js';

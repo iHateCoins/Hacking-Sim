@@ -26,7 +26,7 @@ export const latestServiceVersion=(g,name)=>availableServiceVersions(g,name).at(
 export function technologyNotes(g,name){
  const t=timeline(g,name);if(!t)return [];
  const now=g.clock.min,notes=[];
- if(now>=t.released)notes.push({minute:t.released,version:FEATURE_RELEASE,kind:'Release',text:'GreyOS service compatibility and reliability update.'});
+ if(now>=t.released)notes.push({minute:t.released,version:FEATURE_RELEASE,kind:'Release',text:'Prestige OS service compatibility and reliability update.'});
  if(now>=t.disclosed)notes.push({minute:t.disclosed,version:FEATURE_RELEASE,kind:'Advisory',text:'A simulated weakness has been documented in this release. A corrective update is being prepared.'});
  if(now>=t.corrected)notes.push({minute:t.corrected,version:CORRECTIVE_RELEASE,kind:'Release',text:'Corrects the documented simulated weakness in 3.1.0.'});
  return notes.reverse();

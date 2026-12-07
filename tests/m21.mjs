@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {initRelationships,relationship,relationshipStep,recordRelationshipContact,relationshipWeight,RELATION_CAP,playerImpression,recordPlayerContact,replyLikelihood,relationshipNeed,contactPriority,relationshipTone,civilianOpportunity} from '../js/relationships.js';
 import {socialProfile,socialAction,socialStep} from '../js/social.js';
-import {communityPost} from '../js/community.js';
-import {technicalAction} from '../js/technical.js';
 import {publicReferences} from '../js/public-links.js';
 import {relayRelationship,relayTradeWeight} from '../js/underground.js';
 import {residentCase} from '../local-writing/v12.js';
@@ -134,14 +132,13 @@ const restoredMerged=playerImpression(m,'p1');
 m.clock.min=30*1440;relationshipStep(m);assert.equal(restoredMerged.trust,99);assert.equal(restoredMerged.lastDecay,30);
 // Repeated daily decay must not double-count the grace period.
 m.clock.min=31*1440;relationshipStep(m);assert.equal(restoredMerged.trust,99);
-// Community and technical interactions share the existing civilian identity.
+// Statusphere interactions share the existing civilian identity; optional referrals still use public resident-authored records.
 const city=Game.newGame('civilian-test','m21-opportunity');city.saveDisabled=true;city.livingOnline=()=>true;
-const thread=city.s.community.threads.find(t=>!t.author.player),question=city.s.technical.questions.find(q=>q.author!=='self');
-assert.ok(thread&&question);
-assert.ok(communityPost(city,{thread:thread.id,body:'A useful discussion.'}).ok);
-assert.ok(playerImpression(city,thread.author.personId,'mail'));
-assert.ok(technicalAction(city,'answer',{id:question.id,body:'A relevant response.'}).ok);
-assert.ok(playerImpression(city,question.author,'consensus'));
+const publicPost=city.s.social.posts.find(p=>p.author!=='self'&&!p.reference&&p.comments.length<12);
+assert.ok(publicPost);
+assert.ok(socialAction(city,'join',{bio:'Public'}).ok);
+assert.ok(socialAction(city,'comment',{id:publicPost.id,body:'A useful discussion.'}).ok);
+assert.ok(playerImpression(city,publicPost.author,'mail'));
 const refs=publicReferences(city).filter(x=>x.author&&city.world.sim.people[x.author]?.email);
 assert.ok(refs.length);
 const ref=refs[0],author=city.world.sim.people[ref.author];

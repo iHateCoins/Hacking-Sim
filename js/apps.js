@@ -731,7 +731,7 @@ export function makeApps(os) {
     { url: web.newsHost(os.g), title: 'Dispatch' },
   ];
   const browser = {
-    id: 'browser', title: 'Browser', glyph: GLYPHS.browser, size: [900, 620],
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
     mount(body) {
       body.classList.add('browser-app');
       this.sessions = {};this.authRevision=0;
