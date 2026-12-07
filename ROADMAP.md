@@ -152,7 +152,12 @@ Owner approved December 6, 2026. Blocks A (.01–.02) and B (.03–.05) precede 
 | M24.07 | Independent opportunity discovery |
 | M24.08 | Dynamic contract outcomes |
 | M24.09 | Investigation consequences |
+| M24.09a | Mail-first evidence and report submission (after consequences chunk, before final regression) |
 | M24.10 | Integration and regression |
+
+Owner direction (December 7, 2026): after the next development chunk (investigation consequences and remaining case families), but before M24 completion/final regression, implement Mail as the primary intuitive investigation evidence/report submission workflow. Use existing simulated correspondence and shared evidence verification/settlement, not a new website or mandatory Notebook. Support ordinary player-authored text files and evidence references/attachments through Mail, with clear in-game submission guidance; verify native Mail and browser webmail behavior. Preserve existing submission alternatives unless the owner later directs removal; Terminal must not be required. Exact attachment/form design remains to be decided during this follow-up. Do not implement this follow-up ahead of the next approved development chunk.
+
+Permanent principle: organizational aids are optional; players may use ordinary Notepad/files rather than specialized tools.
 
 Derive cases from actual persistent events, NPC needs, relationships and organization state. Reuse existing contracts, escrow, public/private information boundaries and evidence systems. A relationship between employees of competing firms is not evidence of wrongdoing. An investigation might begin with an actual record discrepancy and discover an innocent explanation; outcomes must reflect corroborated evidence rather than assumed guilt. Avoid invented incriminating facts, automatic private-data disclosure or compulsory social progression.
 
