@@ -1,5 +1,5 @@
 // GLS compiler, initial executable subset. Source is data; never evaluated as host code.
-import {newProgram,literal,variable,validateProgram,LIMITS,operationOperands} from './visual-program.js';
+import {newProgram,literal,variable,validateProgram,LIMITS,operationOperands,comparisons} from './visual-program.js';
 import {SYSTEM_INSTRUCTIONS,resolveSystemInstruction} from './program-library.js';
 import {resolvePureInstruction} from './gls-library.js';
 class SyntaxFault extends Error{
@@ -25,6 +25,8 @@ export function lexGLS(source){
   const rest=text.slice(i);
   const num=rest.match(/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/);
   if(num){const value=Number(num[0]);if(!Number.isFinite(value))fail({line:l,column:col},'Number out of range.');push('number',value);i+=num[0].length;column+=num[0].length;continue;}
+  const escaped=rest.match(/^@[A-Za-z_][A-Za-z0-9_]*/);
+  if(escaped){push('escaped',escaped[0].slice(1));i+=escaped[0].length;column+=escaped[0].length;continue;}
   const id=rest.match(/^[A-Za-z_][A-Za-z0-9_]*/);
   if(id){push('word',id[0]);i+=id[0].length;column+=id[0].length;continue;}
   const pair=text.slice(i,i+2);
@@ -41,13 +43,13 @@ const mathOps={'+':'plus','-':'sub','*':'mul','/':'div','%':'mod'};
 const operation=(op,args)=>({kind:'operation',op,args});
 const isCondition=e=>['compare','all','any','not'].includes(e.kind);
 class Parser{
- constructor(tokens){this.tokens=tokens;this.i=0;this.depth=0;this.program=newProgram();this.locations=Object.create(null);this.calls=[];}
+ constructor(tokens,metadata){this.tokens=tokens;this.i=0;this.depth=0;this.program=newProgram();this.locations=Object.create(null);this.calls=[];if(Object.hasOwn(metadata,'inputs'))this.program.inputs=metadata.inputs;if(Object.hasOwn(metadata,'interface'))this.program.interface=metadata.interface;}
  get token(){return this.tokens[this.i];}
  at(value){return (this.token.kind==='word'||this.token.kind==='symbol')&&this.token.value===value;}
  take(){return this.tokens[this.i++];}
  match(value){if(!this.at(value))return false;this.take();return true;}
  expect(value){if(!this.match(value))fail(this.token,'Expected '+value+'.');}
- word(){const t=this.token;if(t.kind!=='word'||reserved.has(t.value)||t.value.length>32||['__proto__','constructor','prototype'].includes(t.value))fail(t,'Expected a valid identifier.');this.take();return t.value;}
+ word(){const t=this.token;if(!['word','escaped'].includes(t.kind)||(t.kind==='word'&&reserved.has(t.value))||t.value.length>32||['__proto__','constructor','prototype'].includes(t.value))fail(t,'Expected a valid identifier.');this.take();return t.value;}
  lineEnd(){if(this.token.kind==='eof')return;if(this.token.kind!=='nl')fail(this.token,'Expected end of line.');this.skipLines();}
  skipLines(){while(this.token.kind==='nl')this.take();}
  nested(fn){if(++this.depth>LIMITS.depth*2)fail(this.token,'Source nesting limit exceeded.');try{return fn();}finally{this.depth--;}}
@@ -68,12 +70,23 @@ class Parser{
     if(fields.length>=LIMITS.collection)fail(t,'Too many record fields.');fields.push({key,value:this.value(this.expr())});
    }while(this.match(','));this.expect('}');}e={kind:'record',fields};
   }else{
-   const name=this.word();let full=name;
-   if(this.at('.')&&this.tokens[this.i+1]?.kind==='word'&&this.tokens[this.i+2]?.value==='('){this.take();full+='.'+this.word();}
+   const name=this.word();let full=name;const escaped=t.kind==='escaped';
+   if(!escaped&&this.at('.')&&this.tokens[this.i+1]?.kind==='word'&&this.tokens[this.i+2]?.value==='('){this.take();full+='.'+this.take().value;}
    if(this.match('(')){
-    const args=this.args(')'),op=resolvePureInstruction(full);
-    if(op){if(args.length!==operationOperands[op].length)fail(t,'Incorrect argument count for '+full+'.');e=operation(op,args);}
-    else e={kind:'invoke',name:full,args,token:t};
+    if(!escaped&&full.startsWith('condition.')){
+     const kind=full.slice(10);
+     if(Object.hasOwn(comparisons,kind)){
+      const args=this.args(')');if(args.length!==2)fail(t,'Expected two comparison operands.');e={kind:'compare',op:kind,left:args[0],right:args[1]};
+     }else if(['all','any','not'].includes(kind)){
+      const items=[];if(!this.match(')')){do{if(items.length>=32)fail(t,'Too many conditions.');items.push(this.condition(this.expr(),t));}while(this.match(','));this.expect(')');}
+      if(kind==='not'){if(items.length!==1)fail(t,'Expected one condition.');e={kind:'not',item:items[0]};}
+      else{if(items.length<2)fail(t,'Expected at least two conditions.');e={kind,items};}
+     }else fail(t,'Unknown condition '+full+'.');
+    }else{
+     const args=this.args(')'),op=escaped?null:resolvePureInstruction(full);
+     if(op){if(args.length!==operationOperands[op].length)fail(t,'Incorrect argument count for '+full+'.');e=operation(op,args);}
+     else e={kind:'invoke',name:full,args,token:t};
+    }
    }else e=variable(name);
   }
   while(true){
@@ -85,7 +98,7 @@ class Parser{
  }
  expr(min=1){return this.nested(()=>{
   const t=this.token;let left;
-  if(this.match('-'))left=operation('sub',[literal(0),this.value(this.expr(6),t)]);
+  if(this.match('-'))left=this.token.kind==='number'&& !['.','['].includes(this.tokens[this.i+1]?.value)?literal(-this.take().value):operation('sub',[literal(0),this.value(this.expr(6),t)]);
   else if(this.match('not'))left={kind:'not',item:this.condition(this.expr(3),t)};
   else left=this.primary();
   while((this.token.kind==='symbol'||this.token.kind==='word')&&Object.hasOwn(precedence,this.token.value)&&precedence[this.token.value]>=min){
@@ -146,7 +159,11 @@ class Parser{
   return {ok:true,program:this.program,locations:this.locations};
  }
 }
-export function compileGLS(source){
- try{return new Parser(lexGLS(source)).parse();}
+export function compileGLS(source,metadata={}){
+ try{
+  if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||Object.keys(metadata).some(k=>!['inputs','interface'].includes(k)))return {ok:false,error:'Invalid GLS project metadata.',line:1,column:1};
+  const serialized=JSON.stringify(metadata);if(serialized.length>LIMITS.bytes)return {ok:false,error:'Oversized GLS project metadata.',line:1,column:1};
+  return new Parser(lexGLS(source),JSON.parse(serialized)).parse();
+ }
  catch(e){return {ok:false,error:e instanceof SyntaxFault?e.message:'Invalid GLS source.',line:e.line||1,column:e.column||1};}
 }

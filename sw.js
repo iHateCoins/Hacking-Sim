@@ -36,6 +36,7 @@ const FILES=[
   "js/fs.js",
   "js/game.js",
   "js/gls-compiler.js",
+  "js/gls-export.js",
   "js/gls-library.js",
   "js/hosting-status.js",
   "js/input-focus.js",

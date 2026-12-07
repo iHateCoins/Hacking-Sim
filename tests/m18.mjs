@@ -175,4 +175,19 @@ for(const [source,expected] of [["repeat 2\n print(\"x\")\nend repeat","x|x"],["
 }
 for(const source of ["x = host.exec(\"bad\")","print(\"unclosed)","break","x = fs.cat(\"a\")","if true then\nprint(1)","x = 1 +","x = __proto__()","x = (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"]){const c=compileGLS(source);check(!c.ok&&c.line>=1&&c.column>=1,'GLS rejects invalid or unavailable syntax');}
 
+
+import {exportGLS} from '../js/gls-export.js';
+for(const id of Object.keys(EXAMPLES)){
+ const original=exampleProject(id).program,exported=exportGLS(original);
+ check(exported.ok,'Visual to GLS '+id);
+ const imported=compileGLS(exported.source,exported.metadata);
+ check(imported.ok,'GLS to visual '+id);
+ assert.deepEqual(imported.program,original,'round trip preserves interface and launch inputs');
+}
+const escapedGLS=compileGLS('function len(@if)\n return @if\nend function\n@print = @len(-2.5)\nprint(@print)\nif condition.all(condition.has([1,2],2),condition.not(condition.starts("abc","z"))) then\n print("yes")\nend if');
+check(escapedGLS.ok&&runProgram(escapedGLS.program).output.join('|')==='-2.5|yes','escaped identifiers and additional comparisons');
+const escapedExport=exportGLS(escapedGLS.program);
+assert.deepEqual(compileGLS(escapedExport.source,escapedExport.metadata).program,escapedGLS.program);
+check(!compileGLS('print(1)',{evil:true}).ok,'reject unknown project metadata');
+
 console.log(count+' visual and textual program checks passed.');

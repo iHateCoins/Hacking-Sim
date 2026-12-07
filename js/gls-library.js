@@ -11,6 +11,7 @@ const shorthand=Object.freeze({len:'length',str:'toText',number:'toNumber',typeO
 export function resolvePureInstruction(name){
  if(typeof name!=='string')return null;
  if(Object.hasOwn(shorthand,name))return shorthand[name];
+ if(name.startsWith('op.')&&Object.hasOwn(operationOperands,name.slice(3)))return name.slice(3);
  const [ns,key,...rest]=name.split('.');
  if(rest.length||!Object.hasOwn(PURE_NAMESPACES,ns)||!Object.hasOwn(PURE_NAMESPACES[ns],key))return null;
  const id=PURE_NAMESPACES[ns][key];return Object.hasOwn(operationOperands,id)?id:null;
