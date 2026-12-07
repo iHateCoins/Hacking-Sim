@@ -27,3 +27,10 @@ export function fmt(min) {
 
 // Which paper edition covers a given moment (index 0 = first 5am after epoch).
 export function paperIndex(min) { return Math.floor((min - PAPER_MIN) / DAY); }
+
+// Wall-clock time is not simulation time while the page is hidden or suspended.
+// A late foreground callback is capped to prevent a trace/economy catch-up spike.
+export function foregroundDelta(elapsedSeconds, visible, maxSeconds=1) {
+  if (!visible || !Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return 0;
+  return Math.min(elapsedSeconds, maxSeconds);
+}
