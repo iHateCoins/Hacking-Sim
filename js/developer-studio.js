@@ -3,6 +3,8 @@ import {el} from './wm.js';
 import {newInterface,renderProgramInterface,UI_LIMIT} from './program-interface.js';
 import {EXAMPLES,exampleProject} from './program-examples.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
+import {compileGLS} from './gls-compiler.js';
+import {exportGLS,readGLSProject,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable} from './program-package.js';
 import {localFileSession,readSessionNode,createSessionNode,writeSessionFile} from './file-access.js';
 import {newProgram,instruction,condition,literal,variable,expression,comparisons,operations,operationOperands,parseProgram,serializeProgram,importFunctions,LIMITS} from './visual-program.js';
@@ -27,30 +29,32 @@ export function makeDeveloperStudio(os,glyph){
  return {
   id:'developer',title:'Developer Studio',glyph,size:[780,650],resourceKind:'developer',
   mount(body){
-   body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();
+   body.classList.add('app','studio');this.program=newProgram();this.project='Untitled';this.resetText();this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
-   this.projects=select([],'',()=>{},'Saved visual projects');this.projects.onchange=()=>{};
+   this.projects=select([],'',()=>{},'Saved visual or GLS projects');this.projects.onchange=()=>{};
    this.examples=select([['','Example projects'],...Object.entries(EXAMPLES)],'',()=>{},'Example projects');
    this.status=el('div','foot dim','Create a project to build and run GreyOS software.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
+   this.modeButton=button('Text mode',()=>this.switchMode());
    this.runButton=button('Run test',()=>this.run());this.pauseButton=button('Pause',()=>this.togglePause());this.stopButton=button('Stop',()=>this.stop());
    this.debugButton=button('Debug',()=>this.run(true));this.stepButton=button('Step',()=>this.step());
    this.pauseButton.disabled=this.stopButton.disabled=this.stepButton.disabled=true;
-   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton),
-    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual logic • system instructions can modify local files'));
+   this.head.append(row('studio-row',this.projectName,button('New',()=>this.fresh()),button('Save',()=>this.save()),button('Build app',()=>this.buildApp()),button('Rebuild app',()=>this.buildApp(true)),this.runButton,this.debugButton,this.pauseButton,this.stepButton,this.stopButton,this.modeButton),
+    row('studio-row',this.projects,button('Open project',()=>this.load()),button('Import functions',()=>this.importProjectFunctions())),row('studio-row',this.examples,button('Load example',()=>this.loadExample())),el('div','dim','Visual and GLS logic • system instructions can modify permitted virtual files'));
    this.promptLabel=el('label','desc','');this.promptField=input('',()=>{},'Program response');this.promptField.maxLength=LIMITS.text;
    const submit=()=>{if(this.job?.status==='input'&&os.g?.programs.respond(this.job,this.promptField.value)){this.promptField.value='';this.liveUpdate();os.refresh();}};
    this.promptField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}};
    this.promptRow=row('studio-row studio-prompt',this.promptLabel,this.promptField,button('Submit response',submit));this.promptRow.hidden=true;
    body.append(this.head,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
+  resetText(){this.mode='visual';this.textSource='';this.textSignature=null;this.sourceLocations=null;this.runLocations=null;},
   changed(){this.dirty=true;this.status.textContent='Unsaved changes';},
   refresh(){
    if(!this.projects||!os.g)return;
    this.liveUpdate();
    const s=localFileSession(os.g),folder=readSessionNode(os.g,s,s.cwd+'/Projects');
-   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>k.endsWith('.gvs')&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
+   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>/\.(gvs|gls)$/.test(k)&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
    const key=JSON.stringify(paths);if(key===this.projectKey)return;this.projectKey=key;
    const old=this.projects.value;this.projects.replaceChildren();
    const first=el('option','','Saved projects');first.value='';this.projects.append(first);
@@ -61,21 +65,27 @@ export function makeDeveloperStudio(os,glyph){
   fresh(){
    if(this.running()){this.status.textContent='Stop the running program first.';return;}
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
-   this.program=newProgram();this.project='Untitled';this.projectName.value=this.project;this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='New project.';
+   this.program=newProgram();this.resetText();this.project='Untitled';this.projectName.value=this.project;this.loaded=null;this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='New project.';
   },
   loadExample(){
    if(this.running()){this.status.textContent='Stop the running program first.';return;}
    const example=exampleProject(this.examples.value);if(!example){this.status.textContent='Choose an example project.';return;}
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
-   this.program=example.program;this.project=example.name;this.projectName.value=this.project;this.loaded=null;this.dirty=true;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();
+   this.program=example.program;this.resetText();this.project=example.name;this.projectName.value=this.project;this.loaded=null;this.dirty=true;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();
    this.status.textContent='Example loaded as an editable unsaved project. Run a test, change blocks or build an app.';
   },
   save(){
-   const g=os.g;if(!g)return;
+   const g=os.g;if(!g||this.running()||!this.applyText())return;
    const name=this.project.trim();
    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Use 1–48 letters, numbers, spaces, underscores or hyphens.';return;}
-   const serialized=serializeProgram(this.program);if(!serialized.ok){this.status.textContent=serialized.error;return;}
-   const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+'.gvs';
+   const textMode=this.mode==='text'||this.loaded?.path.endsWith('.gls'),ext=textMode?'.gls':'.gvs';
+   let serialized;
+   if(textMode){const canonical=exportGLS(this.program);if(!canonical.ok){this.status.textContent=canonical.error;return;}
+    const source=this.mode==='text'||this.textSignature===this.signature(canonical)?this.textSource:canonical.source;
+    serialized=writeGLSProject(source,canonical.metadata);
+   }else serialized=serializeProgram(this.program);
+   if(!serialized.ok){this.status.textContent=serialized.error;return;}
+   const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+ext;
    if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok){this.status.textContent=r.err;return;}}
    const existing=readSessionNode(g,s,path);
    if(existing){
@@ -85,11 +95,11 @@ export function makeDeveloperStudio(os,glyph){
     if(this.loaded?.path===path){this.status.textContent='Project was deleted. Choose a new name to save a copy.';return;}
     const r=createSessionNode(g,s,path,'f',serialized.text);if(!r.ok){this.status.textContent=r.err;return;}
    }
-   this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+'.gvs';this.status.textContent='Saved to ~/Projects/'+name+'.gvs';
+   this.loaded={path,node:readSessionNode(g,s,path),text:serialized.text};this.dirty=false;this.project=name;this.projectName.value=name;this.refresh();this.projects.value=name+ext;this.status.textContent='Saved to ~/Projects/'+name+ext;
    g.save();
   },
   buildApp(rebuild=false){
-   if(this.running()||!os.g)return;
+   if(this.running()||!os.g||!this.applyText())return;
    const name=this.project.trim();let expected=null;
    if(rebuild){
     if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Invalid project name.';return;}
@@ -107,25 +117,26 @@ export function makeDeveloperStudio(os,glyph){
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    const s=localFileSession(g),path=s.cwd+'/Projects/'+name,n=readSessionNode(g,s,path);
    if(!n||n.t!=='f'||n.x){this.status.textContent='Project unavailable.';return;}
-   const r=parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
-   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
+   const isText=name.endsWith('.gls'),r=isText?readGLSProject(n.c):parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
+   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.resetText();if(isText){this.mode='text';this.textSource=r.source;this.textSignature=this.signature(exportGLS(this.program));this.sourceLocations=r.locations;}this.project=name.slice(0,-4);this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
   importProjectFunctions(){
    if(this.running()||!os.g)return;
+   if(this.mode==='text'){this.status.textContent='Switch to visual mode to import project functions.';return;}
    const name=this.projects.value;if(!name){this.status.textContent='Select a saved project to import functions from.';return;}
    const g=os.g,s=localFileSession(g),n=readSessionNode(g,s,s.cwd+'/Projects/'+name);
-   const source=n?.t==='f'&&!n.x?parseProgram(n.c):{ok:false,error:'Source project unavailable.'};
+   const source=n?.t==='f'&&!n.x?(name.endsWith('.gls')?readGLSProject(n.c):parseProgram(n.c)):{ok:false,error:'Source project unavailable.'};
    if(!source.ok){this.status.textContent=source.error;return;}
    const r=importFunctions(this.program,source.program);if(!r.ok){this.status.textContent=r.error;return;}
    this.program.functions=r.functions;this.rerender();this.status.textContent='Imported '+r.added+' function(s) from '+name+'. Copies are independent of source.';
   },
   running(){return !!this.job&&['running','paused','waiting','input'].includes(this.job.status);},
   run(debug=false){
-   if(!os.g||os.g.s.busted||this.running())return;
+   if(!os.g||os.g.s.busted||this.running()||!this.applyText())return;
    const inputs=Object.fromEntries(this.program.inputs.map(x=>[x.name,this.launchValues.has(x)?this.launchValues.get(x):x.default]));
    const r=os.g.programs.start(this.program,this.project,{inputs,breakpoints:this.breakpointPaths(),debug,interactive:true});
    if(!r.ok){this.status.textContent=r.error;return;}
-   this.job=r.job;this.lastRunKey='';this.liveUpdate();os.refresh();
+   this.job=r.job;this.runLocations=this.mode==='text'?this.sourceLocations:null;this.lastRunKey='';this.liveUpdate();os.refresh();
   },
   togglePause(){
    if(!this.running()||!os.g)return;
@@ -141,13 +152,13 @@ export function makeDeveloperStudio(os,glyph){
    if(!this.job||!this.runButton)return;
    const j=this.job,key=j.status+'|'+j.path+'|'+j.steps+'|'+j.workRemaining+'|'+j.ram;
    if(this.lastRunKey===key)return;this.lastRunKey=key;
-   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=!running||j.status==='input';this.stopButton.disabled=!running;this.promptRow.hidden=j.status!=='input';if(j.status==='input')this.promptLabel.textContent=j.inputPrompt;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
+   const running=this.running();this.runButton.disabled=this.debugButton.disabled=running;this.pauseButton.disabled=!running||j.status==='input';this.stopButton.disabled=!running;this.modeButton.disabled=running;this.promptRow.hidden=j.status!=='input';if(j.status==='input')this.promptLabel.textContent=j.inputPrompt;this.stepButton.disabled=j.status!=='paused'||j.remainingWait!==null;
    this.lockEditor(running);
    for(const block of this.editor.querySelectorAll('[data-source]'))block.classList.toggle('studio-current',running&&block.dataset.source===j.source);
    this.pauseButton.textContent=j.status==='paused'?'Resume':'Pause';
    if(running){
     const snap=j.inspect?.(),frames=(snap?.frames||[]).map(frame=>frame.name+'\n'+Object.entries(frame.variables).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')).join('\n\n');
-    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='input'?'Waiting for input: '+j.inputPrompt:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+j.path+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000)+'\n\nRecent execution checkpoints\n'+this.historyText(j);
+    this.console.textContent=(j.status==='paused'?'Paused: '+j.pauseReason:j.status==='input'?'Waiting for input: '+j.inputPrompt:j.status==='waiting'?'Waiting until game minute '+Math.ceil(j.wakeAt):j.workRemaining!==null?'Working: '+j.workRemaining.toFixed(1)+' '+j.workKind.toUpperCase()+' work seconds remaining':'Running')+' • '+j.steps+' evaluation steps • '+j.ram.toFixed(2)+' GB RAM\nNext: '+this.locationText(j.path)+'\n\nOutput\n'+(snap?.output||[]).join('\n').slice(-8000)+'\n\nLive variables\n'+frames.slice(0,12000)+'\n\nRecent execution checkpoints\n'+this.historyText(j);
     this.status.textContent='Program '+j.status+' — minimize to use other apps.';return;
    }
    const r=j.result;
@@ -155,9 +166,10 @@ export function makeDeveloperStudio(os,glyph){
    this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
    os.g?.save();
   },
-  historyText(j){return (j.history||[]).map(x=>x.steps+' · '+x.path+' · '+x.phase).join('\n');},
+  locationText(path){const loc=this.runLocations?.[String(path).replace(/\.iteration \d+/g,'.loop')];return loc?'Line '+loc.line+' · '+path:path;},
+  historyText(j){return (j.history||[]).map(x=>x.steps+' · '+this.locationText(x.path)+' · '+x.phase).join('\n');},
   lockEditor(lock){
-   for(const e of [this.projectName,...this.editor.querySelectorAll('input,select,button')]){
+   for(const e of [this.projectName,...this.editor.querySelectorAll('input,select,button,textarea')]){
     if(lock&&!e.disabled){e.disabled=true;e.dataset.runLocked='1';}
     else if(!lock&&e.dataset.runLocked){e.disabled=false;delete e.dataset.runLocked;}
    }
@@ -187,8 +199,42 @@ export function makeDeveloperStudio(os,glyph){
    if(this.program.inputs.length<LIMITS.parameters)out.append(button('+ Input',()=>{let n=this.program.inputs.length+1;while(this.program.inputs.some(x=>x.name==='input'+n))n++;this.program.inputs.push({name:'input'+n,type:'string',default:''});this.rerender();}));
    return out;
   },
+  signature(converted){return converted.ok?JSON.stringify([converted.source,converted.metadata]):null;},
+  applyText(){
+   if(this.mode!=='text')return true;
+   const metadata={inputs:this.program.inputs||[]};if(Object.hasOwn(this.program,'interface'))metadata.interface=this.program.interface;
+   const c=compileGLS(this.textSource,metadata);
+   if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error;return false;}
+   const next=exportGLS(c.program),old=exportGLS(this.program);
+   if(this.signature(next)!==this.signature(old)){
+    const launch=new Map(this.program.inputs.map(x=>[x.name,{type:x.type,value:this.launchValues.get(x),has:this.launchValues.has(x)}]));
+    this.program=c.program;this.breakpoints=new WeakSet();this.collapsed=new WeakSet();this.launchValues=new WeakMap();
+    for(const x of this.program.inputs){const prior=launch.get(x.name);if(prior?.has&&prior.type===x.type)this.launchValues.set(x,prior.value);}
+   }
+   this.sourceLocations=c.locations;this.textSignature=this.signature(next);return true;
+  },
+  switchMode(){
+   if(this.running())return;
+   if(this.mode==='text'){if(!this.applyText())return;this.mode='visual';}
+   else{
+    const converted=exportGLS(this.program);if(!converted.ok){this.status.textContent=converted.error;return;}
+    const signature=this.signature(converted);
+    if(signature!==this.textSignature)this.textSource=converted.source;
+    this.textSignature=signature;this.mode='text';
+   }
+   this.render();this.status.textContent=this.mode==='text'?'GLS text mode. Check syntax, run or build when ready.':'Visual mode. Program behavior preserved.';
+  },
   rerender(){this.changed();this.render();},
   render(){
+   this.modeButton.textContent=this.mode==='text'?'Visual mode':'Text mode';
+   if(this.mode==='text'){
+    const source=el('textarea','field studio-source');source.value=this.textSource;source.spellcheck=false;source.autocapitalize='off';source.setAttribute('aria-label','Greyline Script source');source.maxLength=LIMITS.bytes;source.oninput=()=>{this.textSource=source.value;this.changed();};
+    const gutter=el('pre','studio-gutter');const update=()=>{gutter.textContent=Array.from({length:source.value.split('\n').length},(_,i)=>i+1).join('\n');gutter.scrollTop=source.scrollTop;};
+    source.addEventListener('input',update);source.addEventListener('scroll',()=>{gutter.scrollTop=source.scrollTop;});update();
+    const code=row('studio-code',gutter,source);
+    this.editor.replaceChildren(row('studio-row',button('Check syntax',()=>{if(this.applyText())this.status.textContent='GLS syntax valid.';})),el('div','dim','GLS • Save creates a .gls project. Switch to visual mode to edit GUI layouts and input definitions.'),code,this.renderInputs());
+    this.lockEditor(this.running());return;
+   }
    this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions(),this.renderInputs(),this.renderInterface());
    this.lockEditor(this.running());
   },

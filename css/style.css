@@ -699,3 +699,8 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .keyboard-open.short-viewport .win-btns button { min-width:36px; }
 
 .studio-prompt{padding:6px 8px;flex-shrink:0;}.studio-prompt[hidden]{display:none;}
+
+/* GLS text editor */
+.studio-code{display:flex;min-width:0;height:clamp(190px,40vh,400px);gap:0;align-items:stretch;}
+.studio-source{flex:1;min-width:0;height:100%;resize:none;white-space:pre;overflow:auto;font:13px/1.5 monospace;tab-size:4;padding:8px;box-sizing:border-box;}
+.studio-gutter{margin:0;padding:8px 6px;overflow:hidden;text-align:right;user-select:none;font:13px/1.5 monospace;color:var(--muted);}

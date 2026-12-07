@@ -2,6 +2,7 @@
 // Launch inputs and interface layout are carried explicitly as project metadata.
 import {validateProgram,LIMITS} from './visual-program.js';
 import {SYSTEM_NAMESPACES} from './program-library.js';
+import {compileGLS} from './gls-compiler.js';
 const reserved=new Set('if then else elseif end while for in repeat function return break continue try catch raise wait print true false null and or not import input'.split(' '));
 const identifier=name=>reserved.has(name)?'@'+name:name;
 const names=Object.fromEntries(Object.entries(SYSTEM_NAMESPACES).flatMap(([ns,entries])=>Object.entries(entries).map(([member,id])=>[id,ns+'.'+member])));
@@ -61,4 +62,25 @@ export function exportGLS(program){
   if(source.length>LIMITS.bytes)return {ok:false,error:'Text representation exceeds source limit.'};
   return {ok:true,source,metadata:JSON.parse(JSON.stringify(metadata))};
  }catch(e){return {ok:false,error:String(e.message||e)};}
+}
+
+// Editable .gls source; an optional reserved first-line comment stores launch
+// defaults and GUI layout. Source lines in Studio exclude this metadata header.
+const PROJECT_HEADER='// greyline-project: ';
+export function readGLSProject(text){
+ if(typeof text!=='string'||text.length>LIMITS.bytes*2+PROJECT_HEADER.length+1)return {ok:false,error:'Invalid or oversized GLS project.'};
+ let source=text,metadata={};
+ if(text.startsWith(PROJECT_HEADER)){
+  const end=text.indexOf('\n');if(end<0)return {ok:false,error:'Invalid GLS project header.'};
+  try{metadata=JSON.parse(text.slice(PROJECT_HEADER.length,end));}catch{return {ok:false,error:'Invalid GLS project metadata.'};}
+  source=text.slice(end+1);
+ }
+ const compiled=compileGLS(source,metadata);
+ return compiled.ok?{...compiled,source}:compiled;
+}
+export function writeGLSProject(source,metadata={}){
+ const compiled=compileGLS(source,metadata);if(!compiled.ok)return compiled;
+ if(source.startsWith(PROJECT_HEADER))return {ok:false,error:'The first-line project header is reserved.'};
+ const header=JSON.stringify(metadata);
+ return {...compiled,text:PROJECT_HEADER+header+'\n'+source};
 }

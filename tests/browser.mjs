@@ -399,6 +399,24 @@ try{
  const beforeExample=studio.program,priorConfirm=window.confirm;try{window.confirm=()=>true;button(studioBody,'Load example').click();}finally{window.confirm=priorConfirm;}
  check(studio.program!==beforeExample&&studio.project==='Example Calculator'&&studio.dirty,'Studio loads editable unsaved example');
  button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('36'),'calculator example runs through Studio');
+ button(studioBody,'Text mode').click();
+ let glsSource=studioBody.querySelector('[aria-label="Greyline Script source"]');
+ check(!!glsSource&&glsSource.value.includes('quantity'),'Studio text mode converts current project');
+ glsSource.value='print(';glsSource.dispatchEvent(new Event('input'));
+ button(studioBody,'Visual mode').click();check(studio.mode==='text'&&studio.status.textContent.includes('Line 1'),'invalid source cannot replace valid visual project');
+ glsSource.value='// browser GLS draft\nname = input("Name?")\nprint("Hello " + name)';glsSource.dispatchEvent(new Event('input'));
+ const projectName=studioBody.querySelector('[aria-label="Project name"]');projectName.value='Browser GLS';projectName.dispatchEvent(new Event('input'));
+ button(studioBody,'Run test').click();
+ for(let i=0;i<100&&studio.job.status==='running';i++)g.programs.tick(.25);studio.liveUpdate();
+ check(studio.job.status==='input'&&!studio.promptRow.hidden,'Studio interactive prompt visible');
+ studio.promptField.value='GreyOS';button(studioBody,'Submit response').click();finishStudio();
+ check(studio.console.textContent.includes('Hello GreyOS'),'Studio text execution accepts input');
+ button(studioBody,'Save').click();
+ const glsPath='/home/'+g.p.user+'/Projects/Browser GLS.gls';
+ check(getNode(local.m.fs,glsPath)?.c.includes('// browser GLS draft'),'GLS source persisted');
+ button(studioBody,'Visual mode').click();check(studio.mode==='visual'&&!!studioBody.querySelector('.studio-input'),'GLS converts to editable input instruction');
+ button(studioBody,'Text mode').click();check(studioBody.querySelector('[aria-label="Greyline Script source"]').value.includes('// browser GLS draft'),'unchanged roundtrip preserves draft comment');
+ studio.projects.value='Browser GLS.gls';button(studioBody,'Open project').click();check(studio.mode==='text'&&studio.textSource.includes('// browser GLS draft'),'Studio reopens GLS source');
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
@@ -417,6 +435,7 @@ try{
  check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
  check(loaded.s.traffic.samples.length>0&&loaded.s.v===4,'traffic and save version retained');
  check(getNode(loaded.homeNet.machines[1].fs,projectPath)?.c.includes('Browser logic test'),'visual project persists in v4 save');
+ check(getNode(loaded.homeNet.machines[1].fs,glsPath)?.c.includes('// browser GLS draft'),'GLS source persists in v4 save');
  check(getNode(loaded.homeNet.machines[1].fs,executablePath)?.x===true&&loaded.programs.active===0,'package persists but running processes do not');
  check(loaded.programSchedules.rows.some(r=>r.id===scheduleId&&!r.enabled),'schedule persists through IndexedDB save');
  check(appPreferences(loaded,readExecutable(loaded,graphExe.path)).message==='Hello interface'&&appShortcuts(loaded).some(x=>x.path===graphExe.path),'graphical preferences and desktop pin persist through IndexedDB');
