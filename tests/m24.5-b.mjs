@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {packSnapshot,unpackSnapshot} from '../js/save-codec.js';
+const f={t:'f',o:'root',p:false,x:true,c:'repeat '.repeat(500),modified:17};
+const s={world:{nets:{a:{machines:[{fs:{t:'d',c:{a:f,b:{...f},custom:{...f,c:'custom'}}}}]}}},player:{money:19}};
+const packet=packSnapshot(s),out=unpackSnapshot(packet);
+assert.deepEqual(out,s);
+assert(JSON.stringify(packet).length<JSON.stringify(s).length);
+out.world.nets.a.machines[0].fs.c.a.c='changed';
+assert.equal(out.world.nets.a.machines[0].fs.c.b.c,f.c);
+assert.throws(()=>unpackSnapshot({...packet,strings:[]}),/Invalid file reference/);
+console.log('Compact snapshot round trip, deduplication, independent nodes and invalid reference checks passed');
