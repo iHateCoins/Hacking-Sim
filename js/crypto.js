@@ -50,7 +50,7 @@ export const cryptoMethods = {
     // A holding account for escrowed crypto, and the "rest of network" sink.
     c.escrow = this._newWallet({ type: 'system', owner: { type: 'ext' }, label: 'escrow' }, r).id;
     // Player wallets: an exchange-held balance and one software wallet.
-    this.s.player.exPw = this.s.player.exPw || this._word(r) + r.int(10, 99);
+    this.s.player.exPw = this.s.player.exPw || this._cryptoWord(r) + r.int(10, 99);
     c.player = { exWallet: null };
     c.player.exWallet = this._newWallet({ type: 'exchange', owner: { type: 'player' }, label: 'Exchange balance' }, r).id;
     const sw = this._newWallet({ type: 'software', owner: { type: 'player' }, label: 'Main wallet' }, r);
@@ -70,7 +70,7 @@ export const cryptoMethods = {
   fmtNul(nits) { const n = this._nul(nits || 0); return n.toLocaleString(undefined, { maximumFractionDigits: 6 }); },
   nulPrice() { return this.s.crypto.price; },
   fiatOf(nits) { return this._nul(nits) * this.s.crypto.price; },
-  _word(r) { return r.pick(WORDS); },
+  _cryptoWord(r) { return r.pick(WORDS); },
 
   // ---- wallets ----
   _newWallet(spec, r) {
