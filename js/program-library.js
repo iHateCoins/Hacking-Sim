@@ -49,7 +49,7 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  backupStatus:spec('Read home backup status',[],'Read the time and size of the current home folder backup.','available, minute, size'),
  financeAccounts:spec('Read own account balances',[],'Read only the player’s own simulated checking and savings balances.','items (type, balance)'),
  financeHistory:spec('Read own account history',[['Account type','checking'],['First item',1]],'Read bounded history from own simulated checking or savings account only.','items, total, next'),
- clock:spec('Read system time',[],'Read GreyOS date and time.','minute, date, time')
+ clock:spec('Read system time',[],'Read Prestige OS date and time.','minute, date, time')
 });
 
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.

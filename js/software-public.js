@@ -15,7 +15,7 @@ const validEntry=x=>x&&typeof x.id==='string'&&typeof x.author==='string'&&parse
 export function publicUtilities(g){const all=rows(g);return [...all.filter(x=>x?.owner!=='player'&&(x?.revision||1)===1).slice(0,CAP),...all.filter(x=>x?.owner!=='player'&&x?.revision===2).slice(0,UPDATE_CAP),...all.filter(x=>x?.owner==='player').slice(0,PLAYER_CAP)].filter(validEntry);}
 export function publishNpcUtility(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],r=p?.npcSoftwareRelease;
- if(!r||(p.npcPublicRevision||(p.npcPublicRelease?1:0))>=(r.revision||1)||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
+ if(!r||(p.npcPublicRevision||(p.npcPublicRelease?1:0))>=(r.revision||1)||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='MAD Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
  if(m.role==='staff'&&p.employer!==net.orgId)return false;
  if(!['home','staff'].includes(m.role)||!hostingStatus(g,REPOSITORY_HOST).ok)return false;
  const source=getNode(m.fs,'/home/'+p.login+'/Desktop/'+TASK_BOARD+'.pex');

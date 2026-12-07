@@ -48,7 +48,7 @@ export function setupPlayer(world, user) {
   const h = `/home/${user}`;
   mkdirp(m.fs, h + '/Downloads', user, false);
   put(m.fs, h + '/README.txt', file(
-`Welcome to GreyOS.
+`Welcome to Prestige OS.
 
 You're on your own box. Your public IP is ${ip}.
 Type "help" for every command, or "tutorial" for a walkthrough.

@@ -13,11 +13,11 @@ export function ensureNpcEnvironment(seed, net, m, person) {
   const hardware={cores:[2,4,8,16][tier],ram:[4,8,16,32][tier],storage:[128,256,512,1024][tier],
     gpu:router||server?'Integrated':tier>=2?'Dedicated':'Integrated',
     condition:r.int(55,100)};
-  const packages=router?['GreyRoute']:server?['GreyOS Server','Service Console']:['GreyOS Desktop','Files','Notepad','Browser','Mail'];
+  const packages=router?['Prestige Router']:server?['Prestige OS Server','Service Console']:['Prestige OS Desktop','Files','Notepad','Browser','Mail'];
   if(staff) packages.push('Office Suite','Work Planner');
   if(m.role==='home') packages.push('Personal Planner','Personal Budget');
   if(staff && /account|teller|loan|clerk|office/i.test(person?.role||'')) packages.push('Ledger Desk','Business Summary');
-  if(!router&&!server&&technical) packages.push('Developer Studio');
+  if(!router&&!server&&technical) packages.push('MAD Studio');
   if(!router&&!server&&tier>=2&&!staff) packages.push('Media Studio');
   m.environment={hardware,packages};enrollApplications(m);return m.environment;
 }

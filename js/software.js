@@ -4,9 +4,9 @@ import { serviceHealth,packageVersions,stagedService } from './software-state.js
 import { purposeAppBonus } from './npc-tasks.js';
 import { applicationAvailable,enrollApplications } from './application-state.js';
 export const NPC_PACKAGES={
- 'GreyOS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
- 'GreyOS Server':{cost:[1,.06,0],purpose:'Server environment',kind:'system'},
- 'GreyRoute':{cost:[.25,.03,0],purpose:'Gateway environment',kind:'system'},
+ 'Prestige OS Desktop':{cost:[.8,.05,0],purpose:'Desktop environment',kind:'system'},
+ 'Prestige OS Server':{cost:[1,.06,0],purpose:'Server environment',kind:'system'},
+ 'Prestige Router':{cost:[.25,.03,0],purpose:'Gateway environment',kind:'system'},
  'Service Console':{cost:[.5,.08,0],purpose:'Service administration'},
  'Files':{cost:[.15,.04,0],purpose:'File navigation',interactive:true},
  'Notepad':{cost:[.12,.02,0],purpose:'Text notes',interactive:true},
@@ -14,7 +14,7 @@ export const NPC_PACKAGES={
  'Mail':{cost:[.25,.04,0],purpose:'Correspondence',interactive:true,work:true},
  'Office Suite':{cost:[.75,.10,0],purpose:'Work documents',interactive:true,work:true},
  'Ledger Desk':{cost:[.45,.10,0],purpose:'Accounting documents',interactive:true,work:true},
- 'Developer Studio':{cost:[1.1,.28,0],purpose:'Project documents',interactive:true,work:true},
+ 'MAD Studio':{cost:[1.1,.28,0],purpose:'Project documents',interactive:true,work:true},
  'Media Studio':{cost:[1.4,.30,.35],purpose:'Creative projects',interactive:true},
  'Task Board':{cost:[.28,.06,0],purpose:'Resident-authored checklist utility',interactive:true,work:true},
  'Personal Budget':{cost:[.35,.09,0],purpose:'Scheduled personal financial reports'},
@@ -25,8 +25,8 @@ export const NPC_PACKAGES={
 };
 const builtin=[
  ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
- ['browser','Browser','Web access'],['mail','Mail','Notices and simulated email'],['resources','Resource Monitor','Resource allocation'],
- ['developer','Developer Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
+ ['browser','Web Browser','Web access'],['mail','Mail','Notices and simulated email'],['resources','Resource Monitor','Resource allocation'],
+ ['developer','MAD Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
  ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
  ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
  ['compute','Compute Manager','Simulated workloads'],['exploits','Exploit DB','Library references'],['map','Network Map','Discovered devices and connections'],
@@ -34,7 +34,7 @@ const builtin=[
 ];
 export function installedNpcPackages(net,m){
  const names=new Set(m.environment?.packages||[]);
- names.add(m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop');
+ names.add(m.isRouter?'Prestige Router':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop');
  if(net.sec>=3)names.add('Security Monitor');
  return [...names].map(name=>({name,kind:'application',purpose:'Installed package',...NPC_PACKAGES[name],available:applicationAvailable(m,name)}));
 }
@@ -46,11 +46,11 @@ export function clearResidentSoftware(m){
 export function reconcileNpcPackages(m,person){
  if(!m.environment||m.isRouter||m.role==='server')return;
  if(m.environment.npcTaskBoard?.owner!==person?.id)clearResidentSoftware(m);
- const names=['GreyOS Desktop','Files','Notepad','Browser','Mail'];
+ const names=['Prestige OS Desktop','Files','Notepad','Browser','Mail'];
  if(m.role==='staff')names.push('Office Suite','Work Planner');
  if(m.role==='home')names.push('Personal Planner','Personal Budget');
  if(m.role==='staff'&&/account|teller|loan|clerk|office/i.test(person?.role||''))names.push('Ledger Desk','Business Summary');
- if(/admin|engineer|developer|design|technician|it manager/i.test(person?.role||''))names.push('Developer Studio');
+ if(/admin|engineer|developer|design|technician|it manager/i.test(person?.role||''))names.push('MAD Studio');
  if(m.role==='home'&&m.environment.hardware?.gpu==='Dedicated')names.push('Media Studio');
  m.environment.packages=[...new Set([...(m.environment.packages||[]),...names])];
  if(m.environment.appDescriptors)enrollApplications(m);
@@ -61,7 +61,7 @@ function baseNpcAppWeight(name,person,staff){
  const role=person?.role||'',goal=person?.goal?.kind;
  if(staff){
   if(name==='Ledger Desk')return /account|teller|loan|clerk|office/i.test(role)?4:1;
-  if(name==='Developer Studio')return /admin|engineer|developer|design|technician|it manager/i.test(role)?4:1;
+  if(name==='MAD Studio')return /admin|engineer|developer|design|technician|it manager/i.test(role)?4:1;
   if(name==='Office Suite')return 3;
   if(name==='Work Planner')return 2;
   if(name==='Mail')return 2;
@@ -112,11 +112,11 @@ export const softwareMethods={
    return [...installedNpcPackages(net,m).map(p=>({...p,state:p.available?undefined:'Unavailable',active:p.available&&running.has(p.name)})),...services.map(p=>({...p,active:p.active&&running.has(p.name)}))];
   }
   if(net!==this.homeNet)return [];
-  if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'GreyRoute':'GreyOS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];
+  if(m!==this.homeNet.machines[1])return [{name:m.isRouter?'Prestige Router':'Prestige OS Server',kind:'system',purpose:'Owned infrastructure',active:m.active!==false},...services];
   const windows=this.resourceWindows?.()||[];
   const apps=builtin.map(([id,name,purpose])=>({id,name,purpose,kind:'application',app:id,active:windows.some(w=>w.kind===id)}));
   const paid=this.softwareCatalog().filter(p=>p.installed).map(p=>({...p,kind:'licensed',purpose:p.desc,active:p.app?windows.some(w=>w.kind===p.app):null}));
   for(const id of this.p.items)if(!SHOP_ITEMS.some(p=>p.id===id))paid.push({id,name:id,kind:'legacy license',purpose:'Existing entitlement',active:null});
-  return [{name:'GreyOS Desktop',kind:'system',purpose:'Primary environment',active:true},...apps,...paid,...services];
+  return [{name:'Prestige OS Desktop',kind:'system',purpose:'Primary environment',active:true},...apps,...paid,...services];
  }
 };

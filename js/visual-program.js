@@ -1,4 +1,4 @@
-// GreyOS visual language v1. Pure data and bounded interpretation; no host APIs.
+// Prestige OS visual language v1. Pure data and bounded interpretation; no host APIs.
 // Simulated operation adapters use explicit structured results, not terminal text.
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 import {validateInterface} from './program-interface.js';
@@ -18,7 +18,7 @@ export const literal=(value='')=>({kind:'literal',value});
 export const variable=(name='value')=>({kind:'variable',name});
 export const condition=()=>({kind:'compare',op:'eq',left:literal(true),right:literal(true)});
 export const expression=kind=>kind==='variable'?variable():kind==='list'?{kind,items:[]}:kind==='record'?{kind,fields:[]}:kind==='operation'?{kind,op:'add',args:[literal(0),literal(0)]}:literal('');
-export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, GreyOS')}:kind==='input'?{kind,name:'answer',prompt:literal('Enter text:')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='try'?{kind,body:[],error:'error',recover:[]}:kind==='raise'?{kind,value:literal('Operation failed')}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
+export const instruction=kind=>kind==='set'?{kind,name:'value',value:literal(0)}:kind==='display'?{kind,value:literal('Hello, Prestige OS')}:kind==='input'?{kind,name:'answer',prompt:literal('Enter text:')}:kind==='if'?{kind,branches:[{when:condition(),body:[]}],otherwise:null}:kind==='repeat'?{kind,count:literal(3),body:[]}:kind==='while'?{kind,when:condition(),body:[]}:kind==='each'?{kind,name:'item',list:{kind:'list',items:[]},body:[]}:kind==='try'?{kind,body:[],error:'error',recover:[]}:kind==='raise'?{kind,value:literal('Operation failed')}:kind==='wait'?{kind,minutes:literal(5)}:kind==='system'?{kind,op:'cwd',args:[],into:'result'}:kind==='call'?{kind,name:'procedure',args:[],into:'result'}:kind==='return'?{kind,value:literal(null)}:['break','continue'].includes(kind)?{kind}:null;
 const nameOK=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
 const scalar=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=LIMITS.text;
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -140,7 +140,7 @@ export const result=(value=null,error=null)=>({ok:error===null,value:error===nul
 // Both the synchronous test harness and the scheduled runtime use the same interpreter.
 export function runProgram(program,system=null,inputs={}){
  const execution=programExecution(program,system,inputs);
- let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined||next.value.inputPrompt!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled GreyOS runtime.')):execution.next();return next.value;
+ let next=execution.next();while(!next.done)next=(next.value.waitMinutes!==undefined||next.value.workSeconds!==undefined||next.value.inputPrompt!==undefined)?execution.throw(Error('Wait or timed operation requires the scheduled Prestige OS runtime.')):execution.next();return next.value;
 }
 export function* programExecution(program,system=null,inputs={},reserveMemory=null){
  const v=validateLaunchInputs(program,inputs),vars=Object.create(null),output=[],trace=[];
@@ -327,7 +327,7 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
    }else if(s.kind==='system'){
     if(++systemCalls>LIMITS.systemCalls)throw Error('System instruction budget exceeded');
     const args=yield* values(s.args,frame);
-    let response=system?system.execute(s.op,args):result(null,'System instructions require a GreyOS run context.');
+    let response=system?system.execute(s.op,args):result(null,'System instructions require a Prestige OS run context.');
     if(response?.pending===true){
      if(!Number.isFinite(response.workSeconds)||response.workSeconds<=0||response.workSeconds>60||typeof response.complete!=='function')throw Error('Invalid timed operation');
      const workKind=response.workKind??'cpu';if(!['cpu','gpu','net'].includes(workKind))throw Error('Invalid timed workload kind');

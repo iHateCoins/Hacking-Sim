@@ -1,4 +1,4 @@
-// GreyOS simulated hardware and runtime accounting. No host resource access.
+// Prestige OS simulated hardware and runtime accounting. No host resource access.
 import {sessionLive} from './file-access.js';
 const RAM=[4,8,16,32,64], CPU=[2,4,8,32], GPU=[1,2.5,5,9];
 const NET=[25,100,500,1000], DISK={storage0:256,storage1:512};
@@ -45,7 +45,7 @@ export const resourceMethods={
   },
   resourceRows(lan){
     const h=this.resourceHardware(lan);if(!h||!h.active)return [];
-    const rows=[{id:'system',name:'GreyOS system',ram:SYSTEM_RAM,cpu:0,gpu:0,net:0}];
+    const rows=[{id:'system',name:'Prestige OS system',ram:SYSTEM_RAM,cpu:0,gpu:0,net:0}];
     if(h.primary){
       for(const w of this.resourceWindows()){
         rows.push({id:w.id,name:w.name,ram:APP_RAM[w.kind]??.08,cpu:0,gpu:0,net:0});
@@ -110,7 +110,7 @@ export const resourceMethods={
     const h=this.remoteResourceHardware(s);if(!h)return [];
     if(s.net===this.homeNet&&!s.m.isRouter)return this.resourceRows(s.m.lan);
     const q=s.net.player?null:this.npcSnapshot(s.net,s.m);
-    const baseline=q?(q.rows||[]).map((r,i)=>({id:'npc:'+i,name:r.name,kind:r.kind,ram:r.ram,cpu:r.cpu*4/Math.max(1,h.cpu)/h.condition,gpu:h.gpu==='Dedicated'?r.gpu:0,net:0})):s.m.isRouter?[{id:'system',name:'GreyRoute',ram:.25,cpu:.03,gpu:0,net:0}]:this.resourceRows(s.m.lan).filter(r=>!r.foreground);
+    const baseline=q?(q.rows||[]).map((r,i)=>({id:'npc:'+i,name:r.name,kind:r.kind,ram:r.ram,cpu:r.cpu*4/Math.max(1,h.cpu)/h.condition,gpu:h.gpu==='Dedicated'?r.gpu:0,net:0})):s.m.isRouter?[{id:'system',name:'Prestige Router',ram:.25,cpu:.03,gpu:0,net:0}]:this.resourceRows(s.m.lan).filter(r=>!r.foreground);
     for(const t of this.resourceTasks.values())if(t.session&&t.session.net===s.net&&t.session.m===s.m&&sessionLive(this,t.session))baseline.push({id:'task:'+t.id,name:t.label,kind:'remote task',ram:t.ram,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
     return baseline;
   },

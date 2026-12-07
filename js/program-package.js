@@ -1,4 +1,4 @@
-// Portable GreyOS executable container. Data only, never host executable code.
+// Portable Prestige OS executable container. Data only, never host executable code.
 import {serializeProgram,validateLaunchInputs,LIMITS} from './visual-program.js';
 import {localFileSession,readSessionNode,createSessionNode,sessionLive,replaceSessionExecutable,deleteSessionNode} from './file-access.js';
 import {normalize} from './fs.js';
@@ -17,11 +17,11 @@ export function parseExecutable(text){
  if(typeof text!=='string'||text.length>LIMITS.bytes+4096)return error('Invalid or oversized executable.');
  try{
   const p=JSON.parse(text);
-  if(!p||typeof p!=='object'||!['format','version','name','program'].every(k=>Object.hasOwn(p,k))||Object.keys(p).some(k=>!['format','version','name','program','revision','requires'].includes(k))||p.format!==FORMAT||p.version!==VERSION||!validName(p.name)||(Object.hasOwn(p,'revision')&&(!Number.isSafeInteger(p.revision)||p.revision<1)))return error('Unsupported GreyOS executable.');
+  if(!p||typeof p!=='object'||!['format','version','name','program'].every(k=>Object.hasOwn(p,k))||Object.keys(p).some(k=>!['format','version','name','program','revision','requires'].includes(k))||p.format!==FORMAT||p.version!==VERSION||!validName(p.name)||(Object.hasOwn(p,'revision')&&(!Number.isSafeInteger(p.revision)||p.revision<1)))return error('Unsupported Prestige OS executable.');
   const requires=Object.hasOwn(p,'requires')?p.requires:[];
   if(!validRequirements(requires)||requires.some(x=>x.name===p.name))return error('Invalid executable dependencies.');
   const v=serializeProgram(p.program);return v.ok?{ok:true,name:p.name,program:p.program,revision:p.revision??1,requires}:v;
- }catch{return error('Invalid GreyOS executable.');}
+ }catch{return error('Invalid Prestige OS executable.');}
 }
 export function packageProgram(g,program,name,expected=null,options={}){
  if(!validName(name))return error('Use 1–48 letters, numbers, spaces, underscores or hyphens.');

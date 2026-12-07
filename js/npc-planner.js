@@ -25,7 +25,7 @@ export function npcPlannerActivity(g,net,m,snap,minute){
  if(previous?.owner===p.id&&previous.day===day)return false;
  const home='/home/'+p.login,folder=home+'/Desktop',parent=getNode(m.fs,folder);
  if(getNode(m.fs,home)?.o!==p.login||parent?.t!=='d'||parent.o!==p.login)return false;
- const pkg=npcPlannerPackage(snap.app),text=JSON.stringify(pkg),path=folder+'/'+pkg.name+'.gex',existing=getNode(m.fs,path);
+ const pkg=npcPlannerPackage(snap.app),text=JSON.stringify(pkg),path=folder+'/'+pkg.name+'.pex',existing=getNode(m.fs,path);
  // A modified, replaced or foreign-owned executable is never run or overwritten.
  if(existing&&(existing.t!=='f'||!existing.x||existing.o!==p.login||existing.p||existing.c!==text))return false;
  const reportName=pkg.name+' report.txt',reportPath=folder+'/'+reportName,old=getNode(m.fs,reportPath);

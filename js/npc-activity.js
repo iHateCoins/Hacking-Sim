@@ -36,7 +36,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const active=!!(staff&&workHours&&r.chance(.88)||homeHours&&r.chance(.72));
   const server=m.role==='server',router=m.isRouter;
   const packages=installedNpcPackages(net,m);
-  const rows=[make(router?'GreyRoute':server?'GreyOS Server':'GreyOS Desktop','system')];
+  const rows=[make(router?'Prestige Router':server?'Prestige OS Server':'Prestige OS Desktop','system')];
   for(const svc of m.services||[])if(serviceOperational(m,svc))rows.push(make(svc.name+' service','service'));
   if(net.sec>=3)rows.push(make('Security Monitor','system'));
   if(server&&packages.some(p=>p.name==='Service Console'&&p.available))rows.push(make('Service Console'));
@@ -83,7 +83,7 @@ export const npcActivityMethods={
     this.log(m,'[routine] ['+id+'] '+text,minute);
   },
   npcServiceActivity(net,m,snap,minute){
-    if(!snap.active||m.role!=='staff'||!['Office Suite','Ledger Desk','Developer Studio'].includes(snap.app))return;
+    if(!snap.active||m.role!=='staff'||!['Office Suite','Ledger Desk','MAD Studio'].includes(snap.app))return;
     const p=this.world.sim.people[m.personId],org=this.world.sim.orgs[net.orgId];
     if(!owns(m,p)||!org||p.employer!==org.id)return;
     const servers=net.machines.filter(x=>x!==m&&x.role==='server'&&x.powered!==false&&x.services?.some(s=>['sql','http'].includes(s.name)&&serviceOperational(x,s)));
@@ -97,7 +97,7 @@ export const npcActivityMethods={
     this.npcNetworkRecord?.(net,m.lan,server.lan,service.name,id,minute);
   },
   npcSaveDocument(net,m,snap,minute){
-    if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','Developer Studio','Media Studio'].includes(snap.app))return;
+    if(net.player||!snap.active||!['Notepad','Office Suite','Ledger Desk','MAD Studio','Media Studio'].includes(snap.app))return;
     const sim=this.world.sim,p=sim.people[m.personId];
     if(!owns(m,p)||!m.environment)return;
     const day=Math.floor(minute/DAY);
@@ -118,7 +118,7 @@ export const npcActivityMethods={
     }else if(snap.app==='Media Studio'){
       name='Creative project.txt';
       lines=['Creative project outline','Concept: '+r.pick(['family photo album','neighborhood poster','personal portfolio']),'Select the layout and review the draft.',contactLine];
-    }else if(snap.app==='Developer Studio'){
+    }else if(snap.app==='MAD Studio'){
       name='Project notes.txt';
       lines=[staff?org.name+' — project notes':'Personal project notes','Review outstanding changes.','Prepare a list of issues to revisit before the next release.',contactLine];
     }else if(staff){
@@ -252,7 +252,7 @@ export const npcActivityMethods={
             this.npcSaveDocument(net,m,snap,minute);
             this.npcBrowserActivity(net,m,snap,minute);
             npcPlannerActivity(this,net,m,snap,minute);
-            if(snap.app==='Developer Studio'){developNpcSoftware(this,net,m,snap,minute);publishNpcUtility(this,net,m,snap,minute);}
+            if(snap.app==='MAD Studio'){developNpcSoftware(this,net,m,snap,minute);publishNpcUtility(this,net,m,snap,minute);}
             if(snap.app==='Personal Planner'||snap.app==='Mail')adoptNpcSoftware(this,net,m,snap,minute);
             if(snap.app==='Task Board')useNpcSoftware(this,net,m,snap,minute);
           }

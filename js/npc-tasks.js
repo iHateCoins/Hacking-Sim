@@ -4,7 +4,7 @@ const PURPOSES=Object.freeze({
  save:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['webseek.net']},
  payoff:{apps:{'Personal Planner':3,Notepad:2,Browser:2},sites:['webseek.net']},
  employment:{apps:{Browser:4,'Personal Planner':2,Mail:2,Notepad:1},sites:['webseek.net','citydirectory.net']},
- promotion:{apps:{Browser:2,'Personal Planner':2,'Developer Studio':2,Notepad:1},sites:['softwaredepot.net','citydirectory.net']},
+ promotion:{apps:{Browser:2,'Personal Planner':2,'MAD Studio':2,Notepad:1},sites:['softwaredepot.net','citydirectory.net']},
  contact:{apps:{Mail:4,Browser:2,'Personal Planner':1},sites:['statusphere.net']},
  upgradeCondition:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop']},
  upgradeRam:{apps:{Browser:4,Notepad:2,'Personal Planner':2},sites:['rebyte.market','circuitdirect.shop']}

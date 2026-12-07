@@ -24,7 +24,7 @@ export function makeSoftwareApp(os,glyph){
    this.communityKey=key;this.list.textContent='';
    if(this.view==='sources'){
     this.list.append(el('div','section','Working open-source utilities'));
-    for(const e of sourceExamples()){const c=card(e.title,e.description+' · edit and rebuild in Developer Studio');c.append(btn('Save GLS source',()=>{const r=downloadExampleSource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok){g.save();os.refresh();}}));this.list.append(c);}
+    for(const e of sourceExamples()){const c=card(e.title,e.description+' · edit and rebuild in MAD Studio');c.append(btn('Save Method source',()=>{const r=downloadExampleSource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok){g.save();os.refresh();}}));this.list.append(c);}
    }else if(this.view==='community'){
     this.list.append(el('div','section','Free community utilities · civilian account '+g.p.user));
     const selected=el('select','field');selected.setAttribute('aria-label','Executable to publish');
@@ -32,7 +32,7 @@ export function makeSoftwareApp(os,glyph){
     if(files.some(f=>f.path===this.communityDraft.path))selected.value=this.communityDraft.path;
     selected.onchange=()=>{this.communityDraft.path=selected.value;};
     const desc=el('input','field');desc.maxLength=240;desc.placeholder='Release description';desc.setAttribute('aria-label','Release description');desc.value=this.communityDraft.description;desc.oninput=()=>{this.communityDraft.description=desc.value;};
-    const open=el('input');open.type='checkbox';open.checked=this.communityDraft.open;open.onchange=()=>{this.communityDraft.open=open.checked;};const label=el('label','desc','Publish editable source (canonical GLS) ');label.append(open);
+    const open=el('input');open.type='checkbox';open.checked=this.communityDraft.open;open.onchange=()=>{this.communityDraft.open=open.checked;};const label=el('label','desc','Publish editable source (canonical Method) ');label.append(open);
     const publish=btn('Publish free release',()=>{if(!selected.value)return;if(!window.confirm('Publish this executable'+(open.checked?' and its editable source':'')+' to the civilian community repository?'))return;const r=publishPlayerUtility(g,selected.value,desc.value,open.checked);this.foot.textContent=r.err||r.message;if(r.ok){this.communityDraft={path:selected.value,description:'',open:false};g.save();this.refresh();}});
     this.list.append(card('Publish application','Releases are immutable; rebuild to publish a higher revision.'),selected,desc,label,publish);
     for(const e of publicUtilities(g).slice().reverse()){
@@ -57,7 +57,7 @@ export function makeSoftwareApp(os,glyph){
      }
     }
    }else if(this.view==='versions'){
-    this.list.append(el('div','section','Official GreyOS release catalogue'));
+    this.list.append(el('div','section','Official Prestige OS release catalogue'));
     for(const p of g.softwareVersions()){
      const c=card(p.library,'Choose a version to save to virtual Downloads.');
      for(const n of p.notes||[])c.append(el('div','desc','Day '+Math.floor(n.minute/1440)+' · '+n.kind+' '+n.version+' — '+n.text));

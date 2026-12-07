@@ -36,7 +36,7 @@ const matches=(node,owner,text,executable)=>node?.t==='f'&&node.o===owner&&!node
 const record=(g,net,m,minute,action,text)=>g.npcRoutineRecord(net,m,text,g.npcEventId(minute,net.ip+':'+m.lan+':'+action),minute);
 export function developNpcSoftware(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],day=Math.floor(minute/DAY);
- if(!owns(net,m,p)||!technical(p.role)||!snap.active||snap.app!=='Developer Studio'||!m.environment?.packages?.includes('Developer Studio') )return false;
+ if(!owns(net,m,p)||!technical(p.role)||!snap.active||snap.app!=='MAD Studio'||!m.environment?.packages?.includes('MAD Studio') )return false;
  // Spread releases over multiple days without using the world RNG.
  if(day%3!==hashStr(g.s.seed+':developer:'+p.id)%3)return false;
  const folder=desktop(m,p);if(!folder)return false;
@@ -57,7 +57,7 @@ export function developNpcSoftware(g,net,m,snap,minute){
  p.npcSoftwareRelease={ip:net.ip,lan:m.lan,day,revision};
  m.environment.npcTaskBoard={owner:p.id,author:p.id,revision};
  if(!m.environment.packages.includes(TASK_BOARD))m.environment.packages.push(TASK_BOARD);
- record(g,net,m,minute,'software-build','Developer Studio built Task Board · revision '+revision);
+ record(g,net,m,minute,'software-build','MAD Studio built Task Board · revision '+revision);
  return true;
 }
 export function adoptNpcSoftware(g,net,m,snap,minute){

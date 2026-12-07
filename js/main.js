@@ -410,7 +410,7 @@ $('backup-import').addEventListener('change',async e=>{
   if(!file||mode!=='login')return;
   loginError();clearBackup();
   if(file.size>100*1024*1024)return loginError('Backup exceeds the 100 MiB limit.');
-  if(!confirm('Import this trusted Greyline backup as a new profile? Existing profiles will not be overwritten.'))return;
+  if(!confirm('Import this trusted Bad Connection backup as a new profile? Existing profiles will not be overwritten.'))return;
   mode='importing';input.disabled=true;
   try{
     await Game.importBackup(await file.text());
@@ -472,7 +472,7 @@ async function renderLogin() {
       try{
         const text=await Game.exportBackup(slot.key);
         backupURL=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-        const link=$('backup-download');link.href=backupURL;link.download='greyline-'+String(slot.user).replace(/[^a-z0-9_-]/gi,'_')+'-'+new Date().toISOString().slice(0,10)+'.json';link.hidden=false;
+        const link=$('backup-download');link.href=backupURL;link.download='bad-connection-'+String(slot.user).replace(/[^a-z0-9_-]/gi,'_')+'-'+new Date().toISOString().slice(0,10)+'.json';link.hidden=false;
         loginError('Backup prepared. Tap Download backup and save it to Files.');
         link.focus();
       }catch(err){loginError('Export failed: '+(err?.message||'Storage unavailable.'));}
@@ -623,7 +623,7 @@ $('start-save').addEventListener('click', async () => {
 });
 $('start-logout').addEventListener('click', async () => {
   if(mode!=='play')return;
-  if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or Developer Studio before logging out.'; return; }
+  if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or MAD Studio before logging out.'; return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
   if (!await g.save()) { mode='play'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }

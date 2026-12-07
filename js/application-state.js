@@ -1,7 +1,7 @@
 // Fictional resident application descriptors. These are data, never native code.
 // Enrollment is per package so later career changes cannot silently repair a fault.
 import {getNode,put,file} from './fs.js';
-const names=['Files','Notepad','Browser','Mail','Office Suite','Ledger Desk','Developer Studio','Media Studio','Personal Budget','Business Summary','Work Planner','Personal Planner','Service Console'];
+const names=['Files','Notepad','Browser','Mail','Office Suite','Ledger Desk','MAD Studio','Media Studio','Personal Budget','Business Summary','Work Planner','Personal Planner','Service Console'];
 const pathFor=name=>'/opt/greyos/apps/'+name.toLowerCase().replaceAll(' ','-')+'.gap';
 const descriptors=new Map(names.map(name=>[name,JSON.stringify({format:'greyline.application',schema:1,name})]));
 const textFor=name=>descriptors.get(name);
