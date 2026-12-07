@@ -361,7 +361,7 @@ textarea.note[readonly] { color: var(--ink); }
 .wal-row span:first-child { flex: 1; }
 
 
-/* ---------- GreyOS login and Start menu ---------- */
+/* ---------- Prestige OS login and Start menu ---------- */
 #os[hidden], #login[hidden], #start-menu[hidden], #save-warning[hidden] { display: none; }
 #login {
   min-height: 100dvh; height: 100dvh; overflow-y: auto; display: grid; place-items: center;
@@ -721,3 +721,6 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .studio-reference{margin:4px 8px;padding:10px;max-height:36vh;overflow:auto;flex-shrink:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace;background:#10161d;color:#dbe7ef;}.studio-reference[hidden]{display:none;}
 
 .program-manager .toolbar[hidden],.app .toolbar[hidden]{display:none;}
+
+/* Long help, correspondence and programming references must fit narrow windows. */
+.reader,.wmbody,.msg,.wbody pre,.link-diagnostics { min-width:0; overflow-wrap:anywhere; }

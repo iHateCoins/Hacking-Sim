@@ -1,3 +1,4 @@
+import {linkDifficulty} from './living.js';
 // Every terminal command lives here. A command is:
 //   name: { usage, help, group, file?:true (allowed in file-only sessions), run: async (ctx, args) => {} }
 // ctx gives: g (Game), out(text, cls), wait(ms) -> false if cancelled, progress(label, secs) -> bool,
@@ -98,7 +99,7 @@ export const COMMANDS = {
         ctx.out(`\n${title}`, 'accent');
         for (const [name, cmd] of Object.entries(COMMANDS)) {
           if (cmd.group !== k || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
-          ctx.out(`  ${pad(name, 10)}${cmd.help.split('.')[0]}`);
+          ctx.out('  '+name+' — '+cmd.help.split('.')[0]);
         }
       }
       const custom=installedCommands(ctx.g,ctx.sh?.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name));
@@ -115,7 +116,7 @@ export const COMMANDS = {
       if(!action||action==='list'){
         ctx.out('LINKLAB / NEARBY NETWORKS','accent');
         ctx.out(aps.length+' access points within range. Change street location in Network settings to discover more.','dim');
-        aps.forEach((a,i)=>ctx.out((i+1)+'. '+a.name+' · signal '+a.signal+'/4 · '+(a.security>2?'unavailable':g.linkKnown(a.id)?'saved pass':'survey available')));
+        aps.forEach((a,i)=>ctx.out((i+1)+'. '+a.name+' · '+linkDifficulty(a.security)+' · signal '+a.signal+'/4'+(a.security>2?'':g.linkKnown(a.id)?' · saved pass':' · survey available')));
         ctx.out('linklab survey <number> · linklab status · linklab resolve · linklab connect <number> · linklab cancel','dim');return;
       }
       if(action==='status'){
@@ -134,7 +135,7 @@ export const COMMANDS = {
     run(ctx,[id]){
       const {g,sh}=ctx;
       if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar, select a nearby low-security Wi-Fi network, and run its LinkLab survey. Run the recommended analyzer, wait for the link pass, then connect. Alternatively, type linklab. Read the anonymous invitation in Mail after connecting.','accent');return;}
-      if(!g.livingWorkReady()){ctx.out('Open the numeric address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
+      if(!g.livingWorkReady()){ctx.out('Open the address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
       g.prepareStarterBoard();
       const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
       ctx.out('CONTRACT HELP','accent');

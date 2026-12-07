@@ -72,6 +72,15 @@ export const livingMethods={
     const l=this.s.living,n=this.world.nets[id];
     return !this.s.busted&&l.housing==='street'&&n&&wireless(n)&&n.sec<=2&&this.livingSignal(id)>0?n:null;
   },
+  linkUnavailableReason(id){
+    const n=this.world.nets[id];
+    if(this.s.busted)return 'This profile has ended.';
+    if(this.s.living.housing!=='street')return 'Your housing includes a network connection.';
+    if(!n||!wireless(n))return 'This simulated network is no longer available.';
+    if(!this.livingSignal(id))return 'Network out of signal range. Try another street location.';
+    if(n.sec>2)return 'Advanced network security is unsupported by LinkLab.';
+    return 'This simulated network is unavailable.';
+  },
   linkKnown(id){return this.s.living.linkLab.passes.includes(id)&&!!this.linkTarget(id);},
   linkReport(id){
     const n=this.linkTarget(id);if(!n)return null;
@@ -80,7 +89,7 @@ export const livingMethods={
     return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/Math.max(.2,this.cpuMult())),4,60)};
   },
   linkStart(id){
-    if(!this.linkTarget(id))return {err:'Choose an available low-security network within signal range.'};
+    if(!this.linkTarget(id))return {err:this.linkUnavailableReason(id)};
     if(this.linkKnown(id))return {ok:true,message:'Saved link pass available. Connect from the tray.'};
     const l=this.s.living,lab=l.linkLab;
     if(lab.work)return {err:'LinkLab already has a session. Cancel it before selecting another network.'};
@@ -126,7 +135,7 @@ export const livingMethods={
   },
   livingConnect(id){
     const l=this.s.living;
-    if(!this.linkTarget(id))return {err:'That simulated access point is unavailable.'};
+    if(!this.linkTarget(id))return {err:this.linkUnavailableReason(id)};
     if(!this.linkKnown(id))return {err:'Resolve its link pass using LinkLab first.'};
     if(!borrowedAddress(this.world.nets[id]))return {err:'No simulated LAN address available.'};
     if(l.wifi===id&&l.link==='borrowed')return {ok:true,message:'Already connected to this simulated LAN.'};
@@ -183,3 +192,5 @@ export const livingMethods={
     }
   }
 };
+// Fictional difficulty labels describe the existing LinkLab rules, not real protocols.
+export const linkDifficulty=security=>security===1?'Basic · easy':security===2?'Standard · moderate':'Advanced · unavailable';

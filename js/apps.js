@@ -6,7 +6,7 @@ import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focu
 import { makeSoftwareApp } from './software-app.js';
 import {makeNotebook} from './notebook-app.js';
 import {isWorldReview,worldReviewChoices} from './investigations.js';
-import {sendPlayerMail,saveMailAttachment} from './structured-mail.js';
+import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup,syncCompose,composeChange,composeValues} from './mail-composer.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
@@ -455,8 +455,8 @@ export function makeApps(os) {
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       if(this.box!=='notices'){
-        const pending=g.s.structuredMail?.pending?.find(q=>q.id===m.structured?.requestId);
-        if(this.box==='sent'&&pending){const due=fmt(pending.at);this.view.append(el('p','dim','Awaiting review — '+due.date+' '+due.time));}
+        const reviewStatus=this.box==='sent'?mailReviewStatus(g,m):null;
+        if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
         for(const a of m.attachments||[]){
           const line=row('actions',el('span','dim',a.name+' · '+a.content.length+' characters'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
           this.view.append(line);

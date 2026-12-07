@@ -31,6 +31,14 @@ const validContract=v=>/^[1-9][0-9]*$/.test(v)&&Number.isSafeInteger(Number(v));
 const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const lines=v=>clean(v,2048).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 const state=g=>g.s.structuredMail??={next:1,pending:[]};
+export function mailReviewStatus(g,msg){
+ const id=msg?.structured?.requestId;if(!Number.isSafeInteger(id))return null;
+ const pending=g.s.structuredMail?.pending?.find(q=>q.id===id);
+ if(pending){const due=fmt(pending.at);return 'Awaiting review — '+due.date+' '+due.time;}
+ const result=g.s.structuredMail?.completed?.find(q=>q.id===id);
+ if(result)return result.ok?'Review processed — see Inbox for details.':'Review declined — see Inbox for details.';
+ return 'Request no longer pending.';
+}
 function matchingJob(g,q){
  const j=g.s.jobs.active.find(j=>j.id===Number(q.data.contract)&&isWorldReview(j));
  return j&&j.clientEmail?.toLowerCase()===q.to.toLowerCase()?j:null;
@@ -146,6 +154,8 @@ export function processStructuredMail(g){
   if(!spec?.run||!person||recipient?.personId!==q.npc)result={err:'The recipient or request is no longer available.'};
   else result=spec.run(g,q);
   st.pending=st.pending.filter(x=>x.id!==q.id);
+  st.completed??=[];st.completed.push({id:q.id,ok:!!result.ok,minute:g.clock.min});
+  if(st.completed.length>128)st.completed.splice(0,st.completed.length-128);
   if(q.intent!=='contract.request-record'||!result.ok)g.sendEmail(person?.email||q.to,g.p.email,'Re: '+q.subject,result.err||result.message||'Request processed.');
  }
  g.save();

@@ -1,3 +1,4 @@
+import {linkDifficulty} from './living.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
@@ -390,7 +391,7 @@ function welcome(entry, fresh) {
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
   t.out(g.livingOnline()?`Public IP ${g.livingAttachment()?.publicIp||'OFFLINE'}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
-  t.out(!g.livingOnline()?'Click the wireless icon in the taskbar to find nearby simulated Wi-Fi. Type "tutorial" for help.':'Type "jobs" or "help". The Terminal icon opens another window.', 'dim');
+  t.out(!g.livingOnline()?'Open the taskbar wireless icon, choose a Basic or Standard network, analyze it in LinkLab, run the analyzer, then connect. Read Mail after connecting. Type "tutorial" for help.':!g.livingWorkReady()?'Read your invitation in Mail, then visit its address in Browser and choose an alias. Type "tutorial" for help.':'Open Contracts for work, or type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
 
@@ -568,7 +569,7 @@ function refreshNetworkTray(){
   }
   for(const a of aps){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
-    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':'Secured · '+a.signal+'/4 signal'+(a.security>2?' · unavailable':l.housing!=='street'?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':l.housing!=='street'?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
     button.disabled=l.housing!=='street'||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};
