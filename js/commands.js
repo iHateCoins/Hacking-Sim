@@ -107,7 +107,7 @@ export const COMMANDS = {
 
   linklab: {
     group:'system',usage:'linklab [list | survey <number> | status | resolve [auto|legacy|standard] | connect <number> | cancel]',file:true,
-    help:'Offline GreyOS utility for signal surveys and saved network passes.',
+    help:'Offline Prestige OS utility for signal surveys and saved network passes.',
     run(ctx,[action,arg]){
       const g=ctx.g,aps=g.livingAccessPoints(),lab=g.linkStatus(),ap=aps[Number(arg)-1];
       if(!action||action==='list'){
@@ -209,7 +209,7 @@ export const COMMANDS = {
 
   hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(describeExecutionSession(ctx.sh.sess).host);}},
   id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=describeExecutionSession(ctx.sh.sess);ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
-  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'GreyRoute':m.role==='server'?'GreyOS Server':'GreyOS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
+  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'GreyRoute':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
   date: {group:'system',usage:'date',file:true,help:'Shows the current game date and time.',run(ctx){COMMANDS.time.run(ctx,[]);}},
   man: {group:'system',usage:'man <command>',file:true,help:'Displays command help.',run(ctx,args){COMMANDS.help.run(ctx,args);}},
   echo: {group:'system',usage:'echo [text...]',file:true,help:'Prints literal text.',run(ctx,args){ctx.out(args.join(' '));}},
@@ -252,7 +252,7 @@ export const COMMANDS = {
     }
   },
   run: {
-    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged GreyOS program on the current authorized virtual computer. Use programs for output and input.',
+    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged Prestige OS program on the current authorized virtual computer. Use programs for output and input.',
     run(ctx,[path,...args]){
       if(!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess)||ctx.sh.sess.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(!path)return ctx.out('usage: run <file.gex> [name=value ...]','err');
@@ -294,7 +294,7 @@ export const COMMANDS = {
   },
 
   service: {
-    group:'system',usage:'service [status|start|stop|maintenance|ready|repair] [name] [archive]',help:'Inspect or maintain virtual GreyOS service packages in the current authorized session.',
+    group:'system',usage:'service [status|start|stop|maintenance|ready|repair] [name] [archive]',help:'Inspect or maintain virtual Prestige OS service packages in the current authorized session.',
     run(ctx,[action='status',name,path]){
       const {g,sh}=ctx,s=sh.sess;
       if(!needShell(ctx)||!sessionLive(g,s))return;
@@ -848,7 +848,7 @@ function copyMove(ctx,a,b,move){
 export function resolveCommand(g,s,name){
  if(Object.hasOwn(COMMANDS,name))return COMMANDS[name];
  const custom=installedCommand(g,s,name);if(!custom)return null;
- return {group:'system',usage:name+' [name=value ...]',help:'Installed GreyOS utility (revision '+custom.revision+').',run(ctx,args){return COMMANDS.run.run(ctx,[custom.path,...args]);}};
+ return {group:'system',usage:name+' [name=value ...]',help:'Installed Prestige OS utility (revision '+custom.revision+').',run(ctx,args){return COMMANDS.run.run(ctx,[custom.path,...args]);}};
 }
 
 // Tab completion: commands for the first word, paths after.

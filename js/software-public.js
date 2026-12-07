@@ -47,13 +47,13 @@ export function publishPlayerUtility(g,path,description='',openSource=false){
  return {ok:true,id,message:'Published '+r.name+' revision '+r.revision+' as '+g.p.user+'.'};
 }
 export function sourceExamples(){
- return ['calculator','monitor','inventory','taskboard'].map(id=>{const e=exampleProject(id);return {id,title:e.name,description:'Working GreyOS utility source',program:e.program};});
+ return ['calculator','monitor','inventory','taskboard'].map(id=>{const e=exampleProject(id);return {id,title:e.name,description:'Working Prestige OS utility source',program:e.program};});
 }
 function saveSource(g,name,text){
- const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+'.gls';
+ const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+'.meth';
  if(!readSessionNode(g,s,folder)){const made=createSessionNode(g,s,folder,'d');if(!made.ok)return made;}
  const old=readSessionNode(g,s,path);if(old)return old.t==='f'&&!old.x&&old.c===text?{ok:true,path,message:'Source already saved.'}:{err:'A different source file exists.'};
- const made=createSessionNode(g,s,path,'f',text);return made.ok?{ok:true,path,message:'Saved to ~/Projects/'+name+'.gls'}:made;
+ const made=createSessionNode(g,s,path,'f',text);return made.ok?{ok:true,path,message:'Saved to ~/Projects/'+name+'.meth'}:made;
 }
 export function downloadExampleSource(g,id){
  if(g.s.busted||g.saveDisabled)return {err:'Profile unavailable.'};

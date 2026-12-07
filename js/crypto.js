@@ -1,4 +1,4 @@
-// Cryptocurrency: one fictional coin, NullCoin (NUL), running alongside the
+// Cryptocurrency: one fictional coin, HushCoin (HUSH), running alongside the
 // traditional banking system as an operational resource for underground work —
 // not a speculation engine. Authoritative wallet balances (held as integer
 // base-units for exact precision), a persistent market, an exchange, and a
@@ -10,9 +10,9 @@ import { RNG } from './rng.js';
 
 // All balancing parameters in one place.
 export const CRYPTO = {
-  sym: 'NUL', name: 'NullCoin',
+  sym: 'HUSH', name: 'HushCoin',
   UNIT: 100000000,          // base-units per coin (8 dp of precision)
-  initPrice: 10,            // USD per NUL
+  initPrice: 10,            // USD per HUSH
   buyFee: 0.10,             // fiat -> crypto (exchange)
   sellFee: 0.10,            // crypto -> fiat (exchange)
   transferFee: 0.025,       // wallet -> wallet
@@ -24,7 +24,7 @@ export const CRYPTO = {
   histCap: 180,             // bounded daily price history
   txCap: 40,                // bounded per-wallet transaction history
   slipK: 0.55, slipCap: 0.25, // large-order slippage
-  reserveNul: 60000,        // exchange crypto liquidity (NUL)
+  reserveNul: 60000,        // exchange crypto liquidity (HUSH)
   reserveFiat: 500000,      // exchange fiat liquidity (USD)
   exHost: 'nullx.market',
 };
@@ -56,7 +56,7 @@ export const cryptoMethods = {
     const sw = this._newWallet({ type: 'software', owner: { type: 'player' }, label: 'Main wallet' }, r);
     c.player.software = sw.id;
     this._seedNpcWallets(r);
-    this.mail('NullX Exchange', 'Your NullX account', `Welcome to NullX, the NullCoin (NUL) exchange.\n\n  sign in at ${CRYPTO.exHost}\n  username: ${this.s.player.user}\n  password: ${this.s.player.exPw}\n\nBuy NUL with your bank funds, sell back to cash, and move coins to your own wallets. Open the Wallet app to manage your wallets and recovery phrases. NUL starts at $${CRYPTO.initPrice}.00.`);
+    this.mail('HushX Exchange', 'Your HushX account', `Welcome to HushX, the HushCoin (HUSH) exchange.\n\n  sign in at ${CRYPTO.exHost}\n  username: ${this.s.player.user}\n  password: ${this.s.player.exPw}\n\nBuy HUSH with your bank funds, sell back to cash, and move coins to your own wallets. Open the Wallet app to manage your wallets and recovery phrases. HUSH starts at $${CRYPTO.initPrice}.00.`);
   },
   _cryptoReconcile() {
     const c = this.s.crypto;
@@ -144,10 +144,10 @@ export const cryptoMethods = {
     const q = this.quoteBuy(fiat);
     if (!Number.isSafeInteger(q.fiat) || q.fiat <= 0 || !Number.isSafeInteger(q.nulOut) || q.nulOut <= 0) return { err: 'Enter a valid amount.' };
     if (this.acctBalance(this.s.player.accChk) < q.fiat) return { err: 'Insufficient bank funds.' };
-    if (this.s.crypto.exchange.nulReserve < q.nulOut) return { err: 'The exchange is low on NUL — try a smaller order.' };
-    this.tx(this.s.player.accChk, this.s.crypto.fiatAcct, q.fiat, 'Buy NUL');
+    if (this.s.crypto.exchange.nulReserve < q.nulOut) return { err: 'The exchange is low on HUSH — try a smaller order.' };
+    this.tx(this.s.player.accChk, this.s.crypto.fiatAcct, q.fiat, 'Buy HUSH');
     this.s.crypto.exchange.nulReserve -= q.nulOut;
-    this._credit(this.wallet(this.s.crypto.player.exWallet), q.nulOut, 'Bought on NullX', 'NullX', 'legitimate');
+    this._credit(this.wallet(this.s.crypto.player.exWallet), q.nulOut, 'Bought on HushX', 'HushX', 'legitimate');
     return { ok: true, ...q };
   },
   quoteSell(amtNits) {
@@ -161,12 +161,12 @@ export const cryptoMethods = {
     const w = this.wallet(this.s.crypto.player.exWallet);
     amtNits = Math.round(amtNits);
     if (!(amtNits > 0)) return { err: 'Enter an amount.' };
-    if (w.balance < amtNits) return { err: 'Insufficient exchange balance. Deposit NUL to the exchange first.' };
+    if (w.balance < amtNits) return { err: 'Insufficient exchange balance. Deposit HUSH to the exchange first.' };
     const q = this.quoteSell(amtNits);
     if (this.acctBalance(this.s.crypto.fiatAcct) < q.net) return { err: 'The exchange is low on cash reserves — try a smaller order.' };
-    this._debit(w, amtNits, 'Sold on NullX', 'NullX');
+    this._debit(w, amtNits, 'Sold on HushX', 'HushX');
     this.s.crypto.exchange.nulReserve += amtNits;
-    this.tx(this.s.crypto.fiatAcct, this.s.player.accChk, q.net, 'Sell NUL');
+    this.tx(this.s.crypto.fiatAcct, this.s.player.accChk, q.net, 'Sell HUSH');
     return { ok: true, ...q };
   },
 
@@ -241,8 +241,8 @@ export const cryptoMethods = {
       c.history.push({ d: c.lastDay, p: c.price });
       if (c.history.length > CRYPTO.histCap) c.history.splice(0, c.history.length - CRYPTO.histCap);
       const pct = Math.round(move * 100);
-      if (kind === 'crash') this.recordEvent('crypto', 2, `NullCoin (NUL) crashed ${Math.abs(pct)}% to $${c.price.toFixed(2)}.`, true);
-      else if (kind === 'swing') this.recordEvent('crypto', 1, `NullCoin ${move >= 0 ? 'surged' : 'slid'} ${Math.abs(pct)}% to $${c.price.toFixed(2)}.`, true);
+      if (kind === 'crash') this.recordEvent('crypto', 2, `HushCoin (HUSH) crashed ${Math.abs(pct)}% to $${c.price.toFixed(2)}.`, true);
+      else if (kind === 'swing') this.recordEvent('crypto', 1, `HushCoin ${move >= 0 ? 'surged' : 'slid'} ${Math.abs(pct)}% to $${c.price.toFixed(2)}.`, true);
       // Gentle exchange reserve replenishment so liquidity doesn't drain forever.
       c.exchange.nulReserve = Math.round(c.exchange.nulReserve * 0.97 + this._nits(CRYPTO.reserveNul) * 0.03);
     }

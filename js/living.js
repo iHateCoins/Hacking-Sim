@@ -25,7 +25,7 @@ function defaultLocation(g,district){
  if(candidates.some(n=>accessPointSignal(n,district,0)>0))return 0;
  return candidates.length?accessPointPosition(candidates.sort((a,b)=>a.ip.localeCompare(b.ip))[0]).location:0;
 }
-// LinkLab is a local GreyOS compatibility/analysis simulation, not real wireless security.
+// LinkLab is a local Prestige OS compatibility/analysis simulation, not real wireless security.
 const LINK_CAP=32;
 const LINK_ENGINES={legacy:{label:'Legacy analyzer',version:'1.4'},standard:{label:'Standard analyzer',version:'2.1'}};
 const linkClamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -106,7 +106,7 @@ export const livingMethods={
     const q=this.linkReport(id);
     // Auto mode is intentionally supported: the player operates the tool,
     // rather than solving a detached matching game.
-    if(profile!=='auto'&&profile!==q.engine)return {err:'Analyzer incompatible with detected GreyOS link revision. Use the recommended engine or automatic selection.'};
+    if(profile!=='auto'&&profile!==q.engine)return {err:'Analyzer incompatible with detected Prestige OS link revision. Use the recommended engine or automatic selection.'};
     const duration=q.estimated;
     Object.assign(w,{stage:'decode',start:this.s.clock.min,due:this.s.clock.min+duration});
     l.revision++;return {ok:true,message:'LinkLab: local processing started.'};
@@ -169,7 +169,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('GreyOS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
+    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     if(l.paidUntil!=null&&now>=l.paidUntil){
       const h=HOUSING[l.housing];
       if(this.p.money>=h.rent&&this.spend(h.rent,'Monthly rent: '+h.name)){l.paidUntil=now+BILL;l.graceUntil=null;l.revision++;}
@@ -179,7 +179,7 @@ export const livingMethods={
     if(l.link==='wired'&&l.netUntil!=null&&now>=l.netUntil){
       const p=INTERNET[l.wiredTier];
       if(this.p.money>=p.monthly&&this.spend(p.monthly,'Monthly internet: '+p.name)){l.netUntil=now+BILL;l.revision++;}
-      else{this.livingDisconnect();l.link='shared';l.netUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('GreyOS Network','Subscription ended','Shared Wi-Fi remains available. Resubscribe when funds permit.');}
+      else{this.livingDisconnect();l.link='shared';l.netUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription ended','Shared Wi-Fi remains available. Resubscribe when funds permit.');}
     }
   }
 };

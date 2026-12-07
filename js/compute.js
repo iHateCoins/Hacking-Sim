@@ -136,9 +136,9 @@ export const computeMethods={
       const nits=this._nits(COMPUTE.miningPerUnit*run.capacity*run.efficiency/run.difficulty*(.8+r.next()*.4));
       const w=this.wallet(this.s.crypto.player.exWallet);
       if(w?.owner.type==='player'&&Number.isSafeInteger(w.balance+nits)){
-        this._credit(w,nits,'NullCoin mining','Regional mining pool','legitimate');
+        this._credit(w,nits,'HushCoin mining','Regional mining pool','legitimate');
         this.s.crypto.extPool-=nits;c.totals.nits+=nits;
-        this.computeLog(lan,'Mining payout: '+this.fmtNul(nits)+' NUL.','ok');
+        this.computeLog(lan,'Mining payout: '+this.fmtNul(nits)+' HUSH.','ok');
       }
     }else if(run.mode==='distributed'){
       const amount=Math.round(COMPUTE.distributedPerUnit*run.capacity*run.efficiency*(.6+r.next()*.5));
@@ -149,7 +149,7 @@ export const computeMethods={
       this.computeLog(lan,'Research cycle complete.','ok');
     }
     if(repeat){
-      const pause=message=>{this.computeLog(lan,'Workload paused: '+message,'warn');this.mail('GreyOS Compute','Workload paused',this.homeDevice(lan).host+': '+message);};
+      const pause=message=>{this.computeLog(lan,'Workload paused: '+message,'warn');this.mail('Prestige OS Compute','Workload paused',this.homeDevice(lan).host+': '+message);};
       // Servers earn more over time when serviced proactively. Keep the
       // workstation threshold lower: a full rig service can be costly.
       const serviceThreshold=lan===this.homeNet.machines[1].lan?4000:7500;

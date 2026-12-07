@@ -175,7 +175,7 @@ export const contractsMethods = {
     };
     if(starter)job.starter=true;
     if(sponsor==='switchboard')job.sponsor=sponsor;
-    // Some underground jobs pay in NullCoin. The crypto amount is fixed at
+    // Some underground jobs pay in HushCoin. The crypto amount is fixed at
     // posting (not re-pegged to later price moves); its fiat value then floats.
     if (this.s.crypto && level >= 2 && (source === 'espionage' || source === 'debt' || net.sec >= 3) && r.chance(0.3)) {
       job.currency = 'crypto';
@@ -301,7 +301,7 @@ export const contractsMethods = {
 
 
   contractBoardAction(action,id,answer=''){
-    if(this.s.busted||!this.livingWorkReady())return {err:'Connect and join Relay to access work.'};
+    if(this.s.busted||!this.livingWorkReady())return {err:'Connect and join Accomplice to access work.'};
     if(!Number.isSafeInteger(id)||id<=0)return {err:'Invalid contract number.'};
     const J=this.s.jobs;
     this.operationExpire();this.prepareStarterBoard();
@@ -334,9 +334,9 @@ export const contractsMethods = {
 
   jobById(id) { return this.s.jobs.active.find(j => j.id === id) || this.s.jobs.open.find(j => j.id === id); },
 
-  // Reward shown in its native currency, with an approximate fiat value for NUL.
+  // Reward shown in its native currency, with an approximate fiat value for HUSH.
   rewardText(job) {
-    if (job.currency === 'crypto') return `Ƞ${this.fmtNul(job.rewardNul)} NUL (~$${Math.round(this.fiatOf(job.rewardNul)).toLocaleString()})`;
+    if (job.currency === 'crypto') return `${this.fmtNul(job.rewardNul)} HUSH (~$${Math.round(this.fiatOf(job.rewardNul)).toLocaleString()})`;
     return `$${(job.reward || 0).toLocaleString()}`;
   },
   // Return a contract's escrow to its client, in whichever currency it used.
@@ -350,12 +350,12 @@ export const contractsMethods = {
     this.reconcileReleasedDesks();
     this.s.jobs.done++;
     this.factionContractComplete(job);
-    if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in NUL to your exchange wallet
+    if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in HUSH to your exchange wallet
     else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     const paid = this.rewardText(job);
     this.operationHistory(job,'completed');
     this.mail(job.client, `re: ${job.title}`, `Done. Paid you ${paid}. Pleasure doing business.`);
-    this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your NullX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
+    this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your HushX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
     // A debt contract wipes a real loan from the bank's books.
     if (job.loanId && this.s.fin.loans[job.loanId]) {

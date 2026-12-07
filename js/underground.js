@@ -16,7 +16,7 @@ export const UNDERGROUND = {
 const ALIASES = ['moth','cinder','relay','silica','vesper','rook','sable','hush','drift','oxide','quill','ghostwire'];
 const SPECIALTIES = ['research','contracts','trade','research','contracts','recon'];
 const clamp = (n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-// Alias-only familiarity: never infer a Relay identity from civilian contacts.
+// Alias-only familiarity: never infer a Accomplice identity from civilian contacts.
 export function relayRelationship(a,b){
  const toward=clamp(Number(a?.contacts?.[b?.alias])||0,-20,20);
  const back=clamp(Number(b?.contacts?.[a?.alias])||0,-20,20);
@@ -123,12 +123,12 @@ export const undergroundMethods = {
     const value=String(answer||'').trim();
     if(m.stage===0){
       if(value!==q.route.alias)return {err:'The receipt sequence does not match that route. Compare the fragments again.'};
-      m.stage=1;return {ok:true,message:'Relay alias correlated. A sealed resident record is now available.'};
+      m.stage=1;return {ok:true,message:'Accomplice alias correlated. A sealed resident record is now available.'};
     }
     if(m.stage!==1||value.toUpperCase()!==q.identity.seal)return {err:'Identity seal does not match. Reconstruct the six symbols in the stated order.'};
     m.stage=2;m.revealed=true;
     const person=this.world.sim.people[h.personId];
-    this.mentorMail('You found me','Yes. '+person.full+' is my name. '+h.alias+' is my Relay handle. I was the one who sent your first invitation. Keep what you learned between us.');
+    this.mentorMail('You found me','Yes. '+person.full+' is my name. '+h.alias+' is my Accomplice handle. I was the one who sent your first invitation. Keep what you learned between us.');
     this.recordEvent('mentor',0,'Verified the identity of the anonymous mentor.');
     return {ok:true,message:'Identity verified. Read your private mail.'};
   },
@@ -150,7 +150,7 @@ export const undergroundMethods = {
     if(p.joined)return {err:'Alias already registered.'};
     alias=String(alias||'').trim().toLowerCase();
     if(!/^[a-z][a-z0-9_]{1,15}$/.test(alias)||Object.values(u.actors).some(h=>h.alias===alias)||alias==='nyx')return {err:'Choose a unique alias, 2–16 characters.'};
-    p.alias=alias;p.joined=true;this.undergroundPost(alias,'Introductions','New member joined Relay.');return {ok:true};
+    p.alias=alias;p.joined=true;this.undergroundPost(alias,'Introductions','New member joined Accomplice.');return {ok:true};
   },
   undergroundPlayerPost(topic,body){
     const u=this.s.underground,p=u.player,day=Math.floor(this.s.clock.min/DAY);
@@ -178,8 +178,8 @@ export const undergroundMethods = {
     const amount=this._nits(listing.price);
     if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(amount)||!Number.isSafeInteger(from.balance)||!Number.isSafeInteger(to.balance+amount)||from.balance<amount)return {err:'Insufficient funds or unavailable seller.'};
     // A specific merchant purchase, not a general fee-free transfer.
-    this._debit(from,amount,'Relay software: '+listing.name,to.addr);
-    this._credit(to,amount,'Relay software: '+listing.name,from.addr,from.prov);
+    this._debit(from,amount,'Accomplice software: '+listing.name,to.addr);
+    this._credit(to,amount,'Accomplice software: '+listing.name,from.addr,from.prov);
     this.p.items.push(id);seller.reputation=Math.min(100,seller.reputation+1);
     seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);
     p.rep=Math.min(100,p.rep+1);
@@ -208,7 +208,7 @@ export const undergroundMethods = {
     if(!from||from.owner.type!=='player'||from.type==='cold')return {err:'Choose an owned online wallet.'};
     const amt=this._nits(listing.price);
     if(!to||to.owner.type!=='person'||to.owner.id!==person.id||!Number.isSafeInteger(from.balance)||!Number.isSafeInteger(to.balance+amt)||from.balance<amt)return {err:'Insufficient funds or unavailable seller.'};
-    this._debit(from,amt,'Relay intelligence',to.addr);this._credit(to,amt,'Relay intelligence',from.addr,from.prov);
+    this._debit(from,amt,'Accomplice intelligence',to.addr);this._credit(to,amt,'Accomplice intelligence',from.addr,from.prov);
     p.intel.unshift({...listing,alias:seller.alias});if(p.intel.length>UNDERGROUND.ownedIntelCap)p.intel.length=UNDERGROUND.ownedIntelCap;
     seller.contacts[p.alias]=Math.min(20,(seller.contacts[p.alias]||0)+1);p.rep=Math.min(100,p.rep+1);
     return {ok:true};
@@ -225,7 +225,7 @@ export const undergroundMethods = {
     if(j.currency==='crypto'){
       const w=this.wallet(p.cryptoWallet),esc=this.wallet(this.s.crypto.escrow),amt=j.escrowNul||0;
       if(!w||!esc||amt!==j.rewardNul||esc.balance<amt)return false;
-      this._debit(esc,amt,'Relay commission',w.addr);this._credit(w,amt,'Contract: '+j.title,'escrow','unverified');j.escrowNul=0;
+      this._debit(esc,amt,'Accomplice commission',w.addr);this._credit(w,amt,'Contract: '+j.title,'escrow','unverified');j.escrowNul=0;
     }else{
       const amt=j.escrow||0,rest=j.reward-amt;
       if(amt>0)this.tx(this.s.fin.escrow,p.accChk,amt,'Contract: '+j.title);
@@ -315,7 +315,7 @@ export const undergroundMethods = {
           const other=pool.find(x=>(draw-=relayTradeWeight(h,x))<0)||pool.at(-1);
           const ow=other&&this.wallet(sim.people[other.personId]?.cryptoWallet),amount=this._nits(1+h.tier);
           if(w&&ow&&w.balance>=amount&&other.software.length){
-            this._debit(w,amount,'Relay research notes',ow.addr);this._credit(ow,amount,'Relay research notes',w.addr,w.prov);h.research=Math.min(this.hackerResearchGoal(h),h.research+1);
+            this._debit(w,amount,'Accomplice research notes',ow.addr);this._credit(ow,amount,'Accomplice research notes',w.addr,w.prov);h.research=Math.min(this.hackerResearchGoal(h),h.research+1);
             h.contacts[other.alias]=Math.min(20,(h.contacts[other.alias]||0)+1);
             other.contacts[h.alias]=Math.min(20,(other.contacts[h.alias]||0)+1);
           }

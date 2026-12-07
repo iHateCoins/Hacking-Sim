@@ -75,14 +75,14 @@ function orgForHost(game, host) {
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   req.sessions = sessions;
-  if(!game.livingOnline())return page(req,'Offline',chrome('GREYOS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
-  if (!req.host) return page(req, 'Greyline', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
+  if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
+  if (!req.host) return page(req, 'Bad Connection', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   const status=hostingStatus(game,req.host);
   if(!status.ok)return offline(req);
   if(status.managed&&status.host!==req.host){req.host=status.host;req.url=status.host+(req.path==='/'?'':req.path)+(req.qs?'?'+req.qs:'');}
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
-    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref)p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Consensus')+'</div>';} return p; }
+    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref)p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Statusphere')+'</div>';} return p; }
   }
   return offline(req);
 }
@@ -125,8 +125,8 @@ registerSite({
     const url=(cat=category,order=sort,p=1)=>SEARCH_HOST+'?q='+encodeURIComponent(q)+'&category='+cat+'&sort='+order+'&page='+p;
     const box='<form data-action="search" class="wsearch"><input name="q" value="'+esc(q)+'" maxlength="200" placeholder="Search the net" autocomplete="off"><input type="hidden" name="category" value="'+category+'"><input type="hidden" name="sort" value="'+sort+'"><button type="submit">Search</button></form>';
     if(!q){
-      const sites=[[DIR_HOST,'GreyPages'],[COMMUNITY_HOST,'TownSquare'],[SOCIAL_HOST,'Consensus'],[CLASSIFIED_HOST,'LocalPost'],[BLOG_HOST,'OpenPages'],[TECH_HOST,'Stackline'],[REPOSITORY_HOST,'GreyOS Packages'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
-      return page(req,'Greple',chrome('Greple','<div class="whome"><div class="wlogo">greple</div>'+box+'<p class="wdim">Search the public internet.</p><p>'+sites.map(([u,t])=>link(u,t)).join(' · ')+'</p><p class="wdim">Try a name, an exact phrase in quotes, or site:stackline.net.</p></div>'));
+      const sites=[[DIR_HOST,'City Directory'],[COMMUNITY_HOST,'TownSquare'],[SOCIAL_HOST,'Statusphere'],[CLASSIFIED_HOST,'LocalPost'],[BLOG_HOST,'OpenPages'],[TECH_HOST,'Stackline'],[REPOSITORY_HOST,'Software Depot'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
+      return page(req,'WebSeek',chrome('WebSeek','<div class="whome"><div class="wlogo">WebSeek</div>'+box+'<p class="wdim">Search the public internet.</p><p>'+sites.map(([u,t])=>link(u,t)).join(' · ')+'</p><p class="wdim">Try a name, an exact phrase in quotes, or site:stackline.net.</p></div>'));
     }
     const found=rankSearch(searchIndex(game),q,{category,sort});
     const pages=Math.max(1,Math.ceil(found.total/SEARCH_PAGE_SIZE));
@@ -136,7 +136,7 @@ registerSite({
     const controls='<p>'+tabs+'</p><p class="wdim">Sort: '+(sort==='relevance'?'<strong>Relevance</strong>':link(url(category,'relevance'),'Relevance'))+' · '+(sort==='recent'?'<strong>Newest</strong>':link(url(category,'recent'),'Newest'))+'</p>';
     const rows=found.results.slice(from,from+SEARCH_PAGE_SIZE).map(e=>'<div class="wresult">'+link(e.url,e.title,'wrtitle')+'<div class="wrurl">'+esc(e.url)+'</div><div class="wdim">'+esc(SEARCH_CATEGORIES[e.category])+(Number.isFinite(e.minute)?' · '+esc(C.fmt(e.minute).long):'')+(e.complete?'':' · Partial match')+'</div><div class="wrsnip">'+esc(resultExcerpt(e,q))+'</div></div>').join('');
     const pagination=found.total?'<p class="wdim">Showing '+(from+1)+'–'+Math.min(from+SEARCH_PAGE_SIZE,found.total)+' of '+found.total+' results · Page '+current+' of '+pages+'</p><p>'+(current>1?link(url(category,sort,current-1),'Previous')+' · ':'')+(current<pages?link(url(category,sort,current+1),'Next'):'')+'</p>':'<p class="wdim">No results for "'+esc(q)+'". Try fewer terms, another category or a different site.</p>';
-    return page(req,q+' — Greple',chrome('Greple',box+controls+'<div class="wresults">'+rows+pagination+'</div>'));
+    return page(req,q+' — WebSeek',chrome('WebSeek',box+controls+'<div class="wresults">'+rows+pagination+'</div>'));
   },
   submit(game,req,action,f){
     if(action!=='search')return {goto:SEARCH_HOST};
@@ -150,10 +150,10 @@ registerSite({
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [{ url: DIR_HOST, title: 'GreyPages Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — GreyPages',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
-    const brand = 'GreyPages';
+    const brand = 'City Directory';
     const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents');
     const search = `<form data-action="find" class="wsearch"><input name="q" placeholder="Search name" autocomplete="off"><button type="submit">Find</button></form>`;
     if (req.path === '/orgs') {
@@ -181,12 +181,12 @@ registerSite({
         ['Name', esc(p.full)],
         ['Occupation', org ? `${esc(roleName(p))} at ${link(org.domain, org.name)}` : '<span class="wdim">not listed</span>'],
         ['Email', link(mailUrl(p.email), p.email)],
-        ...(socialProfile(game,p.id)?[['Consensus',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
+        ...(socialProfile(game,p.id)?[['Statusphere',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
         ...(blogSite(game,p.id)?[['Website',link(BLOG_HOST+'/site/'+p.id,blogSite(game,p.id).title)]]:[]),
       ];
       return page(req, brand + ' — ' + p.full, chrome(brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
-    return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">GreyPages</div><p>The public directory of ${esc(sim.town)}.</p>${search}<p>${link(DIR_HOST + '/orgs', 'Browse businesses')} · ${link(DIR_HOST + '/people', 'Browse residents')}</p></div>`, nav));
+    return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">City Directory</div><p>The public directory of ${esc(sim.town)}.</p>${search}<p>${link(DIR_HOST + '/orgs', 'Browse businesses')} · ${link(DIR_HOST + '/people', 'Browse residents')}</p></div>`, nav));
   },
   submit(game, req, action, f) { return { goto: DIR_HOST + '/find?q=' + encodeURIComponent((f.q || '').trim()) }; },
 });
@@ -357,8 +357,8 @@ registerSite({
   },
 });
 
-// ===================== NullX crypto exchange =====================
-// A functional exchange over the NullCoin market. Fiat moves through the ledger;
+// ===================== HushX crypto exchange =====================
+// A functional exchange over the HushCoin market. Fiat moves through the ledger;
 // crypto balances live in wallets. Every order previews its fee and the final
 // amount before the player confirms.
 function nulSpark(hist) {
@@ -372,48 +372,48 @@ function nulSpark(hist) {
 }
 function nulLogin(req, err) {
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
-  return page(req, 'NullX', chrome('NullX', `<div class="whome"><div class="wlogo">NullX</div><p class="wdim">The NullCoin exchange. Sign in to trade.</p>${msg}<form data-action="login" class="wform"><label>Username<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
+  return page(req, 'HushX', chrome('HushX', `<div class="whome"><div class="wlogo">HushX</div><p class="wdim">The HushCoin exchange. Sign in to trade.</p>${msg}<form data-action="login" class="wform"><label>Username<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
 }
 registerSite({
   id: 'exchange',
   match: (game, host) => host === CRYPTO.exHost ? {} : null,
-  index: (game) => [{ url: CRYPTO.exHost, title: 'NullX — NullCoin exchange', snippet: `Buy and sell NullCoin (NUL). Last $${game.s.crypto ? game.s.crypto.price.toFixed(2) : CRYPTO.initPrice}.`, text: 'nullx nullcoin nul crypto cryptocurrency exchange buy sell trade market' }],
+  index: (game) => [{ url: CRYPTO.exHost, title: 'HushX — HushCoin exchange', snippet: `Buy and sell HushCoin (HUSH). Last $${game.s.crypto ? game.s.crypto.price.toFixed(2) : CRYPTO.initPrice}.`, text: 'hushx hushcoin hush crypto cryptocurrency exchange buy sell trade market' }],
   render(game, req) {
     const host = req.host, cr = game.s.crypto;
     if (!req.sessions[host] || !req.sessions[host].player) return nulLogin(req, req.query.err ? 'Incorrect username or password.' : '');
     const price = cr.price;
     const nav = link(host, 'Trade') + ' · ' + link(host + '/chart', 'Chart') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
     const ex = game.wallet(cr.player.exWallet);
-    const banner = `<div class="nulticker"><span class="wlogo" style="font-size:20px">NUL</span> <b>$${price.toFixed(2)}</b> <span class="wdim">· your exchange balance Ƞ${game.fmtNul(ex.balance)} (~$${Math.round(game.fiatOf(ex.balance)).toLocaleString()})</span></div>`;
-    if (req.path === '/chart') return page(req, 'NullX — Chart', chrome('NullX', `${banner}<h2>NullCoin price</h2>${nulSpark(cr.history)}`, nav), { bookmarkable: false });
+    const banner = `<div class="nulticker"><span class="wlogo" style="font-size:20px">HUSH</span> <b>$${price.toFixed(2)}</b> <span class="wdim">· your exchange balance ${game.fmtNul(ex.balance)} (~$${Math.round(game.fiatOf(ex.balance)).toLocaleString()})</span></div>`;
+    if (req.path === '/chart') return page(req, 'HushX — Chart', chrome('HushX', `${banner}<h2>HushCoin price</h2>${nulSpark(cr.history)}`, nav), { bookmarkable: false });
     // Buy preview + confirm
     if (req.path === '/buy') {
       const amt = Math.max(0, Math.round(+req.query.amt || 0));
       const q = game.quoteBuy(amt);
-      return page(req, 'NullX — Buy', chrome('NullX', `${banner}<h2>Buy NUL</h2><table class="wtable"><tr><th>Spend</th><td class="wnum">$${q.fiat.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.buyFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>You receive</th><td class="wnum wpos">Ƞ${game.fmtNul(q.nulOut)} NUL</td></tr></table><form data-action="buy" class="winline"><input type="hidden" name="amt" value="${q.fiat}"><button type="submit">Confirm purchase</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+      return page(req, 'HushX — Buy', chrome('HushX', `${banner}<h2>Buy HUSH</h2><table class="wtable"><tr><th>Spend</th><td class="wnum">$${q.fiat.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.buyFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>You receive</th><td class="wnum wpos">${game.fmtNul(q.nulOut)} HUSH</td></tr></table><form data-action="buy" class="winline"><input type="hidden" name="amt" value="${q.fiat}"><button type="submit">Confirm purchase</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
     }
     // Sell preview + confirm
     if (req.path === '/sell') {
       const nul = Math.max(0, +req.query.amt || 0);
       const nits = game._nits(nul);
       const q = game.quoteSell(nits);
-      return page(req, 'NullX — Sell', chrome('NullX', `${banner}<h2>Sell NUL</h2><table class="wtable"><tr><th>Sell</th><td class="wnum">Ƞ${game.fmtNul(nits)} NUL</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>Gross</th><td class="wnum">$${q.gross.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.sellFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>You receive</th><td class="wnum wpos">$${q.net.toLocaleString()}</td></tr></table><form data-action="sell" class="winline"><input type="hidden" name="amt" value="${nul}"><button type="submit">Confirm sale</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+      return page(req, 'HushX — Sell', chrome('HushX', `${banner}<h2>Sell HUSH</h2><table class="wtable"><tr><th>Sell</th><td class="wnum">${game.fmtNul(nits)} HUSH</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>Gross</th><td class="wnum">$${q.gross.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.sellFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>You receive</th><td class="wnum wpos">$${q.net.toLocaleString()}</td></tr></table><form data-action="sell" class="winline"><input type="hidden" name="amt" value="${nul}"><button type="submit">Confirm sale</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
     }
     // Dashboard
     const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
-    const wopts = game.playerWallets().map(w => `<option value="${w.id}">${esc(w.label)} · ${esc(w.addr)} (Ƞ${game.fmtNul(w.balance)})</option>`).join('');
-    const hist = ex.history.slice().reverse().slice(0, 12).map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}Ƞ${game.fmtNul(Math.abs(h.amt))}</td></tr>`; }).join('') || `<tr><td colspan="3" class="wdim">No activity yet.</td></tr>`;
+    const wopts = game.playerWallets().map(w => `<option value="${w.id}">${esc(w.label)} · ${esc(w.addr)} (${game.fmtNul(w.balance)})</option>`).join('');
+    const hist = ex.history.slice().reverse().slice(0, 12).map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}${game.fmtNul(Math.abs(h.amt))}</td></tr>`; }).join('') || `<tr><td colspan="3" class="wdim">No activity yet.</td></tr>`;
     const body = `${banner}${note}
       <div class="nulgrid">
-        <div class="nulcard"><h3>Buy NUL</h3><form data-action="buyq" class="wform"><label>Spend (USD)<input name="amt" inputmode="numeric" placeholder="e.g. 500"></label><button type="submit">Preview</button></form></div>
-        <div class="nulcard"><h3>Sell NUL</h3><form data-action="sellq" class="wform"><label>Sell (NUL)<input name="amt" inputmode="decimal" placeholder="e.g. 5"></label><button type="submit">Preview</button></form></div>
+        <div class="nulcard"><h3>Buy HUSH</h3><form data-action="buyq" class="wform"><label>Spend (USD)<input name="amt" inputmode="numeric" placeholder="e.g. 500"></label><button type="submit">Preview</button></form></div>
+        <div class="nulcard"><h3>Sell HUSH</h3><form data-action="sellq" class="wform"><label>Sell (HUSH)<input name="amt" inputmode="decimal" placeholder="e.g. 5"></label><button type="submit">Preview</button></form></div>
       </div>
-      <h3>Move NUL between your wallets</h3>
-      <form data-action="move" class="wform"><label>From<select name="from">${wopts}</select></label><label>To address<input name="to" autocomplete="off" placeholder="NUL1…"></label><label>Amount (NUL)<input name="amt" inputmode="decimal"></label><button type="submit">Send (${Math.round(CRYPTO.transferFee * 100)}% fee)</button></form>
+      <h3>Move HUSH between your wallets</h3>
+      <form data-action="move" class="wform"><label>From<select name="from">${wopts}</select></label><label>To address<input name="to" autocomplete="off" placeholder="NUL1…"></label><label>Amount (HUSH)<input name="amt" inputmode="decimal"></label><button type="submit">Send (${Math.round(CRYPTO.transferFee * 100)}% fee)</button></form>
       <p class="wdim">Deposit to the exchange by sending to ${esc(ex.addr)}. Withdraw by sending from here to one of your wallets.</p>
       <h3>Recent exchange activity</h3><table class="wtable"><tr><th>Date</th><th>Detail</th><th>Amount</th></tr>${hist}</table>
-      <p class="wdim">Exchange reserves: Ƞ${game.fmtNul(cr.exchange.nulReserve)} NUL · $${Math.round(game.acctBalance(cr.fiatAcct)).toLocaleString()} cash.</p>`;
-    return page(req, 'NullX', chrome('NullX', body, nav), { bookmarkable: false });
+      <p class="wdim">Exchange reserves: ${game.fmtNul(cr.exchange.nulReserve)} HUSH · $${Math.round(game.acctBalance(cr.fiatAcct)).toLocaleString()} cash.</p>`;
+    return page(req, 'HushX', chrome('HushX', body, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host, cr = game.s.crypto;
@@ -426,9 +426,9 @@ registerSite({
     if (!req.sessions[host] || !req.sessions[host].player) return { goto: host + '/?err=1' };
     if (action === 'buyq') return { goto: host + '/buy?amt=' + encodeURIComponent(Math.max(0, Math.round(+f.amt || 0))) };
     if (action === 'sellq') return { goto: host + '/sell?amt=' + encodeURIComponent(Math.max(0, +f.amt || 0)) };
-    if (action === 'buy') { const res = game.buyCrypto(Math.round(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Bought Ƞ${game.fmtNul(res.nulOut)} NUL.`) : 'err=' + encodeURIComponent(res.err)) }; }
+    if (action === 'buy') { const res = game.buyCrypto(Math.round(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Bought ${game.fmtNul(res.nulOut)} HUSH.`) : 'err=' + encodeURIComponent(res.err)) }; }
     if (action === 'sell') { const res = game.sellCrypto(game._nits(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Sold for $${res.net.toLocaleString()}.`) : 'err=' + encodeURIComponent(res.err)) }; }
-    if (action === 'move') { const res = game.cryptoTransfer(f.from, (f.to || '').trim(), game._nits(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Sent Ƞ${game.fmtNul(res.recv)} NUL (fee Ƞ${game.fmtNul(res.fee)}).`) : 'err=' + encodeURIComponent(res.err)) }; }
+    if (action === 'move') { const res = game.cryptoTransfer(f.from, (f.to || '').trim(), game._nits(+f.amt || 0)); return { goto: host + '/?' + (res.ok ? 'ok=' + encodeURIComponent(`Sent ${game.fmtNul(res.recv)} HUSH (fee ${game.fmtNul(res.fee)}).`) : 'err=' + encodeURIComponent(res.err)) }; }
     return { goto: host };
   },
 });
@@ -548,20 +548,20 @@ function aboutBlurb(o, town) {
 }
 
 
-// ===================== Relay: private fictional underground =====================
+// ===================== Accomplice: private fictional underground =====================
 registerSite({
   id:'relay', match:(game,host)=>(host===UNDERGROUND.host||host===UNDERGROUND.legacyHost)?{}:null,
   // Intentionally omitted from public search indexing.
   render(game,req){
     const u=game.s.underground,p=u.player,host=UNDERGROUND.host;
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
-    if(!p.invited)return page(req,'Relay',chrome('RELAY / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
-    if(!p.joined)return page(req,'Relay',chrome('RELAY / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Relay.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Relay</button></form>'));
+    if(!p.invited)return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
+    if(!p.joined)return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Accomplice.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Accomplice</button></form>'));
     const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Contracts'),link(host+'/tools','Tools'),...(u.mentor?.invitation?[link(host+'/signal','Sealed signal')]:[])].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
     if(req.path==='/signal'){
       const m=u.mentor;
-      body+='<h2>Sealed communications exercise</h2><p class="wdim">Relay records only. Private, optional, independent of your contracts.</p>';
+      body+='<h2>Sealed communications exercise</h2><p class="wdim">Accomplice records only. Private, optional, independent of your contracts.</p>';
       if(!m?.invitation)body+='<p class="wdim">No sealed signal available.</p>';
       else if(m.revealed){
         const h=game.mentorActor(),person=game.world.sim.people[h?.personId];
@@ -571,13 +571,13 @@ registerSite({
         const q=game.mentorPuzzle();
         if(!q)body+='<p class="werr">Signal record unavailable.</p>';
         else if(m.stage===0){
-          body+='<h3>1. Correlate the anonymous signal</h3><p>These three receipts arrived out of order. Put their two-symbol fragments in sequence 1, 2, 3, then find the matching relay seal in the directory.</p><table class="wtable"><tr><th>Receipt sequence</th><th>Fragment</th></tr>'+q.slips.map(s=>'<tr><td>'+s.order+'</td><td>'+esc(s.fragment)+'</td></tr>').join('')+'</table><table class="wtable"><tr><th>Relay alias</th><th>Seal</th></tr>'+q.routes.map(r=>'<tr><td>'+esc(r.alias)+'</td><td>'+esc(r.seal)+'</td></tr>').join('')+'</table><form class="wform" data-action="mentor-route"><label>Matching alias<select name="answer"><option value="">Select a route</option>'+q.routes.map(r=>'<option>'+esc(r.alias)+'</option>').join('')+'</select></label><button type="submit">Verify route</button></form>';
+          body+='<h3>1. Correlate the anonymous signal</h3><p>These three receipts arrived out of order. Put their two-symbol fragments in sequence 1, 2, 3, then find the matching relay seal in the directory.</p><table class="wtable"><tr><th>Receipt sequence</th><th>Fragment</th></tr>'+q.slips.map(s=>'<tr><td>'+s.order+'</td><td>'+esc(s.fragment)+'</td></tr>').join('')+'</table><table class="wtable"><tr><th>Accomplice alias</th><th>Seal</th></tr>'+q.routes.map(r=>'<tr><td>'+esc(r.alias)+'</td><td>'+esc(r.seal)+'</td></tr>').join('')+'</table><form class="wform" data-action="mentor-route"><label>Matching alias<select name="answer"><option value="">Select a route</option>'+q.routes.map(r=>'<option>'+esc(r.alias)+'</option>').join('')+'</select></label><button type="submit">Verify route</button></form>';
         }else{
           body+='<h3>2. Verify the sealed resident record</h3><p>Correlated alias: '+esc(q.route.alias)+'</p><p>Sealed response: <b>'+esc(q.encoded)+'</b></p><p>The invented seal codec alternates symbols from two halves. Read positions 1, 3, 5 followed by 2, 4, 6 to recover the original seal. Compare it with these local resident records.</p><table class="wtable"><tr><th>Resident</th><th>Record seal</th></tr>'+q.records.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.seal)+'</td></tr>').join('')+'</table><form class="wform" data-action="mentor-identity"><label>Reconstructed seal<input name="answer" maxlength="6" autocomplete="off"></label><button type="submit">Verify identity</button></form>';
         }
       }
     }else if(req.path==='/work'){
-      body+='<h2>Contract exchange</h2><p>Accept up to three contracts. The terminal jobs and submit commands use this same board. '+link(host+'/tools','Basic tools')+' · '+link(host+'/market','Relay market')+'</p>';
+      body+='<h2>Contract exchange</h2><p>Accept up to three contracts. The terminal jobs and submit commands use this same board. '+link(host+'/tools','Basic tools')+' · '+link(host+'/market','Accomplice market')+'</p>';
       const form=(action,j,label,extra='')=>'<form class="wform" data-action="contract-'+action+'"><input type="hidden" name="id" value="'+j.id+'">'+extra+'<button type="submit">'+esc(label)+'</button></form>';
       const card=(j,active)=>{
         let html='<div class="nulcard"><h3>#'+j.id+' '+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5 · '+esc(j.where)+'</p>';
@@ -602,21 +602,21 @@ registerSite({
       body+='<h2>Basic software tools</h2><p>Checking: $'+game.p.money.toLocaleString()+' · '+link(host+'/work','Contracts')+'</p>';
       for(const it of game.softwareCatalog())body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(it.desc)+'</p>'+(it.installed?'<p class="wpos">Installed</p>':'<form class="wform" data-action="tool-buy"><input type="hidden" name="id" value="'+esc(it.id)+'"><button type="submit">Buy $'+it.price+'</button></form>')+'</div>';
     }else if(req.path==='/market'){
-      const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' NUL</option>').join('');
-      body+='<h2>Software market</h2><p class="wdim">Fixed NUL prices. No additional merchant payment fee. Licences are installed immediately.</p>';
+      const wallets=game.playerWallets().filter(w=>w.type!=='cold').map(w=>'<option value="'+esc(w.id)+'">'+esc(w.label)+' · '+game.fmtNul(w.balance)+' HUSH</option>').join('');
+      body+='<h2>Software market</h2><p class="wdim">Fixed HUSH prices. No additional merchant payment fee. Licences are installed immediately.</p>';
       for(const it of game.undergroundListings()){
-        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>Seller: '+esc(it.alias)+' · '+it.price+' NUL</p>'+(game.hasItem(it.id)?'<p class="wpos">Installed</p>':'<form class="wform" data-action="purchase"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy for '+it.price+' NUL</button></form>')+'</div>';
+        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>Seller: '+esc(it.alias)+' · '+it.price+' HUSH</p>'+(game.hasItem(it.id)?'<p class="wpos">Installed</p>':'<form class="wform" data-action="purchase"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy for '+it.price+' HUSH</button></form>')+'</div>';
       }
       body+='<h2>Intelligence reports</h2><p class="wdim">Reports are dated observations of simulated networks and may become outdated.</p>';
       const reports=game.undergroundIntelListings();
       if(!reports.length)body+='<p class="wdim">No current reports available.</p>';
       for(const it of reports){
         const h=u.actors[it.seller];
-        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(h.alias)+' · '+it.price+' NUL · '+esc(C.fmt(it.day*C.DAY).date)+'</p><form class="wform" data-action="intel"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy report</button></form></div>';
+        body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(h.alias)+' · '+it.price+' HUSH · '+esc(C.fmt(it.day*C.DAY).date)+'</p><form class="wform" data-action="intel"><input type="hidden" name="item" value="'+esc(it.id)+'"><label>Pay from<select name="wallet">'+wallets+'</select></label><button type="submit">Buy report</button></form></div>';
       }
       body+='<h2>Purchased reports</h2>';
       for(const it of p.intel)body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p class="wdim">'+esc(it.alias)+' · '+esc(C.fmt(it.day*C.DAY).date)+'</p><p>'+esc(it.note)+'</p><p>Observed address: '+esc(it.target)+' · Security '+it.security+' · Exposed services '+it.ports+'</p></div>';
-      body+='<p>'+link(CRYPTO.exHost,'Open NullX exchange')+'</p>';
+      body+='<p>'+link(CRYPTO.exHost,'Open HushX exchange')+'</p>';
     }else if(req.path==='/factions'){
       const f=game.s.factions;
       body+='<h2>Collectives &amp; standing</h2><p class="wdim">Independent relationships, not a universal score. No required membership or exclusive allegiance. Basic contracts and security remain available regardless of standing.</p>';
@@ -650,10 +650,10 @@ registerSite({
     }else if(req.path==='/members'){
       body+='<h2>Known aliases</h2><table class="wtable"><tr><th>Alias</th><th>Specialty</th><th>Collective</th><th>Reputation</th></tr>'+Object.values(u.actors).map(h=>'<tr><td>'+esc(h.alias)+'</td><td>'+esc(h.specialty)+'</td><td>'+esc(FACTIONS[game.factionOf(h)]?.name||'Independent')+'</td><td>'+h.reputation+'</td></tr>').join('')+'</table><p class="wdim">Real identities and private capabilities are not public.</p>';
     }else{
-      body+='<h2>Relay discussion</h2><form class="wform" data-action="post"><label>Topic<input name="topic" maxlength="60"></label><label>Message<textarea name="body" maxlength="300" rows="3"></textarea></label><button type="submit">Post</button></form>';
+      body+='<h2>Accomplice discussion</h2><form class="wform" data-action="post"><label>Topic<input name="topic" maxlength="60"></label><label>Message<textarea name="body" maxlength="300" rows="3"></textarea></label><button type="submit">Post</button></form>';
       body+=u.posts.map(x=>'<div class="wart"><div class="warth">'+esc(x.topic)+'</div><p class="wdim">'+esc(x.alias)+' · '+esc(C.fmt(x.day*C.DAY).date)+'</p><div class="wartb">'+esc(x.body)+'</div></div>').join('');
     }
-    return page(req,'Relay',chrome('RELAY / PRIVATE',body,nav));
+    return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE',body,nav));
   },
   submit(game,req,action,f){
     const host=UNDERGROUND.host;
@@ -673,7 +673,7 @@ registerSite({
     else if(action==='mentor-route'||action==='mentor-identity'){result=game.mentorSubmit(action==='mentor-route'?0:1,f.answer);path='/signal';}
     else return {goto:host};
     if(result.ok)game.save();
-    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Relay.':'Posted.')))};
+    return {goto:host+path+'?'+(result.err?'err='+encodeURIComponent(result.err):'ok='+encodeURIComponent(result.message||(action==='purchase'?'Licence installed.':action==='intel'?'Report added to purchased reports.':action==='join'?'Welcome to Accomplice.':'Posted.')))};
   }
 });
 
@@ -748,18 +748,18 @@ registerSite({
   }
 });
 
- // ===================== Consensus =====================
+ // ===================== Statusphere =====================
 registerSite({
   id:'consensus',match:(game,host)=>host===SOCIAL_HOST?{}:null,
   index(game){
-    return [{url:SOCIAL_HOST,title:'Consensus',text:'social network community profiles posts '+SOCIAL_TAGLINE,snippet:SOCIAL_TAGLINE},
-      ...[...socialProfiles(game),...(socialProfile(game,'self')?[socialProfile(game,'self')]:[])].map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Consensus',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
-      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Consensus post',text:p.body+' '+(p.reference?.title||'')+' '+p.comments.map(c=>(socialProfile(game,c.author)?.name||'Member')+' '+c.body).join(' '),snippet:p.body.slice(0,140),minute:p.minute}))];
+    return [{url:SOCIAL_HOST,title:'Statusphere',text:'social network community profiles posts '+SOCIAL_TAGLINE,snippet:SOCIAL_TAGLINE},
+      ...[...socialProfiles(game),...(socialProfile(game,'self')?[socialProfile(game,'self')]:[])].map(p=>({url:SOCIAL_HOST+'/profile/'+p.id,title:p.name+' — Statusphere',text:p.bio+' '+(p.employer?.name||''),snippet:p.bio})),
+      ...(game.s.social?.posts||[]).map(p=>({url:SOCIAL_HOST+'/post/'+p.id,title:(socialProfile(game,p.author)?.name||'Member')+' — Statusphere post',text:p.body+' '+(p.reference?.title||'')+' '+p.comments.map(c=>(socialProfile(game,c.author)?.name||'Member')+' '+c.body).join(' '),snippet:p.body.slice(0,140),minute:p.minute}))];
   },
   render(game,req){
     const s=game.s.social||{posts:[],following:[],playerJoined:false};
     const nav=link(SOCIAL_HOST,'Feed')+' · '+link(SOCIAL_HOST+'/people','People')+' · '+link(SOCIAL_HOST+'/following','Following')+' · '+link(SOCIAL_HOST+'/profile/self','My profile');
-    const header='<div class="whero"><h1>Consensus</h1><p class="wtag">'+esc(SOCIAL_TAGLINE)+'</p></div>';
+    const header='<div class="whero"><h1>Statusphere</h1><p class="wtag">'+esc(SOCIAL_TAGLINE)+'</p></div>';
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
     const form=(action,label,id,extra='')=>'<form class="wform" data-action="'+action+'">'+(id==null?'':'<input type="hidden" name="id" value="'+esc(id)+'">')+extra+'<button type="submit">'+esc(label)+'</button></form>';
     const textfield=(name,label,max,value='')=>'<label>'+esc(label)+'<textarea name="'+name+'" maxlength="'+max+'" rows="3">'+esc(value)+'</textarea></label>';
@@ -787,15 +787,15 @@ registerSite({
       body='<h2>People</h2><form class="wsearch" data-action="find"><input name="q" value="'+esc(q)+'" placeholder="Find people"><button type="submit">Search</button></form>'+profiles.slice(0,60).map(p=>'<div class="wresult">'+who(p.id)+'<p class="wdim">'+esc(p.bio)+'</p></div>').join('')+(profiles.length>60?'<p class="wdim">Showing 60 of '+profiles.length+' — search to narrow.</p>':'');
     }else if(req.path.startsWith('/profile/')){
       const id=req.path.slice(9),p=socialProfile(game,id);
-      if(id==='self'&&!p)body='<h2>Join Consensus</h2>'+join();
+      if(id==='self'&&!p)body='<h2>Join Statusphere</h2>'+join();
       else if(!p)return offline(req);
       else{
         body='<h2>'+esc(p.name)+'</h2><p>'+esc(p.bio)+'</p>';
         if(p.employer)body+='<p>Works at '+link(p.employer.domain,p.employer.name)+'</p>';
         if(blogSite(game,p.id))body+='<p>'+link(BLOG_HOST+'/site/'+p.id,blogSite(game,p.id).title)+'</p>';
-        if(p.player)body+=form('bio','Save profile',null,'<label>Public display name<input name="displayName" maxlength="32" value="'+esc(s.playerName||'')+'" placeholder="'+esc(game.p.user)+'"></label><p class="wdim">Optional display name for Consensus. Your civilian reputation is shared across ordinary services; your Relay identity remains separate.</p>'+textfield('bio','Public bio',160,p.bio));
+        if(p.player)body+=form('bio','Save profile',null,'<label>Public display name<input name="displayName" maxlength="32" value="'+esc(s.playerName||'')+'" placeholder="'+esc(game.p.user)+'"></label><p class="wdim">Optional display name for Statusphere. Your civilian reputation is shared across ordinary services; your Accomplice identity remains separate.</p>'+textfield('bio','Public bio',160,p.bio));
         else{
-          body+='<p>'+link(DIR_HOST+'/person/'+p.id,'GreyPages listing')+'</p>';
+          body+='<p>'+link(DIR_HOST+'/person/'+p.id,'City Directory listing')+'</p>';
           if(s.playerJoined)body+=form('follow',s.following.includes(id)?'Unfollow':'Follow',id);
         }
         body+='<h2>Recent posts</h2>'+s.posts.filter(x=>x.author===id).slice(0,30).map(x=>postCard(x)).join('');
@@ -811,7 +811,7 @@ registerSite({
       const shareFields=req.query.share&&!shared?'<p class="wdim">The shared page is currently unavailable.</p>':shared?'<p>Sharing: '+link(shared.url,shared.title)+'</p><input type="hidden" name="reference" value="'+esc(shared.url)+'">':'';
       body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,shareFields+textfield('body','Share an update',400)):join(shared))+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
     }else return offline(req);
-    return page(req,'Consensus',chrome('Consensus',header+notice+body,nav));
+    return page(req,'Statusphere',chrome('Statusphere',header+notice+body,nav));
   },
   submit(game,req,action,f){
     if(action==='find')return {goto:SOCIAL_HOST+'/people?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
@@ -903,7 +903,7 @@ registerSite({
       else{
         title=s.title;
         body='<h1>'+esc(s.title)+'</h1><p class="wdim">Published by '+(mine?esc(s.name):link(DIR_HOST+'/person/'+s.id,s.name))+' · Since '+stamp(s.created)+'</p><p style="white-space:pre-wrap">'+esc(s.about)+'</p>';
-        if(socialProfile(game,s.id))body+='<p>'+link(SOCIAL_HOST+'/profile/'+s.id,'Consensus profile')+'</p>';
+        if(socialProfile(game,s.id))body+='<p>'+link(SOCIAL_HOST+'/profile/'+s.id,'Statusphere profile')+'</p>';
         if(match[2]){
           const e=s.entries.find(e=>String(e.id)===match[2]);
           if(!e)return offline(req);
@@ -942,9 +942,9 @@ registerSite({
  id:'technical',match:(game,host)=>host===TECH_HOST?{}:null,
  index(game){
   const questions=game.s.technical?.questions||[];
-  return [{url:TECH_HOST,title:'Stackline — GreyOS technical community',text:'programming developer studio software hardware technical questions documentation'},
+  return [{url:TECH_HOST,title:'Stackline — Prestige OS technical community',text:'programming developer studio software hardware technical questions documentation'},
    ...technicalReferences().flatMap(g=>g.items.map(i=>({url:TECH_HOST+'/reference/'+i.id,title:i.label+' — Stackline reference',text:i.description+' '+i.fields+' '+g.group,snippet:i.description}))),
-   {url:TECH_HOST+'/examples',title:'Developer Studio example projects — Stackline',text:technicalExamples().map(x=>x[1]).join(' ')},
+   {url:TECH_HOST+'/examples',title:'MAD Studio example projects — Stackline',text:technicalExamples().map(x=>x[1]).join(' ')},
    ...questions.map(q=>({url:TECH_HOST+'/question/'+q.id,title:q.title+' — Stackline',text:q.body+' '+(q.author==='self'?game.p.user:game.world.sim.people[q.author]?.full||'')+' '+q.answers.map(a=>(a.author==='self'?game.p.user:game.world.sim.people[a.author]?.full||'')+' '+a.body).join(' '),snippet:q.body.slice(0,140),minute:q.answers.at(-1)?.minute??q.minute}))];
  },
  render(game,req){
@@ -958,13 +958,13 @@ registerSite({
   const refLink=id=>id==='examples'?link(TECH_HOST+'/examples','Starter projects'):link(TECH_HOST+'/reference/'+id,technicalReference(id)?.label||'Instruction reference');
   let body='',title='Stackline';
   if(req.path==='/reference'){
-   body='<h1>GreyOS instruction reference</h1><p>Use the GreyOS instruction block in Developer Studio. Results are returned through the selected output variable.</p>'+technicalReferences().map(g=>'<h2>'+esc(g.group)+'</h2>'+g.items.map(i=>'<div class="wresult">'+refLink(i.id)+'<p>'+esc(i.description)+'</p></div>').join('')).join('');
+   body='<h1>Prestige OS instruction reference</h1><p>Use the Prestige OS instruction block in MAD Studio. Results are returned through the selected output variable.</p>'+technicalReferences().map(g=>'<h2>'+esc(g.group)+'</h2>'+g.items.map(i=>'<div class="wresult">'+refLink(i.id)+'<p>'+esc(i.description)+'</p></div>').join('')).join('');
   }else if(req.path.startsWith('/reference/')){
    const id=req.path.slice(11),i=technicalReference(id);if(!i)return offline(req);
    title=i.label+' — Stackline';
    body='<h1>'+esc(i.label)+'</h1><p>'+esc(i.description)+'</p><p class="wdim">Instruction ID: '+esc(id)+'</p><h2>Inputs</h2>'+(i.args.length?'<table class="wtable"><tr><th>Input</th><th>Default</th></tr>'+i.args.map(a=>'<tr><td>'+esc(a[0])+'</td><td>'+esc(a[1])+'</td></tr>').join('')+'</table>':'<p>No inputs.</p>')+'<h2>Result fields</h2><p>'+esc(i.fields)+'</p><p>Check the returned ok field before using the value; errors are returned through the error field.</p>';
   }else if(req.path==='/examples'){
-   body='<h1>Starter projects</h1><p>Open Developer Studio, select the matching project in Example projects, then choose Load example. Edit, test and save your own copy.</p>'+technicalExamples().map(([id,name])=>'<div class="wart"><h3>'+esc(name)+'</h3><p>'+esc({calculator:'Numeric inputs, calculations and a value display.',monitor:'Read computer resources and display usage indicators.',inventory:'Read installed software using a paginated table.'}[id]||'Editable example project.')+'</p></div>').join('');
+   body='<h1>Starter projects</h1><p>Open MAD Studio, select the matching project in Example projects, then choose Load example. Edit, test and save your own copy.</p>'+technicalExamples().map(([id,name])=>'<div class="wart"><h3>'+esc(name)+'</h3><p>'+esc({calculator:'Numeric inputs, calculations and a value display.',monitor:'Read computer resources and display usage indicators.',inventory:'Read installed software using a paginated table.'}[id]||'Editable example project.')+'</p></div>').join('');
   }else if(req.path.startsWith('/question/')){
    const q=qs.find(q=>String(q.id)===req.path.slice(10));if(!q)return offline(req);
    title=q.title+' — Stackline';
@@ -991,20 +991,20 @@ registerSite({
 
 registerSite({
  id:'packages',match:(game,host)=>host===REPOSITORY_HOST?{}:null,
- index(game){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions(game).map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')+' '+p.notes.map(n=>n.kind+' '+n.version+' '+n.text).join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
+ index(game){return [{url:REPOSITORY_HOST,title:'Software Depot — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions(game).map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — Software Depot',text:p.versions.join(' ')+' '+p.notes.map(n=>n.kind+' '+n.version+' '+n.text).join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
  render(game,req){
-  let body='<h1>GreyOS Packages</h1><p>Official virtual release archive. Downloaded packages are saved to your GreyOS Downloads folder. Install them using Software Center on your own computers.</p>';
+  let body='<h1>Software Depot</h1><p>Official virtual release archive. Downloaded packages are saved to your Prestige OS Downloads folder. Install them using Software Center on your own computers.</p>';
   if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
   const catalog=packageVersions(game);
   if(req.path==='/'){
    body+=catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('');
   }else if(req.path==='/community'){
-   body+='<h2>Community utilities</h2><p>Resident-published utilities, separate from official releases. Downloads are virtual GreyOS applications and never launch automatically.</p>'+ (publicUtilities(game).map(p=>'<div class="wart"><h3>'+esc(p.title)+'</h3><p>'+esc(p.author)+' · revision '+esc(p.revision||1)+' · '+(p.source?'Open source':'Executable only')+'</p><p>'+esc(p.description||'')+'</p><form class="wform" data-action="utility"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download utility</button></form>'+(p.source?'<form class="wform" data-action="utilitysource"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download source</button></form>':'')+'</div>').join('')||'<p>No published utilities yet.</p>');
+   body+='<h2>Community utilities</h2><p>Resident-published utilities, separate from official releases. Downloads are virtual Prestige OS applications and never launch automatically.</p>'+ (publicUtilities(game).map(p=>'<div class="wart"><h3>'+esc(p.title)+'</h3><p>'+esc(p.author)+' · revision '+esc(p.revision||1)+' · '+(p.source?'Open source':'Executable only')+'</p><p>'+esc(p.description||'')+'</p><form class="wform" data-action="utility"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download utility</button></form>'+(p.source?'<form class="wform" data-action="utilitysource"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download source</button></form>':'')+'</div>').join('')||'<p>No published utilities yet.</p>');
   }else if(req.path.startsWith('/package/')){
    const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
    body+='<h2>'+esc(p.library)+'</h2>'+p.notes.map(n=>'<div class="wart"><h3>'+esc(n.kind+' '+n.version)+'</h3><p>Day '+Math.floor(n.minute/1440)+' · '+esc(n.text)+'</p></div>').join('')+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
   }else return offline(req);
-  return page(req,'GreyOS Packages',chrome('GreyOS Packages',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')));
+  return page(req,'Software Depot',chrome('Software Depot',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')));
  },
  submit(game,req,action,f){
   if(action==='utilitysource'){const r=downloadUtilitySource(game,f.id);if(r.ok)game.save();return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};}

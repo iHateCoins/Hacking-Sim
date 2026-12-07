@@ -1,10 +1,10 @@
-// Consensus: public social activity, independent of browser visits.
+// Statusphere: public social activity, independent of browser visits.
 // Profiles and posts never publish private correspondence, contacts, balances or aliases.
 import { DAY } from './clock.js';
 import { publicReference, publicReferences } from './public-links.js';
 import { relationshipWeight,recordRelationshipContact,recordPlayerContact,playerImpression } from './relationships.js';
 export const SOCIAL_HOST='consensus.net';
-export const SOCIAL_TAGLINE='Think independently. Together.';
+export const SOCIAL_TAGLINE='Be Seen.';
 const MAX_POSTS=180, MAX_FOLLOWS=100, MAX_REACTIONS=60;
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
 const trait=(p,k)=>Number.isFinite(p.persona?.[k])?Math.max(0,Math.min(1,p.persona[k])):.5;
@@ -123,7 +123,7 @@ export function socialAction(game,action,f={}){
     const reference=f.reference?publicReference(game,f.reference):null;
     return {ok:true,path:reference?'?share='+encodeURIComponent(reference.url):'/profile/self'};
   }
-  if(!s.playerJoined)return {err:'Create your Consensus profile first.'};
+  if(!s.playerJoined)return {err:'Create your Statusphere profile first.'};
   if(action==='bio'){
     if(Object.hasOwn(f,'displayName')){const name=clean(f.displayName,32);if(/[\u0000-\u001f\u007f]/.test(name))return {err:'Use a single-line display name.'};s.playerName=name;}
     s.playerBio=clean(f.bio,160);return {ok:true,path:'/profile/self'};

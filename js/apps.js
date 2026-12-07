@@ -527,7 +527,7 @@ export function makeApps(os) {
       if (focusId) return; // don't wipe an answer being typed
       const scroll=this.list.scrollTop;this.timers={};
       this.list.textContent = '';
-      if(!os.g.livingWorkReady()){this.list.append(el('div','desc','Connect through Living & Network, then join Relay using the anonymous invitation.'));this.lastJobsKey=this.key();return;}
+      if(!os.g.livingWorkReady()){this.list.append(el('div','desc','Connect through Living & Network, then join Accomplice using the anonymous invitation.'));this.lastJobsKey=this.key();return;}
       this.list.append(el('div', 'section', `Active (${J.active.length}/3)`));
       if (!J.active.length) this.list.append(el('div', 'empty', 'No active contracts'));
       J.active.forEach(j => this.list.append(this.card(j, true)));
@@ -726,8 +726,8 @@ export function makeApps(os) {
 
   // ---------------- Web browser ----------------
   const DEFAULT_BOOKMARKS = () => [
-    { url: web.SEARCH_HOST, title: 'Greple' },
-    { url: web.DIR_HOST, title: 'GreyPages' },
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
     { url: web.newsHost(os.g), title: 'Dispatch' },
   ];
   const browser = {
@@ -742,7 +742,7 @@ export function makeApps(os) {
       this.bBack = btn('‹', () => this.back(), 'wtb');
       this.bFwd = btn('›', () => this.fwd(), 'wtb');
       this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
-      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search Greple or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
       this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
       this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
       for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
@@ -873,7 +873,7 @@ export function makeApps(os) {
     },
   };
 
-  // ---------------- Wallet (NullCoin) ----------------
+  // ---------------- Wallet (HushCoin) ----------------
   const wallet = {
     id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
     mount(body) {
@@ -892,11 +892,11 @@ export function makeApps(os) {
       const total = g.totalPlayerNits();
       this.head.textContent = '';
       this.head.append(
-        el('div', 'wal-total', `Ƞ${g.fmtNul(total)} NUL`),
-        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · NUL $${g.s.crypto.price.toFixed(2)}`),
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
       );
       const bar = el('div', 'actions');
-      bar.append(btn('Open NullX exchange', () => os.browse(CRYPTO.exHost)));
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
       this.head.append(bar);
 
       this.list.textContent = '';
@@ -904,7 +904,7 @@ export function makeApps(os) {
       for (const w of wallets) {
         const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
         const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
-        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `Ƞ${g.fmtNul(w.balance)}`)));
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
         c.append(el('div', 'desc mono', w.addr));
         c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
         const act = el('div', 'actions');
@@ -931,12 +931,12 @@ export function makeApps(os) {
       const sel = g.wallet(this.sel);
       if (sel) {
         const sp = el('div', 'card');
-        sp.append(el('div', 'card-title', `Send from ${sel.label} (Ƞ${g.fmtNul(sel.balance)})`));
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
         const toIn = el('input'); toIn.placeholder = 'destination address NUL1…';
-        const amtIn = el('input'); amtIn.placeholder = `amount NUL (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
         const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
           const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
-          this.say(res.err || `Sent Ƞ${g.fmtNul(res.recv)} (fee Ƞ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
         }));
         sp.append(sRow);
         // History of selected wallet
@@ -944,7 +944,7 @@ export function makeApps(os) {
         const rows = sel.history.slice().reverse().slice(0, 10);
         if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
         for (const t of rows) {
-          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}Ƞ${g.fmtNul(Math.abs(t.amt))}`)));
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
         }
         sp.append(el('div', 'card-title', 'Recent'), h);
         this.list.append(sp);
@@ -1036,10 +1036,10 @@ export function makeApps(os) {
       const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
       const overview=el('div','card');
       overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
-      overview.append(el('div','desc','NullCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
-      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' NUL mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
-      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your NullX balance; no guaranteed profit.'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
       for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
         overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
       }
@@ -1057,9 +1057,9 @@ export function makeApps(os) {
           const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
           actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
         }else{
-          for(const [mode,label] of [['mining','Mine NUL'],['distributed','Distributed computing'],['research','Background research']]){
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
             const q=g.computeQuote(m.lan,mode);if(!q)continue;
-            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' NUL/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
             const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
             b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
             card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
@@ -1099,7 +1099,7 @@ export function makeApps(os) {
       summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
       summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
       if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
-      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new NullX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
       if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
       this.list.append(summary);
       const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
@@ -1108,7 +1108,7 @@ export function makeApps(os) {
         ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
         ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
         ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
-        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new NullX purchase restrictions.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
         ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
         ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
       ]){guide.append(el('div','card-title',title),el('div','desc',body));}
