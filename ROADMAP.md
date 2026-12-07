@@ -21,7 +21,7 @@ The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 o
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
 | M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
-| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Owner agreed; not started |
+| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Block A verified; Block B underway |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
@@ -164,7 +164,7 @@ Derive cases from actual persistent events, NPC needs, relationships and organiz
 
 ## M24.5 — Technical Remediation & Gameplay Refinement
 
-See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression after persistence (B.08) and at completion (F.19). Current status: plan recorded, no implementation yet. M25 gated on M24.5 acceptance and owner design review.
+See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression after persistence (B.08) and at completion (F.19). Current status: Block A verified (47906194159); Block B underway. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M25 gated on M24.5 acceptance and owner design review.
 
 ## M25 — Property & Infrastructure
 
@@ -239,7 +239,7 @@ Teach the player how the world works, including discovery, virtual session bound
 | M28.03 | Economic stability testing |
 | M28.04 | NPC population and relationship stability |
 | M28.05 | Progression and difficulty balancing |
-| M28.06 | Save compatibility and recovery |
+| M28.06 | Current-schema save recovery; reassess compatibility policy before beta |
 | M28.07 | Storage consumption testing |
 | M28.08 | Desktop performance validation |
 | M28.09 | Mobile performance validation |
@@ -264,4 +264,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24 complete, verified regression and production at 3687aeb. M24.5 agreed, not started. Read AGENTS.md and M24.5-ROADMAP.md, verify current main, and begin A.01 on owner direction in the new chat. Continue coherent blocks with full regression after B.08 and F.19. Record exact commits and observed checks; pause for material scope changes, unsafe migration, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
+M24 complete, verified regression and production at 3687aeb. M24.5 Block A verified; continue Block B directly on main. Read AGENTS.md and M24.5-ROADMAP.md and verify current main. Continue coherent blocks with full regression after B.08 and F.19. Record exact commits and observed checks; pause for material scope changes, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
