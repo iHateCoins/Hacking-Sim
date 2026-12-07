@@ -1,8 +1,8 @@
-# Greyline — Consolidated development roadmap
+# Bad Connection — Consolidated development roadmap
 
 Last reviewed December 6, 2026. Baseline [733843e](https://github.com/iHateCoins/Hacking-Sim/commit/733843e908a869ff010ed2bf535e247b6cf0d0b3).
 
-The owner-approved sequence is M23–M28. Revised M23 scope is approved; M24–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The owner-approved sequence is M23, M23.5, then M24–M28. Revised M23 scope is approved; M24–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
 ## Baseline status
 
@@ -18,14 +18,15 @@ The owner-approved sequence is M23–M28. Revised M23 scope is approved; M24–M
 | M22 | [Independent software ecosystem](M22-ROADMAP.md) | Completed baseline |
 | M21.5 | [Mobile usability](M21.5-ROADMAP.md) | Automated baseline complete; physical iOS check open |
 | M21.6 | [Performance and thermal management](M21.6-ROADMAP.md) | Automated baseline complete; physical thermal check open |
-| M23 | Programming, Hacking & Evolving Technology | In progress; final regression checkpoint |
+| M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
+| M23.5 | Rebranding & Internet Consolidation | In progress |
 | M24 | Emergent Investigations & Opportunities | Planned |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
 
-10 of 16 tracked milestones since M17 have reached baseline implementation; this is a milestone count, not an estimate of effort. M22 regression [47690637001](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690637001) and publishing [47690636971](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690636971) passed. M21.5 regression [47695947889](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947889) and publishing [47695947905](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947905) passed. M21.6 regression [47698557115](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557115) and publishing [47698557116](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557116) passed. Physical iOS and extended gameplay validation are still open.
+M23 has joined the completed baseline milestones per owner confirmation. M22 regression [47690637001](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690637001) and publishing [47690636971](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690636971) passed. M21.5 regression [47695947889](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947889) and publishing [47695947905](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947905) passed. M21.6 regression [47698557115](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557115) and publishing [47698557116](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557116) passed. Physical iOS and extended gameplay validation are still open.
 
 ## Design constraints
 
@@ -83,6 +84,54 @@ Persistent seeded releases, gradual adoption, fictional version-specific weaknes
 Acceptance: existing M18 programs, behavioral roundtrip, input/debug/cancel, source errors, permission and resource boundaries, libraries, packages, adoption, persistent evolution, v4 saves, offline/mobile baseline, native/browser regression and verified publication.
 
 Status: Block A initial shared identity/context and system/pure namespace foundations implemented; Block B compiler subset underway. Previous c664e42 native regression passed, browser and publish blocked by missing program-context.js in offline manifest; corrected in 9570a16. Compiler subset supports functions, direct call assignment, variables, lists/records, arithmetic, conditionals, loops, errors, print and wait. Canonical visual/text conversion now covers existing M18 statement and expression types, preserving launch inputs and interfaces in explicit project metadata; all three existing sample projects and synthetic cases round-tripped in focused checks. b87af12 regression and publication passed. Interactive input is implemented in the shared runtime and visual Studio, with idle CPU while waiting and deterministic unattended failure. Focused tests passed. Developer Studio text mode, syntax checks, .gls persistence with explicit GUI/inputs metadata, mode switching and source-location display implemented. Existing .gvs preserved. f930e5d regression and publication passed. Nested function expressions, recursive calls and boolean values implemented in the yielding shared interpreter with visual/text roundtrip; focused checks passed. Source-line breakpoints, find/replace and indentation added; bounded .glib imports link functions from Projects, with missing/duplicate/cycle checks, and retain source-file locations. Imports use a flat shared function namespace, compiled snapshots, no library entry point. Terminal package launch/input, remote authenticated execution and actual per-machine resource accounting implemented; remote catalog restricts local-only information. D private per-user command installation, direct invocation, built-in protection, help/completion/uninstall and own simulated financial read views implemented. Syntax highlighting and bounded independent project tabs implemented. A–D midpoint: 79e2bd9 production published, browser stopped at outdated fixed instruction-group count; assertion updated to check catalogue groups and exact membership, with final diagnostic output published before status. Corrected midpoint regression 47734807614 passed. E extends existing .gex with optional min-revision requirements, bounded transitive validation and same-computer launch/live dependency checks. Studio build-with-dependencies and terminal package inspection implemented. Legacy packages remain valid. Focused dependency checks passed. F free civilian publishing, immutable revision history, optional matching canonical GLS source downloads, four actual editable utility examples, and bounded NPC adoption of exact checklist template implemented. G seeded staggered service release/advisory/corrective timeline implemented; start day persisted, public catalogue shows only due events, initial versions unchanged, available upgrades wired to existing admin and owned maintenance. NPC developers now build an actual Task Board revision 2 with review output, update exact prior source/executable only, and publish later revisions; contact adoption updates gradually. H generated offline GLS reference and packaged GUI interactive input added. Intermediate M22 fixture failure (saveDisabled) corrected by isolating persistence. Final integration audit completed with atomic command updates, publication draft preservation, resident release attribution, bounded NPC update slots and evolving catalogue integration for contract feasibility/authorized remediation. Final full regression and production verification pending; physical iOS/thermal and extended playtesting remain open. UI namespace reserved. Focused compiler execution/rejection checks passed against actual interpreter; CI pending.
+
+## M23.5 — Rebranding & Internet Consolidation
+
+**Owner approved December 6, 2026.** M23 final regression passed per owner report at baseline `40d70c1`. Implement M23.5 before M24. Full regression once at the end; use focused checks during implementation. Do not disable or remove regression coverage. No new gameplay mechanics.
+
+### Permanent design principles
+
+- Intuitiveness before cleverness.
+- Depth before breadth.
+- Function before fluff.
+- Satire without sacrificing immersion.
+
+### Approved branding
+
+| Existing | Player-facing replacement |
+|---|---|
+| Greyline | Bad Connection |
+| GreyOS | Prestige OS (POS) |
+| Consensus | Statusphere |
+| Greyline Script / .gls | Method / .meth |
+| Developer Studio / .gvs | MAD Studio / .mad |
+| NullCoin / NUL | HushCoin / HUSH |
+| NullX | HushX |
+| Relay | Accomplice |
+| GreyOS Packages | Software Depot |
+| Greple | WebSeek |
+| GreyPages | City Directory |
+
+Exact approved slogans: Bad Connection — It's not who you know. It's who you can access. Prestige OS — A superior computing experience. Statusphere — Be Seen. Other slogans remain unapproved. Keep Web Browser, Mail, The Dispatch, ReByte and CircuitDirect. Cities and banks remain procedurally generated.
+
+Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Retain useful Stackline instruction references and example projects in Method/MAD Studio documentation and Software Depot where appropriate; preserve unique meaningful functionality and avoid new filler. Audit simulation hooks, hosting, search, references, NPC activities, correspondence, tutorials, and tests. Preserve current v4 profiles, internal IDs, balances, offline cache/model compatibility and legacy file readability where practical. Keep legacy domains as compatibility aliases where appropriate; new domains must not route to real hosts. Existing library and executable extensions are unchanged unless explicitly needed.
+
+| Package | Scope |
+|---|---|
+| M23.5.01 | Game title, tagline and presentation |
+| M23.5.02 | Prestige OS branding |
+| M23.5.03 | Method language and .meth files |
+| M23.5.04 | MAD Studio and .mad files |
+| M23.5.05 | Website branding and domain updates |
+| M23.5.06 | HushCoin and HushX integration |
+| M23.5.07 | Remove four redundant sites |
+| M23.5.08 | Redistribute technical documentation |
+| M23.5.09 | Simulation cleanup and dependency audit |
+| M23.5.10 | Save compatibility and legacy file handling |
+| M23.5.11 | Documentation, roadmap and AGENTS.md |
+| M23.5.12 | Final integration, full regression and publication |
+
+Initial implementation: entry page title, login and desktop wordmarks, approved slogans and PWA manifest branding. Remaining in-game branding, site removal, compatibility and regression are pending. Preserve historical milestone records as historical records.
 
 ## M24 — Emergent Investigations & Opportunities
 

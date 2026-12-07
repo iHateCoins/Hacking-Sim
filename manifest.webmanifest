@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Greyline",
-  "short_name": "Greyline",
+  "name": "Bad Connection",
+  "short_name": "Bad Connection",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

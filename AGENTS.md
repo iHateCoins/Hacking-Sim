@@ -1,6 +1,10 @@
-# AGENTS.md — Greyline development guide
+# AGENTS.md — Bad Connection development guide
 
 ## Current handoff — December 6, 2026 (read first)
+
+**M23.5 is owner-approved and underway.** M23 final regression passed per owner report; live baseline was `40d70c1`. See the M23.5 section in [ROADMAP.md](ROADMAP.md) for the exact approved naming registry and removal scope. M23.5 comes before M24. Full regression only at the end of M23.5, with focused checks during development. Preserve existing saves and historical documentation; do not introduce new mechanics. Initial title/login/desktop and PWA branding implemented; continue with remaining player-facing strings, file compatibility, domains and consolidation.
+
+**Permanent design principles:** Intuitiveness before cleverness; depth before breadth; function before fluff; satire without sacrificing immersion. Every website must have a meaningful gameplay function not adequately served elsewhere. Historical M23 status below is superseded by the owner-confirmed regression pass.
 
 **Read [ROADMAP.md](ROADMAP.md) for the current consolidated roadmap, all current M23–M28 packages, dependencies, constraints and validation checkpoints.** The milestone order and revised 24-package M23 scope are approved; M24–M28 detailed scope remains proposed. The historical sections below describe earlier development checkpoints and may contain superseded status or next-milestone statements. This handoff and explicit current owner direction take precedence.
 
