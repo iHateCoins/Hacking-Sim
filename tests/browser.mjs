@@ -10,6 +10,7 @@ import { focusForTyping, dismissTouchInput } from '../js/input-focus.js';
 import { viewportGeometry, COMPACT_WINDOW_QUERY } from '../js/mobile-viewport.js';
 import { TouchAssistant,GreyClipboard,touchEnabled,touchSuggestions,commandArgument } from '../js/touch-terminal.js';
 import { COMMANDS } from '../js/commands.js';
+import { SYSTEM_GROUPS, SYSTEM_INSTRUCTIONS } from '../js/program-library.js';
 import { renderProgramInterface } from '../js/program-interface.js';
 import { el,WindowManager } from '../js/wm.js';
 import { packageProgram,readExecutable,startExecutable } from '../js/program-package.js';
@@ -343,7 +344,12 @@ try{
  sessionSelector.value='sessionFolder';sessionSelector.dispatchEvent(new Event('change'));
  check(!!studioBody.querySelector('[aria-label="Session handle type"]'),'visual session reader exposes run-local handle');
  const grouped=studioBody.querySelector('[aria-label="GreyOS instruction"]');
- check(grouped.querySelectorAll('optgroup').length===5,'system catalog grouped by purpose');
+ const actualGroups=[...grouped.querySelectorAll('optgroup')].map(group=>group.label).sort();
+ check(JSON.stringify(actualGroups)===JSON.stringify(Object.keys(SYSTEM_GROUPS).sort()),'system catalog grouped by purpose');
+ check(Object.entries(SYSTEM_GROUPS).every(([label,ids])=>{
+  const group=[...grouped.querySelectorAll('optgroup')].find(x=>x.label===label);
+  return JSON.stringify([...group.querySelectorAll('option')].map(x=>x.value).sort())===JSON.stringify([...ids].sort());
+ })&&grouped.options.length===Object.keys(SYSTEM_INSTRUCTIONS).length,'every instruction appears in its intended group');
  const duplicateBlock=studioBody.querySelector('[data-source="Program.1"]'),oldCount=studio.program.body.length;
  button(duplicateBlock,'Duplicate').click();
  check(studio.program.body.length===oldCount+1&&JSON.stringify(studio.program.body[0])===JSON.stringify(studio.program.body[1])&&studio.program.body[0]!==studio.program.body[1],'duplicate creates independent block');
@@ -454,11 +460,12 @@ try{
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();
  check(existing.every(x=>remaining.some(y=>y.key===x.key)),'existing profile keys untouched');
- document.body.dataset.result='pass';document.title='PASS: Greyline browser regression';
+ document.title='PASS: Greyline browser regression';
  lines.push('ALL '+lines.length+' BROWSER CHECKS PASSED');
 }catch(e){
- lines.push('FAIL: '+(e?.stack||e));document.body.dataset.result='fail';document.title='FAIL: Greyline browser regression';
+ lines.push('FAIL: '+(e?.stack||e));document.title='FAIL: Greyline browser regression';
 }finally{
  if(key){try{await g?.saveQueue;await Game.wipe(key);}catch{}}
  output.textContent=lines.join('\n');
+ document.body.dataset.result=document.title.startsWith('PASS:')?'pass':'fail';
 }
