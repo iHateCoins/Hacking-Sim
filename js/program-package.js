@@ -27,7 +27,7 @@ export function packageProgram(g,program,name,expected=null,options={}){
  if(!validName(name))return error('Use 1–48 letters, numbers, spaces, underscores or hyphens.');
  const v=serializeProgram(program);if(!v.ok)return v;
  const s=localFileSession(g);if(!sessionLive(g,s)||g.saveDisabled||!g.devicePowered(s.net,s.m))return error('Local computer unavailable.');
- const folder=s.cwd+'/Applications',path=folder+'/'+name+'.gex';
+ const folder=s.cwd+'/Applications',path=folder+'/'+name+'.pex';
  let revision=1;
  if(expected!==null){
   const current=readExecutable(g,path);
@@ -47,13 +47,13 @@ export function readExecutable(g,path,session=null){
  if(typeof path!=='string'||!path||path.length>512||/[\x00-\x1f]/.test(path))return error('Invalid virtual executable path.');
  const s=session||localFileSession(g);if(!sessionLive(g,s)||s.kind!=='shell'||s.m.isRouter||!g.devicePowered(s.net,s.m))return error('Execution session unavailable.');
  const abs=normalize(path,s.cwd,s.user==='root'?'/root':'/home/'+s.user),n=readSessionNode(g,s,abs);
- if(!n||n.t!=='f'||!n.x||!abs.endsWith('.gex'))return error('Executable unavailable or permission denied.');
+ if(!n||n.t!=='f'||!n.x||!abs.endsWith('.pex'))return error('Executable unavailable or permission denied.');
  const r=parseExecutable(n.c);return r.ok?{...r,path:abs,text:n.c,node:n}:r;
 }
 export function listExecutables(g){
  const s=localFileSession(g),folder=s.cwd+'/Applications',n=readSessionNode(g,s,folder);
  if(n?.t!=='d')return [];
- return Object.keys(n.c).filter(name=>name.endsWith('.gex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
+ return Object.keys(n.c).filter(name=>name.endsWith('.pex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
 }
 // Resolve dependencies on this computer only. Recheck during execution, caching
 // parsed immutable text per launch to avoid reparsing unchanged packages.
@@ -65,7 +65,7 @@ export function executableDependencies(g,s,pkg,cache=new Map()){
    if(active.has(dep.name))return 'Circular dependency: '+dep.name;
    if(done.has(dep.name)){if(done.get(dep.name)<dep.minRevision)return 'Incompatible dependency: '+dep.name;continue;}
    if(++checked>32)return 'Dependency graph limit exceeded.';
-   const path=home+'/Applications/'+dep.name+'.gex',n=readSessionNode(g,s,path);
+   const path=home+'/Applications/'+dep.name+'.pex',n=readSessionNode(g,s,path);
    if(n?.t!=='f'||!n.x)return 'Missing dependency: '+dep.name;
    let parsed=cache.get(path);if(!parsed||parsed.text!==n.c){parsed={text:n.c,result:parseExecutable(n.c)};if(cache.size>=32)cache.clear();cache.set(path,parsed);}
    const value=parsed.result;if(!value.ok||value.name!==dep.name||value.revision<dep.minRevision)return 'Incompatible dependency: '+dep.name+' (requires revision '+dep.minRevision+'+)';
@@ -101,18 +101,18 @@ const commandFolder=s=>(s.user==='root'?'/root':'/home/'+s.user)+'/Commands';
 const commandSession=(g,s)=>s&&s.kind==='shell'&&!s.m.isRouter&&sessionLive(g,s)&&g.devicePowered(s.net,s.m)&&!g.saveDisabled;
 export function installedCommand(g,s,name){
  if(!commandName(name)||!commandSession(g,s))return null;
- const path=commandFolder(s)+'/'+name+'.gex',r=readExecutable(g,path,s);
+ const path=commandFolder(s)+'/'+name+'.pex',r=readExecutable(g,path,s);
  return r.ok?{name,path,revision:r.revision}:null;
 }
 export function installedCommands(g,s){
  if(!commandSession(g,s))return [];
  const folder=readSessionNode(g,s,commandFolder(s));if(folder?.t!=='d')return [];
- return Object.keys(folder.c).filter(k=>k.endsWith('.gex')).sort().map(k=>installedCommand(g,s,k.slice(0,-4))).filter(Boolean);
+ return Object.keys(folder.c).filter(k=>k.endsWith('.pex')).sort().map(k=>installedCommand(g,s,k.slice(0,-4))).filter(Boolean);
 }
 export function installCommand(g,s,name,path){
  if(!commandName(name)||!commandSession(g,s))return error('Use a live shell and a lowercase command name (1–32 characters).');
  const source=readExecutable(g,path,s);if(!source.ok)return source;
- const folder=commandFolder(s),target=folder+'/'+name+'.gex';
+ const folder=commandFolder(s),target=folder+'/'+name+'.pex';
  if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return error(r.err);}
  const result=createSessionNode(g,s,target,'executable',source.text);
  return result.ok?{ok:true,path:target}:error(result.err);

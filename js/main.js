@@ -94,7 +94,7 @@ const os = {
     const win=wm.open(id);if(path&&!win.app.load(path,s))wm.close(id);return win;
   },
   openFile(path,s){return os.openNote(path,s);},
-  openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.gex'))return;const result=openApplicationWindow(os,path,GLYPHS.resources);if(result.ok)return;const win=wm.open('programs');win.app.openPath(path);},
+  openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.pex'))return;const result=openApplicationWindow(os,path,GLYPHS.resources);if(result.ok)return;const win=wm.open('programs');win.app.openPath(path);},
   openExplorer(s){
     if(explorerError(g,s))return;
     if(s.local){wm.open('files');return;}

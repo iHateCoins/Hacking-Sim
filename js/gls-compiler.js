@@ -159,8 +159,8 @@ class Parser{
   this.skipLines();
   while(this.token.kind!=='eof'){
    if(this.match('import')){
-    const token=this.token,name=token.kind==='string'?this.take().value:this.word()+'.glib';
-    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}\.glib$/.test(name))fail(token,'Import requires a library filename in Projects.');
+    const token=this.token,name=token.kind==='string'?this.take().value:this.word()+'.mlib';
+    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}\.mlib$/.test(name))fail(token,'Import requires a library filename in Projects.');
     this.imports.push({name,token});this.lineEnd();
    }else if(this.match('function')){
     const name=this.word(),params=[];this.expect('(');if(!this.match(')')){do{params.push(this.word());}while(this.match(','));this.expect(')');}

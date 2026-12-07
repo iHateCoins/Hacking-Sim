@@ -230,16 +230,16 @@ export const COMMANDS = {
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
   package: {
-    group:'system',usage:'package <file.gex>',help:'Inspect a virtual executable revision and declared dependencies.',
+    group:'system',usage:'package <file.pex>',help:'Inspect a virtual executable revision and declared dependencies.',
     run(ctx,[path]){
-      if(!needShell(ctx)||!path)return ctx.out('usage: package <file.gex>','err');
+      if(!needShell(ctx)||!path)return ctx.out('usage: package <file.pex>','err');
       const r=readExecutable(ctx.g,ctx.res(path),ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
       ctx.out(r.name+' · revision '+r.revision,'hi');
       ctx.out(r.requires.length?'Requires: '+r.requires.map(d=>d.name+'@'+d.minRevision+'+').join(', '):'No external application dependencies.');
     }
   },
   commands: {
-    group:'system',usage:'commands [list | install <name> <file.gex> | update <name> <file.gex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
+    group:'system',usage:'commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
     run(ctx,[action='list',name,path]){
       const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
@@ -248,14 +248,14 @@ export const COMMANDS = {
         const r=(action==='update'?updateInstalledCommand:installCommand)(g,s,name,ctx.res(path));return ctx.out(r.ok?(action==='update'?'Updated ':'Installed ')+name:r.error,r.ok?'ok':'err');
       }
       if(action==='remove'){const r=removeCommand(g,s,name);return ctx.out(r.ok?'Removed '+name:r.error,r.ok?'ok':'err');}
-      ctx.out('usage: commands [list | install <name> <file.gex> | update <name> <file.gex> | remove <name>]','err');
+      ctx.out('usage: commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]','err');
     }
   },
   run: {
-    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged Prestige OS program on the current authorized virtual computer. Use programs for output and input.',
+    group:'system',usage:'run <file.pex> [name=value ...]',help:'Launch a packaged Prestige OS program on the current authorized virtual computer. Use programs for output and input.',
     run(ctx,[path,...args]){
       if(!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess)||ctx.sh.sess.m.isRouter)return ctx.out('Live computer shell required.','err');
-      if(!path)return ctx.out('usage: run <file.gex> [name=value ...]','err');
+      if(!path)return ctx.out('usage: run <file.pex> [name=value ...]','err');
       const abs=ctx.res(path),r=readExecutable(ctx.g,abs,ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
       const parsed=parseExecutableArgs(r.program,args);if(!parsed.ok)return ctx.out(parsed.error,'err');
       const started=startExecutable(ctx.g,abs,parsed.values,r.text,'',{session:ctx.sh.sess,interactive:true});

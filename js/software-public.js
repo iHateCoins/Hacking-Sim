@@ -18,7 +18,7 @@ export function publishNpcUtility(g,net,m,snap,minute){
  if(!r||(p.npcPublicRevision||(p.npcPublicRelease?1:0))>=(r.revision||1)||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
  if(m.role==='staff'&&p.employer!==net.orgId)return false;
  if(!['home','staff'].includes(m.role)||!hostingStatus(g,REPOSITORY_HOST).ok)return false;
- const source=getNode(m.fs,'/home/'+p.login+'/Desktop/'+TASK_BOARD+'.gex');
+ const source=getNode(m.fs,'/home/'+p.login+'/Desktop/'+TASK_BOARD+'.pex');
  if(source?.t!=='f'||!source.x||source.o!==p.login||source.c!==JSON.stringify(taskBoardPackage(p,r.revision||1)))return false;
  const revision=r.revision||1,text=JSON.stringify(taskBoardPackage({login:p.full||'Resident developer'},revision));
  if(!parseExecutable(text).ok)return false;
@@ -74,12 +74,12 @@ export function downloadUtility(g,id){
  if(!online(g))return {err:'Repository unavailable.'};
  const entry=publicUtilities(g).find(x=>x.id===id);
  if(!entry)return {err:'Unknown published utility.'};
- const s=localFileSession(g),folder=s.cwd+'/Applications',path=folder+'/'+entry.id+'.gex';
+ const s=localFileSession(g),folder=s.cwd+'/Applications',path=folder+'/'+entry.id+'.pex';
  if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return r;}
  const old=readSessionNode(g,s,path);
  if(old)return old.t==='f'&&old.x&&old.c===entry.text?{ok:true,message:'Utility already downloaded.',path}:{err:'Destination exists.'};
  const result=createSessionNode(g,s,path,'executable',entry.text);
  if(!result.ok)return result;
  g.trafficRecord?.({lan:s.m.lan,app:'Software Center',peer:REPOSITORY_HOST,direction:'in',bytes:nodeMetadata(readSessionNode(g,s,path)).size,kind:'Utility download'});
- return {ok:true,path,message:'Saved to ~/Applications/'+entry.id+'.gex. Open Program Manager to launch it.'};
+ return {ok:true,path,message:'Saved to ~/Applications/'+entry.id+'.pex. Open Program Manager to launch it.'};
 }

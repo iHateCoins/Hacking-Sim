@@ -66,7 +66,7 @@ export function exportGLS(program){
  }catch(e){return {ok:false,error:String(e.message||e)};}
 }
 
-// Editable .gls source; an optional reserved first-line comment stores launch
+// Editable .meth source; an optional reserved first-line comment stores launch
 // defaults and GUI layout. Source lines in Studio exclude this metadata header.
 const PROJECT_HEADER='// greyline-project: ';
 export function readGLSProject(text,options={}){

@@ -92,7 +92,7 @@ export function makeDeveloperStudio(os,glyph){
    if(!this.projects||!os.g)return;
    this.liveUpdate();
    const s=localFileSession(os.g),folder=readSessionNode(os.g,s,s.cwd+'/Projects');
-   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>/\.(mad|meth|gvs|gls|glib)$/.test(k)&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
+   const paths=folder?.t==='d'?Object.keys(folder.c).filter(k=>/\.(mad|meth|mlib)$/.test(k)&&readSessionNode(os.g,s,s.cwd+'/Projects/'+k)?.t==='f').sort():[];
    const key=JSON.stringify(paths);if(key===this.projectKey)return;this.projectKey=key;
    const old=this.projects.value;this.projects.replaceChildren();
    const first=el('option','','Saved projects');first.value='';this.projects.append(first);
@@ -117,8 +117,8 @@ export function makeDeveloperStudio(os,glyph){
    const g=os.g;if(!g||this.running()||!this.applyText())return;
    const name=this.project.trim();
    if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Use 1–48 letters, numbers, spaces, underscores or hyphens.';return;}
-   const library=asLibrary||this.loaded?.path.endsWith('.glib'),textMode=library||this.mode==='text'||/\.(meth|gls)$/.test(this.loaded?.path||'');
-    const legacy=this.loaded?.path.split('/').at(-1),ext=library?'.glib':textMode?(legacy===name+'.gls'?'.gls':'.meth'):(legacy===name+'.gvs'?'.gvs':'.mad');
+   const library=asLibrary||this.loaded?.path.endsWith('.mlib'),textMode=library||this.mode==='text'||/\.(meth)$/.test(this.loaded?.path||'');
+    const ext=library?'.mlib':textMode?'.meth':'.mad';
    if(library&&(this.program.body.length||this.program.inputs.length||this.program.interface)){this.status.textContent='A library contains only imports and functions (no main instructions, inputs or GUI).';return;}
    let serialized;
    if(textMode){const canonical=exportGLS(this.program);if(!canonical.ok){this.status.textContent=canonical.error;return;}
@@ -145,9 +145,9 @@ export function makeDeveloperStudio(os,glyph){
    const name=this.project.trim();let expected=null;
    if(rebuild){
     if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$/.test(name)){this.status.textContent='Invalid project name.';return;}
-    expected=readExecutable(os.g,'~/Applications/'+name+'.gex');
+    expected=readExecutable(os.g,'~/Applications/'+name+'.pex');
     if(!expected.ok){this.status.textContent=expected.error;return;}
-    if(!window.confirm('Replace '+name+'.gex revision '+expected.revision+' with a new build? Future scheduled launches use the new version. Running copies are unchanged.'))return;
+    if(!window.confirm('Replace '+name+'.pex revision '+expected.revision+' with a new build? Future scheduled launches use the new version. Running copies are unchanged.'))return;
    }
    let options={};
    if(configure){const text=window.prompt('Required installed applications: Name@minimum revision, Name@minimum revision (leave empty for none).','');if(text===null)return;const parsed=parseRequirements(text);if(!parsed.ok){this.status.textContent=parsed.error;return;}options={requires:parsed.requires};}
@@ -161,15 +161,15 @@ export function makeDeveloperStudio(os,glyph){
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    const s=localFileSession(g),path=s.cwd+'/Projects/'+name,n=readSessionNode(g,s,path);
    if(!n||n.t!=='f'||n.x){this.status.textContent='Project unavailable.';return;}
-   const isText=/\.(meth|gls|glib)$/.test(name),r=isText?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
-   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.resetText();if(isText){this.mode='text';this.textSource=r.source;this.textSignature=this.signature(exportGLS(this.program));this.sourceLocations=r.locations;}this.project=name.replace(/\.(mad|meth|gvs|gls|glib)$/,'');this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
+   const isText=/\.(meth|mlib)$/.test(name),r=isText?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c);if(!r.ok){this.status.textContent=r.error;return;}
+   this.program=r.program;this.program.functions??=[];this.program.inputs??=[];this.resetText();if(isText){this.mode='text';this.textSource=r.source;this.textSignature=this.signature(exportGLS(this.program));this.sourceLocations=r.locations;}this.project=name.replace(/\.(mad|meth|mlib)$/,'');this.projectName.value=this.project;this.loaded={path,node:n,text:n.c};this.dirty=false;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();this.status.textContent='Opened '+name;
   },
   importProjectFunctions(){
    if(this.running()||!os.g)return;
    if(this.mode==='text'){this.status.textContent='Switch to visual mode to import project functions.';return;}
    const name=this.projects.value;if(!name){this.status.textContent='Select a saved project to import functions from.';return;}
    const g=os.g,s=localFileSession(g),n=readSessionNode(g,s,s.cwd+'/Projects/'+name);
-   const source=n?.t==='f'&&!n.x?(/\.(meth|gls|glib)$/.test(name)?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c)):{ok:false,error:'Source project unavailable.'};
+   const source=n?.t==='f'&&!n.x?(/\.(meth|mlib)$/.test(name)?readGLSProject(n.c,this.libraryOptions(name)):parseProgram(n.c)):{ok:false,error:'Source project unavailable.'};
    if(!source.ok){this.status.textContent=source.error;return;}
    const r=importFunctions(this.program,source.program);if(!r.ok){this.status.textContent=r.error;return;}
    this.program.functions=r.functions;this.rerender();this.status.textContent='Imported '+r.added+' function(s) from '+name+'. Copies are independent of source.';
@@ -248,7 +248,7 @@ export function makeDeveloperStudio(os,glyph){
   applyText(){
    if(this.mode!=='text')return true;
    const metadata={inputs:this.program.inputs||[]};if(Object.hasOwn(this.program,'interface'))metadata.interface=this.program.interface;
-   const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.loaded?.path.endsWith('.glib')?this.project.trim()+'.glib':null));
+   const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.loaded?.path.endsWith('.mlib')?this.project.trim()+'.mlib':null));
    if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error;return false;}
    const next=exportGLS(c.program),old=exportGLS(this.program);
    if(this.signature(next)!==this.signature(old)){
@@ -283,7 +283,7 @@ export function makeDeveloperStudio(os,glyph){
     const find=input('',()=>{},'Find source text'),replacement=input('',()=>{},'Replacement source text');
     const findNext=()=>{if(!find.value)return;let at=source.value.indexOf(find.value,source.selectionEnd);if(at<0)at=source.value.indexOf(find.value);if(at>=0){source.focus();source.setSelectionRange(at,at+find.value.length);}else this.status.textContent='No match.';};
     source.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const start=source.selectionStart,line=source.value.slice(0,start).split('\n').at(-1);const indent=line.match(/^\s*/)[0];e.preventDefault();source.setRangeText('\n'+indent,start,source.selectionEnd,'end');source.dispatchEvent(new Event('input'));}});
-    this.editor.replaceChildren(row('studio-row',button('Check syntax',()=>{if(this.applyText())this.status.textContent='Method syntax valid.';}),lineField,button('Toggle line breakpoint',toggle)),row('studio-row',find,button('Find next',findNext),replacement,button('Replace selection',()=>{if(!find.value||source.value.slice(source.selectionStart,source.selectionEnd)!==find.value){findNext();return;}source.setRangeText(replacement.value,source.selectionStart,source.selectionEnd,'end');source.dispatchEvent(new Event('input'));})),el('div','dim','Method • Save creates .meth; Save library creates .glib from functions. Use import "name.glib" to link library functions. Visual edits may flatten imported functions into the source.'),code,this.renderInputs());
+    this.editor.replaceChildren(row('studio-row',button('Check syntax',()=>{if(this.applyText())this.status.textContent='Method syntax valid.';}),lineField,button('Toggle line breakpoint',toggle)),row('studio-row',find,button('Find next',findNext),replacement,button('Replace selection',()=>{if(!find.value||source.value.slice(source.selectionStart,source.selectionEnd)!==find.value){findNext();return;}source.setRangeText(replacement.value,source.selectionStart,source.selectionEnd,'end');source.dispatchEvent(new Event('input'));})),el('div','dim','Method • Save creates .meth; Save library creates .mlib from functions. Use import "name.mlib" to link library functions. Visual edits may flatten imported functions into the source.'),code,this.renderInputs());
     this.lockEditor(this.running());return;
    }
    this.editor.replaceChildren(el('div','studio-start','When program starts'),this.renderBody(this.program.body,0),el('div','studio-start','End program'),this.renderFunctions(),this.renderInputs(),this.renderInterface());

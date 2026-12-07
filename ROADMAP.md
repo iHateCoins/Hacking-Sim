@@ -105,6 +105,8 @@ Status: Block A initial shared identity/context and system/pure namespace founda
 | Consensus | Statusphere |
 | Greyline Script / .gls | Method / .meth |
 | Developer Studio / .gvs | MAD Studio / .mad |
+| .glib function libraries | .mlib Method libraries |
+| .gex executable files | .pex Prestige OS executables |
 | NullCoin / NUL | HushCoin / HUSH |
 | NullX | HushX |
 | Relay | Accomplice |
@@ -114,7 +116,7 @@ Status: Block A initial shared identity/context and system/pure namespace founda
 
 Exact approved slogans: Bad Connection — It's not who you know. It's who you can access. Prestige OS — A superior computing experience. Statusphere — Be Seen. Other slogans remain unapproved. Keep Web Browser, Mail, The Dispatch, ReByte and CircuitDirect. Cities and banks remain procedurally generated.
 
-Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Retain useful Stackline instruction references and example projects in Method/MAD Studio documentation and Software Depot where appropriate; preserve unique meaningful functionality and avoid new filler. Audit simulation hooks, hosting, search, references, NPC activities, correspondence, tutorials, and tests. Preserve current v4 profiles, internal IDs, balances, offline cache/model compatibility and legacy file readability where practical. Keep legacy domains as compatibility aliases where appropriate; new domains must not route to real hosts. Existing library and executable extensions are unchanged unless explicitly needed.
+Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Retain useful Stackline instruction references and example projects in Method/MAD Studio documentation and Software Depot where appropriate; preserve unique meaningful functionality and avoid new filler. Audit simulation hooks, hosting, search, references, NPC activities, correspondence, tutorials, and tests. Owner clarification: old game/save compatibility is not required for M23.5. Remove support for .gls, .gvs, .glib and .gex; use .meth, .mad, .mlib and .pex throughout runtime, examples, NPC-generated files and tests. .mlib and .pex are implementation defaults. Do not spend effort on legacy domain aliases or save migrations solely for old games; do not intentionally erase existing profiles. Preserve offline shell/model behavior. New domains must remain virtual-only.
 
 | Package | Scope |
 |---|---|
@@ -127,11 +129,11 @@ Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Re
 | M23.5.07 | Remove four redundant sites |
 | M23.5.08 | Redistribute technical documentation |
 | M23.5.09 | Simulation cleanup and dependency audit |
-| M23.5.10 | Save compatibility and legacy file handling |
+| M23.5.10 | Final extension cutover and fresh-game verification |
 | M23.5.11 | Documentation, roadmap and AGENTS.md |
 | M23.5.12 | Final integration, full regression and publication |
 
-Initial implementation: entry page title, login and desktop wordmarks, approved slogans and PWA manifest branding. Remaining in-game branding, site removal, compatibility and regression are pending. Preserve historical milestone records as historical records.
+Implementation: entry shell and PWA branding, first runtime branding block, and extension cutover in identified runtime modules. Remaining domain/site consolidation, broader reference audit, test fixture updates and final regression are pending. Preserve historical milestone records as historical records.
 
 ## M24 — Emergent Investigations & Opportunities
 

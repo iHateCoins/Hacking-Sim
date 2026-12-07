@@ -50,7 +50,7 @@ export function syncApplicationShortcuts(os,glyph){
  for(const app of Object.values(wm.apps))if(app.shortcutPath&&!desired.has(app.shortcutPath))wm.removeLauncher(app.id);
  for(const path of desired.keys()){
   if(Object.values(wm.apps).some(a=>a.shortcutPath===path))continue;
-  const r=readExecutable(g,path),title=r.ok?r.name:path.split('/').at(-1).replace(/\.gex$/,'');
+  const r=readExecutable(g,path),title=r.ok?r.name:path.split('/').at(-1).replace(/\.pex$/,'');
   wm.register({id:'player-shortcut-'+ ++seq,title,glyph,shortcutPath:path,onLaunch:()=>{
    const result=openApplicationWindow(os,path,glyph);
    if(!result.ok){const win=wm.open('programs');win.app.openPath(path);win.app.foot.textContent=result.error;}

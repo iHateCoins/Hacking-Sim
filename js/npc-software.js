@@ -43,7 +43,7 @@ export function developNpcSoftware(g,net,m,snap,minute){
  const previous=p.npcSoftwareRelease,revision=previous?2:1;
  if(previous&&((previous.revision||1)>=2||previous.ip!==net.ip||previous.lan!==m.lan||day<previous.day+14+hashStr(g.s.seed+':revision:'+p.id)%14))return false;
  const pkg=taskBoardPackage(p,revision),source=serializeProgram(pkg.program);if(!source.ok)return false;
- const text=JSON.stringify(pkg),sourcePath=folder+'/'+TASK_BOARD+'.gvs',path=folder+'/'+TASK_BOARD+'.gex';
+ const text=JSON.stringify(pkg),sourcePath=folder+'/'+TASK_BOARD+'.mad',path=folder+'/'+TASK_BOARD+'.pex';
  const oldSource=getNode(m.fs,sourcePath),old=getNode(m.fs,path);
  if(previous){
   const prior=taskBoardPackage(p,previous.revision||1),priorSource=serializeProgram(prior.program);
@@ -65,7 +65,7 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
  if(!owns(net,m,p)||m.role!=='home'||!snap.active||!['Personal Planner','Mail'].includes(snap.app)||!m.environment?.packages?.includes(snap.app) )return false;
  if(day%3!==hashStr(g.s.seed+':adopter:'+p.id)%3)return false;
  const folder=desktop(m,p);if(!folder)return false;
- const path=folder+'/'+TASK_BOARD+'.gex',installed=getNode(m.fs,path),state=m.environment.npcTaskBoard;
+ const path=folder+'/'+TASK_BOARD+'.pex',installed=getNode(m.fs,path),state=m.environment.npcTaskBoard;
  if(m.environment.packages.includes(TASK_BOARD)){
   if(!state||state.owner!==p.id)return false;
   if(state.publicId){
@@ -81,7 +81,7 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
   const author=sim.people[state.author],release=author?.npcSoftwareRelease;if(!author||!release||release.revision!==2||release.day>=day||!(p.contacts||[]).includes(author.id))return false;
   if(!matches(installed,p.login,JSON.stringify(taskBoardPackage(author,1)),true))return false;
   const src=g.world.nets[release.ip],device=src?.machines.find(x=>x.lan===release.lan),sourceFolder=device&&desktop(device,author),next=JSON.stringify(taskBoardPackage(author,2));
-  if(!src||!device||!owns(src,device,author)||!sourceFolder||!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.gex'),author.login,next,true))return false;
+  if(!src||!device||!owns(src,device,author)||!sourceFolder||!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.pex'),author.login,next,true))return false;
   updateContent(installed,next,minute);state.revision=2;record(g,net,m,minute,'software-update','Updated Task Board · revision 2');return true;
  }
  if(installed)return false;
@@ -93,7 +93,7 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
   if(!src||!device||!owns(src,device,author))continue;
   const sourceFolder=desktop(device,author);if(!sourceFolder)continue;
   const revision=release.revision||1,pkg=taskBoardPackage(author,revision),text=JSON.stringify(pkg);
-  if(!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.gex'),author.login,text,true))continue;
+  if(!matches(getNode(device.fs,sourceFolder+'/'+TASK_BOARD+'.pex'),author.login,text,true))continue;
   put(m.fs,path,file(text,p.login,false,true),minute);
   m.environment.npcTaskBoard={owner:p.id,author:id,revision};
   m.environment.packages.push(TASK_BOARD);
@@ -127,7 +127,7 @@ export function useNpcSoftware(g,net,m,snap,minute){
   if(!entry)return false;try{pkg=JSON.parse(entry.text);}catch{return false;}
   if(!recognizedCommunityUtility(pkg.program,pkg.requires||[]))return false;text=entry.text;
  }else{if(!author)return false;pkg=taskBoardPackage(author,state.revision||1);text=JSON.stringify(pkg);}
- if(!matches(getNode(m.fs,folder+'/'+TASK_BOARD+'.gex'),p.login,text,true))return false;
+ if(!matches(getNode(m.fs,folder+'/'+TASK_BOARD+'.pex'),p.login,text,true))return false;
  const reportPath=folder+'/'+TASK_BOARD+' checklist.txt',old=getNode(m.fs,reportPath);
  if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcChecklist?.owner!==p.id||old.npcChecklist.hash!==hashStr(old.c)))return false;
  const goal={payoff:'Review upcoming debt payments',save:'Review savings progress',promotion:'Prepare career development notes'}[p.goal?.kind]||'Review priorities for the day';
