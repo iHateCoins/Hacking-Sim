@@ -167,9 +167,12 @@ assert.ok(!Object.hasOwn(noteReport(note.item),'notes'));
 assert.ok(!Object.hasOwn(note.item,'hidden'));
 const noteCopy=JSON.parse(JSON.stringify(g.s.notebook));
 assert.equal(noteCopy.cases[0].notes,'Private hypothesis');
+const priorTrust=playerImpression(g,client.id)?.trust||0;
 const result=submitIndependentReport(g,noteReport(note.item));
 assert.ok(result.ok&&result.outcome==='complete');
 assert.equal(g.acctBalance(bank.accOp),payerBefore-result.amount);
+assert.equal(playerImpression(g,client.id).trust,Math.min(100,priorTrust+4));
+assert.equal(ic.settlement.effect,'recorded');
 assert.equal(g.acctBalance(g.p.accChk),paidBefore+result.amount);
 assert.ok(submitIndependentReport(g,report).err);
 assert.ok(deleteNote(g,note.item.id));assert.equal(notebook(g).cases.length,0);
@@ -183,6 +186,7 @@ const offer={event:pe.id,recipient:client.email,conclusion:'inconclusive',record
 assert.ok(submitIndependentReport(g,offer).err);
 const limited=submitIndependentReport(g,{...offer,records:[home+'/partial.txt']});
 assert.ok(limited.ok&&limited.outcome==='partial'&&limited.amount<=200);
+assert.equal(playerImpression(g,client.id).trust,Math.min(100,priorTrust+4)); // same-day cap
 assert.ok(submitIndependentReport(g,{...offer,records:[home+'/partial.txt',pe.id],conclusion:'capital received'}).err);
 // Existing contract can close with supported limited findings; no double payment or full-job credit.
 g.clock.min+=60;g.s.jobs.done=4;g.livingWorkReady=()=>true;
@@ -208,6 +212,29 @@ assert.equal(g.acctBalance(bank.accOp),contractBank-cj.reward);
 assert.equal(cc.settlement.outcome,'partial');
 assert.ok(g.s.jobs.history.some(h=>h.id===cj.id&&h.outcome==='partial'));
 assert.ok(submitIndependentReport(g,{event:ce.id,recipient:client.email,conclusion:'capital received',records:[ce.id,home+'/limited-contract.txt']}).err);
+// Actual missed-payment source creates a personal case only after the second notice.
+const personalNet=Object.values(g.world.nets).find(n=>!n.player&&n.type==='home'&&n.machines.some(m=>!m.isRouter&&m.fs&&g.world.sim.people[m.personId]?.accChk&&g.world.sim.people[m.personId]?.email&&getNode(m.fs,'/var')?.t==='d'));
+assert.ok(personalNet);
+const resident=g.world.sim.people[personalNet.machines.find(m=>!m.isRouter&&m.fs&&g.world.sim.people[m.personId]?.accChk&&g.world.sim.people[m.personId]?.email&&getNode(m.fs,'/var')?.t==='d').personId];
+const held=g.acctBalance(resident.accChk);if(held>0)g.tx(resident.accChk,g.s.fin.extWorld,held,'Fixture expenses');
+const loan={id:'m24-personal-fixture',no:'LN-M24',borrower:resident.id,bank:bank.id,principal:2000,rate:.08,balance:2000,payment:200,periodDays:30,nextDue:g.clock.min,missed:0,status:'active'};
+g.s.fin.loans[loan.id]=loan;
+g._serviceLoan(loan);assert.equal(loan.missed,1);
+assert.ok(!(g.s.investigations.personal||[]).some(c=>c.borrower===resident.id));
+g.clock.min+=60;g._serviceLoan(loan);assert.equal(loan.missed,2);
+const personal=g.s.investigations.personal.find(c=>c.borrower===resident.id);assert.ok(personal);
+assert.ok(!publicEvent(g,personal.id).text.includes(loan.no));
+assert.ok(resolve(g,newsHost(g)+'/event/'+personal.id).ok);
+put(fs,home+'/loan-notice.txt',file(personal.observation.line,g.p.user,false));
+const personalOffer={event:personal.id,recipient:resident.email,conclusion:'missed payment recorded',records:[personal.id,home+'/loan-notice.txt']};
+assert.ok(submitIndependentReport(g,personalOffer).err); // broke borrower
+g.tx(g.s.fin.extWorld,resident.accChk,4000,'Fixture income');
+const residentBefore=g.acctBalance(resident.accChk),personalPlayer=g.acctBalance(g.p.accChk);
+const settled=submitIndependentReport(g,personalOffer);assert.ok(settled.ok&&settled.amount<=400);
+assert.equal(g.acctBalance(resident.accChk),residentBefore-settled.amount);
+assert.equal(g.acctBalance(g.p.accChk),personalPlayer+settled.amount);
+assert.equal(loan.missed,2);assert.equal(loan.status,'active'); // reporting does not rewrite debt
+assert.ok(submitIndependentReport(g,personalOffer).err);
 for(let i=0;i<450;i++)g.recordEvent('test',0,'bounded');
 assert.equal(g.s.events.length,400);
 assert.equal(new Set(g.s.events.map(e=>e.id)).size,400);

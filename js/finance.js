@@ -1,4 +1,4 @@
-import {recordFinancialObservation} from './investigations.js';
+import {recordFinancialObservation,recordPersonalObservation} from './investigations.js';
 // The financial subsystem. One authoritative place for accounts, transactions
 // and loans — mixed onto Game.prototype like the other subsystems.
 //
@@ -393,12 +393,13 @@ export const financeMethods = {
     } else {
       loan.missed++;
       loan.balance = Math.min(Math.max(loan.balance, Math.round(loan.principal * 1.5)), Math.round(loan.balance + interest + loan.payment * 0.08)); // interest + late fee
-      this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
+      const missedEvent=this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
       // The bank writes to the borrower — a real, discoverable dunning notice.
       if (loan.missed <= 3 && borrower.email && this.sendEmail) {
         const dire = loan.missed >= 3;
-        this.sendEmail(`collections@${bank.domain}`, borrower.email, `${dire ? 'FINAL NOTICE' : 'Payment overdue'} — ${loan.no}`,
+        const notice=this.sendEmail(`collections@${bank.domain}`, borrower.email, `${dire ? 'FINAL NOTICE' : 'Payment overdue'} — ${loan.no}`,
           `${dire ? 'Your loan is now in default.' : 'Our records show a missed payment.'} Loan ${loan.no}, outstanding balance $${Math.round(loan.balance).toLocaleString()}. Please bring the account current${dire ? ' immediately to avoid collection.' : ' to avoid late fees.'}`);
+        if(loan.missed===2)recordPersonalObservation(this,missedEvent,loan,borrower,notice);
       }
       if (loan.missed >= 3 && loan.status === 'active') {
         loan.status = 'default';

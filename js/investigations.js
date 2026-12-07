@@ -4,26 +4,56 @@ import {DAY,fmt} from './clock.js';
 import {publicEvent} from './world-events.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
-import {playerImpression} from './relationships.js';
+import {playerImpression,recordInvestigationImpression} from './relationships.js';
+import {RNG} from './rng.js';
 
-export const INCIDENT_REVIEW='incidentReview', FINANCIAL_REVIEW='financialReview';
-export const isWorldReview=j=>j?.type===INCIDENT_REVIEW||j?.type===FINANCIAL_REVIEW;
+export const INCIDENT_REVIEW='incidentReview', FINANCIAL_REVIEW='financialReview', PERSONAL_REVIEW='personalReview';
+export const isWorldReview=j=>j?.type===INCIDENT_REVIEW||j?.type===FINANCIAL_REVIEW||j?.type===PERSONAL_REVIEW;
 const CAP=48, AGE=14*DAY, OFFER=5*DAY, WORK=3*DAY, MIN_REWARD=250;
 const FIN_PATH='/var/finance-review.log';
 function state(g){
  const s=g.s.investigations??={incidents:[],lastHour:-1};
- s.incidents??=[];s.financials??=[];s.viewed??=[];return s;
+ s.incidents??=[];s.financials??=[];s.personal??=[];s.viewed??=[];return s;
 }
-const cases=g=>{const s=state(g);return [...s.incidents,...s.financials];};
+const cases=g=>{const s=state(g);return [...s.incidents,...s.financials,...s.personal];};
 const lookup=(g,id)=>cases(g).find(x=>x.id===id);
-const machine=(g,c)=>g.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan);
+const machine=(g,c)=>g.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan&&(!c.borrower||m.personId===c.borrower));
+const reviewType=c=>c.borrower?PERSONAL_REVIEW:c.family?FINANCIAL_REVIEW:INCIDENT_REVIEW;
+function reviewClient(g,c){
+ const org=g.world.sim.orgs[c.org],client=g.world.sim.people[c.borrower||org?.adminId];
+ return {org,client,payer:c.borrower?client?.accChk:org?.accOp};
+}
+const rewardCap=c=>c.borrower?400:800, rewardMin=c=>c.borrower?100:MIN_REWARD;
+function retainLine(g,m,path,line,marker){
+ const parent=m?.fs&&getNode(m.fs,'/var'),old=m?.fs&&getNode(m.fs,path);
+ if(parent?.t!=='d'||old&&(old.t!=='f'||typeof old.c!=='string'||old.o!=='root'||old.p||old.x||old[marker]!==true))return false;
+ const content=(old?.c?old.c.split('\n'):[]).concat(line).slice(-16).join('\n');
+ const n=old||put(m.fs,path,file(content,'root',false),g.clock.min);
+ if(!n)return false;
+ if(old)updateContent(n,content,g.clock.min);n[marker]=true;return true;
+}
+// A resident's own delivered bank notice, not a new allegation or public disclosure.
+// Public reporting is already emitted by the existing missed-payment simulation.
+export function recordPersonalObservation(g,event,loan,borrower,notice){
+ if(event?.kind!=='finance'||event.pub!==true||event.tags?.org!==loan?.bank||loan.missed!==2||loan.borrower!==borrower?.id||g.s.fin.loans[loan.id]!==loan||lookup(g,event.id))return false;
+ if(!notice?.ok||!borrower.mail?.includes(notice.msg)||notice.msg.to!==borrower.email||!notice.msg.subj?.includes(loan.no)||notice.msg.t!==event.m)return false;
+ const bank=g.world.sim.orgs[loan.bank];
+ if(!bank||notice.msg.from!=='collections@'+bank.domain)return false;
+ const net=Object.values(g.world.nets).find(n=>!n.player&&n.type==='home'&&n.machines.some(m=>m.personId===borrower.id&&m.fs&&!m.isRouter));
+ const m=net?.machines.find(m=>m.personId===borrower.id&&m.fs&&!m.isRouter);
+ const path='/var/loan-notices.log',line=event.id+' | '+notice.msg.subj+' | '+notice.msg.body.replace(/[\r\n]/g,' ');
+ if(!m||!retainLine(g,m,path,line,'loanNotice'))return false;
+ state(g).personal.unshift({id:event.id,minute:event.m,org:loan.bank,borrower:borrower.id,ip:net.ip,lan:m.lan,report:event.text,family:'arrears',conclusion:'missed payment recorded',
+ observation:{eventId:event.id,minute:event.m,path,line,kind:'loan notice'},response:{eventId:event.id,minute:event.m,kind:'public report'},offered:false,status:'observed'});
+ trim(g);return !!lookup(g,event.id);
+}
 const lineExists=(m,line,path='/var/system.log')=>{
  const n=m?.fs&&getNode(m.fs,path);return typeof line==='string'&&!!line&&n?.t==='f'&&typeof n.c==='string'&&n.c.split('\n').includes(line);
 };
 const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>isWorldReview(j)&&j.eventId===id);
 function trim(g){
  const s=state(g);
- for(const key of ['incidents','financials']){
+ for(const key of ['incidents','financials','personal']){
   s[key]=s[key].filter(c=>pinned(g,c.id)||g.clock.min-c.minute<=AGE);
   while(s[key].length>CAP){
    const index=s[key].findLastIndex(c=>!pinned(g,c.id));
@@ -91,13 +121,14 @@ export function observePublicReport(g,id,text){
  g.save?.();return true;
 }
 export function incidentReviewDoable(g,j){
- const c=lookup(g,j.eventId),org=c&&g.world.sim.orgs[c.org],client=g.world.sim.people[j.clientId];
- return !!(c?.response&&org&&client&&org.adminId===client.id&&machine(g,c)&&j.escrow===j.reward);
+ const c=lookup(g,j.eventId);if(!c?.response)return false;
+ const {org,client,payer}=reviewClient(g,c);
+ return !!(org&&client&&client.id===j.clientId&&payer===j.escrowSrc&&machine(g,c)&&j.escrow===j.reward);
 }
 export function worldReviewChoices(j){
- return j.type===FINANCIAL_REVIEW?['capital received','cash recovery','fraud confirmed']:['confirmed breach','documented response','identified actor'];
+ return j.type===PERSONAL_REVIEW?['missed payment recorded','loan forgiven','fraud confirmed']:j.type===FINANCIAL_REVIEW?['capital received','cash recovery','fraud confirmed']:['confirmed breach','documented response','identified actor'];
 }
-const labels={observation:'activity observation',response:'administrator response',accounting:'internal accounting record','public report':'public report'};
+const labels={observation:'activity observation',response:'administrator response',accounting:'internal accounting record','loan notice':'borrower’s retained notice','public report':'public report'};
 export function incidentReviewBrief(g,j){
  const c=lookup(g,j.eventId);
  if(!c)return 'Investigation record unavailable.';
@@ -105,7 +136,7 @@ export function incidentReviewBrief(g,j){
  const missing=[c.observation,c.response].filter(e=>e&&!verified.some(v=>v.kind===e.kind));
  const base='Review '+c.id+' · '+when.date+' '+when.time+'. '+c.report+' ';
  if(missing.length){
-  const instructions=c.family?'Collect the internal accounting record from '+j.host+' ('+j.where+'), '+FIN_PATH+', and the public report in The Dispatch. Submit a readable local record path, or visit the relevant Dispatch article and submit its event reference '+c.id+'. ':'Collect the actual observation and administrator response from '+j.host+' ('+j.where+'), /var/system.log. Submit a readable local copy or transcription. ';
+  const instructions=c.borrower?'Review the borrower’s own retained notice from '+j.host+' ('+j.where+'), '+c.observation.path+', and the existing public report in The Dispatch. The notice documents a missed payment, not fraud or current debt status. Submit a local copy or visited event reference. ':c.family?'Collect the internal accounting record from '+j.host+' ('+j.where+'), '+FIN_PATH+', and the public report in The Dispatch. Submit a readable local record path, or visit the relevant Dispatch article and submit its event reference '+c.id+'. ':'Collect the actual observation and administrator response from '+j.host+' ('+j.where+'), /var/system.log. Submit a readable local copy or transcription. ';
   return base+instructions+'Records may be submitted in either order. Still needed: '+missing.map(e=>labels[e.kind]).join(', ')+'. '+(!j.requestedRecord?'A trusted client may supply one retained record on request.':'Client-assisted record already requested.');
  }
  return base+'Submit the supported conclusion: '+worldReviewChoices(j).map(x=>'"'+x+'"').join(', ')+'. Report only what the records establish.';
@@ -116,18 +147,18 @@ export function refreshIncidentReviews(g){
  if(g.s.busted||g.s.jobs.done<4)return null;
  const jobs=[...g.s.jobs.open,...g.s.jobs.active];
  for(const c of cases(g).sort((a,b)=>b.minute-a.minute||a.id.localeCompare(b.id))){
-  const type=c.family?FINANCIAL_REVIEW:INCIDENT_REVIEW;
+  const type=reviewType(c);
   if(jobs.some(j=>j.type===type)||c.offered||c.settlement||!c.response||g.clock.min-c.minute>AGE||g.clock.min<c.response.minute)continue;
-  const net=g.world.nets[c.ip],m=machine(g,c),org=g.world.sim.orgs[c.org],client=org&&g.world.sim.people[org.adminId];
-  if(!net||!m||!client?.accChk||!org.accOp||!lineExists(m,c.observation.line,c.observation.path)||(!c.family&&!lineExists(m,c.response.line,c.response.path)))continue;
+  const net=g.world.nets[c.ip],m=machine(g,c),{org,client,payer}=reviewClient(g,c);
+  if(!net||!m||!client?.accChk||!payer||!lineExists(m,c.observation.line,c.observation.path)||(!c.family&&!lineExists(m,c.response.line,c.response.path)))continue;
   if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan))continue;
-  const balance=g.acctBalance(org.accOp),reward=Math.min(800,Math.floor(balance*.1/50)*50);
-  if(!Number.isFinite(reward)||reward<MIN_REWARD)continue;
-  const j={id:g.s.nextId++,type,source:c.family?'world-finance':'world-incident',eventId:c.id,
-   title:(c.family?'Financial review: ':'Incident review: ')+org.name,client:client.full,clientId:client.id,clientEmail:client.email,clientOrg:org.id,targetOrg:org.id,targetId:m.personId||null,
+  const balance=g.acctBalance(payer),reward=Math.min(rewardCap(c),Math.floor(balance*.1/50)*50);
+  if(!Number.isFinite(reward)||reward<rewardMin(c))continue;
+  const j={id:g.s.nextId++,type,source:c.borrower?'world-personal':c.family?'world-finance':'world-incident',eventId:c.id,
+   title:c.borrower?'Personal payment review: '+client.full:(c.family?'Financial review: ':'Incident review: ')+org.name,client:client.full,clientId:client.id,clientEmail:client.email,clientOrg:c.borrower?null:org.id,targetOrg:c.borrower?null:org.id,targetId:m.personId||null,
    ip:net.ip,lan:m.lan,host:m.host,where:net.domain||net.ip,netType:net.type,sec:net.sec,
    currency:'fiat',reward,posted:g.clock.min,expires:g.clock.min+OFFER,duration:WORK,deadline:null,stage:0,negotiated:false,verified:[]};
-  j.desc=incidentReviewBrief(g,j);g.fundContract(j,client.id,org.id);
+  j.desc=incidentReviewBrief(g,j);g.fundContract(j,client.id,c.borrower?null:org.id);
   if(j.escrow!==reward){g.refundContract(j);continue;}
   g.s.jobs.open.push(j);c.offered=true;c.status='offered';return j;
  }
@@ -188,7 +219,7 @@ export function submitIncidentReview(g,j,answer){
 }
 export function closeIncidentReview(g,j,status){
  const c=lookup(g,j.eventId);
- if(c){c.status=status;c.closed=g.clock.min;if(status==='completed')c.settlement={minute:g.clock.min,amount:j.reward,conclusion:j.conclusion,route:'contract',outcome:j.outcome||'complete',verified:(j.verified||[]).map(v=>v.kind)};}
+ if(c){c.status=status;c.closed=g.clock.min;if(status==='completed'&&!c.settlement){c.settlement={minute:g.clock.min,amount:j.reward,conclusion:j.conclusion,route:'contract',outcome:j.outcome||'complete',verified:(j.verified||[]).map(v=>v.kind)};applyReviewConsequences(g,c);}}
 }
 
 // Only reports actually visited through the public browser; no hidden facts.
@@ -202,7 +233,7 @@ export function submitIndependentReport(g,report){
  if(!report||typeof report.event!=='string'||typeof report.recipient!=='string'||typeof report.conclusion!=='string'||!Array.isArray(report.records)||report.records.length<1||report.records.length>8||report.records.some(x=>typeof x!=='string'||x.length>256))return {err:'Provide an event, client email, conclusion and up to eight record references.'};
  const id=report.event.trim(),c=lookup(g,id);
  if(!c||!state(g).viewed.some(v=>v.id===id)||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
- const org=g.world.sim.orgs[c.org],client=org&&g.world.sim.people[org.adminId];
+ const {org,client,payer}=reviewClient(g,c);
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
  if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};
  if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
@@ -212,17 +243,37 @@ export function submitIndependentReport(g,report){
  const full=!!c.response&&evidence.length===2&&conclusion===(c.conclusion||'documented response');
  const partial=!full&&evidence.some(e=>e.line)&&conclusion==='inconclusive';
  if(!full&&!partial)return {err:'The report does not establish that conclusion. Corroborate the records or explicitly report an inconclusive finding.'};
- if(!org.accOp||!g.acct(org.accOp)||!g.acct(g.p.accChk))return {err:'Client payment account unavailable.'};
+ if(!payer||!g.acct(payer)||!g.acct(g.p.accChk))return {err:'Client payment account unavailable.'};
  const open=g.s.jobs.open.find(j=>isWorldReview(j)&&j.eventId===id);
- const ownEscrow=open?.escrowSrc===org.accOp?open.escrow||0:0;
- const available=g.acctBalance(org.accOp)+ownEscrow;
- const reward=Math.min(full?800:200,Math.floor(available*.1/50)*50);
- if(!Number.isFinite(reward)||reward<(full?MIN_REWARD:100))return {err:'The client cannot fund this report at present.'};
+ const ownEscrow=open?.escrowSrc===payer?open.escrow||0:0;
+ const available=g.acctBalance(payer)+ownEscrow;
+ const reward=Math.min(full?rewardCap(c):c.borrower?100:200,Math.floor(available*.1/50)*50);
+ if(!Number.isFinite(reward)||reward<(full?rewardMin(c):100))return {err:'The client cannot fund this report at present.'};
  if(open){g.s.jobs.open=g.s.jobs.open.filter(j=>j!==open);g.refundJob(open,'superseded by independent report');}
- if(g.acctBalance(org.accOp)<reward||!g.tx(org.accOp,g.p.accChk,reward,'Independent report '+id))return {err:'Client funding unavailable.'};
+ if(g.acctBalance(payer)<reward||!g.tx(payer,g.p.accChk,reward,'Independent report '+id))return {err:'Client funding unavailable.'};
  c.offered=true;c.status=full?'independent completed':'independent partial';c.closed=g.clock.min;
- c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',verified:evidence.map(e=>e.kind)};
+ c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',outcome:full?'complete':'partial',verified:evidence.map(e=>e.kind)};
+ applyReviewConsequences(g,c);
  const body=(full?'The report is supported by the retained records.':'The limited findings are useful, but do not establish a complete explanation.')+' Payment: $'+reward+'. This event is settled.';
  g.sendEmail(client.email,g.p.email,'Report decision — '+id,body);
  return {ok:true,outcome:full?'complete':'partial',amount:reward,message:body};
+}
+
+// Apply a single bounded, fact-based downstream response only after settlement.
+// Anonymous contract work never creates civilian or alias identity linkage.
+function applyReviewConsequences(g,c){
+ const settlement=c.settlement;if(!settlement||settlement.effect)return;
+ const {org,client}=reviewClient(g,c),m=machine(g,c),net=g.world.nets[c.ip],full=settlement.outcome==='complete';
+ settlement.effect='recorded';
+ if(settlement.route==='independent'&&client)recordInvestigationImpression(g,client.id,full);
+ if(full&&!c.family&&net&&m){
+  const rng=new RNG('review-followup:'+g.s.seed+':'+c.id);
+  if(g.patchService(net,m,rng)){settlement.effect='maintenance';g.revalidateJobs();}
+ }
+ if(m){
+  const text=c.id+' | '+(full?'Verified review retained':'Limited findings retained')+(settlement.effect==='maintenance'?' | Follow-up service maintenance completed':'');
+  // No private findings or reporter identity included in public notices.
+  retainLine(g,m,'/var/review-receipts.log',text,'reviewReceipt');
+ }
+ g.recordEvent('review',0,full?'A verified investigation was retained by its client.':'Limited investigation findings were retained by their client.',false,null,c.id);
 }

@@ -15,7 +15,7 @@ import { commandArgument } from './touch-terminal.js';
 import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {submitIndependentReport} from './investigations.js';
+import {submitIndependentReport,isWorldReview} from './investigations.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -788,7 +788,7 @@ export const COMMANDS = {
     run(ctx, [id, ...parts]) {
       const { g } = ctx;
       const j=g.jobById(parseInt(id,10));
-      const ans=j?.type==='incidentReview'||j?.type==='financialReview'?parts.join(' '):parts[0];
+      const ans=isWorldReview(j)?parts.join(' '):parts[0];
       const r=g.contractBoardAction('submit',parseInt(id,10),ans);ctx.out(r.err||r.message,r.err?'err':'ok');
     },
   },

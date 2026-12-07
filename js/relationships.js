@@ -106,7 +106,7 @@ export function relationshipStep(g){
 // Civilian services share an impression of the same person. Relay stays
 // alias-only. Channel bookkeeping is just delivery evidence, not identity.
 const PLAYER_CHANNELS=['mail','consensus','community','technical','commerce'];
-const newImpression=day=>({familiarity:0,trust:0,reputation:0,first:day,last:day,lastDecay:day,received:null,answered:null,contacts:0,replies:0,channels:{}});
+const newImpression=day=>({familiarity:0,trust:0,reputation:0,first:day,last:day,lastDecay:day,received:null,answered:null,contacts:0,replies:0,lastReview:null,channels:{}});
 const dateValue=(v,day)=>Number.isFinite(v)?Math.min(day,Math.floor(v)):null;
 const latest=(a,b)=>a===null?b:b===null?a:Math.max(a,b);
 function normalizeImpression(e,day){
@@ -164,6 +164,16 @@ export function recordPlayerContact(g,id,channel,direction){
   if(direction==='received'){e.familiarity=clamp(e.familiarity+2);e.contacts=Math.min(65535,e.contacts+1);}
   else{e.familiarity=clamp(e.familiarity+3);e.trust=clamp(e.trust+2);e.reputation=clamp(e.reputation+1,-100,100);e.replies=Math.min(65535,e.replies+1);}
  }
+ return true;
+}
+// Verified voluntary reports, distinct from ordinary conversation and anonymous work.
+export function recordInvestigationImpression(g,id,full){
+ const rows=g.s.relationships?.player?.civilian,day=dayOf(g);
+ if(!rows||!person(g,id))return false;
+ if(!own(rows,id))rows[id]=newImpression(day);
+ const e=rows[id];if(e.lastReview===day)return false;
+ e.lastReview=day;e.last=day;e.lastDecay=day;
+ e.familiarity=clamp(e.familiarity+(full?4:2));e.trust=clamp(e.trust+(full?4:1));e.reputation=clamp(e.reputation+(full?3:1),-100,100);
  return true;
 }
 function decayPlayerContacts(g,day){

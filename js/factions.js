@@ -34,7 +34,7 @@ export const factionMethods={
     if(job.type==='audit')this.factionChange('wardens',5,'Completed an authorized security review.');
     this.factionChange('switchboard',job.sponsor==='switchboard'?7:4,'Delivered '+(job.sponsor?'a private referral':'a commission')+'.');
     const p=this.s.underground.player;
-    if(p.joined){const h=Object.values(this.s.underground.actors).find(x=>x.personId===job.clientId);if(h)h.contacts[p.alias]=clamp((h.contacts[p.alias]||0)+3,-20,20);}
+    if(p.joined&&!['incidentReview','financialReview','personalReview'].includes(job.type)){const h=Object.values(this.s.underground.actors).find(x=>x.personId===job.clientId);if(h)h.contacts[p.alias]=clamp((h.contacts[p.alias]||0)+3,-20,20);}
   },
   factionContractDropped(job){if(job.sponsor==='switchboard')this.factionChange('switchboard',-6,'Abandoned an accepted private referral.');},
   factionRequestReferral(){
