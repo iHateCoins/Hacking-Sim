@@ -207,7 +207,7 @@ export function makeDeveloperStudio(os,glyph){
   applyText(){
    if(this.mode!=='text')return true;
    const metadata={inputs:this.program.inputs||[]};if(Object.hasOwn(this.program,'interface'))metadata.interface=this.program.interface;
-   const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.project.trim()+'.glib'));
+   const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.loaded?.path.endsWith('.glib')?this.project.trim()+'.glib':null));
    if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error;return false;}
    const next=exportGLS(c.program),old=exportGLS(this.program);
    if(this.signature(next)!==this.signature(old)){

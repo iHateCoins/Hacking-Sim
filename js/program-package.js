@@ -32,9 +32,10 @@ export function packageProgram(g,program,name,expected=null){
  const r=createSessionNode(g,s,path,'executable',content);
  return r.ok?{ok:true,path,revision}:error(r.err);
 }
-export function readExecutable(g,path){
+export function readExecutable(g,path,session=null){
  if(typeof path!=='string'||!path||path.length>512||/[\x00-\x1f]/.test(path))return error('Invalid virtual executable path.');
- const s=localFileSession(g),abs=normalize(path,s.cwd,s.cwd),n=readSessionNode(g,s,abs);
+ const s=session||localFileSession(g);if(!sessionLive(g,s)||s.kind!=='shell'||s.m.isRouter||!g.devicePowered(s.net,s.m))return error('Execution session unavailable.');
+ const abs=normalize(path,s.cwd,s.user==='root'?'/root':'/home/'+s.user),n=readSessionNode(g,s,abs);
  if(!n||n.t!=='f'||!n.x||!abs.endsWith('.gex'))return error('Executable unavailable or permission denied.');
  const r=parseExecutable(n.c);return r.ok?{...r,path:abs,text:n.c,node:n}:r;
 }
@@ -43,11 +44,11 @@ export function listExecutables(g){
  if(n?.t!=='d')return [];
  return Object.keys(n.c).filter(name=>name.endsWith('.gex')&&readSessionNode(g,s,folder+'/'+name)?.x).sort().map(name=>({name,path:folder+'/'+name}));
 }
-export function startExecutable(g,path,inputs={},expectedText=null,handler=''){
- const r=readExecutable(g,path);if(!r.ok)return r;
+export function startExecutable(g,path,inputs={},expectedText=null,handler='',options={}){
+ const r=readExecutable(g,path,options.session||null);if(!r.ok)return r;
  if(expectedText!==null&&r.text!==expectedText)return error('Executable changed. Open it again before launching.');
  const entry=interfaceEntry(r.program,handler);if(!entry.ok)return entry;
- const started=g.programs.start(entry.program,r.name,{inputs});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
+ const started=g.programs.start(entry.program,r.name,{inputs,session:options.session||null,interactive:options.interactive===true});if(started.ok){started.job.packageRevision=r.revision;started.job.packagePath=r.path;}return started;
 }
 export function parseExecutableArgs(program,args){
  const defs=new Map((program.inputs||[]).map(x=>[x.name,x])),values=Object.create(null);

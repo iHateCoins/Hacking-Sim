@@ -50,11 +50,12 @@ export const resourceMethods={
       for(const w of this.resourceWindows()){
         rows.push({id:w.id,name:w.name,ram:APP_RAM[w.kind]??.08,cpu:0,gpu:0,net:0});
       }
-      for(const [id,t] of this.resourceTasks)if(!t.session&&t.lan===lan){
-        rows.push({id:'task:'+id,name:t.label,ram:t.ram??TASK_RAM,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
-      }
+
       const work=this.s.living.linkLab?.work;
       if(work&&['survey','decode'].includes(work.stage))rows.push({id:'linklab',name:'LinkLab '+work.stage,ram:.15,cpu:work.stage==='decode'?.25:0,gpu:0,net:0});
+    }
+    for(const [id,t] of this.resourceTasks)if(t.lan===lan&&(!t.session&&h.primary||t.session?.net===this.homeNet&&sessionLive(this,t.session))){
+      rows.push({id:'task:'+id,name:t.label,ram:t.ram??TASK_RAM,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
     }
     const run=this.s.compute.devices[lan]?.run;
     if(run)rows.push({id:'compute',name:modeName[run.mode]||'Compute workload',ram:.5+run.capacity*.25,cpu:run.mode==='mining'?.08:.25,gpu:run.mode==='mining'?.25:0,
@@ -107,6 +108,7 @@ export const resourceMethods={
   },
   remoteResourceRows(s){
     const h=this.remoteResourceHardware(s);if(!h)return [];
+    if(s.net===this.homeNet&&!s.m.isRouter)return this.resourceRows(s.m.lan);
     const q=s.net.player?null:this.npcSnapshot(s.net,s.m);
     const baseline=q?(q.rows||[]).map((r,i)=>({id:'npc:'+i,name:r.name,kind:r.kind,ram:r.ram,cpu:r.cpu*4/Math.max(1,h.cpu)/h.condition,gpu:h.gpu==='Dedicated'?r.gpu:0,net:0})):s.m.isRouter?[{id:'system',name:'GreyRoute',ram:.25,cpu:.03,gpu:0,net:0}]:this.resourceRows(s.m.lan).filter(r=>!r.foreground);
     for(const t of this.resourceTasks.values())if(t.session&&t.session.net===s.net&&t.session.m===s.m&&sessionLive(this,t.session))baseline.push({id:'task:'+t.id,name:t.label,kind:'remote task',ram:t.ram,cpu:t.kind==='cpu'?1:0,gpu:t.kind==='gpu'?1:0,net:t.kind==='net'?1:0,foreground:true});
@@ -145,6 +147,7 @@ export const resourceMethods={
   resourceTaskRate(id,kind){
     if(!['cpu','gpu','net'].includes(kind))return 1;
     const t=this.resourceTasks.get(id);
+    if(t?.session?.net===this.homeNet&&!t.session.m.isRouter){if(!this.resourceTaskValid(id))return 0;const q=this.resourceSnapshot(t.lan,false);return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:this.netMult()*q.netShare;}
     if(t?.session){const q=this.remoteResourceSnapshot(t.session);if(!q)return 0;
       return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:q.hardware.netSpeed*q.netShare;}
     const q=this.resourceSnapshot(this.homeNet.machines[1].lan,false);

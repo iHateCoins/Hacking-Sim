@@ -2,6 +2,7 @@
 // The task registry is runtime-only; saving never serializes generators or partial execution.
 import {programExecution,serializeProgram,validateLaunchInputs,LIMITS} from './visual-program.js';
 import {makeProgramSystem} from './program-system.js';
+import {createExecutionContext} from './program-context.js';
 const CHECKPOINTS_PER_SECOND=24, MAX_SLICE=48, SAFETY_MAX=64;
 // Deliberately scaled game memory, not measurements of host memory. Small utilities retain their old base cost.
 export const programRam=units=>Math.round((.18+.02*Math.ceil(Math.max(0,units-8192)/8192))*100)/100;
@@ -13,13 +14,15 @@ export class ProgramRuntime{
   const launch=validateLaunchInputs(program,options.inputs??{});if(!launch.ok)return launch;
   const breakpoints=options.breakpoints??[];if(!Array.isArray(breakpoints)||breakpoints.length>LIMITS.nodes||breakpoints.some(x=>typeof x!=='string'||x.length>1024))return {ok:false,error:'Invalid breakpoints.'};
   if(g.s.busted||g.saveDisabled)return {ok:false,error:'Profile unavailable.'};
+  const context=createExecutionContext(g,options.session||null);if(!context.available())return {ok:false,error:'Execution session unavailable.'};
+  const session=context.session.local?null:context.session;
   if(this.jobs.size>=SAFETY_MAX)return {ok:false,error:'Engine safety limit reached (64 active programs).'};
   const id='visual-program:'+ ++this.seq,label='Program: '+String(name).slice(0,48);
   const sourceUnits=v.text.length,ram=programRam(sourceUnits+JSON.stringify(launch.values).length);
-  if(!g.resourceStartTask(id,label,'cpu',ram))return {ok:false,error:'Insufficient available memory to run program.'};
-  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,workValid:null,history:[],interactive:options.interactive===true,inputPrompt:null};
+  if(!g.resourceStartTask(id,label,'cpu',ram,session))return {ok:false,error:'Insufficient available memory to run program.'};
+  const job={id,label,status:'running',credit:0,ram,peakRam:ram,workKind:'cpu',execution:null,path:'Program',source:null,steps:0,result:null,breakpoints:new Set(breakpoints),stepOnce:false,pauseReason:null,inspect:null,wakeAt:null,remainingWait:null,workRemaining:null,workValid:null,history:[],session,context,interactive:options.interactive===true,inputPrompt:null};
   const reserve=units=>{const next=programRam(sourceUnits+units);if(!g.resourceResizeTask(id,next))return false;job.ram=next;job.peakRam=Math.max(job.peakRam,next);return true;};
-  job.execution=programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true}),launch.values,reserve);
+  job.execution=programExecution(JSON.parse(v.text),makeProgramSystem(g,{timed:true,context}),launch.values,reserve);
   this.jobs.set(id,job);
   try{this.accept(job,job.execution.next());if(options.debug&&job.status==='running')this.pause(job,'Debug start');}catch(e){this.fail(job,e);}
   return {ok:true,job};
@@ -64,7 +67,7 @@ export class ProgramRuntime{
  }
  respond(job,value){
   if(this.jobs.get(job?.id)!==job||job.status!=='input'||typeof value!=='string'||value.length>LIMITS.text)return false;
-  const g=this.game;if(g.s.busted||g.saveDisabled||!g.resourceHardware()?.active){this.stop(job,'Computer or profile unavailable.');return false;}
+  const g=this.game;if(!job.context.available()){this.stop(job,'Computer or profile unavailable.');return false;}
   job.status='running';job.inputPrompt=null;job.credit=0;const t=g.resourceTasks.get(job.id);if(t)t.kind='cpu';
   try{this.accept(job,job.execution.next(value));}catch(e){this.fail(job,e);}
   return true;
@@ -78,13 +81,23 @@ export class ProgramRuntime{
  get active(){return this.jobs.size;}
  tick(dt){
   const g=this.game;if(!this.jobs.size)return;
-  const h=g.resourceHardware();
-  if(g.s.busted||g.saveDisabled||!h?.active){this.stopAll('Computer or profile unavailable.');return;}
+  if(g.s.busted||g.saveDisabled){this.stopAll('Computer or profile unavailable.');return;}
+  for(const job of [...this.jobs.values()])if(!job.context.available())this.stop(job,'Computer or execution session unavailable.');
   if(!Number.isFinite(dt)||dt<=0)return;
-  // If a hardware change or another app consumes the remaining RAM, release newest programs first.
-  let used=g.resourceRows(h.lan).reduce((sum,row)=>sum+row.ram,0);
-  for(const job of [...this.jobs.values()].reverse()){
-   if(used<=h.ram+1e-9)break;used-=job.ram;this.stop(job,'Insufficient RAM after hardware or workload change.');
+  // Capacity is enforced per actual virtual machine (including jobs sharing a session host).
+  const groups=new Map();
+  for(const job of this.jobs.values()){
+   const machine=job.context.session.m;
+   if(!groups.has(machine))groups.set(machine,[]);groups.get(machine).push(job);
+  }
+  for(const jobs of groups.values()){
+   const sample=jobs[0],h=sample.session?g.remoteResourceHardware(sample.session):g.resourceHardware();
+   if(!h){for(const job of jobs)this.stop(job,'Computer unavailable.');continue;}
+   const rows=sample.session?g.remoteResourceRows(sample.session):g.resourceRows(h.lan);
+   let used=rows.reduce((sum,row)=>sum+row.ram,0);
+   for(const job of jobs.reverse()){
+    if(used<=h.ram+1e-9)break;used-=job.ram;this.stop(job,'Insufficient RAM after hardware or workload change.');
+   }
   }
   for(const job of this.jobs.values())if(job.status==='waiting'&&g.clock.min>=job.wakeAt){
    job.status='running';job.wakeAt=null;job.credit=0;const task=g.resourceTasks.get(job.id);if(task)task.kind='cpu';
@@ -92,9 +105,9 @@ export class ProgramRuntime{
   const running=[...this.jobs.values()].filter(j=>j.status==='running');
   if(!running.length)return;
   // Each workload class shares its own existing simulated resource allocation.
-  const rates=new Map();for(const job of running){const kind=job.workRemaining!==null?job.workKind:'cpu';if(!rates.has(kind))rates.set(kind,kind==='net'&&!g.livingOnline()?0:Math.max(0,g.resourceTaskRate(job.id,kind)));}
+  const rates=new Map();for(const job of running){const kind=job.workRemaining!==null?job.workKind:'cpu',machine=job.context.session.m;if(!rates.has(machine))rates.set(machine,new Map());const byKind=rates.get(machine);if(!byKind.has(kind))byKind.set(kind,kind==='net'&&!g.livingOnline()?0:Math.max(0,g.resourceTaskRate(job.id,kind)));}
   for(const job of running){
-   const rate=rates.get(job.workRemaining!==null?job.workKind:'cpu');
+   const rate=rates.get(job.context.session.m).get(job.workRemaining!==null?job.workKind:'cpu');
    try{
     if(job.workRemaining!==null){
      job.workRemaining=job.workValid&&!job.workValid()?0:Math.max(0,job.workRemaining-Math.min(dt,1)*rate);

@@ -228,27 +228,28 @@ export const COMMANDS = {
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
   run: {
-    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged local GreyOS visual program. Use programs to view its status and output.',
+    group:'system',usage:'run <file.gex> [name=value ...]',help:'Launch a packaged GreyOS program on the current authorized virtual computer. Use programs for output and input.',
     run(ctx,[path,...args]){
-      if(!ctx.sh.sess.local||!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess))return ctx.out('Local shell required.','err');
+      if(!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess)||ctx.sh.sess.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(!path)return ctx.out('usage: run <file.gex> [name=value ...]','err');
-      const abs=ctx.res(path),r=readExecutable(ctx.g,abs);if(!r.ok)return ctx.out(r.error,'err');
+      const abs=ctx.res(path),r=readExecutable(ctx.g,abs,ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
       const parsed=parseExecutableArgs(r.program,args);if(!parsed.ok)return ctx.out(parsed.error,'err');
-      const started=startExecutable(ctx.g,abs,parsed.values,r.text);
+      const started=startExecutable(ctx.g,abs,parsed.values,r.text,'',{session:ctx.sh.sess,interactive:true});
       ctx.out(started.ok?'Started '+started.job.id+' — use programs to view output.':started.error,started.ok?'ok':'err');
     }
   },
   programs: {
-    group:'system',usage:'programs [open|output|history|pause|resume|stop] [id]',help:'List local visual programs, view output or control execution.',
-    run(ctx,[action,id]){
-      if(!ctx.sh.sess.local||!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess))return ctx.out('Local shell required.','err');
-      const runtime=ctx.g.programs;
-      if(action==='open'){ctx.openApp?.('programs');return;}
-      if(!action){if(!runtime.list().length)return ctx.out('No program runs.','dim');for(const j of runtime.list())ctx.out(j.id+' · '+j.label+' · '+j.status+' · '+j.steps+' steps');return;}
-      const j=runtime.find(id);if(!j)return ctx.out('Program not found.','err');
-      if(action==='output'){ctx.out(j.label+' · '+j.status,'hi');if(j.result?.error)ctx.out(j.result.error,'err');for(const line of j.result?.output||j.inspect?.()?.output||[])ctx.out(line);return;}
+    group:'system',usage:'programs [open|output|history|pause|resume|stop|respond] [id] [text]',help:'List programs launched in this execution context, view output, submit input or control execution.',
+    run(ctx,[action,id,...answer]){
+      if(!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess)||ctx.sh.sess.m.isRouter)return ctx.out('Live computer shell required.','err');
+      const runtime=ctx.g.programs,s=ctx.sh.sess,visible=j=>s.local?!j.session:j.session===s;
+      if(action==='open'){if(!s.local)return ctx.out('Program Manager is local.','err');ctx.openApp?.('programs');return;}
+      if(!action){const jobs=runtime.list().filter(visible);if(!jobs.length)return ctx.out('No program runs.','dim');for(const j of jobs)ctx.out(j.id+' · '+j.label+' · '+j.status+' · '+j.steps+' steps');return;}
+      const j=runtime.find(id);if(!j||!visible(j))return ctx.out('Program not found.','err');
+      if(action==='respond'){const ok=runtime.respond(j,answer.join(' '));return ctx.out(ok?'Response accepted.':'Program is not awaiting input.',ok?'ok':'err');}
+      if(action==='output'){ctx.out(j.label+' · '+j.status,'hi');if(j.result?.error)ctx.out(j.result.error,'err');if(j.status==='input')ctx.out('Input: '+j.inputPrompt,'hi');for(const line of j.result?.output||j.inspect?.()?.output||[])ctx.out(line);return;}
       if(action==='history'){ctx.out(j.label+' · recent checkpoints','hi');for(const h of j.history||[])ctx.out(h.steps+' · '+h.path+' · '+h.phase);return;}
-      if(!['pause','resume','stop'].includes(action))return ctx.out('usage: programs [open|output|history|pause|resume|stop] [id]','err');
+      if(!['pause','resume','stop'].includes(action))return ctx.out('usage: programs [open|output|history|pause|resume|stop|respond] [id] [text]','err');
       const ok=runtime[action](j);ctx.out(ok?j.status:'Program cannot '+action+' in its current state.',ok?'ok':'err');
     }
   },

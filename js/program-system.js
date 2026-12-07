@@ -1,29 +1,31 @@
 // Bounded GreyOS adapter: local operations, owned-device views and existing-session metadata only. No host APIs.
 import {normalize,parentOf} from './fs.js';
 import {sessionLive,readSessionNode,sessionMetadata,createSessionNode,writeSessionFile,copySessionNode,canModifyNode} from './file-access.js';
-import {createLocalExecutionContext} from './program-context.js';
+import {createExecutionContext} from './program-context.js';
 import {SYSTEM_INSTRUCTIONS} from './program-library.js';
 import {observationView} from './program-observations.js';
 const ok=value=>({ok:true,value,error:null});
 const err=error=>({ok:false,value:null,error});
 const position=n=>Number.isSafeInteger(n)&&n>=1;
 const safePath=p=>typeof p==='string'&&p.length>0&&p.length<=512&&!/[\x00-\x1f]/.test(p);
-export function makeProgramSystem(g,{timed=false}={}){
- const context=createLocalExecutionContext(g),s=context.session; // independent working folder per run
- const resolve=p=>normalize(p,s.cwd,'/home/'+s.user);
+const REMOTE_OPERATIONS=new Set(['identity','cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move','resources','installed','clock','numericStats']);
+export function makeProgramSystem(g,{timed=false,context=createExecutionContext(g)}={}){
+ const s=context.session;
+ const resolve=p=>normalize(p,context.cwd,s.user==='root'?'/root':'/home/'+s.user);
  const handles=new Map(),issued=new WeakMap();let seq=0;
  const live=remote=>!!remote&&!remote.local&&!remote.m.isRouter&&g.livingOnline()&&sessionLive(g,remote)&&g.devicePowered(remote.net,remote.m)&&[...g.shells].some(sh=>sh.sess===remote);
  const handle=remote=>{if(!issued.has(remote)){const key='session-'+ ++seq;issued.set(remote,key);handles.set(key,remote);}return issued.get(remote);};
  const describe=remote=>({handle:handle(remote),host:remote.m.host,user:remote.user,kind:remote.kind,folder:remote.cwd,owned:remote.net===g.homeNet});
  const page=(all,first,size=24)=>{const offset=first-1,items=all.slice(offset,offset+size);return {items,total:all.length,next:offset+items.length<all.length?offset+items.length+1:null};};
  return Object.freeze({execute(id,args){
-  if(!context.available())return err('Local computer unavailable.');
+  if(!context.available())return err(s.local?'Local computer unavailable.':'Execution session unavailable.');
   if(!Object.hasOwn(SYSTEM_INSTRUCTIONS,id)||!Array.isArray(args)||args.length!==SYSTEM_INSTRUCTIONS[id].args.length)return err('Unknown system instruction or incorrect arguments.');
+  if(!s.local&&!REMOTE_OPERATIONS.has(id))return err('Instruction unavailable in this execution context.');
   if(id==='identity')return ok(context.describe());
   if(id==='cwd')return ok(context.describe().folder);
   if(id==='resources'){
-   const q=g.resourceSnapshot(s.m.lan,false);if(!q)return err('Resource information unavailable.');
-   return ok({host:q.hardware.host,cpu:q.cpu,gpu:q.gpu,ramUsed:q.ram,ramTotal:q.hardware.ram,condition:Math.round(q.hardware.condition*100),networkUsed:q.net,networkCapacity:q.netCapacity,storage:q.storage});
+   const q=s.local?g.resourceSnapshot(s.m.lan,false):g.remoteResourceSnapshot(s);if(!q)return err('Resource information unavailable.');
+   return ok({host:q.hardware.host,cpu:q.cpu,gpu:q.gpu,ramUsed:q.ram,ramTotal:q.hardware.ram,condition:Math.round(q.hardware.condition*100),networkUsed:q.net??null,networkCapacity:q.netCapacity??null,storage:q.storage??null});
   }
   if(id==='connection'){
    const a=g.livingAttachment();return ok({online:!!a,name:a?.name||null,link:a?.link||'offline',publicIp:a?.publicIp||null,lan:a?.lan||null,gateway:a?.gateway||null});
@@ -31,7 +33,7 @@ export function makeProgramSystem(g,{timed=false}={}){
   if(id==='devices')return ok({items:g.homeNet.machines.map(m=>({address:m.lan,host:m.host,type:m.isRouter?'router':m===s.m?'primary':'server',active:g.devicePowered(s.net,m)}))});
   if(id==='installed'){
    if(!position(args[0]))return err('First item must be a positive integer.');
-   const all=g.softwareInventory().map(x=>({name:x.name,kind:x.kind,active:x.active??null})),offset=args[0]-1,items=all.slice(offset,offset+24);
+   const all=g.softwareInventory(s.net,s.m).map(x=>({name:x.name,kind:x.kind,active:x.active??null})),offset=args[0]-1,items=all.slice(offset,offset+24);
    return ok({items,total:all.length,next:offset+items.length<all.length?offset+items.length+1:null});
   }
   if(id==='securityStatus'){const d=g.s.defense;return ok({firewall:!!d.firewall,monitor:!!d.monitor,autoPatch:!!d.autoPatch,isolated:!!d.isolated,autoContain:!!d.autoContain,unread:g.defenseUnread()});}
@@ -180,7 +182,7 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(id==='move'&&!canModifyNode(g,s,path))return err('Source is not writable.');
    const content=n.c,modified=n.modified,exec=!!n.x;
    const complete=()=>{
-    if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m)||readSessionNode(g,s,path)!==n||n.c!==content||n.modified!==modified||!!n.x!==exec||readSessionNode(g,s,parent)!==folder||Object.hasOwn(folder.c,name))return err('Source or destination changed during operation.');
+    if(!context.available()||readSessionNode(g,s,path)!==n||n.c!==content||n.modified!==modified||!!n.x!==exec||readSessionNode(g,s,parent)!==folder||Object.hasOwn(folder.c,name))return err('Source or destination changed during operation.');
     const r=copySessionNode(g,s,path,dest,id==='move',n,false);return r.ok?ok(dest):err(r.err);
    };
    // CPU work units, not a host timer. The scheduled runtime commits only after the work finishes.
@@ -190,7 +192,7 @@ export function makeProgramSystem(g,{timed=false}={}){
    if(n?.t!=='f'||n.x||typeof n.c!=='string'||typeof value!=='string'||value.length>4096||n.c.length+value.length>128000)return err('Editable text file and bounded text required.');
    return writeSessionFile(g,s,path,n,n.c+value)?ok(path):err('Existing text file unavailable or permission denied.');
   }
-  if(id==='cd'){if(n?.t!=='d')return err('Folder unavailable or permission denied.');s.cwd=path;return ok(path);}
+  if(id==='cd'){if(n?.t!=='d')return err('Folder unavailable or permission denied.');context.setFolder(path);return ok(path);}
   if(id==='ls'){
    if(n?.t!=='d')return err('Folder unavailable or permission denied.');
    if(!position(value))return err('First item must be a positive integer.');

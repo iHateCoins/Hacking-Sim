@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {file,put,getNode} from '../js/fs.js';
 import {makeProgramSystem} from '../js/program-system.js';
+import {createExecutionContext} from '../js/program-context.js';
 import {packageProgram,readExecutable,listExecutables,startExecutable,parseExecutableArgs} from '../js/program-package.js';
 import {appPreferences,saveAppPreferences,resetAppPreferences,setAppShortcut,appShortcuts,savedAppPreferences,removeSavedAppPreferences} from '../js/program-app-settings.js';
 import {COMMANDS} from '../js/commands.js';
@@ -231,7 +232,19 @@ check(run('sessionStat',token,'~/Reports/summary.txt').value.owner===g.p.user&&t
 check(!run('sessionStat',token,'/etc/passwd').ok&&!run('sessionFolder',token,'/root',1).ok,'session read permissions enforced');
 check(!makeProgramSystem(g).execute('sessionInfo',[token]).ok,'handle not shared with another program');
 testShell.disconnect();check(!run('sessionInfo',token).ok&&!run('sessionFolder',token,'.',1).ok,'disconnect revokes session handle');
-testShell.connect(remoteNet,remoteMachine,g.p.user,'file','fixture');check(!run('sessionInfo',token).ok,'reconnection does not revive old identity');testShell.disconnectAll();g.dropShell(testShell);
+testShell.connect(remoteNet,remoteMachine,g.p.user,'file','fixture');check(!run('sessionInfo',token).ok,'reconnection does not revive old identity');testShell.disconnectAll();
+// M23: exact authenticated shell and independent virtual cwd, with no local-only data.
+testShell.connect(remoteNet,remoteMachine,g.p.user,'shell','fixture');
+const remoteSession=testShell.sess,remoteAdapter=makeProgramSystem(g,{context:createExecutionContext(g,remoteSession)});
+check(remoteAdapter.execute('identity',[]).value.local===false,'remote execution context identity');
+check(remoteAdapter.execute('cd',['~/Reports']).ok&&remoteSession.cwd!==remoteAdapter.execute('cwd',[]).value,'remote program cwd independent');
+check(!remoteAdapter.execute('mailHeaders',[1]).ok&&!remoteAdapter.execute('devices',[]).ok,'remote context denies local-only state');
+const remoteProgram=newProgram();remoteProgram.body=[{kind:'wait',minutes:literal(5)}];
+const remoteRun=runtime.start(remoteProgram,'Remote fixture',{session:remoteSession});
+check(remoteRun.ok&&g.resourceTasks.get(remoteRun.job.id).session===remoteSession,'remote program resource task bound to exact session');
+check(g.resourceRows(remoteMachine.lan).some(r=>r.id==='task:'+remoteRun.job.id),'owned machine accounts remote job on actual hardware');
+testShell.disconnect();runtime.tick(.25);check(remoteRun.job.status==='stopped'&&!g.resourceTasks.has(remoteRun.job.id),'disconnect cancels remote program and releases RAM');
+g.dropShell(testShell);
 g.p.items.push('netscope');g.trafficRecord({lan:s.sess.m.lan,app:'Fixture',peer:'Test',direction:'in',bytes:12});
 check(run('trafficSummary').value.received===g.trafficView().received&&run('trafficEvents',1).value.items[0].bytes===12,'licensed traffic view shares authoritative records');
 // Event subscriptions observe new records, not existing state or unread count changes.
