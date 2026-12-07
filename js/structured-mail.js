@@ -10,9 +10,9 @@ export const CONCLUSIONS=['documented response','cash recovery','capital receive
 const field=(key,label,kind='text',options=null)=>({key,label,kind,options});
 export const MAIL_INTENTS=Object.freeze({
  general:{label:'Custom / general correspondence',fields:[field('subj','Subject')],attachments:true},
- 'investigation.submit':{label:'Investigation findings',fields:[field('event','Public event reference'),field('conclusion','Conclusion','select',CONCLUSIONS),field('references','Public event references (one per line)','textarea')],attachments:true,
+ 'investigation.submit':{label:'Investigation findings',reference:d=>d.event,validate:d=>/^EV-[1-9][0-9]*$/.test(d.event)&&d.conclusion?'':'Enter the event reference and select a conclusion.',body:d=>'I am submitting findings for '+d.event+'. Conclusion: '+d.conclusion+'.',requiresEvidence:()=>true,fields:[field('event','Public event reference'),field('conclusion','Conclusion','select',CONCLUSIONS),field('references','Public event references (one per line)','textarea')],attachments:true,
   run(g,q){return submitIndependentReport(g,{event:q.data.event,recipient:q.to,conclusion:q.data.conclusion,records:q.snapshot.records},{snapshot:q.snapshot,mail:true});}},
- 'contract.submit':{label:'Investigation contract submission',fields:[field('contract','Contract number'),field('mode','Submission type','select',['supporting evidence','final findings','limited findings']),field('conclusion','Conclusion','select',CONCLUSIONS),field('references','Public event references (one per line)','textarea')],attachments:true,
+ 'contract.submit':{label:'Investigation contract submission',reference:d=>'#'+d.contract,validate:d=>!validContract(d.contract)?'Enter a contract number.':!d.mode||d.mode==='final findings'&&(!d.conclusion||d.conclusion==='inconclusive')?'Select a submission type and a supported final conclusion (or limited findings).':'',body:d=>'I am submitting '+d.mode+' for contract #'+d.contract+(d.mode==='final findings'?'. Conclusion: '+d.conclusion:'')+'.',requiresEvidence:d=>d.mode==='supporting evidence',fields:[field('contract','Contract number'),field('mode','Submission type','select',['supporting evidence','final findings','limited findings']),field('conclusion','Conclusion','select',CONCLUSIONS),field('references','Public event references (one per line)','textarea')],attachments:true,
   run(g,q){const j=matchingJob(g,q);if(!j)return {err:'The contract is no longer active or this is not its client.'};
    if(q.data.mode==='final findings'&&q.data.conclusion==='inconclusive')return {err:'Select limited findings to close an inconclusive review.'};
    let accepted=0;
@@ -20,9 +20,10 @@ export const MAIL_INTENTS=Object.freeze({
    if(q.data.mode==='supporting evidence')return accepted?{ok:true,message:'Evidence received. '+j.desc}:{err:'No new matching evidence in this submission.'};
    return submitIncidentReview(g,j,q.data.mode==='limited findings'?'inconclusive':q.data.conclusion,q.snapshot);
   }},
- 'contract.request-record':{label:'Request supporting documentation',fields:[field('contract','Contract number')],attachments:false,
+ 'contract.request-record':{label:'Request supporting documentation',reference:d=>'#'+d.contract,validate:d=>validContract(d.contract)?'':'Enter a contract number.',body:d=>'Please provide a retained supporting record for contract #'+d.contract+'.',fields:[field('contract','Contract number')],attachments:false,
   run(g,q){const j=matchingJob(g,q);return j?requestReviewRecord(g,j):{err:'No matching active investigation.'};}}
 });
+const validContract=v=>/^[1-9][0-9]*$/.test(v)&&Number.isSafeInteger(Number(v));
 const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const lines=v=>clean(v,2048).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 const state=g=>g.s.structuredMail??={next:1,pending:[]};
@@ -83,15 +84,11 @@ function readDraft(intent,f){
   if(field.kind==='select'&&value&&!field.options.includes(value))return {err:'Invalid '+field.label+'.'};
   data[field.key]=value;
  }
- if(intent==='investigation.submit'&&(!/^EV-[1-9][0-9]*$/.test(data.event)||!data.conclusion))return {err:'Enter the event reference and select a conclusion.'};
- if(intent.startsWith('contract.')&&!/^[1-9][0-9]*$/.test(data.contract))return {err:'Enter a contract number.'};
- if(intent==='contract.submit'&&(!data.mode||data.mode==='final findings'&&!data.conclusion))return {err:'Select submission type and conclusion when required.'};
+ const error=spec.validate?.(data);if(error)return {err:error};
  return {ok:true,data};
 }
 export function composeBody(intent,data,comments){
- const intro=intent==='investigation.submit'?'I am submitting findings for '+data.event+'. Conclusion: '+data.conclusion+'.':
- intent==='contract.submit'?'I am submitting '+data.mode+' for contract #'+data.contract+(data.mode==='final findings'?'. Conclusion: '+data.conclusion:'')+'.':
- intent==='contract.request-record'?'Please provide a retained supporting record for contract #'+data.contract+'.':'';
+ const intro=MAIL_INTENTS[intent]?.body?.(data)||'';
  return [intro,data.references?'Public references: '+lines(data.references).join(', '):'',comments].filter(Boolean).join('\n\n');
 }
 export function sendPlayerMail(g,fields){
@@ -117,7 +114,7 @@ export function sendPlayerMail(g,fields){
  if(refs.some(x=>!/^EV-[1-9][0-9]*$/.test(x)||!visited.includes(x)))return {err:'Public references must be reports you have visited.'};
  if(refs.length+attachments.length>8)return {err:'Use at most eight evidence records.'};
  const records=[...attachments.map((a,i)=>'attachment:'+i),...refs];
- if(intent==='investigation.submit'&&!records.length||intent==='contract.submit'&&data.mode==='supporting evidence'&&!records.length)return {err:'Attach evidence or enter a visited public reference.'};
+ if(spec.requiresEvidence?.(data)&&!records.length)return {err:'Attach evidence or enter a visited public reference.'};
  const st=state(g),key=(data.event?'event:'+data.event:'contract:'+data.contract);
  if(st.pending.length>=24)return {err:'Too many requests pending; wait for a response.'};
  if(st.pending.some(q=>q.key===key))return {err:'A request for this reference is already pending.'};
@@ -126,7 +123,7 @@ export function sendPlayerMail(g,fields){
  const business=reviewMailContext(g,data.event,j,recipient.personId);
  const at=mailDue(g,business,st.next);
  if(j&&at>=j.deadline)return {err:'The expected reply would arrive after this contract deadline. Use the existing contract submission route.'};
- const subject=spec.label+' — '+(data.event||'#'+data.contract),body=composeBody(intent,data,comments);
+ const subject=spec.label+' — '+spec.reference(data),body=composeBody(intent,data,comments);
  const snapshot={records,attachments:attachments.map(a=>({...a})),visited:visited.filter(x=>x===data.event||refs.includes(x))};
  const res=g.sendEmail(g.p.email,to,subject,body,attachments,{intent,data:{...data},requestId:st.next});
  if(!res.ok)return {err:'Message not delivered.'};

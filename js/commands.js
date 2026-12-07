@@ -15,7 +15,8 @@ import { commandArgument } from './touch-terminal.js';
 import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {submitIndependentReport,isWorldReview} from './investigations.js';
+import {isWorldReview} from './investigations.js';
+import {sendPlayerMail} from './structured-mail.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -776,15 +777,16 @@ export const COMMANDS = {
   },
 
   report: {
-    group:'game',file:true,usage:'report <event> <client-email> "<conclusion>" <record> [record ...]',help:'Offer independently collected findings to a relevant client. Quote paths or conclusions containing spaces; use a visited event reference or local file path.',
+    group:'game',file:true,usage:'report <event> <client-email> "<conclusion>" <record> [record ...]',help:'Send an investigation report through Mail. Quote paths or conclusions containing spaces; use a visited event reference or local file path. Responses arrive after 1–2 game hours or at the next business opening.',
     run(ctx,[event,recipient,conclusion,...records]){
-      const result=submitIndependentReport(ctx.g,{event,recipient,conclusion,records});
+      const refs=records.filter(x=>/^EV-[1-9][0-9]*$/.test(x)),files=records.filter(x=>!/^EV-[1-9][0-9]*$/.test(x));
+      const result=sendPlayerMail(ctx.g,{intent:'investigation.submit',to:recipient,event,conclusion,references:refs.join('\n'),attachments:files.join('\n')});
       ctx.out(result.err||result.message,result.err?'err':'ok');
       if(result.ok)ctx.g.save();
     }
   },
   submit: {
-    group: 'game', usage: 'submit <job> <answer>', file: true, help: 'Hands in an answer, like a cracked password.',
+    group: 'game', usage: 'submit <job> <answer>', file: true, help: 'Submit a contract answer. For investigation contracts, use a local evidence file, a visited event reference or supported conclusion. Mail also accepts investigation contract submissions.',
     run(ctx, [id, ...parts]) {
       const { g } = ctx;
       const j=g.jobById(parseInt(id,10));

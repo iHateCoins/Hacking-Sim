@@ -134,7 +134,7 @@ export function incidentReviewBrief(g,j){
  if(!c)return 'Investigation record unavailable.';
  const when=fmt(c.minute),verified=j.verified||[];
  const missing=[c.observation,c.response].filter(e=>e&&!verified.some(v=>v.kind===e.kind));
- const base='Review '+c.id+' · '+when.date+' '+when.time+'. '+c.report+' ';
+ const base='Review '+c.id+' · '+when.date+' '+when.time+'. '+c.report+' Client email: '+j.clientEmail+'. Use Mail → Investigation contract submission, contract #'+j.id+', attach local evidence and enter visited event references. Allow time for a response before the deadline. The contract board also accepts direct submissions. ';
  if(missing.length){
   const instructions=c.borrower?'Review the borrower’s own retained notice from '+j.host+' ('+j.where+'), '+c.observation.path+', and the existing public report in The Dispatch. The notice documents a missed payment, not fraud or current debt status. Submit a local copy or visited event reference. ':c.family?'Collect the internal accounting record from '+j.host+' ('+j.where+'), '+FIN_PATH+', and the public report in The Dispatch. Submit a readable local record path, or visit the relevant Dispatch article and submit its event reference '+c.id+'. ':'Collect the actual observation and administrator response from '+j.host+' ('+j.where+'), /var/system.log. Submit a readable local copy or transcription. ';
   return base+instructions+'Records may be submitted in either order. Still needed: '+missing.map(e=>labels[e.kind]).join(', ')+'. '+(!j.requestedRecord?'A trusted client may supply one retained record on request.':'Client-assisted record already requested.');
@@ -194,8 +194,7 @@ function evidenceMatches(g,c,answer,expected,snapshot=null){
 // Used only to schedule correspondence; never expose case or recipient eligibility to UI.
 export function reviewMailContext(g,event,j,personId){
  const c=lookup(g,event||j?.eventId);
- if(c?.borrower)return false;
- if(c)return true;
+ if(c&&reviewClient(g,c).client?.id===personId)return !c.borrower;
  return Object.values(g.world.sim.orgs).some(o=>o.adminId===personId);
 }
 export function submitIncidentReview(g,j,answer,snapshot=null){

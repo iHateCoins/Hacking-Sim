@@ -1,6 +1,6 @@
 // Shared compose view for native Mail and the simulated browser. No world
 // lookups for hidden event eligibility; choices are generic intent schema fields.
-import {MAIL_INTENTS,attachmentPaths} from './structured-mail.js';
+import {MAIL_INTENTS,attachmentPaths,composeBody} from './structured-mail.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const opts=(values,selected)=>values.map(v=>'<option value="'+esc(v)+'"'+(v===selected?' selected':'')+'>'+esc(v)+'</option>').join('');
 export function composeMarkup(g,d={}){
@@ -23,7 +23,7 @@ export function composeMarkup(g,d={}){
  '<label class="mail-field"><span data-mail-body-label>'+(intent==='general'?'Message':'Additional comments (optional)')+'</span><textarea name="body" aria-label="Message" rows="5" maxlength="2000">'+esc(d.body||'')+'</textarea></label>'+
  '<div data-mail-attachments'+(MAIL_INTENTS[intent].attachments?'':' style="display:none"')+'><label class="mail-field">Attach a virtual file<select aria-label="Attach a virtual file" data-mail-picker><option value="">Choose a local file...</option>'+opts(paths,'')+'</select></label>'+
  '<label class="mail-field">Attachment paths (one per line)<textarea name="attachments" aria-label="Attachment paths" rows="3" maxlength="2048">'+esc(d.attachments||'')+'</textarea></label><p class="dim">Up to six local files. A copy is sent, not a link to the original.</p></div>'+
- '<p data-mail-guidance class="dim"'+(intent==='general'?' style="display:none"':'')+'>Structured requests are evaluated by the recipient after 1–2 game hours, or at the next business opening. Use exact event references and attach supporting records. Comments do not determine the outcome.</p>';
+ '<div data-mail-preview class="msg" style="white-space:pre-wrap;display:none"></div><p data-mail-guidance class="dim"'+(intent==='general'?' style="display:none"':'')+'>Structured requests are evaluated by the recipient after 1–2 game hours, or at the next business opening. Use exact event references and attach supporting records. Comments do not determine the outcome.</p>';
 }
 export function syncCompose(form){
  const intent=form.querySelector('[name=intent]')?.value||'general',spec=MAIL_INTENTS[intent]||MAIL_INTENTS.general;
@@ -32,9 +32,12 @@ export function syncCompose(form){
   group.style.display=visible?'':'none';
   for(const input of group.querySelectorAll('input,select,textarea'))input.disabled=!visible;
  }
+ const mode=form.querySelector('[name=mode]')?.value,conclusion=form.querySelector('[name=conclusion]');
+ if(intent==='contract.submit'&&conclusion&&mode!=='final findings'){conclusion.disabled=true;conclusion.closest('[data-mail-intents]').style.display='none';}
  const group=form.querySelector('[data-mail-attachments]');
  if(group){group.style.display=spec.attachments?'':'none';for(const input of group.querySelectorAll('input,select,textarea'))input.disabled=!spec.attachments;}
  const label=form.querySelector('[data-mail-body-label]');if(label)label.textContent=intent==='general'?'Message':'Additional comments (optional)';
+ const preview=form.querySelector('[data-mail-preview]');if(preview){preview.style.display=intent==='general'?'none':'';const data=composeValues(form);preview.textContent='Message preview: '+composeBody(intent,{...data,event:data.event||'[event]',contract:data.contract||'[contract]',conclusion:data.conclusion||'[conclusion]',mode:data.mode||'[submission type]'},'');}
  const guidance=form.querySelector('[data-mail-guidance]');if(guidance)guidance.style.display=intent==='general'?'none':'';
 }
 export function composeChange(form,target){

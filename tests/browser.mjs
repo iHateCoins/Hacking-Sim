@@ -161,6 +161,12 @@ try{
  check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
  mailApp.draft=null;mailApp.refresh();button(mailBody,'Messages').click();
  check(!mailApp.pane.classList.contains('mail-detail'),'Mail returns to compact message list');
+ mailApp.compose(recipient.email);const purpose=mailBody.querySelector('[name=intent]');purpose.value='investigation.submit';purpose.dispatchEvent(new Event('change',{bubbles:true}));
+ check(!mailBody.querySelector('[name=event]').disabled&&mailBody.querySelector('[name=subj]').disabled,'Structured Mail exposes only relevant fields');
+ check(!mailBody.querySelector('[name=attachments]').disabled,'Investigation supports file attachments');
+ purpose.value='contract.request-record';purpose.dispatchEvent(new Event('change',{bubbles:true}));
+ check(!mailBody.querySelector('[name=contract]').disabled&&mailBody.querySelector('[name=attachments]').disabled,'Documentation request hides irrelevant attachments');
+ mailApp.draft=null;mailApp.refresh();
  g.livingOnline=online;
  const monitorData={ready:true,enabled:true,active:false,backend:'webgpu',budget:60,revision:1,events:[{minute:g.clock.min,slot:'0:p1',id:'p1',name:'Test resident',kind:'email',phase:'Published',text:'Example generated message'}]};
  check(!apps.some(a=>a.id==='writing-monitor'),'SLM monitor hidden in ordinary play');
