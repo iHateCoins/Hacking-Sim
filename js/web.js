@@ -598,6 +598,7 @@ registerSite({
         if(active){
           if(isWorldReview(j))html+=form('submit',j,'Submit finding',j.stage<2?'<label>Local record path or public event reference<input name="answer" maxlength="256" autocomplete="off"></label>':'<label>Conclusion<select name="answer"><option value="">Select a conclusion</option>'+worldReviewChoices(j).map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>');
           else if(j.type==='creds'||game.advancedJob(j)&&j.stage===0)html+=form('submit',j,'Submit','<label>'+esc(j.type==='creds'?'Password':'Observed service version')+'<input name="answer" maxlength="256" autocomplete="off"></label>');
+          if(isWorldReview(j)&&(j.verified||[]).some(v=>v.kind!=='public report'))html+=form('submit',j,'Close with limited findings (reduced pay)','<input type="hidden" name="answer" value="inconclusive">');
           if(isWorldReview(j)&&j.stage<2&&!j.requestedRecord)html+=form('request-record',j,'Ask client for a retained record');
           if(j.type==='audit'&&j.stage===1)html+=form('remediate',j,'Complete remediation');
           html+=form('drop',j,'Drop contract');

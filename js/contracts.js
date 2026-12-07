@@ -350,13 +350,12 @@ export const contractsMethods = {
     if(this.advancedJob(job)&&(this.s.clock.min>=job.deadline||job.stage<(job.type==='audit'?2:3)))return;
     this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
     this.reconcileReleasedDesks();
-    this.s.jobs.done++;
-    this.factionContractComplete(job);
+    if(job.outcome!=='partial'){this.s.jobs.done++;this.factionContractComplete(job);}
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in HUSH to your exchange wallet
     else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     const paid = this.rewardText(job);
     this.operationHistory(job,'completed');
-    this.mail(job.client, `re: ${job.title}`, `Done. Paid you ${paid}. Pleasure doing business.`);
+    this.mail(job.client, `re: ${job.title}`, job.outcome==='partial'?`Limited findings accepted. Paid you ${paid}; the review is closed.`:`Done. Paid you ${paid}. Pleasure doing business.`);
     this.onMessage(`\n$$ Contract #${job.id} complete. +${paid}${job.currency === 'crypto' ? ' (in your HushX wallet)' : ` (balance $${this.p.money})`}`, 'ok');
     this.recordEvent('contract', 0, `Completed "${job.title}" for ${job.client}.`); // private to you
     // A debt contract wipes a real loan from the bank's books.

@@ -43,10 +43,11 @@ export function makeNotebook(os,glyph){
    field('title','Investigation title',80);field('event','Public event reference',40);field('recipient','Intended client email',160);
    field('records','Evidence: one local file path or visited event reference per line',1500,'textarea');
    field('notes','My notes and hypotheses (not sent)',4000,'textarea');field('conclusion','Conclusion',80);
-   card.append(el('div','dim','Report conclusions include documented response, cash recovery, capital received, or inconclusive. Your notes remain private.'));
+   card.append(el('div','dim','Report conclusions include documented response, cash recovery, capital received, or inconclusive. Your notes remain private. An inconclusive settlement pays less and closes the event.'));
    const actions=el('div','actions');
    actions.append(button('Save notes',()=>{if(this.commit())this.foot.textContent='Saved.';}),button('Offer findings',()=>{
     if(!this.commit())return;const current=notebook(g).cases.find(x=>x.id===this.selected);if(!current)return;
+    if(current.conclusion.toLowerCase()==='inconclusive'&&!confirm('Offer limited findings? A successful partial settlement closes this event.'))return;
     const r=submitIndependentReport(g,noteReport(current));this.foot.textContent=r.err||r.message;g.save();
    }),button('Delete',()=>{if(confirm('Delete this notebook entry?')&&deleteNote(g,n.id)){g.save();this.selected=null;this.render();}}));
    card.append(actions);this.list.append(card);

@@ -162,6 +162,16 @@ export function submitIncidentReview(g,j,answer){
  if(typeof answer!=='string'||answer.length>256)return {err:'Enter a record path or a conclusion.'};
  answer=answer.trim();
  const c=lookup(g,j.eventId);j.verified??=[];
+ if(answer.toLowerCase()==='inconclusive'){
+  if(!j.verified.some(v=>v.kind!=='public report'))return {err:'At least one internal record must be verified for a limited settlement.'};
+  const original=j.reward,reward=Math.min(200,Math.floor(original*.25));
+  if(reward<1||!g.acct(j.escrowSrc)||!g.acct(g.s.fin.escrow)||!g.acct(g.p.accChk)||g.acctBalance(g.s.fin.escrow)<original)return {err:'Settlement funding unavailable.'};
+  const refund=original-reward;
+  if(refund>0&&!g.tx(g.s.fin.escrow,j.escrowSrc,refund,'Unused review escrow'))return {err:'Settlement refund unavailable.'};
+  j.reward=reward;j.escrow=reward;j.stage=3;j.conclusion='inconclusive';j.outcome='partial';
+  g.completeJob(j);
+  return {ok:true,message:'Limited findings accepted. Review closed for $'+reward+'; the remaining escrow was returned.'};
+ }
  if(j.stage<2){
   const expected=[c.observation,c.response].find(e=>e&&!j.verified.some(v=>v.kind===e.kind)&&evidenceMatches(g,c,answer,e));
   if(!expected)return {err:'No new matching observation found. Check the record or public report reference.'};
@@ -171,12 +181,12 @@ export function submitIncidentReview(g,j,answer){
  }
  if(j.stage!==2||j.verified.length!==2)return {err:'Required observations are missing.'};
  if(answer.toLowerCase()!==(c.conclusion||'documented response'))return {err:'That conclusion is not established by the submitted records.'};
- j.stage=3;j.conclusion=answer.toLowerCase();g.completeJob(j);
+ j.stage=3;j.conclusion=answer.toLowerCase();j.outcome='complete';g.completeJob(j);
  return {ok:true,message:'Findings accepted. Review completed.'};
 }
 export function closeIncidentReview(g,j,status){
  const c=lookup(g,j.eventId);
- if(c){c.status=status;c.closed=g.clock.min;if(status==='completed')c.settlement={minute:g.clock.min,amount:j.reward,conclusion:j.conclusion,route:'contract'};}
+ if(c){c.status=status;c.closed=g.clock.min;if(status==='completed')c.settlement={minute:g.clock.min,amount:j.reward,conclusion:j.conclusion,route:'contract',outcome:j.outcome||'complete',verified:(j.verified||[]).map(v=>v.kind)};}
 }
 
 // Only reports actually visited through the public browser; no hidden facts.
