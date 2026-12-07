@@ -2,6 +2,7 @@
 # Bad Connection regression runner. Requires Node 18+. No browser or network needed.
 set -e
 cd "$(dirname "$0")/.."
+node tests/m24.5-a.mjs
 node tests/m24.mjs
 node tests/m17.mjs
 node tests/balance.mjs
