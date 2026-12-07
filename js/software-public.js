@@ -1,14 +1,18 @@
 // Voluntary publication of a resident-authored, generated utility. The public
 // copy is rebuilt from its known template, never copied from private files.
-import {taskBoardPackage,TASK_BOARD} from './npc-software.js';
-import {parseExecutable} from './program-package.js';
+import {taskBoardPackage,TASK_BOARD,recognizedCommunityUtility} from './npc-software.js';
+import {parseExecutable,readExecutable} from './program-package.js';
+import {exportGLS,writeGLSProject} from './gls-export.js';
+import {exampleProject} from './program-examples.js';
 import {localFileSession,readSessionNode,createSessionNode} from './file-access.js';
 import {getNode,nodeMetadata} from './fs.js';
 import {DAY} from './clock.js';
 import {hostingStatus} from './hosting-status.js';
 import {REPOSITORY_HOST} from './software-repository.js';
-const CAP=32;
-export function publicUtilities(g){return (Array.isArray(g.s.softwarePublic)?g.s.softwarePublic:[]).slice(0,CAP).filter(x=>typeof x.id==='string'&&typeof x.author==='string'&&parseExecutable(x.text).ok);}
+const CAP=32,PLAYER_CAP=16;
+const rows=g=>Array.isArray(g.s.softwarePublic)?g.s.softwarePublic:[];
+const validEntry=x=>x&&typeof x.id==='string'&&typeof x.author==='string'&&parseExecutable(x.text).ok;
+export function publicUtilities(g){return [...rows(g).filter(x=>x?.owner!=='player').slice(0,CAP),...rows(g).filter(x=>x?.owner==='player').slice(0,PLAYER_CAP)].filter(validEntry);}
 export function publishNpcUtility(g,net,m,snap,minute){
  const p=g.world.sim.people[m.personId],r=p?.npcSoftwareRelease;
  if(!r||p.npcPublicRelease||net.player||Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!snap.active||snap.app!=='Developer Studio'||m.powered===false||!m.users.includes(p.login)||r.ip!==net.ip||r.lan!==m.lan||Math.floor(minute/DAY)<=r.day)return false;
@@ -19,13 +23,53 @@ export function publishNpcUtility(g,net,m,snap,minute){
  const text=JSON.stringify(taskBoardPackage({login:p.full||'Resident developer'}));
  if(!parseExecutable(text).ok)return false;
  const entries=g.s.softwarePublic??=[];
- if(entries.length>=CAP)return false;
- const id='utility-'+(entries.length+1);
+ const count=entries.filter(x=>x?.owner!=='player').length;if(count>=CAP)return false;
+ const id='utility-'+(count+1);
  entries.push({id,author:p.full||'Resident developer',title:TASK_BOARD,minute,text});
  p.npcPublicRelease=id;return true;
 }
+// Public release snapshots are immutable and explicitly confirmed by the player.
+const online=g=>!g.s.busted&&!g.saveDisabled&&g.livingOnline()&&hostingStatus(g,REPOSITORY_HOST).ok;
+const sourceFor=program=>{const e=exportGLS(program);return e.ok?writeGLSProject(e.source,e.metadata):e;};
+export function publishPlayerUtility(g,path,description='',openSource=false){
+ if(!online(g))return {err:'Repository unavailable.'};
+ if(typeof description!=='string'||description.length>240||typeof openSource!=='boolean')return {err:'Invalid release description.'};
+ const r=readExecutable(g,path),s=localFileSession(g);if(!r.ok||r.node.o!==s.user)return {err:'Choose an executable owned by this civilian account.'};
+ const entries=g.s.softwarePublic??=[],prior=entries.filter(x=>x?.owner==='player');
+ if(prior.length>=PLAYER_CAP)return {err:'Community publication limit reached (16 player releases).'};
+ if(prior.some(x=>x.title===r.name&&x.revision>=r.revision))return {err:'Publish a higher executable revision for this title.'};
+ let source=null;
+ if(openSource){const generated=sourceFor(r.program);if(!generated.ok)return {err:'Unable to generate editable matching source: '+generated.error};source=generated.text;}
+ const id='player-utility-'+(prior.length+1),category=recognizedCommunityUtility(r.program,r.requires);
+ entries.push({id,owner:'player',author:g.p.user,title:r.name,revision:r.revision,description:description.trim(),minute:g.clock.min,text:r.text,source,category});
+ return {ok:true,id,message:'Published '+r.name+' revision '+r.revision+' as '+g.p.user+'.'};
+}
+export function sourceExamples(){
+ return ['calculator','monitor','inventory','taskboard'].map(id=>{const e=exampleProject(id);return {id,title:e.name,description:'Working GreyOS utility source',program:e.program};});
+}
+function saveSource(g,name,text){
+ const s=localFileSession(g),folder=s.cwd+'/Projects',path=folder+'/'+name+'.gls';
+ if(!readSessionNode(g,s,folder)){const made=createSessionNode(g,s,folder,'d');if(!made.ok)return made;}
+ const old=readSessionNode(g,s,path);if(old)return old.t==='f'&&!old.x&&old.c===text?{ok:true,path,message:'Source already saved.'}:{err:'A different source file exists.'};
+ const made=createSessionNode(g,s,path,'f',text);return made.ok?{ok:true,path,message:'Saved to ~/Projects/'+name+'.gls'}:made;
+}
+export function downloadExampleSource(g,id){
+ if(g.s.busted||g.saveDisabled)return {err:'Profile unavailable.'};
+ const e=sourceExamples().find(x=>x.id===id);if(!e)return {err:'Unknown source example.'};
+ const source=sourceFor(e.program);return source.ok?saveSource(g,e.title,source.text):{err:source.error};
+}
+export function downloadUtilitySource(g,id){
+ if(!online(g))return {err:'Repository unavailable.'};
+ const entry=publicUtilities(g).find(x=>x.id===id);
+ if(!entry||entry.owner!=='player'||typeof entry.source!=='string')return {err:'Source not published.'};
+ const r=parseExecutable(entry.text),generated=sourceFor(r.program);
+ if(!generated.ok||generated.text!==entry.source)return {err:'Published source unavailable or inconsistent.'};
+ const result=saveSource(g,entry.id,entry.source);
+ if(result.ok)g.trafficRecord?.({lan:g.homeNet.machines[1].lan,app:'Software Center',peer:REPOSITORY_HOST,direction:'in',bytes:entry.source.length,kind:'Source download'});
+ return result;
+}
 export function downloadUtility(g,id){
- if(g.s.busted||!g.livingOnline()||!hostingStatus(g,REPOSITORY_HOST).ok)return {err:'Repository unavailable.'};
+ if(!online(g))return {err:'Repository unavailable.'};
  const entry=publicUtilities(g).find(x=>x.id===id);
  if(!entry)return {err:'Unknown published utility.'};
  const s=localFileSession(g),folder=s.cwd+'/Applications',path=folder+'/'+entry.id+'.gex';

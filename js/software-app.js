@@ -2,6 +2,8 @@ import { el } from './wm.js';
 import { serviceHealth,stagedService,serviceMode } from './software-state.js';
 import { downloadRelease,localReleases } from './software-repository.js';
 import { SERVICES } from './data.js';
+import {listExecutables} from './program-package.js';
+import {publicUtilities,publishPlayerUtility,downloadUtility,downloadUtilitySource,sourceExamples,downloadExampleSource} from './software-public.js';
 export function makeSoftwareApp(os,glyph){
  const btn=(label,fn)=>{const b=el('button','btn',label);b.onclick=fn;return b;};
  const card=(title,desc)=>{const c=el('div','card');c.append(el('div','card-title',title),el('div','desc',desc));return c;};
@@ -10,13 +12,30 @@ export function makeSoftwareApp(os,glyph){
   mount(body){
    body.classList.add('app');this.list=el('div','list cards');this.foot=el('div','foot dim');
    const bar=el('div','toolbar');
-   bar.append(btn('Installed',()=>{this.view='installed';this.refresh();}),btn('Available',()=>{this.view='available';this.refresh();}),btn('Services',()=>{this.view='services';this.refresh();}),btn('Versions',()=>{this.view='versions';this.refresh();}),btn('Downloads',()=>{this.view='downloads';this.refresh();}));
+   bar.append(btn('Installed',()=>{this.view='installed';this.refresh();}),btn('Available',()=>{this.view='available';this.refresh();}),btn('Services',()=>{this.view='services';this.refresh();}),btn('Versions',()=>{this.view='versions';this.refresh();}),btn('Downloads',()=>{this.view='downloads';this.refresh();}),btn('Community',()=>{this.view='community';this.refresh();}),btn('Source examples',()=>{this.view='sources';this.refresh();}));
    body.append(bar,this.list,this.foot);
   },
   refresh(){
    const g=os.g;if(!g)return;
    this.list.textContent='';
-   if(this.view==='services'){
+   if(this.view==='sources'){
+    this.list.append(el('div','section','Working open-source utilities'));
+    for(const e of sourceExamples()){const c=card(e.title,e.description+' · edit and rebuild in Developer Studio');c.append(btn('Save GLS source',()=>{const r=downloadExampleSource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok){g.save();os.refresh();}}));this.list.append(c);}
+   }else if(this.view==='community'){
+    this.list.append(el('div','section','Free community utilities · civilian account '+g.p.user));
+    const selected=el('select','field');selected.setAttribute('aria-label','Executable to publish');
+    for(const f of listExecutables(g)){const o=el('option','',f.name);o.value=f.path;selected.append(o);}
+    const desc=el('input','field');desc.maxLength=240;desc.placeholder='Release description';desc.setAttribute('aria-label','Release description');
+    const open=el('input');open.type='checkbox';const label=el('label','desc','Publish editable source (canonical GLS) ');label.append(open);
+    const publish=btn('Publish free release',()=>{if(!selected.value)return;if(!window.confirm('Publish this executable'+(open.checked?' and its editable source':'')+' to the civilian community repository?'))return;const r=publishPlayerUtility(g,selected.value,desc.value,open.checked);this.foot.textContent=r.err||r.message;if(r.ok){g.save();this.refresh();}});
+    this.list.append(card('Publish application','Releases are immutable; rebuild to publish a higher revision.'),selected,desc,label,publish);
+    for(const e of publicUtilities(g).slice().reverse()){
+     const c=card(e.title+' · revision '+(e.revision||1),e.author+' · '+(e.source?'Open source':'Executable only')+(e.description?' · '+e.description:''));
+     c.append(btn('Download utility',()=>{const r=downloadUtility(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok)g.save();}));
+     if(e.source)c.append(btn('Download source',()=>{const r=downloadUtilitySource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok)g.save();}));
+     this.list.append(c);
+    }
+   }else if(this.view==='services'){
     this.list.append(el('div','section','Owned virtual services'));
     const apply=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Updated';if(r.ok){g.save();os.refresh();}else this.refresh();};
     for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){

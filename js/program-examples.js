@@ -1,5 +1,6 @@
 // Editable starter projects, using only the ordinary visual language.
 import {newProgram,literal,variable} from './visual-program.js';
+import {taskBoardPackage} from './npc-software.js';
 const op=(op,...args)=>({kind:'operation',op,args});
 const set=(name,value)=>({kind:'set',name,value});
 const field=(name,key)=>op('get',variable(name),literal(key));
@@ -11,8 +12,9 @@ const button=text=>({kind:'button',text});
 const panel=(kind,text,bind)=>({kind,text,bind});
 const output=()=>({kind:'output',text:'Messages'});
 const branch=(name,body)=>({kind:'if',branches:[{when:{kind:'compare',op:'eq',left:field(name,'ok'),right:literal(true)},body}],otherwise:[display(field(name,'error'))]});
-export const EXAMPLES=Object.freeze({'calculator':'Example Calculator','monitor':'Example Resource Dashboard','inventory':'Example Software Inventory'});
+export const EXAMPLES=Object.freeze({'calculator':'Example Calculator','monitor':'Example Resource Dashboard','inventory':'Example Software Inventory','taskboard':'Example Task Board'});
 export function exampleProject(id){
+ if(id==='taskboard')return {name:EXAMPLES[id],program:taskBoardPackage({login:'Community developer'}).program};
  const p=newProgram();
  if(id==='calculator'){
   p.inputs=[{name:'quantity',type:'number',default:3},{name:'unitCost',type:'number',default:12}];

@@ -23,6 +23,13 @@ export function taskBoardPackage(author){
  program.interface={components:[{kind:'heading',text:'Task Board'},{kind:'text',text:'Developed by '+String(author.login).slice(0,100)},...program.inputs.map((x,i)=>({kind:'input',text:'Task '+(i+1),bind:x.name})),{kind:'button',text:'Create checklist'},{kind:'output',text:'Checklist'}]};
  return {format:'greyline.executable',version:1,name:TASK_BOARD,revision:1,program};
 }
+// Recognition is structural, not a player-supplied category or executable name.
+export function recognizedCommunityUtility(program,requires=[]){
+ if(requires.length)return null;
+ const template=taskBoardPackage({login:'Community developer'}).program;
+ const stable=value=>JSON.stringify(value,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ return stable(program)===stable(template)?'checklist':null;
+}
 const matches=(node,owner,text,executable)=>node?.t==='f'&&node.o===owner&&!node.p&&!!node.x===executable&&node.c===text;
 const record=(g,net,m,minute,action,text)=>g.npcRoutineRecord(net,m,text,g.npcEventId(minute,net.ip+':'+m.lan+':'+action),minute);
 export function developNpcSoftware(g,net,m,snap,minute){
@@ -64,14 +71,33 @@ export function adoptNpcSoftware(g,net,m,snap,minute){
   record(g,net,m,minute,'software-adopt','Installed Task Board · shared by '+String(author.login).slice(0,100));
   return true;
  }
+ // Public adoption is deliberately infrequent and only for an exact known
+ // checklist template; arbitrary uploaded logic is never run by NPCs.
+ if(day%7!==hashStr(g.s.seed+':community:'+p.id)%7)return false;
+ if(!g.s.softwarePublic?.length)return false;
+ const releases=g.s.softwarePublic.filter(x=>x?.owner==='player'&&x.category==='checklist'&&x.minute<minute-DAY).slice(0,16).reverse();
+ for(const entry of releases){
+  let pkg;try{pkg=JSON.parse(entry.text);}catch{continue;}
+  if(pkg?.format!=='greyline.executable'||pkg.version!==1||!recognizedCommunityUtility(pkg.program,pkg.requires||[]))continue;
+  const h=m.environment.hardware;if(!h||h.ram<2)continue;
+  put(m.fs,path,file(entry.text,p.login,false,true),minute);
+  m.environment.npcTaskBoard={owner:p.id,publicId:entry.id};
+  m.environment.packages.push(TASK_BOARD);
+  record(g,net,m,minute,'software-adopt','Installed Task Board · community release '+entry.id);
+  return true;
+ }
  return false;
 }
 export function useNpcSoftware(g,net,m,snap,minute){
  const sim=g.world.sim,p=sim.people[m.personId],state=m.environment?.npcTaskBoard,day=Math.floor(minute/DAY);
  if(!owns(net,m,p)||!snap.active||snap.app!==TASK_BOARD||!m.environment?.packages?.includes(TASK_BOARD)||state?.owner!==p.id||state.day===day)return false;
- const author=sim.people[state.author],folder=desktop(m,p);
- if(!author||!folder)return false;
- const pkg=taskBoardPackage(author),text=JSON.stringify(pkg);
+ const author=sim.people[state.author],folder=desktop(m,p);if(!folder)return false;
+ let pkg,text;
+ if(state.publicId){
+  const entry=g.s.softwarePublic?.find(x=>x?.owner==='player'&&x.id===state.publicId&&x.category==='checklist');
+  if(!entry)return false;try{pkg=JSON.parse(entry.text);}catch{return false;}
+  if(!recognizedCommunityUtility(pkg.program,pkg.requires||[]))return false;text=entry.text;
+ }else{if(!author)return false;pkg=taskBoardPackage(author);text=JSON.stringify(pkg);}
  if(!matches(getNode(m.fs,folder+'/'+TASK_BOARD+'.gex'),p.login,text,true))return false;
  const reportPath=folder+'/'+TASK_BOARD+' checklist.txt',old=getNode(m.fs,reportPath);
  if(old&&(old.t!=='f'||old.x||old.o!==p.login||old.p||old.npcChecklist?.owner!==p.id||old.npcChecklist.hash!==hashStr(old.c)))return false;
