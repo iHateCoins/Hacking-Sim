@@ -6,7 +6,9 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 ## Current development roadmap
 
-See [ROADMAP.md](ROADMAP.md) for the current completed baseline, M23.5 rebranding and consolidation, and proposed M24–M28 packages and beta plan. See [AGENTS.md](AGENTS.md) for development constraints and the current handoff. The older milestone notes below are historical; the consolidated roadmap supersedes their outdated status and ordering.
+**Current baseline: M24 complete.** Full regression [47873614894](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47873614894) and production [47873615098](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47873615098) passed at gameplay commit `3687aeb`. Independent review of `e84ce53` recommended targeted remediation (19 findings, no P0) before M25.
+
+**Next: [M24.5 — Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md)** (agreed, not started). Six blocks: A reliability, B persistence, C state ownership/scheduling, D investigation depth, E onboarding/polish/documentation, F end-to-end and long-run validation. Midpoint regression after B; final regression and publication after F. Preserve current profiles; target desktop day-365 autosave tasks <=50 ms, varied evidence-backed investigations, two actual playthroughs and three year-long seeded simulations. No broad economy rebalance or M25 feature work yet. See [AGENTS.md](AGENTS.md) for the active handoff and [ROADMAP.md](ROADMAP.md) for the full sequence. Older milestone notes below are historical and will be consolidated during M24.5; they do not override the current plan.
 
 ## Play on GitHub Pages
 

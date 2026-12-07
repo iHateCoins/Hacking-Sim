@@ -2,7 +2,7 @@
 
 Last reviewed December 6, 2026. Baseline [733843e](https://github.com/iHateCoins/Hacking-Sim/commit/733843e908a869ff010ed2bf535e247b6cf0d0b3).
 
-The owner-approved sequence is M23, M23.5, then M24–M28. Revised M23 scope is approved; M24–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 on December 7, 2026; M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
 ## Baseline status
 
@@ -21,6 +21,7 @@ The owner-approved sequence is M23, M23.5, then M24–M28. Revised M23 scope is 
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
 | M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
+| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Owner agreed; not started |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
@@ -161,6 +162,10 @@ Permanent principle: organizational aids are optional; players may use ordinary 
 
 Derive cases from actual persistent events, NPC needs, relationships and organization state. Reuse existing contracts, escrow, public/private information boundaries and evidence systems. A relationship between employees of competing firms is not evidence of wrongdoing. An investigation might begin with an actual record discrepancy and discover an innocent explanation; outcomes must reflect corroborated evidence rather than assumed guilt. Avoid invented incriminating facts, automatic private-data disclosure or compulsory social progression.
 
+## M24.5 — Technical Remediation & Gameplay Refinement
+
+See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression after persistence (B.08) and at completion (F.19). Current status: plan recorded, no implementation yet. M25 gated on M24.5 acceptance and owner design review.
+
 ## M25 — Property & Infrastructure
 
 **Goal:** Give accumulated wealth long-term usefulness through capability, capacity and infrastructure progression rather than artificial character levels.
@@ -180,7 +185,7 @@ Derive cases from actual persistent events, NPC needs, relationships and organiz
 | M25.11 | Long-term economic progression |
 | M25.12 | Integration and regression |
 
-Extend existing homelessness, rental housing, wired internet, component assembly and dedicated computing systems. Proposed progression: worn laptop and nearby Wi-Fi -> rented studio and desktop -> larger residence and multiple devices -> server racks and dedicated workloads -> advanced personal infrastructure. Reuse existing ledger, hardware condition floor, resource accounting and recurring expenses. Property ownership and expanded capacity rules require design review; no player-owned businesses.
+Before implementing M25, review the income/cost curve and consolidate M25.04–.06 into capacity extensions of existing compute/defense systems; review internet tiers against existing wired subscriptions. This is proposed scope, not implementation authorization. Extend existing homelessness, rental housing, wired internet, component assembly and dedicated computing systems. Proposed progression: worn laptop and nearby Wi-Fi -> rented studio and desktop -> larger residence and multiple devices -> server racks and dedicated workloads -> advanced personal infrastructure. Reuse existing ledger, hardware condition floor, resource accounting and recurring expenses. Property ownership and expanded capacity rules require design review; no player-owned businesses.
 
 ## M26 — Advanced Defense & Adversaries
 
@@ -259,4 +264,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M23 approved. Begin Block A with existing program-library, program-system, terminal and runtime inspection. Continue coherent blocks; full regression after D and H. Record exact commits and observed checks; pause for material changes, unresolved failures or execution boundaries.
+M24 complete, verified regression and production at 3687aeb. M24.5 agreed, not started. Read AGENTS.md and M24.5-ROADMAP.md, verify current main, and begin A.01 on owner direction in the new chat. Continue coherent blocks with full regression after B.08 and F.19. Record exact commits and observed checks; pause for material scope changes, unsafe migration, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
