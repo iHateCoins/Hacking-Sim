@@ -7,6 +7,7 @@ import {getNode,put,file} from '../js/fs.js';
 import {resolve,newsHost} from '../js/web.js';
 import {recordPlayerContact,playerImpression} from '../js/relationships.js';
 import {submitIndependentReport,discoveredReports} from '../js/investigations.js';
+import {notebook,createNote,editNote,deleteNote,noteReport} from '../js/notebook.js';
 const g=Game.newGame('reviewer','m24-review');g.saveDisabled=true;g.livingWorkReady=()=>true;
 // Isolate the existing unrelated board refill while checking exact escrow balances.
 g.genJob=()=>null;g.refreshOperations=()=>{};
@@ -155,11 +156,19 @@ assert.ok(discoveredReports(g).some(x=>x.id===independent.id&&!Object.hasOwn(x,'
 assert.ok(submitIndependentReport(g,{...report,recipient:'wrong@example.invalid'}).err);
 assert.ok(submitIndependentReport(g,{...report,conclusion:'fraud confirmed'}).err);
 const payerBefore=g.acctBalance(bank.accOp),paidBefore=g.acctBalance(g.p.accChk);
-const result=submitIndependentReport(g,report);
+const note=createNote(g,'Treasury review');assert.ok(note.ok);
+assert.ok(editNote(g,note.item.id,{event:report.event,recipient:report.recipient,conclusion:report.conclusion,records:report.records.join('\n'),notes:'Private hypothesis',hidden:'ignored'}).ok);
+assert.deepEqual(noteReport(note.item),report);
+assert.ok(!Object.hasOwn(noteReport(note.item),'notes'));
+assert.ok(!Object.hasOwn(note.item,'hidden'));
+const noteCopy=JSON.parse(JSON.stringify(g.s.notebook));
+assert.equal(noteCopy.cases[0].notes,'Private hypothesis');
+const result=submitIndependentReport(g,noteReport(note.item));
 assert.ok(result.ok&&result.outcome==='complete');
 assert.equal(g.acctBalance(bank.accOp),payerBefore-result.amount);
 assert.equal(g.acctBalance(g.p.accChk),paidBefore+result.amount);
 assert.ok(submitIndependentReport(g,report).err);
+assert.ok(deleteNote(g,note.item.id));assert.equal(notebook(g).cases.length,0);
 const partialTx=g.tx(g.s.fin.extWorld,bank.accOp,9000,'Emergency bank recapitalization');
 const pe=g.recordEvent('finance',3,bank.name+' received emergency capital after a liquidity crisis.',true,{org:bank.id});
 assert.ok(recordFinancialObservation(g,pe,bank,{kind:'capital',transaction:partialTx}));

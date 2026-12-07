@@ -192,7 +192,7 @@ export function submitIndependentReport(g,report){
  if(!c||!state(g).viewed.some(v=>v.id===id)||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
  const org=g.world.sim.orgs[c.org],client=org&&g.world.sim.people[org.adminId];
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
- if(c.settlement||c.status==='completed')return {err:'This event has already been settled.'};
+ if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};
  if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
  const conclusion=report.conclusion.trim().toLowerCase();
  const records=[...new Set(report.records.map(x=>x.trim()))];

@@ -4,6 +4,7 @@
 import { el } from './wm.js';
 import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
+import {makeNotebook} from './notebook-app.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
@@ -1207,7 +1208,7 @@ export function makeApps(os) {
       this.list.append(c,live,hist,ledger);
     }
   };
-  const all = [living, browser, files, notepad, mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
   if(os.devMode)all.push(makeWritingMonitor(os));
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }

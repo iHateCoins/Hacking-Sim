@@ -61,6 +61,8 @@ const FILES=[
   "js/npc-software.js",
   "js/npc-tasks.js",
   "js/npc.js",
+  "js/notebook.js",
+  "js/notebook-app.js",
   "js/operations.js",
   "js/profile-backup.js",
   "js/program-app-settings.js",

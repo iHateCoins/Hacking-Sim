@@ -25,7 +25,7 @@ export const NPC_PACKAGES={
 };
 const builtin=[
  ['terminal','Terminal','Command line'],['files','Files','Virtual files'],['notepad','Notepad','Text editing'],
- ['browser','Web Browser','Web access'],['mail','Mail','Notices and simulated email'],['resources','Resource Monitor','Resource allocation'],
+ ['notebook','Investigator’s Notebook','Local investigation notes'],['browser','Web Browser','Web access'],['mail','Mail','Notices and simulated email'],['resources','Resource Monitor','Resource allocation'],
  ['developer','MAD Studio','Visual programming'],['programs','Program Manager','Launch and manage virtual executables'],
  ['software','Software Center','Software inventory'],['living','Living & Network','Housing and connectivity'],
  ['hardware','Hardware','Computer assembly'],['defense','Network & Security','Owned infrastructure'],
