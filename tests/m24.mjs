@@ -97,6 +97,7 @@ assert.ok(g.contractBoardAction('request-record',fj.id).ok);
 assert.ok(g.contractBoardAction('request-record',fj.id).err);
 const correspondence=g.p.mail.find(x=>x.subj.includes('Review '+financial.id));
 assert.ok(correspondence&&correspondence.from===fj.clientEmail&&correspondence.body.includes(fiscal.observation.line));
+assert.equal(correspondence.attachments[0].content,fiscal.observation.line);
 put(fs,home+'/accounting.txt',file(correspondence.body,g.p.user,false));
 assert.ok(g.contractBoardAction('submit',fj.id,home+'/accounting.txt').ok);
 assert.ok(g.contractBoardAction('submit',fj.id,'fraud confirmed').err);
@@ -274,7 +275,7 @@ assert.ok(g.undergroundReviewIntel(listing.id,eligible[0].id,'changed',payWallet
 assert.equal(g.undergroundIntelObservations(listing.id).length,0);
 assert.ok(g.s.events.some(e=>e.kind==='intel-review'&&e.pub===false));
 // Structured Mail: precise game-clock timing, durable evidence snapshot, no instant payout.
-g.clock.min=Math.floor(g.clock.min/DAY)*DAY+10*60;
+g.clock.min=(Math.floor(g.clock.min/DAY)+1)*DAY+10*60;
 assert.ok(mailDue(g,false,'fixture',600)>=660&&mailDue(g,false,'fixture',600)<=720);
 assert.ok(mailDue(g,true,'fixture',600)>=660&&mailDue(g,true,'fixture',600)<=720); // epoch Tuesday
 assert.equal(mailDue(g,true,'fixture',18*60),DAY+8*60);
@@ -319,6 +320,34 @@ assert.ok(custom.goto.includes('sent=1'));assert.equal(g.s.structuredMail.pendin
 assert.equal(resident.mail.at(-1).attachments[0].content,'changed after send');
 assert.equal(g.acctBalance(g.p.accChk),beforeMail+mc.settlement.amount);
 assert.ok(resolve(g,'softwaredepot.net/investigations').body.includes('Investigation and Mail guide'));
+// Save/reload with a pending snapshot; the edited original is irrelevant.
+g.clock.min+=120;
+const rt=g.tx(g.s.fin.extWorld,bank.accOp,16000,'Emergency bank recapitalization');
+const re=g.recordEvent('finance',3,bank.name+' received emergency capital after a liquidity crisis.',true,{org:bank.id});
+assert.ok(recordFinancialObservation(g,re,bank,{kind:'capital',transaction:rt}));
+const rc=g.s.investigations.financials.find(c=>c.id===re.id);
+assert.ok(resolve(g,newsHost(g)+'/event/'+re.id).ok);
+put(fs,mailPath,file(rc.observation.line,g.p.user,false));
+const rq=sendPlayerMail(g,{...fields,event:re.id,references:re.id});assert.ok(rq.ok);
+put(fs,mailPath,file('changed before reload',g.p.user,false));
+const restored=new Game(JSON.parse(JSON.stringify(g.s)));restored.saveDisabled=true;restored.livingOnline=()=>false;
+const restoredBefore=restored.acctBalance(restored.p.accChk);
+restored.clock.min=rq.at-1;processStructuredMail(restored);assert.equal(restored.acctBalance(restored.p.accChk),restoredBefore);
+restored.clock.min=rq.at;processStructuredMail(restored);
+const restoredCase=restored.s.investigations.financials.find(c=>c.id===re.id);
+assert.ok(restoredCase.settlement?.amount>0);
+assert.equal(restored.acctBalance(restored.p.accChk),restoredBefore+restoredCase.settlement.amount);
+processStructuredMail(restored);assert.equal(restored.acctBalance(restored.p.accChk),restoredBefore+restoredCase.settlement.amount);
+// On the original world, cancel the pending request in the fixture and send a
+// genuinely unsupported conclusion. No immediate or deferred compensation.
+g.s.structuredMail.pending=[];
+const rejectBefore=g.acctBalance(g.p.accChk);
+put(fs,mailPath,file(rc.observation.line,g.p.user,false));
+const rejection=sendPlayerMail(g,{...fields,event:re.id,references:re.id,conclusion:'fraud confirmed'});assert.ok(rejection.ok);
+assert.equal(g.acctBalance(g.p.accChk),rejectBefore);
+g.clock.min=rejection.at;processStructuredMail(g);assert.equal(g.acctBalance(g.p.accChk),rejectBefore);assert.ok(!rc.settlement);
+assert.ok(g.p.mail.at(-1).body.includes('does not establish'));
+assert.equal(g.s.structuredMail.pending.length,0);
 for(let i=0;i<450;i++)g.recordEvent('test',0,'bounded');
 assert.equal(g.s.events.length,400);
 assert.equal(new Set(g.s.events.map(e=>e.id)).size,400);

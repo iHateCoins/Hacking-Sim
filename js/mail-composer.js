@@ -37,7 +37,7 @@ export function syncCompose(form){
  const group=form.querySelector('[data-mail-attachments]');
  if(group){group.style.display=spec.attachments?'':'none';for(const input of group.querySelectorAll('input,select,textarea'))input.disabled=!spec.attachments;}
  const label=form.querySelector('[data-mail-body-label]');if(label)label.textContent=intent==='general'?'Message':'Additional comments (optional)';
- const preview=form.querySelector('[data-mail-preview]');if(preview){preview.style.display=intent==='general'?'none':'';const data=composeValues(form);preview.textContent='Message preview: '+composeBody(intent,{...data,event:data.event||'[event]',contract:data.contract||'[contract]',conclusion:data.conclusion||'[conclusion]',mode:data.mode||'[submission type]'},'');}
+ const preview=form.querySelector('[data-mail-preview]');if(preview){preview.style.display=intent==='general'?'none':'';const data=composeValues(form);preview.textContent='Message preview: '+composeBody(intent,{...data,event:data.event||'[event]',contract:data.contract||'[contract]',conclusion:data.conclusion||'[conclusion]',mode:data.mode||'[submission type]'},data.body||'');}
  const guidance=form.querySelector('[data-mail-guidance]');if(guidance)guidance.style.display=intent==='general'?'none':'';
 }
 export function composeChange(form,target){

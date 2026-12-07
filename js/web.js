@@ -466,9 +466,11 @@ registerSite({
       const msg = (who[mm[1]] || [])[+mm[2]];
       if (!msg) return page(req, brand, chrome(brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
       msg.read = true;
+      const pending=who.player&&mm[1]==='sent'&&game.s.structuredMail?.pending?.find(q=>q.id===msg.structured?.requestId);
+      const requestStatus=pending?'<p class="wdim">Awaiting review — '+esc(C.fmt(pending.at).date+' '+C.fmt(pending.at).time)+'</p>':'';
       const attachments=(msg.attachments||[]).map((a,i)=>'<div class="wloan">'+esc(a.name)+' · '+a.content.length+' characters'+(who.player?'<form data-action="save-attachment" class="wform"><input type="hidden" name="box" value="'+mm[1]+'"><input type="hidden" name="index" value="'+mm[2]+'"><input type="hidden" name="attachment" value="'+i+'"><button type="submit">Save attachment</button></form>':'')+'</div>').join('');
       const reply = mm[1]==='sent'?'': `<form data-action="compose" class="wform wreply"><input type="hidden" name="to" value="${esc(msg.from)}"><input type="hidden" name="subj" value="re: ${esc(msg.subj)}"><label>Reply<textarea name="body" rows="4"></textarea></label><button type="submit">Send reply</button></form>`;
-      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${attachments}${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
+      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${requestStatus}${attachments}${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
     }
     // Inbox (newest first; links use the real array index)
     const mail = who.inbox || [];

@@ -455,6 +455,8 @@ export function makeApps(os) {
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       if(this.box!=='notices'){
+        const pending=g.s.structuredMail?.pending?.find(q=>q.id===m.structured?.requestId);
+        if(this.box==='sent'&&pending){const due=fmt(pending.at);this.view.append(el('p','dim','Awaiting review — '+due.date+' '+due.time));}
         for(const a of m.attachments||[]){
           const line=row('actions',el('span','dim',a.name+' · '+a.content.length+' characters'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
           this.view.append(line);
@@ -472,7 +474,7 @@ export function makeApps(os) {
       this.view.append(el('div','subj','New message'),el('div','dim','From '+os.g.p.email));
       const form=el('div','mail-compose');form.innerHTML=composeMarkup(os.g,this.draft);this.view.append(form);syncCompose(form);
       const update=()=>{Object.assign(this.draft,composeValues(form));};
-      form.addEventListener('input',update);
+      form.addEventListener('input',()=>{syncCompose(form);update();});
       form.addEventListener('change',e=>{composeChange(form,e.target);update();});
       this.composeForm=form;
       this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));focusForTyping(form.querySelector('[name=to]'));
@@ -777,6 +779,7 @@ export function makeApps(os) {
       });
       this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
       this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
     },
     onOpen() {
       if (!os.g) return;

@@ -50,7 +50,7 @@ export function recordPersonalObservation(g,event,loan,borrower,notice){
 const lineExists=(m,line,path='/var/system.log')=>{
  const n=m?.fs&&getNode(m.fs,path);return typeof line==='string'&&!!line&&n?.t==='f'&&typeof n.c==='string'&&n.c.split('\n').includes(line);
 };
-const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>isWorldReview(j)&&j.eventId===id);
+const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>isWorldReview(j)&&j.eventId===id)||(g.s.structuredMail?.pending||[]).some(q=>q.eventId===id||q.data?.event===id);
 function trim(g){
  const s=state(g);
  for(const key of ['incidents','financials','personal']){
@@ -174,7 +174,7 @@ export function requestReviewRecord(g,j){
  const c=lookup(g,j.eventId),m=machine(g,c),client=g.world.sim.people[j.clientId];
  const evidence=[c.observation,c.response].find(e=>e?.line&&!j.verified.some(v=>v.kind===e.kind)&&lineExists(m,e.line,e.path));
  if(!evidence||!client.email||!g.p.email)return {err:'No retained record is available for sharing.'};
- const result=g.sendEmail(client.email,g.p.email,'Review '+c.id+' — retained record',evidence.line+'\n\nThis is the retained '+labels[evidence.kind]+'. Save a readable transcription and submit it with your other observation.');
+ const result=g.sendEmail(client.email,g.p.email,'Review '+c.id+' — retained record',evidence.line+'\n\nThis is the retained '+labels[evidence.kind]+'. Save the attached record or a readable transcription and submit it with your other observation.',[{name:c.id+'-'+evidence.kind.replace(/[^a-z]+/g,'-')+'.txt',content:evidence.line,executable:false}]);
  if(!result.ok)return {err:'Client correspondence could not be delivered.'};
  j.requestedRecord=evidence.kind;j.desc=incidentReviewBrief(g,j);
  return {ok:true,message:'One retained record was sent to your webmail. Other evidence and a supported conclusion are still required.'};
@@ -240,7 +240,8 @@ export function submitIndependentReport(g,report,options={}){
  if(g.s.busted||(!snapshot&&!g.livingOnline())||!g.p.email)return {err:'Connect to the network and set up email first.'};
  if(!report||typeof report.event!=='string'||typeof report.recipient!=='string'||typeof report.conclusion!=='string'||!Array.isArray(report.records)||report.records.length<1||report.records.length>8||report.records.some(x=>typeof x!=='string'||x.length>256))return {err:'Provide an event, client email, conclusion and up to eight record references.'};
  const id=report.event.trim(),c=lookup(g,id);
- if(!c||!(snapshot?snapshot.visited.includes(id):state(g).viewed.some(v=>v.id===id))||g.clock.min-c.minute>AGE||g.clock.min<c.minute)return {err:'No current, visited public report matches that reference.'};
+ const observedAt=snapshot?.sent??g.clock.min;
+ if(!c||!(snapshot?snapshot.visited.includes(id):state(g).viewed.some(v=>v.id===id))||observedAt-c.minute>AGE||observedAt<c.minute)return {err:'No current, visited public report matches that reference.'};
  const {org,client,payer}=reviewClient(g,c);
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
  if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};

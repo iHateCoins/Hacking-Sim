@@ -18,7 +18,10 @@ export const MAIL_INTENTS=Object.freeze({
    let accepted=0;
    for(const a of q.snapshot.records){for(let pass=0;pass<2&&j.stage<2;pass++){const r=submitIncidentReview(g,j,a,q.snapshot);if(!r.ok)break;accepted++;}}
    if(q.data.mode==='supporting evidence')return accepted?{ok:true,message:'Evidence received. '+j.desc}:{err:'No new matching evidence in this submission.'};
-   return submitIncidentReview(g,j,q.data.mode==='limited findings'?'inconclusive':q.data.conclusion,q.snapshot);
+   const r=submitIncidentReview(g,j,q.data.mode==='limited findings'?'inconclusive':q.data.conclusion,q.snapshot);
+   if(r.ok&&!g.s.jobs.active.includes(j)&&q.data.mode!=='limited findings')r.message+=' Payment: '+g.rewardText(j)+'.';
+   else if(r.err&&accepted)r.err+=' '+accepted+' supporting record(s) verified; the contract remains active.';
+   return r;
   }},
  'contract.request-record':{label:'Request supporting documentation',reference:d=>'#'+d.contract,validate:d=>validContract(d.contract)?'':'Enter a contract number.',body:d=>'Please provide a retained supporting record for contract #'+d.contract+'.',fields:[field('contract','Contract number')],attachments:false,
   run(g,q){const j=matchingJob(g,q);return j?requestReviewRecord(g,j):{err:'No matching active investigation.'};}}
@@ -35,9 +38,9 @@ export function attachmentPaths(g){
  const s=localFileSession(g),home=readSessionNode(g,s,s.cwd);
  if(!home||home.t!=='d')return [];
  // Do not expose names below unreadable folders.
- const out=[];function visit(n,path){if(out.length>=120)return;for(const [name,child] of Object.entries(n.c||{})){
-  if(out.length>=120)break;const p=path+'/'+name;if(!readSessionNode(g,s,p))continue;
-  if(child.t==='d')visit(child,p);else if(child.t==='f')out.push(p);
+ const out=[];let inspected=0;function visit(n,path,depth=0){if(out.length>=120||inspected>=1000||depth>24)return;for(const [name,child] of Object.entries(n.c||{})){
+  if(out.length>=120||++inspected>1000)break;const p=path+'/'+name;if(!readSessionNode(g,s,p))continue;
+  if(child.t==='d')visit(child,p,depth+1);else if(child.t==='f')out.push(p);
  }}visit(home,s.cwd);return out;
 }
 export function captureAttachments(g,paths){
@@ -115,32 +118,33 @@ export function sendPlayerMail(g,fields){
  if(refs.length+attachments.length>8)return {err:'Use at most eight evidence records.'};
  const records=[...attachments.map((a,i)=>'attachment:'+i),...refs];
  if(spec.requiresEvidence?.(data)&&!records.length)return {err:'Attach evidence or enter a visited public reference.'};
- const st=state(g),key=(data.event?'event:'+data.event:'contract:'+data.contract);
+ const st=state(g);
  if(st.pending.length>=24)return {err:'Too many requests pending; wait for a response.'};
- if(st.pending.some(q=>q.key===key))return {err:'A request for this reference is already pending.'};
  const j=data.contract&&g.s.jobs.active.find(j=>j.id===Number(data.contract)&&isWorldReview(j));
  if(data.contract&&(!j||j.clientEmail?.toLowerCase()!==to.toLowerCase()))return {err:'Choose an active investigation and its client email.'};
+ const eventId=data.event||j?.eventId,key=eventId?'event:'+eventId:'contract:'+data.contract;
+ if(st.pending.some(q=>q.key===key||q.eventId===eventId))return {err:'A request for this reference is already pending.'};
  const business=reviewMailContext(g,data.event,j,recipient.personId);
  const at=mailDue(g,business,st.next);
  if(j&&at>=j.deadline)return {err:'The expected reply would arrive after this contract deadline. Use the existing contract submission route.'};
  const subject=spec.label+' — '+spec.reference(data),body=composeBody(intent,data,comments);
- const snapshot={records,attachments:attachments.map(a=>({...a})),visited:visited.filter(x=>x===data.event||refs.includes(x))};
+ const snapshot={sent:g.clock.min,records,attachments:attachments.map(a=>({...a})),visited:visited.filter(x=>x===eventId||refs.includes(x))};
  const res=g.sendEmail(g.p.email,to,subject,body,attachments,{intent,data:{...data},requestId:st.next});
  if(!res.ok)return {err:'Message not delivered.'};
- st.pending.push({id:st.next++,key,intent,data,to,npc:recipient.personId,subject,at,snapshot});
+ st.pending.push({id:st.next++,key,eventId,intent,data,to,npc:recipient.personId,subject,at,snapshot});
  g.save();const time=fmt(at);return {ok:true,message:'Request sent. Expected review '+time.date+' '+time.time+'.',at};
 }
 export function processStructuredMail(g){
  const st=g.s.structuredMail;if(!st?.pending?.length||g.s.busted)return;
  const due=st.pending.filter(q=>q.at<=g.clock.min);if(!due.length)return;
- for(const q of due){
-  // Remove before processing; replaying an already-processed request cannot pay twice.
-  st.pending=st.pending.filter(x=>x.id!==q.id);
+ for(const q of due.sort((a,b)=>a.at-b.at||a.id-b.id)){
+  // Keep the case pinned until processing is complete.
   const spec=Object.hasOwn(MAIL_INTENTS,q.intent)?MAIL_INTENTS[q.intent]:null;
   const person=g.world.sim.people[q.npc],recipient=g.personByEmail(q.to);
   let result;
   if(!spec?.run||!person||recipient?.personId!==q.npc)result={err:'The recipient or request is no longer available.'};
   else result=spec.run(g,q);
+  st.pending=st.pending.filter(x=>x.id!==q.id);
   if(q.intent!=='contract.request-record'||!result.ok)g.sendEmail(person?.email||q.to,g.p.email,'Re: '+q.subject,result.err||result.message||'Request processed.');
  }
  g.save();
