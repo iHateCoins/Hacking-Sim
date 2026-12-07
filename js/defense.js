@@ -5,6 +5,7 @@ import * as D from './data.js';
 import { baseFS } from './netgen.js';
 import { installServicePackage,serviceHealth,stagedService,removeStagedService,serviceMode,setServiceMode } from './software-state.js';
 import { readLocalRelease } from './software-repository.js';
+import {latestServiceVersion,availableServiceVersions} from './technology.js';
 import { getNode, put, file, clone, stampTree, updateContent, markModified } from './fs.js';
 import { DAY } from './clock.js';
 import { reqMet } from './world.js';
@@ -81,7 +82,7 @@ export const defenseMethods = {
     const quarantine=this.s.defense.quarantine[lan+':'+spec.port];
     if(enabled&&quarantine)return {err:quarantine.method==='credentials'?'Rotate this device’s credentials before restarting the quarantined service.':'Patch all devices before restarting the quarantined service.'};
     if(enabled&&!existing){
-      const staged=stagedService(m,name),svc=staged||{name,port:spec.port,lib:spec.lib,ver:latest()};
+      const staged=stagedService(m,name),svc=staged||{name,port:spec.port,lib:spec.lib,ver:latestServiceVersion(this,name)};
       if(staged&&serviceHealth(m,staged).state==='Unavailable')return {err:'Installed package is invalid. Repair it from the archive first.'};
       if(!staged&&!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the virtual filesystem.'};
       m.services.push(svc);
@@ -148,15 +149,16 @@ export const defenseMethods = {
       if(!m.isRouter)for(const name of Object.keys(D.SERVICES)){
         if(m.services.some(s=>s.name===name))continue;
         const staged=stagedService(m,name);
-        if(staged&&staged.ver!==latest()&&installServicePackage(m,{...staged,ver:latest()},this.clock.min))count++;
+        const version=latestServiceVersion(this,name);
+        if(staged&&staged.ver!==version&&installServicePackage(m,{...staged,ver:version},this.clock.min))count++;
       }
       const libs=m.services.map(s=>({lib:s.lib,obj:s,key:'ver'}));
       libs.push({lib:m.isRouter?D.ROUTER_LIB:D.KERNEL_LIB,obj:m,key:m.isRouter?'routerVer':'kernelVer'});
-      for(const l of libs)if(l.obj[l.key]!==latest()){
+      for(const l of libs){const version=l.key==='ver'?latestServiceVersion(this,l.obj.name):latest();if(l.obj[l.key]===version)continue;
         if(l.key==='ver'){
-          if(!installServicePackage(m,{...l.obj,ver:latest()},this.clock.min))continue;
-          l.obj.ver=latest();
-        }else{l.obj[l.key]=latest();put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+latest()),this.clock.min);}
+          if(!installServicePackage(m,{...l.obj,ver:version},this.clock.min))continue;
+          l.obj.ver=version;
+        }else{l.obj[l.key]=version;put(m.fs,'/lib/'+l.lib,file('library '+l.lib+'\nversion '+version),this.clock.min);}
         count++;
       }
     }
@@ -187,7 +189,7 @@ export const defenseMethods = {
     if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,studio:0,apartment:2,house:4,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
     if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
     let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
-    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latest()}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
+    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
     m.fs=stampTree(baseFS(m),this.clock.min);
     this.spend(spec.price,'Personal infrastructure: '+spec.name);
     net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};
@@ -204,7 +206,7 @@ export const defenseMethods = {
       const vulns=this.vulns(svc.lib,svc.ver).length;
       return {port:Number(port),lan,host:m.host,name:svc.name,version:svc.ver,vulns,weak:m.users.some(u=>m.pw[u]==='toor')||!!d.devices[lan]?.weak};
     }).filter(Boolean);
-    const stale=net.machines.reduce((n,m)=>n+m.services.filter(s=>s.ver!==latest()).length+((m.isRouter?m.routerVer:m.kernelVer)!==latest()?1:0),0);
+    const stale=net.machines.reduce((n,m)=>n+m.services.filter(s=>s.ver!==latestServiceVersion(this,s.name)).length+((m.isRouter?m.routerVer:m.kernelVer)!==latest()?1:0),0);
     const weak=net.machines.filter(m=>m.users.some(u=>m.pw[u]==='toor')||d.devices[m.lan]?.weak).length;
     return {exposed,stale,weak,safe:exposed.length===0,monitor:d.monitor,backup:!!d.backup};
   },
@@ -253,7 +255,7 @@ export const defenseMethods = {
       if(svc.name==='ssh'&&x.weak)out.push({lan:x.lan,port:x.port,method:'credentials',version:svc.ver});
       // Rivals know older simulated releases only; current versions block
       // these known methods outright, regardless of rival tier.
-      if(svc.ver!==latest()&&D.LIB_VERSIONS.indexOf(svc.ver)>=0&&this.vulns(svc.lib,svc.ver).some(v=>v.level!=='guest'&&v.reqs.every(q=>reqMet(q,this.homeNet,m))))out.push({lan:x.lan,port:x.port,method:'software',version:svc.ver});
+      if((svc.ver!==latestServiceVersion(this,svc.name)||svc.ver==='3.1.0')&&availableServiceVersions(this,svc.name).includes(svc.ver)&&this.vulns(svc.lib,svc.ver).some(v=>v.level!=='guest'&&v.reqs.every(q=>reqMet(q,this.homeNet,m))))out.push({lan:x.lan,port:x.port,method:'software',version:svc.ver});
     }
     return out;
   },

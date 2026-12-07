@@ -54,6 +54,7 @@ export function makeSoftwareApp(os,glyph){
     this.list.append(el('div','section','Official GreyOS release catalogue'));
     for(const p of g.softwareVersions()){
      const c=card(p.library,'Choose a version to save to virtual Downloads.');
+     for(const n of p.notes||[])c.append(el('div','desc','Day '+Math.floor(n.minute/1440)+' · '+n.kind+' '+n.version+' — '+n.text));
      const select=el('select','field');
      for(const v of p.versions.slice().reverse()){const opt=el('option','',v);opt.value=v;select.append(opt);}
      c.append(select,btn('Download',()=>{const r=downloadRelease(g,p.name,select.value);this.foot.textContent=r.err||r.message;if(r.ok)g.save();}));

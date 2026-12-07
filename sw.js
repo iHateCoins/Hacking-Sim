@@ -97,6 +97,7 @@ const FILES=[
   "js/software-public.js",
   "js/storage.js",
   "js/technical.js",
+  "js/technology.js",
   "js/terminal.js",
   "js/touch-terminal.js",
   "js/traffic.js",

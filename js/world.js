@@ -87,7 +87,7 @@ const RESULTS = [
 export function getVulns(seed, lib, ver) {
   const r = new RNG(`vuln:${seed}:${lib}:${ver}`);
   const idx = D.LIB_VERSIONS.indexOf(ver);
-  const count = Math.max(0, r.int(1, 4) - Math.floor(idx / 3));
+  const count = ver==='3.1.0'&&Object.values(D.SERVICES).some(s=>s.lib===lib)?1:ver==='3.1.1'?0:Math.max(0, r.int(1, 4) - Math.floor(idx / 3));
   const out = [];
   const keys = r.shuffle(D.VULN_KEYS);
   for (let i = 0; i < count; i++) {

@@ -238,4 +238,23 @@ const downloadedSource=downloadUtilitySource(g,playerEntry.id);assert.ok(downloa
 assert.ok(readGLSProject(getNode(local.fs,downloadedSource.path).c).ok);
 assert.ok(downloadExampleSource(g,'calculator').ok);
 assert.ok(downloadUtility(g,playerEntry.id).ok);
-console.log('M22/M23 integration: application fault persistence, recovery, session permissions and public utilities passed.');
+import {initTechnology,availableServiceVersions,technologyNotes,weaknessDisclosed,FEATURE_RELEASE,CORRECTIVE_RELEASE} from '../js/technology.js';
+const techGame={s:{seed:'technology-fixture'},clock:{min:360}};
+initTechnology(techGame);assert.deepEqual(availableServiceVersions(techGame,'http'),LIB_VERSIONS);
+let featureDay=null,advisoryDay=null,patchDay=null;
+for(let day=1;day<=100;day++){
+ techGame.clock.min=day*1440;
+ const versions=availableServiceVersions(techGame,'http');
+ if(versions.includes(FEATURE_RELEASE)&&featureDay===null)featureDay=day;
+ if(weaknessDisclosed(techGame,'libhttp.so',FEATURE_RELEASE)&&advisoryDay===null)advisoryDay=day;
+ if(versions.includes(CORRECTIVE_RELEASE)&&patchDay===null)patchDay=day;
+}
+assert.ok(featureDay<advisoryDay&&advisoryDay<patchDay);
+assert.equal(technologyNotes(techGame,'http').length,3);
+const restoredTech=JSON.parse(JSON.stringify(techGame));initTechnology(restoredTech);
+assert.deepEqual(technologyNotes(restoredTech,'http'),technologyNotes(techGame,'http'));
+const futureRelease=release('http',CORRECTIVE_RELEASE);
+assert.ok(futureRelease&&parseRelease(futureRelease.text));
+assert.ok(installServicePackage(m,{...svc,ver:CORRECTIVE_RELEASE},techGame.clock.min));
+assert.ok(serviceOperational(m,{...svc,ver:CORRECTIVE_RELEASE}));
+console.log('M22/M23 integration: application fault persistence, recovery, session permissions, community utilities and technology timeline passed.');

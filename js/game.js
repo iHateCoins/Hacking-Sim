@@ -14,6 +14,7 @@ import { lifecycleMethods } from './lifecycle.js';
 import { societyMethods } from './society.js';
 import { initRelationships,civilianOpportunity } from './relationships.js';
 import { initWorldSoftware,serviceOperational } from './software-state.js';
+import {initTechnology,weaknessDisclosed} from './technology.js';
 import { publicReferences } from './public-links.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
@@ -101,7 +102,7 @@ export class Game {
     initBusinessPublic(this);
     initTechnical(this);
     initWebHosting(this);
-    initWorldSoftware(this.world,this.clock.min);
+    initTechnology(this);initWorldSoftware(this.world,this.clock.min);
     communityStep(this);
     socialStep(this);
     classifiedStep(this);
@@ -337,7 +338,7 @@ export class Game {
   unreadNews() { return this.s.news.filter(e => !e.read).length; }
 
   // ---- exploits ----
-  vulns(lib, ver) { return W.getVulns(this.s.seed, lib, ver); }
+  vulns(lib, ver) { return weaknessDisclosed(this,lib,ver)?W.getVulns(this.s.seed, lib, ver):[]; }
 
   remember(lib, ver, list) {
     const key = `${lib}@${ver}`;

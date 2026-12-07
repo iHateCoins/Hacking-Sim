@@ -991,18 +991,18 @@ registerSite({
 
 registerSite({
  id:'packages',match:(game,host)=>host===REPOSITORY_HOST?{}:null,
- index(game){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions().map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
+ index(game){return [{url:REPOSITORY_HOST,title:'GreyOS Packages — Official release archive',text:'software packages libraries historical versions download installation'},...packageVersions(game).map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — GreyOS Packages',text:p.versions.join(' ')+' '+p.notes.map(n=>n.kind+' '+n.version+' '+n.text).join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
  render(game,req){
   let body='<h1>GreyOS Packages</h1><p>Official virtual release archive. Downloaded packages are saved to your GreyOS Downloads folder. Install them using Software Center on your own computers.</p>';
   if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
-  const catalog=packageVersions();
+  const catalog=packageVersions(game);
   if(req.path==='/'){
    body+=catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('');
   }else if(req.path==='/community'){
    body+='<h2>Community utilities</h2><p>Resident-published utilities, separate from official releases. Downloads are virtual GreyOS applications and never launch automatically.</p>'+ (publicUtilities(game).map(p=>'<div class="wart"><h3>'+esc(p.title)+'</h3><p>'+esc(p.author)+' · revision '+esc(p.revision||1)+' · '+(p.source?'Open source':'Executable only')+'</p><p>'+esc(p.description||'')+'</p><form class="wform" data-action="utility"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download utility</button></form>'+(p.source?'<form class="wform" data-action="utilitysource"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download source</button></form>':'')+'</div>').join('')||'<p>No published utilities yet.</p>');
   }else if(req.path.startsWith('/package/')){
    const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
-   body+='<h2>'+esc(p.library)+'</h2>'+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
+   body+='<h2>'+esc(p.library)+'</h2>'+p.notes.map(n=>'<div class="wart"><h3>'+esc(n.kind+' '+n.version)+'</h3><p>Day '+Math.floor(n.minute/1440)+' · '+esc(n.text)+'</p></div>').join('')+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
   }else return offline(req);
   return page(req,'GreyOS Packages',chrome('GreyOS Packages',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')));
  },

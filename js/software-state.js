@@ -2,9 +2,10 @@
 // networking or host filesystem. The existing virtual service definitions
 // remain the installed-service registry during M22 migration.
 import {SERVICES,LIB_VERSIONS} from './data.js';
+import {knownServiceVersion,availableServiceVersions,technologyNotes} from './technology.js';
 import {getNode,put,file} from './fs.js';
 const own=(o,k)=>Object.hasOwn(o,k);
-const valid=s=>!!s&&own(SERVICES,s.name)&&SERVICES[s.name].lib===s.lib&&SERVICES[s.name].port===s.port&&LIB_VERSIONS.includes(s.ver);
+const valid=s=>!!s&&own(SERVICES,s.name)&&SERVICES[s.name].lib===s.lib&&SERVICES[s.name].port===s.port&&knownServiceVersion(s.name,s.ver);
 const manifestPath=name=>'/opt/greyos/services/'+name+'.gsp';
 const settingsPath=name=>'/opt/greyos/settings/'+name+'.gcf';
 const settingsText=mode=>JSON.stringify({format:'greyline.settings',schema:1,mode});
@@ -86,8 +87,8 @@ export function serviceRows(m){
 }
 // Historical release metadata for the virtual package catalogue; no host
 // downloads, executable payloads or real vulnerability information.
-export function packageVersions(){
- return Object.entries(SERVICES).map(([name,s])=>({name,library:s.lib,versions:[...LIB_VERSIONS]}));
+export function packageVersions(g=null){
+ return Object.entries(SERVICES).map(([name,s])=>({name,library:s.lib,versions:availableServiceVersions(g,name),notes:technologyNotes(g,name)}));
 }
 
 // Explicit installation/repair transaction for authorized maintenance callers.

@@ -98,11 +98,11 @@ export const softwareMethods={
   this.p.items.push(id);
   return {ok:true,message:'Installed '+p.name+'. Balance $'+this.p.money+'.'};
  },
- softwareVersions(){return packageVersions();},
+ softwareVersions(){return packageVersions(this);},
  softwareInventory(net=this.homeNet,m=this.homeNet.machines[1]){
   if(!net||!m||!net.machines.includes(m))return [];
   const services=(m.services||[]).map(s=>{const h=serviceHealth(m,s);return {name:s.name+' service',kind:'service',purpose:'Version '+s.ver+' · '+h.reason,state:h.state,active:h.state==='Running'&&(!net.player||m.active!==false)};});
-  if(m.softwareSchema===1&&!m.isRouter)for(const p of packageVersions()){
+  if(m.softwareSchema===1&&!m.isRouter)for(const p of packageVersions(this)){
    if(m.services.some(s=>s.name===p.name))continue;
    const s=stagedService(m,p.name);
    if(s)services.push({name:s.name+' service',kind:'service',purpose:'Version '+s.ver+' · Installed package',state:'Stopped',active:false});

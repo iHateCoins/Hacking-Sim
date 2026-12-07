@@ -3,6 +3,7 @@ import {sessionLive,readSessionNode} from './file-access.js';
 import {parseRelease} from './software-repository.js';
 import {serviceHealth,stagedService,installServicePackage,setServiceMode} from './software-state.js';
 import {SERVICES} from './data.js';
+import {availableServiceVersions} from './technology.js';
 export function sessionServiceRows(g,s){
  if(!sessionLive(g,s)||s.kind!=='shell'||s.m.isRouter)return [];
  return Object.keys(SERVICES).flatMap(name=>{
@@ -26,7 +27,7 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
  }
  if(action==='repair'){
   const node=readSessionNode(g,s,archivePath||''),archive=node?.t==='f'&&!node.x?parseRelease(node.c):null;
-  if(!archive||archive.name!==name||archive.version!==pkg.ver)return {err:'Select a valid matching virtual package archive on this computer.'};
+  if(!archive||archive.name!==name||archive.version!==pkg.ver||!availableServiceVersions(g,name).includes(archive.version))return {err:'Select a valid matching virtual package archive on this computer.'};
   if(!installServicePackage(m,pkg,g.clock.min))return {err:'Package recovery blocked by filesystem conflict.'};
  }else if(action==='maintenance'||action==='ready'){
   if(!setServiceMode(m,name,action,g.clock.min))return {err:'Settings unavailable.'};
