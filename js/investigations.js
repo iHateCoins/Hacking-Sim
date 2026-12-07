@@ -107,7 +107,9 @@ export function recordFinancialObservation(g,event,org,detail){
   conclusion='cash recovery';
  }else if(detail.kind==='shortfall'){
   if(event.kind!=='business'||event.tags.kind!=='struggling'||!Number.isFinite(detail.before)||!Number.isFinite(detail.after)||detail.before<0||detail.after>=0||detail.after!==g.acctBalance(org.accOp))return false;
-  line=event.id+' | Operating balance review | Opening 
+  line=event.id+' | Operating balance review | Opening $'+detail.before+' | Closing $'+detail.after;
+  conclusion='operating shortfall';
+ }else return false;
  const net=Object.values(g.world.nets).find(n=>!n.player&&n.orgId===org.id);
  const m=net?.machines.find(m=>m.role==='server'&&!m.isRouter&&m.fs)||net?.machines.find(m=>m.personId===org.adminId&&!m.isRouter&&m.fs);
  if(!m)return false;

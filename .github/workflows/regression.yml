@@ -18,6 +18,7 @@ jobs:
           node-version: '22'
       - name: Native JavaScript syntax and full regression
         run: |
+          set -e
           for f in js/*.js; do node --check "$f"; done
           bash tests/run.sh
   browser:
@@ -30,6 +31,7 @@ jobs:
           node-version: '22'
       - name: Focused native checks
         run: |
+          set -e
           for f in js/*.js local-writing/*.js; do node --check "$f"; done
           node tests/native-writing.mjs
           node tests/model-cache.mjs

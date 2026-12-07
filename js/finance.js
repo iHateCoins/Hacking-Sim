@@ -394,7 +394,10 @@ export const financeMethods = {
       if (loan.balance <= 1) { loan.status = 'paid'; }
       if(previousMissed>=2&&transaction&&borrower.email&&this.sendEmail){
         const event=this.recordEvent('finance',1,borrower.full+' resumed scheduled payments to '+bank.name+'.',true,{org:bank.id});
-        const notice=this.sendEmail('collections@'+bank.domain,borrower.email,'Payment received — '+loan.no,'Payment of 
+        const notice=this.sendEmail('collections@'+bank.domain,borrower.email,'Payment received — '+loan.no,'Payment of $'+transaction.amount+' received. Scheduled payments have resumed; this receipt does not establish that the debt is forgiven.');
+        recordPersonalRecovery(this,event,loan,borrower,notice,transaction,previousMissed);
+      }
+    } else {
       loan.missed++;
       loan.balance = Math.min(Math.max(loan.balance, Math.round(loan.principal * 1.5)), Math.round(loan.balance + interest + loan.payment * 0.08)); // interest + late fee
       const missedEvent=this.recordEvent('finance', loan.missed >= 2 ? 1 : 0, `${borrower.full} missed a payment to ${bank.name}.`, loan.missed >= 2, { org: bank.id });
