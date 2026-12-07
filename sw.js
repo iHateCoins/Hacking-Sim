@@ -1,4 +1,4 @@
-// Greyline native offline shell. Deployment stamps RELEASE for every shell update.
+// Bad Connection native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
 const RELEASE='v15-native-004';
 const ROOT=new URL(self.registration.scope);
@@ -14,13 +14,10 @@ const FILES=[
   "index.html",
   "js/apps.js",
   "js/audit.js",
-  "js/blogs.js",
   "js/business-public.js",
-  "js/classifieds.js",
   "js/clock.js",
   "js/commands.js",
   "js/commerce.js",
-  "js/community.js",
   "js/compute.js",
   "js/contracts.js",
   "js/crypto.js",
@@ -96,7 +93,6 @@ const FILES=[
   "js/software-maintenance.js",
   "js/software-public.js",
   "js/storage.js",
-  "js/technical.js",
   "js/technology.js",
   "js/terminal.js",
   "js/touch-terminal.js",

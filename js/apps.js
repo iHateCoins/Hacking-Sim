@@ -932,7 +932,7 @@ export function makeApps(os) {
       if (sel) {
         const sp = el('div', 'card');
         sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
-        const toIn = el('input'); toIn.placeholder = 'destination address NUL1…';
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
         const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
         const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
           const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));

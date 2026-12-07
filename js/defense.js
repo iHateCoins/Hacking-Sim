@@ -1,4 +1,4 @@
-// Personal infrastructure and defensive controls for the fictional GreyOS LAN.
+// Personal infrastructure and defensive controls for the fictional Prestige OS LAN.
 // All devices, services, passwords and observations are simulated game state.
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
@@ -39,7 +39,7 @@ export const defenseMethods = {
     }
     this.syncHomeFirewall();
     this.defenseLog('info','Network Security installed. Unsolicited inbound traffic is blocked by default.');
-    this.mail('GreyOS Security','Your personal network','Open Network & Security from the desktop. Your firewall and monitoring are enabled. You can audit, patch, rotate credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
+    this.mail('Prestige OS Security','Your personal network','Open Network & Security from the desktop. Your firewall and monitoring are enabled. You can audit, patch, rotate credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
   },
   defenseLog(level,message){
     const d=this.s.defense;
@@ -284,7 +284,7 @@ export const defenseMethods = {
   },
   defenseAlert(level,message){
     this.defenseLog(level,message);
-    this.mail('GreyOS Security',level==='critical'?'Security incident':'Network security alert',message);
+    this.mail('Prestige OS Security',level==='critical'?'Security incident':'Network security alert',message);
     this.onMessage('SECURITY: '+message,level==='critical'?'err':'warn');
   },
   defenseStillWeak(op){

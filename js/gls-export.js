@@ -70,11 +70,11 @@ export function exportGLS(program){
 // defaults and GUI layout. Source lines in Studio exclude this metadata header.
 const PROJECT_HEADER='// greyline-project: ';
 export function readGLSProject(text,options={}){
- if(typeof text!=='string'||text.length>LIMITS.bytes*2+PROJECT_HEADER.length+1)return {ok:false,error:'Invalid or oversized GLS project.'};
+ if(typeof text!=='string'||text.length>LIMITS.bytes*2+PROJECT_HEADER.length+1)return {ok:false,error:'Invalid or oversized Method project.'};
  let source=text,metadata={};
  if(text.startsWith(PROJECT_HEADER)){
-  const end=text.indexOf('\n');if(end<0)return {ok:false,error:'Invalid GLS project header.'};
-  try{metadata=JSON.parse(text.slice(PROJECT_HEADER.length,end));}catch{return {ok:false,error:'Invalid GLS project metadata.'};}
+  const end=text.indexOf('\n');if(end<0)return {ok:false,error:'Invalid Method project header.'};
+  try{metadata=JSON.parse(text.slice(PROJECT_HEADER.length,end));}catch{return {ok:false,error:'Invalid Method project metadata.'};}
   source=text.slice(end+1);
  }
  const compiled=compileGLS(source,metadata,options);

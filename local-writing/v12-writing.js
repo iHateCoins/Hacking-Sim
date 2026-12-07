@@ -112,7 +112,7 @@ export function topicGrounding(topic,g,sources={}){
   if(apps.length)facts.push('Game apps: '+apps.join('; ')+'.');
  }
  if(/\b(?:websites?|local sites?|online resources?)\b/i.test(t)){
-  const sites=hosts([['greple.net','public search'],['localpost.net','classifieds'],['stackline.net','technical Q&A']]);
+  const sites=hosts([['webseek.net','public search'],['citydirectory.net','public directory'],['softwaredepot.net','software and documentation']]);
   if(sites.length)facts.push('Available public sites: '+sites.join('; ')+'.');
  }
  if(/\b(?:hardware|equipment|upgrad|storage|ssd|memory|ram)\w*/i.test(t)){

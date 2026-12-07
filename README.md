@@ -1,16 +1,18 @@
-# Greyline
+# Bad Connection
+
+*It's not who you know. It's who you can access.*
 
 A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the normal game shell can be served directly. V15 adds optional, entirely local NPC writing via a verified model pack.
 
 ## Current development roadmap
 
-See [ROADMAP.md](ROADMAP.md) for the current completed baseline, detailed proposed M23–M28 packages and beta plan. See [AGENTS.md](AGENTS.md) for development constraints and the current handoff. The older milestone notes below are historical; the consolidated roadmap supersedes their outdated status and ordering.
+See [ROADMAP.md](ROADMAP.md) for the current completed baseline, M23.5 rebranding and consolidation, and proposed M24–M28 packages and beta plan. See [AGENTS.md](AGENTS.md) for development constraints and the current handoff. The older milestone notes below are historical; the consolidated roadmap supersedes their outdated status and ordering.
 
 ## Play on GitHub Pages
 
 1. Set Settings → Pages → Build and deployment → Source to **GitHub Actions** for the production repository.
 2. Publish from `main` using the **Publish Greyline production** workflow. It builds the static site with the pinned, verified local model assets; it does not put the large model binaries in Git.
-3. Open `https://<you>.github.io/<repo>/`. Reload once after the offline shell is installed, then use the login-screen model installer. The game can be played without the model. The original profile database is retained; export a trusted backup before upgrading.
+3. Open `https://<you>.github.io/<repo>/`. Reload once after the offline shell is installed, then use the login-screen model installer. The game can be played without the model. M23.5 intentionally does not guarantee old-save compatibility; start a fresh profile for testing. Existing profile records are not intentionally deleted.
 
 See [V15 integration notes](research/llm/V15.md) for local builds, model licensing, isolated preview saves, and release validation.
 
@@ -19,6 +21,10 @@ To run locally, serve the folder (ES modules don't load from `file://`):
 ```
 python3 -m http.server 8000
 ```
+
+## Current identity
+
+Prestige OS — A superior computing experience. Statusphere — Be Seen. WebSeek, City Directory, Software Depot, HushCoin (HUSH), HushX and Accomplice. Method source `.meth`, MAD Studio projects `.mad`, Method libraries `.mlib`, Prestige executables `.pex`. OpenPages, LocalPost, TownSquare and Stackline are retired; useful programming references are in MAD Studio and Software Depot. Historical sections below may mention retired names, domains and extensions.
 
 ## How it plays
 

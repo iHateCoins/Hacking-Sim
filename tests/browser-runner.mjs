@@ -128,8 +128,8 @@ try{
    check(rows().some(r=>r.firstChild.textContent==='Contracts')&&rows().some(r=>r.firstChild.textContent==='News'),'Web launcher entries missing');
    document.querySelector('[aria-label="Unpin Mail"]').click();check(!icons().split(',').includes('mail'),'Unpin failed');
    document.querySelector('[aria-label="Pin Mail"]').click();check(icons().split(',').includes('mail'),'Repin failed');
-   document.getElementById('start-site-title').value='Consensus shortcut';document.getElementById('start-site-url').value='consensus.net';document.getElementById('start-add-site').click();
-   check(g.s.desktopLayout.websites.some(x=>x.url==='consensus.net')&&document.querySelector('#icons .icon[data-app^="web-shortcut-"]'),'Website shortcut missing');
+   document.getElementById('start-site-title').value='Statusphere shortcut';document.getElementById('start-site-url').value='statusphere.net';document.getElementById('start-add-site').click();
+   check(g.s.desktopLayout.websites.some(x=>x.url==='statusphere.net')&&document.querySelector('#icons .icon[data-app^="web-shortcut-"]'),'Website shortcut missing');
    const row=rows().find(r=>r.firstChild.textContent==='Contracts');row.firstChild.click();
    check(document.querySelector('.waddr')?.value.includes('/work'),'Offline Contracts shortcut lost its requested route');
    check(document.querySelector('.wcontent').textContent.includes('establish an internet connection'),'Offline page missing');

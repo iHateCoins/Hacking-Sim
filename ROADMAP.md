@@ -133,7 +133,7 @@ Remove OpenPages, LocalPost, TownSquare and Stackline as standalone services. Re
 | M23.5.11 | Documentation, roadmap and AGENTS.md |
 | M23.5.12 | Final integration, full regression and publication |
 
-Implementation: entry shell and PWA branding, first runtime branding block, and extension cutover in identified runtime modules. Remaining domain/site consolidation, broader reference audit, test fixture updates and final regression are pending. Preserve historical milestone records as historical records.
+Implementation: entry shell and PWA branding; runtime and extension cutovers; domain changes; four redundant sites removed from active hosting, search, NPC objectives and simulation; programming documentation consolidated; resident-authored Statusphere posts retain optional civilian referrals; revised fixtures for active features; retired modules removed from offline shell. Final integration checks, full regression and publication remain pending. Preserve historical milestone records as historical records.
 
 ## M24 — Emergent Investigations & Opportunities
 

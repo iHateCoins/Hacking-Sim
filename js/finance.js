@@ -52,7 +52,7 @@ export const financeMethods = {
     this.initBanking();
     this._seedLoans(r);
     const bank = this.s.player.bank && sim.orgs[this.s.player.bank];
-    if (bank) this.mail('Greyline Mutual', 'Your online banking', `Welcome. Your account is set up at ${bank.name} (${bank.domain}).\n\nSign in with:\n  username: ${this.s.player.user}\n  password: ${this.s.player.bankPw}\n\nYou can check your balance, move money between checking and savings, and more. Keep this to yourself.`);
+    if (bank) this.mail(bank.name, 'Your online banking', `Welcome. Your account is set up at ${bank.name} (${bank.domain}).\n\nSign in with:\n  username: ${this.s.player.user}\n  password: ${this.s.player.bankPw}\n\nYou can check your balance, move money between checking and savings, and more. Keep this to yourself.`);
   },
 
   // Keep accounts in step with the world (new orgs get accounts; dead ones drop),

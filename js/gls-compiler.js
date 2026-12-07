@@ -199,9 +199,9 @@ function link(root,loadLibrary,rootName){
 }
 export function compileGLS(source,metadata={},options={}){
  try{
-  if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||Object.keys(metadata).some(k=>!['inputs','interface'].includes(k)))return {ok:false,error:'Invalid GLS project metadata.',line:1,column:1};
-  const serialized=JSON.stringify(metadata);if(serialized.length>LIMITS.bytes)return {ok:false,error:'Oversized GLS project metadata.',line:1,column:1};
+  if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||Object.keys(metadata).some(k=>!['inputs','interface'].includes(k)))return {ok:false,error:'Invalid Method project metadata.',line:1,column:1};
+  const serialized=JSON.stringify(metadata);if(serialized.length>LIMITS.bytes)return {ok:false,error:'Oversized Method project metadata.',line:1,column:1};
   return link(new Parser(lexGLS(source),JSON.parse(serialized)).parse(),options.loadLibrary,options.rootName);
  }
- catch(e){return {ok:false,error:e instanceof SyntaxFault?e.message:'Invalid GLS source.',line:e.line||1,column:e.column||1};}
+ catch(e){return {ok:false,error:e instanceof SyntaxFault?e.message:'Invalid Method source.',line:e.line||1,column:e.column||1};}
 }

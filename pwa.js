@@ -19,7 +19,7 @@ protect.onclick=async()=>{
 async function inspect(){
   const controller=navigator.serviceWorker?.controller;
   if(!controller){
-    say(registration?.active?'Offline files installed. Close/reopen or reload Greyline from the login screen to activate.':registration?.installing?'Preparing offline files…':'Offline installation not yet confirmed.');
+    say(registration?.active?'Offline files installed. Close/reopen or reload Bad Connection from the login screen to activate.':registration?.installing?'Preparing offline files…':'Offline installation not yet confirmed.');
     return;
   }
   const channel=new MessageChannel();
@@ -30,7 +30,7 @@ async function inspect(){
     catch{clearTimeout(timer);channel.port1.close();resolve(null);}
   });
   if(!result?.complete){say('Offline readiness not confirmed. Keep internet access for now.');return;}
-  say('Offline game ready · '+result.release+' · '+result.cached+'/'+result.total+' files cached'+(registration?.waiting?' · Update ready after all Greyline windows close.':'')+'.');
+  say('Offline game ready · '+result.release+' · '+result.cached+'/'+result.total+' files cached'+(registration?.waiting?' · Update ready after all Bad Connection windows close.':'')+'.');
 }
 check.onclick=()=>{inspect();inspectModel();};
 async function start(){

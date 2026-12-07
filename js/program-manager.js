@@ -15,7 +15,7 @@ export function makeProgramManager(os,glyph){
   mount(body){
    body.classList.add('app','program-manager');this.files=el('select','field');this.files.setAttribute('aria-label','Packaged applications');
    this.path=field('Virtual executable path');this.path.placeholder='~/Applications/My App.pex';
-   this.form=el('div','card');this.list=el('div','list cards');this.foot=el('div','foot dim','Build an application in Developer Studio, then launch it here.');
+   this.form=el('div','card');this.list=el('div','list cards');this.foot=el('div','foot dim','Build an application in MAD Studio, then launch it here.');
    this.console=el('pre','studio-console','Select a process to view its output.');
    this.responseField=field('Program response');this.responseField.maxLength=4096;this.responseLabel=el('div','desc');
    this.responseRow=row(this.responseLabel,this.responseField,btn('Submit response',()=>{const j=this.selected;if(j?.managerLaunch&&os.g.programs.respond(j,this.responseField.value)){this.responseField.value='';this.liveUpdate();os.refresh();}}));this.responseRow.hidden=true;

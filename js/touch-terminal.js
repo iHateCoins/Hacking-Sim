@@ -1,4 +1,4 @@
-// Presentation-only assistance for fictional GreyOS commands. Never executes commands.
+// Presentation-only assistance for fictional Prestige OS commands. Never executes commands.
 export const TOUCH_MODES=['auto','on','off'];
 export function touchEnabled(mode,coarse){return mode==='on'||mode==='auto'&&coarse;}
 export function commandArgument(value){
@@ -28,7 +28,7 @@ export class TouchAssistant{
   constructor({wrap,term,clipboard,enabled,context,allowed,confirmReplace=()=>window.confirm('Replace the current draft command?')}){
     Object.assign(this,{wrap,term,clipboard,enabled,context,allowed,confirmReplace});
     this.bar=el('div','touch-tools');this.bar.setAttribute('aria-label','Touch command suggestions');
-    this.panel=el('div','touch-clipboard');this.panel.setAttribute('aria-label','GreyOS clipboard');this.panel.hidden=true;
+    this.panel=el('div','touch-clipboard');this.panel.setAttribute('aria-label','Prestige OS clipboard');this.panel.hidden=true;
     this.feedback=el('span','touch-feedback');this.feedback.setAttribute('role','status');
     this.controls=el('div','touch-suggestions');this.bar.append(this.controls,this.feedback);
     wrap.insertBefore(this.bar,wrap.querySelector('.keys'));wrap.insertBefore(this.panel,wrap.querySelector('.keys'));
@@ -58,8 +58,8 @@ export class TouchAssistant{
       if(a.command)group.append(button(a.label||'Use',()=>this.prepare(a.command,valid),'Prepare '+a.command));
       if(a.copy)group.append(button(a.command?'Clip':(a.label||'Clip'),()=>{
         if(!this.enabled()||this.term.busy||!valid())return this.message('Unavailable in this session.');
-        if(this.clipboard.add(a.copy,a.insert??a.copy)){this.message('Saved to GreyOS clipboard.');this.refresh();}
-      },'Save '+a.copy+' to GreyOS clipboard'));
+        if(this.clipboard.add(a.copy,a.insert??a.copy)){this.message('Saved to Prestige OS clipboard.');this.refresh();}
+      },'Save '+a.copy+' to Prestige OS clipboard'));
     }
     if(group.childElementCount)line.append(group);
   }
@@ -78,7 +78,7 @@ export class TouchAssistant{
     }
     if(this.open&&this.lastClip!==this.clipboard.revision){
       this.lastClip=this.clipboard.revision;this.panel.replaceChildren();
-      const top=el('div','touch-clip-row');top.append(el('strong','','GreyOS clipboard'),button('Clear',()=>{this.clipboard.clear();this.refresh();}),button('Close',()=>{this.open=false;this.refresh();}));this.panel.append(top);
+      const top=el('div','touch-clip-row');top.append(el('strong','','Prestige OS clipboard'),button('Clear',()=>{this.clipboard.clear();this.refresh();}),button('Close',()=>{this.open=false;this.refresh();}));this.panel.append(top);
       if(!this.clipboard.items.length)this.panel.append(el('div','dim','Tap Clip beside a result to save it here.'));
       for(const item of this.clipboard.items){
         const row=el('div','touch-clip-row');row.append(el('span','touch-value',item.value),button('Insert',()=>this.insert(item)),button('Remove',()=>{this.clipboard.remove(item);this.refresh();}));this.panel.append(row);
