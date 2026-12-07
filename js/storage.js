@@ -34,7 +34,34 @@ function persist(key,packet,meta,insert){
     return tx.objectStore(INDEX)[method]({key,...meta});
   });
 }
-export function writeProfile(key,state,meta){return persist(key,packSnapshot(state),meta,false);}
+// Only serialization is delegated; the IndexedDB transaction remains atomic.
+// A fresh worker per snapshot bounds retained memory and isolates failures.
+function prepareSnapshot(state){
+  if(typeof Worker==='undefined'){
+    const start=performance.now(),packet=packSnapshot(state);
+    return Promise.resolve({packet,serializeMs:performance.now()-start,transferMs:0,bytes:new TextEncoder().encode(JSON.stringify(packet)).byteLength,worker:false});
+  }
+  return new Promise((resolve,reject)=>{
+    let worker,timer;
+    const finish=(error,value)=>{clearTimeout(timer);worker?.terminate();error?reject(error):resolve(value);};
+    try{
+      worker=new Worker(new URL('./save-worker.js',import.meta.url),{type:'module'});
+      let transferMs=0;
+      worker.onmessage=({data})=>data.error?finish(Error(data.error)):finish(null,{...data,transferMs,worker:true});
+      worker.onerror=e=>finish(Error(e.message||'Save worker failed'));
+      worker.onmessageerror=()=>finish(Error('Save worker response could not be decoded'));
+      timer=setTimeout(()=>finish(Error('Save worker timed out')),60000);
+      const start=performance.now();worker.postMessage({state});transferMs=performance.now()-start;
+    }catch(e){finish(e);}
+  });
+}
+export async function writeProfile(key,state,meta){
+  const prepared=await prepareSnapshot(state);
+  const start=performance.now();
+  await persist(key,prepared.packet,meta,false);
+  const {packet,...metrics}=prepared;
+  return {...metrics,writeMs:performance.now()-start};
+}
 export async function readProfile(key){
   const row=await transact([STORE],'readonly',tx=>tx.objectStore(STORE).get(key));
   return row?JSON.stringify(unpackSnapshot(row.packet)):null;
