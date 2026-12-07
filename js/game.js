@@ -168,12 +168,27 @@ export class Game {
       let ok=false;
       while(this.saveRequested&&!this.saveDisabled){
         this.saveRequested=false;
+        const measuring=Array.isArray(this.saveDiagnostics);
+        const start=measuring?performance.now():0;
+        let serializedAt=start, raw=null;
         try{
           const now=Date.now();this.s.savedAt=now;
-          const raw=JSON.stringify(this.s);
+          raw=JSON.stringify(this.s);
+          if(measuring)serializedAt=performance.now();
           const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
           await writeProfile(key,raw,meta);ok=true;
         }catch{ok=false;}
+        finally{
+          // Opt-in only: observe the untouched v4 save path before designing B.06–B.08.
+          // Diagnostics live on the runtime instance, never inside the saved world.
+          if(measuring){
+            this.saveDiagnostics.push({
+              ok,serializeMs:serializedAt-start,totalMs:performance.now()-start,
+              utf16Chars:raw?.length??0,utf8Bytes:raw?new TextEncoder().encode(raw).byteLength:0
+            });
+            if(this.saveDiagnostics.length>256)this.saveDiagnostics.splice(0,this.saveDiagnostics.length-256);
+          }
+        }
       }
       return ok;
     };
