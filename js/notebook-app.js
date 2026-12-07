@@ -1,7 +1,7 @@
 // Manual, local notes. No automatic private-data discovery or hidden progress bar.
 import {el} from './wm.js';
 import {notebook,createNote,editNote,deleteNote,noteReport} from './notebook.js';
-import {submitIndependentReport,discoveredReports} from './investigations.js';
+import {discoveredReports} from './investigations.js';
 import {fmt} from './clock.js';
 const button=(text,fn)=>{const b=el('button','btn',text);b.type='button';b.onclick=fn;return b;};
 export function makeNotebook(os,glyph){
@@ -45,10 +45,9 @@ export function makeNotebook(os,glyph){
    field('notes','My notes and hypotheses (not sent)',4000,'textarea');field('conclusion','Conclusion',80);
    card.append(el('div','dim','Report conclusions include documented response, cash recovery, capital received, missed payment recorded, or inconclusive. Your notes remain private. An inconclusive settlement pays less and closes the event.'));
    const actions=el('div','actions');
-   actions.append(button('Save notes',()=>{if(this.commit())this.foot.textContent='Saved.';}),button('Offer findings',()=>{
+   actions.append(button('Save notes',()=>{if(this.commit())this.foot.textContent='Saved.';}),button('Compose report email',()=>{
     if(!this.commit())return;const current=notebook(g).cases.find(x=>x.id===this.selected);if(!current)return;
-    if(current.conclusion.toLowerCase()==='inconclusive'&&!confirm('Offer limited findings? A successful partial settlement closes this event.'))return;
-    const r=submitIndependentReport(g,noteReport(current));this.foot.textContent=r.err||r.message;g.save();
+    const win=os.openApp('mail');if(win?.app?.composeReport?.(noteReport(current)))this.foot.textContent='Report draft opened in Mail. Review and send when ready.';
    }),button('Delete',()=>{if(confirm('Delete this notebook entry?')&&deleteNote(g,n.id)){g.save();this.selected=null;this.render();}}));
    card.append(actions);this.list.append(card);
   }

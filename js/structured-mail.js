@@ -2,7 +2,7 @@
 // All files, people, timing and transactions belong to the fictional world.
 import {DAY,dateOf,fmt} from './clock.js';
 import {RNG} from './rng.js';
-import {normalize,walk,file,put,getNode} from './fs.js';
+import {normalize,file,put,getNode} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {discoveredReports,isWorldReview,submitIndependentReport,submitIncidentReview,requestReviewRecord,reviewMailContext} from './investigations.js';
 
@@ -16,7 +16,7 @@ export const MAIL_INTENTS=Object.freeze({
   run(g,q){const j=matchingJob(g,q);if(!j)return {err:'The contract is no longer active or this is not its client.'};
    if(q.data.mode==='final findings'&&q.data.conclusion==='inconclusive')return {err:'Select limited findings to close an inconclusive review.'};
    let accepted=0;
-   for(const a of q.snapshot.records){if(j.stage>=2)break;const r=submitIncidentReview(g,j,a,q.snapshot);if(r.ok)accepted++;}
+   for(const a of q.snapshot.records){for(let pass=0;pass<2&&j.stage<2;pass++){const r=submitIncidentReview(g,j,a,q.snapshot);if(!r.ok)break;accepted++;}}
    if(q.data.mode==='supporting evidence')return accepted?{ok:true,message:'Evidence received. '+j.desc}:{err:'No new matching evidence in this submission.'};
    return submitIncidentReview(g,j,q.data.mode==='limited findings'?'inconclusive':q.data.conclusion,q.snapshot);
   }},
@@ -70,7 +70,7 @@ export function mailDue(g,business,key,now=g.clock.min){
  if(!business)return now+delay;
  const isBusinessDay=m=>{const d=dateOf(m).getUTCDay();return d!==0&&d!==6;};
  const day=Math.floor(now/DAY)*DAY,open=day+8*60,close=day+17*60;
- if(isBusinessDay(now)&&now>=open&&now<close&&now+delay<close)return now+delay;
+ if(isBusinessDay(now)&&now>=open&&now<close)return now+delay;
  if(isBusinessDay(now)&&now<open)return open;
  let next=day+DAY;while(!isBusinessDay(next))next+=DAY;
  return next+8*60;

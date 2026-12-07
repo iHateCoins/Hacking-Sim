@@ -27,6 +27,8 @@ import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
+import {sendPlayerMail,saveMailAttachment} from './structured-mail.js';
+import {composeMarkup} from './mail-composer.js';
 import { PARTS, SLOTS } from './rig.js';
 import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
 import { publicUtilities,downloadUtility,downloadUtilitySource } from './software-public.js';
@@ -448,23 +450,25 @@ registerSite({
     // Compose
     if (req.path === '/compose') {
       const to = req.query.to || '', subj = req.query.subj || '';
-      const note = req.query.sent ? `<p class="wok">Message sent.</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      const note = req.query.sent ? `<p class="wok">${esc(req.query.notice||"Message sent.")}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      if(who.player)return page(req,brand+' — compose',chrome(brand,`<h2>New message</h2>${note}<form data-action="compose" data-mail-compose class="wform wcompose">${composeMarkup(game,{to,subj})}<button type="submit">Send</button></form>`,nav),{bookmarkable:false});
       return page(req, brand + ' — compose', chrome(brand, `<h2>New message</h2>${note}<form data-action="compose" class="wform wcompose"><label>To<input name="to" value="${esc(to)}" autocomplete="off" placeholder="name@provider"></label><label>Subject<input name="subj" value="${esc(subj)}" autocomplete="off"></label><label>Message<textarea name="body" rows="7"></textarea></label><button type="submit">Send</button></form>`, nav), { bookmarkable: false });
     }
     // Sent box
     if (req.path === '/sent') {
       const box = (who.sent || []).slice().reverse();
-      const rows = box.length ? box.map(msg => `<tr class="wmrow"><td class="wdim">${esc(mailDate(msg))}</td><td>${esc(msg.to || '')}</td><td>${esc(msg.subj)}</td></tr>`).join('') : `<tr><td colspan="3" class="wdim">No sent mail.</td></tr>`;
+      const rows = box.length ? box.map((msg,i) => `<tr class="wmrow"><td class="wdim">${esc(mailDate(msg))}</td><td>${esc(msg.to || '')}</td><td>${link(host+'/sent/'+(box.length-1-i),msg.subj)}</td></tr>`).join('') : `<tr><td colspan="3" class="wdim">No sent mail.</td></tr>`;
       return page(req, who.email + ' — sent', chrome(brand, `<h2>Sent</h2><table class="wtable wmtable"><tr><th>Date</th><th>To</th><th>Subject</th></tr>${rows}</table>`, nav), { bookmarkable: false });
     }
     // Single message (mark read)
-    const mm = req.path.match(/^\/inbox\/(\d+)/);
+    const mm = req.path.match(/^\/(inbox|sent)\/(\d+)$/);
     if (mm) {
-      const msg = (who.inbox || [])[+mm[1]];
+      const msg = (who[mm[1]] || [])[+mm[2]];
       if (!msg) return page(req, brand, chrome(brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
       msg.read = true;
-      const reply = `<form data-action="compose" class="wform wreply"><input type="hidden" name="to" value="${esc(msg.from)}"><input type="hidden" name="subj" value="re: ${esc(msg.subj)}"><label>Reply<textarea name="body" rows="4"></textarea></label><button type="submit">Send reply</button></form>`;
-      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
+      const attachments=(msg.attachments||[]).map((a,i)=>'<div class="wloan">'+esc(a.name)+' · '+a.content.length+' characters'+(who.player?'<form data-action="save-attachment" class="wform"><input type="hidden" name="box" value="'+mm[1]+'"><input type="hidden" name="index" value="'+mm[2]+'"><input type="hidden" name="attachment" value="'+i+'"><button type="submit">Save attachment</button></form>':'')+'</div>').join('');
+      const reply = mm[1]==='sent'?'': `<form data-action="compose" class="wform wreply"><input type="hidden" name="to" value="${esc(msg.from)}"><input type="hidden" name="subj" value="re: ${esc(msg.subj)}"><label>Reply<textarea name="body" rows="4"></textarea></label><button type="submit">Send reply</button></form>`;
+      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${attachments}${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
     }
     // Inbox (newest first; links use the real array index)
     const mail = who.inbox || [];
@@ -486,10 +490,18 @@ registerSite({
       if (person) return { setSession: { host, data: { personId: person.id } }, goto: host + '/inbox' };
       return { goto: host + '/?err=1' };
     }
+    if(action==='save-attachment'){
+      const who=mailWho(game,req.sessions[host]);
+      if(!who?.player||!['inbox','sent'].includes(f.box))return {goto:host};
+      const msg=who[f.box]?.[Number(f.index)],a=msg?.attachments?.[Number(f.attachment)];
+      const r=saveMailAttachment(game,a);return r.ok?{goto:host+'/'+f.box+'/'+Number(f.index)}:{mailError:r.err};
+    }
     if (action === 'compose') {
       const sess = req.sessions[host];
       const who = mailWho(game, sess);
       if (!who) return { goto: host + '/?err=1' };
+      if(who.player){const r=sendPlayerMail(game,f);return r.ok?{goto:host+'/compose?sent=1&notice='+encodeURIComponent(r.message)}:{mailError:r.err};}
+      if(f.intent&&f.intent!=='general')return {mailError:'Actionable requests must originate from your own mailbox.'};
       const to = (f.to || '').trim(), subj = (f.subj || '').slice(0, 80), body = (f.body || '').slice(0, 2000);
       if (!to) return { goto: host + '/compose?err=' + encodeURIComponent('Enter a recipient.') };
       // Player sends (and may get a reply); a cracked NPC account sends as them.

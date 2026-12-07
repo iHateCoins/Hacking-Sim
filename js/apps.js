@@ -6,6 +6,8 @@ import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focu
 import { makeSoftwareApp } from './software-app.js';
 import {makeNotebook} from './notebook-app.js';
 import {isWorldReview,worldReviewChoices} from './investigations.js';
+import {sendPlayerMail,saveMailAttachment} from './structured-mail.js';
+import {composeMarkup,syncCompose,composeChange,composeValues} from './mail-composer.js';
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
@@ -425,7 +427,7 @@ export function makeApps(os) {
     },
     boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
     choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.detail=false;this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';this.refresh();},
-    discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body)&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
+    discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body||this.draft.attachments||this.draft.intent!=='general')&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
     canClose(){return this.discard();},
     refresh(){
       const g=os.g,boxes=this.boxes(),unread=b=>boxes[b].filter(m=>!m.read).length;
@@ -453,6 +455,10 @@ export function makeApps(os) {
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       if(this.box!=='notices'){
+        for(const a of m.attachments||[]){
+          const line=row('actions',el('span','dim',a.name+' · '+a.content.length+' characters'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
+          this.view.append(line);
+        }
         const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
         const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+m.to+'\nSubject: '+subject+'\n\n'+m.body;
         const actions=row('actions');
@@ -461,21 +467,27 @@ export function makeApps(os) {
       }
       this.view.scrollTop=readerScroll;
     },
-    compose(to='',subj='',body=''){
-      this.draft={to,subj:subj.slice(0,80),body:body.slice(0,2000)};this.detail=true;this.view.textContent='';this.view.scrollTop=0;this.foot.textContent='';this.refresh();
-      const field=(label,key,max,tag='input')=>{const wrap=el('label','mail-field',label),input=el(tag,'field');input.maxLength=max;input.value=this.draft[key];input.setAttribute('aria-label',label);input.oninput=()=>{this.draft[key]=input.value;};wrap.append(input);this.view.append(wrap);return input;};
+    compose(to='',subj='',body='',prefill={}){
+      this.draft={intent:'general',to,subj:subj.slice(0,80),body:body.slice(0,2000),...prefill};this.detail=true;this.view.textContent='';this.view.scrollTop=0;this.foot.textContent='';this.refresh();
       this.view.append(el('div','subj','New message'),el('div','dim','From '+os.g.p.email));
-      const dest=field('To','to',160);field('Subject','subj',80);field('Message','body',2000,'textarea');
-      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));focusForTyping(dest);
+      const form=el('div','mail-compose');form.innerHTML=composeMarkup(os.g,this.draft);this.view.append(form);syncCompose(form);
+      const update=()=>{Object.assign(this.draft,composeValues(form));};
+      form.addEventListener('input',update);
+      form.addEventListener('change',e=>{composeChange(form,e.target);update();});
+      this.composeForm=form;
+      this.view.append(row('actions',btn('Send',()=>this.send()),btn('Cancel',()=>{if(this.discard())this.refresh();})));focusForTyping(form.querySelector('[name=to]'));
+    },
+    composeReport(report){
+      if(this.draft&&!this.discard())return false;
+      const refs=report.records.filter(x=>/^EV-[1-9][0-9]*$/.test(x)),files=report.records.filter(x=>!/^EV-[1-9][0-9]*$/.test(x));
+      this.compose(report.recipient,'','',{intent:'investigation.submit',event:report.event,conclusion:report.conclusion,references:refs.join('\n'),attachments:files.join('\n')});return true;
     },
     send(){
       const g=os.g,d=this.draft;if(!d)return;
-      if(!g.livingOnline()||g.s.busted){this.foot.textContent='Connect to the network before sending.';return;}
-      if(!d.to.trim()||!d.body.trim()){this.foot.textContent='Enter a recipient and message.';return;}
-      if(!g.personByEmail(d.to.trim())){this.foot.textContent='No account at that address.';return;}
-      const result=g.playerSendEmail(d.to.trim(),d.subj.slice(0,80),d.body.slice(0,2000));
-      if(!result?.ok){this.foot.textContent='Message not delivered.';return;}
-      this.draft=null;this.box='sent';this.sel=g.p.sent.at(-1);this.detail=true;this.view.scrollTop=0;this.foot.textContent='Message sent.';g.save();this.refresh();os.refresh();
+      const fields=this.composeForm?composeValues(this.composeForm):d;
+      const result=sendPlayerMail(g,fields);
+      if(!result?.ok){this.foot.textContent=result?.err||'Message not delivered.';return;}
+      this.draft=null;this.composeForm=null;this.box='sent';this.sel=g.p.sent.at(-1);this.detail=true;this.view.scrollTop=0;this.foot.textContent=result.message;g.save();this.refresh();os.refresh();
     },
   };
 
@@ -764,6 +776,7 @@ export function makeApps(os) {
         const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
       });
       this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
     },
     onOpen() {
       if (!os.g) return;
@@ -793,6 +806,7 @@ export function makeApps(os) {
       this.go(this.cur()||web.SEARCH_HOST,false);
       if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
         Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
         this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
       }
     },
@@ -833,6 +847,7 @@ export function makeApps(os) {
       if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
       this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
       this.content.scrollTop = 0;
       this.addr.value = landed;
       this.page = pg;
@@ -846,7 +861,7 @@ export function makeApps(os) {
     action(name, form) {
       if (!os.g || !name) return;
       const fields = {};
-      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name) fields[i.name] = i.value; });
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
       const host = web.hostOf(this.cur());
       let res;
       try { res = web.submit(os.g, host, name, fields, this.sessions); }
@@ -858,6 +873,7 @@ export function makeApps(os) {
         const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
         if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
       }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
       if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
       this.go(res.goto, true);
     },

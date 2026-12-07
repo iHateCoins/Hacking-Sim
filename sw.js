@@ -64,6 +64,7 @@ const FILES=[
   "js/notebook.js",
   "js/notebook-app.js",
   "js/structured-mail.js",
+  "js/mail-composer.js",
   "js/operations.js",
   "js/profile-backup.js",
   "js/program-app-settings.js",
