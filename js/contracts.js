@@ -1,3 +1,4 @@
+import {offerJob,removeJob,activateJob,finishJob} from './job-state.js';
 import {isWorldReview,requestReviewRecord} from './investigations.js';
 // Contracts: feasibility (what access a machine yields), lead generation from
 // the simulation's real structure, completion and its economic fallout, and
@@ -84,7 +85,7 @@ export const contractsMethods = {
     // public offers on old profiles; normal refunds keep escrow reconciled.
     for(const j of J.open.slice()){
       if(j.sponsor||this.advancedJob(j)||this.beginnerContract(j))continue;
-      J.open.splice(J.open.indexOf(j),1);this.refundJob(j);
+      removeJob(J,j);this.refundJob(j);
     }
     while(this.normalOpenCount()<4)if(!this.genJob())break;
   },
@@ -112,7 +113,7 @@ export const contractsMethods = {
     const kill = (arr, active) => {
       for (const j of arr.slice()) {
         if (!this.jobDoable(j)) {
-          arr.splice(arr.indexOf(j), 1);
+          removeJob(this.s.jobs,j,active);
           this.refundJob(j); // return the escrowed reward to the client
           if (active) this.mail(j.client, `re: ${j.title}`, `No good — your way in got shut. Call it off.`);
         }
@@ -208,7 +209,7 @@ export const contractsMethods = {
     // The client escrows the reward from a real account/wallet.
     if (job.currency === 'crypto') this.cryptoFundContract(job, client.id);
     else this.fundContract(job, client.id, job.source === 'espionage' ? client.employer : null);
-    this.s.jobs.open.push(job);
+    if(!offerJob(this.s.jobs,job)){this.refundJob(job);return null;}
     return job;
   },
 
@@ -313,7 +314,7 @@ export const contractsMethods = {
       if(!j)return {err:'no open contract #'+id};
       if(J.active.length>=3)return {err:'You already hold 3 contracts.'};
       if(!this.operationAccept(j))return {err:'This opportunity is no longer available.'};
-      J.open=J.open.filter(x=>x!==j);J.active.push(j);
+      if(!activateJob(J,j))return {err:'This opportunity is no longer available.'};
       this.mail(j.client,j.title,j.desc+'\n\nPayment: '+this.rewardText(j));
       while(this.normalOpenCount()<4)if(!this.genJob())break;
       return {ok:true,message:'Accepted #'+id+'. Details sent to your mail.',job:j};
@@ -322,7 +323,7 @@ export const contractsMethods = {
     if(!j)return {err:'no active contract #'+id};
     if(action==='request-record')return requestReviewRecord(this,j);
     if(action==='drop'){
-      J.active=J.active.filter(x=>x!==j);this.refundJob(j,'abandoned');this.factionContractDropped(j);
+      removeJob(J,j,true);this.refundJob(j,'abandoned');this.factionContractDropped(j);
       this.prepareStarterBoard();while(this.normalOpenCount()<4)if(!this.genJob())break;
       return {ok:true,message:'Dropped #'+id+'.'+(j.sponsor?' Private referral trust reduced.':' No reputation penalty.')};
     }
@@ -349,9 +350,9 @@ export const contractsMethods = {
   completeJob(job) {
     if(!this.s.jobs.active.includes(job))return;
     if(this.advancedJob(job)&&(this.s.clock.min>=job.deadline||job.stage<(job.type==='audit'?2:3)))return;
-    this.s.jobs.active = this.s.jobs.active.filter(j => j !== job);
+    if(!finishJob(this.s.jobs,job))return;
     this.reconcileReleasedDesks();
-    if(job.outcome!=='partial'){this.s.jobs.done++;this.factionContractComplete(job);}
+    if(job.outcome!=='partial')this.factionContractComplete(job);
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in HUSH to your exchange wallet
     else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
     const paid = this.rewardText(job);

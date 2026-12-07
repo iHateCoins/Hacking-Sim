@@ -1,3 +1,4 @@
+import {offerJob,removeJob} from './job-state.js';
 import { installServicePackage } from './software-state.js';
 import {latestServiceVersion} from './technology.js';
 import {isWorldReview,incidentReviewDoable,submitIncidentReview,closeIncidentReview} from './investigations.js';
@@ -82,7 +83,7 @@ export const operationMethods={
         j.desc=this.operationBrief(j);
         if(j.currency==='crypto')this.cryptoFundContract(j,client.id);
         else this.fundContract(j,client.id,clientOrg);
-        this.s.jobs.open.push(j);return j;
+        if(!offerJob(this.s.jobs,j)){this.refundJob(j);return null;}return j;
       }
     }
     return null;
@@ -189,7 +190,7 @@ export const operationMethods={
       const active=arr===J.active;
       const timed=now>=(active?j.deadline:j.expires);
       if(!timed&&this.operationDoable(j))continue;
-      arr.splice(arr.indexOf(j),1);this.refundJob(j,timed?(active?'deadline missed':'offer expired'):'network changed');changed=true;
+      removeJob(J,j,active);this.refundJob(j,timed?(active?'deadline missed':'offer expired'):'network changed');changed=true;
       if(active){
         if(timed)this.factionContractDropped(j);
         this.mail(j.client,'Closed: '+j.title,timed?'Deadline passed. Escrow returned.':'The network changed; contract cancelled without penalty.');

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {offerJob,removeJob,activateJob,finishJob} from '../js/job-state.js';
+import {dueItems} from '../js/due-queue.js';
+const jobs={open:[],active:[],done:0},j={id:1};
+assert(offerJob(jobs,j));assert(!offerJob(jobs,{id:1}));
+assert(activateJob(jobs,j));assert(!activateJob(jobs,j));
+assert(finishJob(jobs,j));assert(!finishJob(jobs,j));assert.equal(jobs.done,1);
+const p={id:2,outcome:'partial'};assert(offerJob(jobs,p));assert(activateJob(jobs,p));assert(finishJob(jobs,p));assert.equal(jobs.done,1);
+assert(!removeJob(jobs,p));
+const rows=[{id:10,at:4},{id:2,at:4},{id:3,at:2},{id:4,at:8}];
+assert.deepEqual(dueItems(rows,4,{limit:2}).map(x=>x.id),[3,2]);assert.equal(rows.length,4);
+console.log('Contract ownership and bounded due queue checks passed');

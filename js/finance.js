@@ -119,7 +119,9 @@ export const financeMethods = {
   // ---- the one transaction primitive ----
   tx(srcId, dstId, amount, desc) {
     amount = Math.round(amount);
-    if (!(amount > 0) || !this.s.fin.accounts[srcId] || !this.s.fin.accounts[dstId]) return null;
+    if (!Number.isSafeInteger(amount) || !(amount > 0) || !this.s.fin.accounts[srcId] || !this.s.fin.accounts[dstId]) return null;
+    const src=this.acctBalance(srcId),dst=this.acctBalance(dstId);
+    if(!Number.isSafeInteger(src)||!Number.isSafeInteger(dst)||!Number.isSafeInteger(src-amount)||!Number.isSafeInteger(dst+amount))return null;
     this.acctAdjust(srcId, -amount);
     this.acctAdjust(dstId, amount);
     const id = 't' + (this.s.fin.txSeq++);

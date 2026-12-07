@@ -1,3 +1,4 @@
+import {dueItems} from './due-queue.js';
 // Structured Mail uses typed intents, never parsing free-form prose.
 // All files, people, timing and transactions belong to the fictional world.
 import {DAY,dateOf,fmt} from './clock.js';
@@ -136,8 +137,8 @@ export function sendPlayerMail(g,fields){
 }
 export function processStructuredMail(g){
  const st=g.s.structuredMail;if(!st?.pending?.length||g.s.busted)return;
- const due=st.pending.filter(q=>q.at<=g.clock.min);if(!due.length)return;
- for(const q of due.sort((a,b)=>a.at-b.at||a.id-b.id)){
+ const due=dueItems(st.pending,g.clock.min,{limit:24});if(!due.length)return;
+ for(const q of due){
   // Keep the case pinned until processing is complete.
   const spec=Object.hasOwn(MAIL_INTENTS,q.intent)?MAIL_INTENTS[q.intent]:null;
   const person=g.world.sim.people[q.npc],recipient=g.personByEmail(q.to);

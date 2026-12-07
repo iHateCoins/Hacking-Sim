@@ -1,3 +1,4 @@
+import {offerJob,removeJob} from './job-state.js';
 // M24 world-backed investigation contracts. All sources are virtual simulation records.
 // Capture observations at the event boundary, never on demand for a contract.
 import {DAY,fmt} from './clock.js';
@@ -160,7 +161,7 @@ export function refreshIncidentReviews(g){
    currency:'fiat',reward,posted:g.clock.min,expires:g.clock.min+OFFER,duration:WORK,deadline:null,stage:0,negotiated:false,verified:[]};
   j.desc=incidentReviewBrief(g,j);g.fundContract(j,client.id,c.borrower?null:org.id);
   if(j.escrow!==reward){g.refundContract(j);continue;}
-  g.s.jobs.open.push(j);c.offered=true;c.status='offered';return j;
+  if(!offerJob(g.s.jobs,j)){g.refundContract(j);continue;}c.offered=true;c.status='offered';return j;
  }
  return null;
 }
@@ -258,7 +259,7 @@ export function submitIndependentReport(g,report,options={}){
  const available=g.acctBalance(payer)+ownEscrow;
  const reward=Math.min(full?rewardCap(c):c.borrower?100:200,Math.floor(available*.1/50)*50);
  if(!Number.isFinite(reward)||reward<(full?rewardMin(c):100))return {err:'The client cannot fund this report at present.'};
- if(open){g.s.jobs.open=g.s.jobs.open.filter(j=>j!==open);g.refundJob(open,'superseded by independent report');}
+ if(open){removeJob(g.s.jobs,open);g.refundJob(open,'superseded by independent report');}
  if(g.acctBalance(payer)<reward||!g.tx(payer,g.p.accChk,reward,'Independent report '+id))return {err:'Client funding unavailable.'};
  c.offered=true;c.status=full?'independent completed':'independent partial';c.closed=g.clock.min;
  c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',outcome:full?'complete':'partial',verified:evidence.map(e=>e.kind)};
