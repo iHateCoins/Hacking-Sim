@@ -364,6 +364,28 @@ export class Game {
 }
 
 
-Object.assign(Game.prototype, securityMethods, economyMethods, lifecycleMethods, societyMethods, contractsMethods, financeMethods, npcMethods, commerceMethods, cryptoMethods, undergroundMethods, defenseMethods, computeMethods, factionMethods, operationMethods, justiceMethods, livingMethods, rigMethods, resourceMethods, auditMethods, npcActivityMethods, trafficMethods, softwareMethods);
+// Mixins must never silently replace each other or native Game methods.
+// Keeping ownership explicit prevents seemingly unrelated systems changing behavior.
+export function installGameMethods(target, groups) {
+  const owners = new Map(Reflect.ownKeys(target).map(key => [key, 'Game']));
+  for (const [owner, methods] of groups) {
+    for (const key of Reflect.ownKeys(methods)) {
+      if (owners.has(key)) throw Error('Duplicate Game method '+String(key)+' in '+owner+' (already owned by '+owners.get(key)+')');
+      owners.set(key, owner);
+    }
+    Object.defineProperties(target, Object.getOwnPropertyDescriptors(methods));
+  }
+  return owners;
+}
+installGameMethods(Game.prototype, [
+  ['security',securityMethods], ['economy',economyMethods], ['lifecycle',lifecycleMethods],
+  ['society',societyMethods], ['contracts',contractsMethods], ['finance',financeMethods],
+  ['npc',npcMethods], ['commerce',commerceMethods], ['crypto',cryptoMethods],
+  ['underground',undergroundMethods], ['defense',defenseMethods], ['compute',computeMethods],
+  ['factions',factionMethods], ['operations',operationMethods], ['justice',justiceMethods],
+  ['living',livingMethods], ['rig',rigMethods], ['resources',resourceMethods],
+  ['audit',auditMethods], ['npc-activity',npcActivityMethods], ['traffic',trafficMethods],
+  ['software',softwareMethods],
+]);
 
 export { parentOf };
