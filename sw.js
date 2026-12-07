@@ -63,6 +63,7 @@ const FILES=[
   "js/operations.js",
   "js/profile-backup.js",
   "js/program-app-settings.js",
+  "js/program-context.js",
   "js/program-examples.js",
   "js/program-interface.js",
   "js/program-library.js",
