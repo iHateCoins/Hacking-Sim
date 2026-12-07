@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {packSnapshot,unpackSnapshot} from '../js/save-codec.js';
+import {packSnapshot,unpackSnapshot,splitSnapshot,joinSnapshot,changedSections} from '../js/save-codec.js';
 const f={t:'f',o:'root',p:false,x:true,c:'repeat '.repeat(500),modified:17};
 const s={world:{nets:{a:{machines:[{fs:{t:'d',c:{a:f,b:{...f},custom:{...f,c:'custom'}}}}]}}},player:{money:19}};
 const packet=packSnapshot(s),out=unpackSnapshot(packet);
@@ -9,3 +9,16 @@ out.world.nets.a.machines[0].fs.c.a.c='changed';
 assert.equal(out.world.nets.a.machines[0].fs.c.b.c,f.c);
 assert.throws(()=>unpackSnapshot({...packet,strings:[]}),/Invalid file reference/);
 console.log('Compact snapshot round trip, deduplication, independent nodes and invalid reference checks passed');
+
+const world={v:5,player:{money:20},world:{nets:{z:{machines:[]},a:{machines:[{fs:s.world.nets.a.machines[0].fs}]}},sim:{people:{z:{cash:1},a:{cash:2}},orgs:{q:{cash:9}},town:'Test'}}};
+const first=splitSnapshot(world);
+assert.deepEqual(joinSnapshot(first),world);
+assert.deepEqual(Object.keys(joinSnapshot(first).world.sim.people),['z','a']);
+assert.deepEqual(changedSections(first,splitSnapshot(world)),{puts:[],deletes:[]});
+world.player.money=21;
+assert.deepEqual(changedSections(first,splitSnapshot(world)),{puts:['root:player'],deletes:[]});
+delete world.world.nets.a;
+const second=splitSnapshot(world);
+assert(changedSections(first,second).deletes.includes('net:a'));
+assert.deepEqual(joinSnapshot(second),world);
+console.log('Incremental snapshot sections, order and deletion checks passed');

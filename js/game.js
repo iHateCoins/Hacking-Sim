@@ -251,7 +251,10 @@ export class Game {
     const stamp=C.fmt(minute);
     const line='['+stamp.date+' '+stamp.time+'] '+String(text).replace(/[\r\n]/g,' ');
     const lines=(n?.c?n.c.split('\n'):[]).concat(line);
-    const content=lines.slice(-120).join('\n');
+    const bounded=lines.slice(-120),encoder=new TextEncoder();
+    let size=0,first=bounded.length;
+    while(first>0){const bytes=encoder.encode(bounded[first-1]).byteLength+(first<bounded.length?1:0);if(size+bytes>32768)break;size+=bytes;first--;}
+    const content=bounded.slice(first).join('\n');
     if(n)updateContent(n,content,Math.max(n.modified??minute,minute));else put(m.fs,'/var/system.log',file(content,'root',true),minute);
     return line;
   }

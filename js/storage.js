@@ -1,15 +1,18 @@
 // Current alpha profile schema. Old v4 records remain untouched in profiles.
 import {profileDatabase} from './deployment.js';
-import {packSnapshot,unpackSnapshot} from './save-codec.js';
-const DB=profileDatabase, STORE='profiles-v5', INDEX='profile-index-v5';
+import {splitSnapshot,joinSnapshot,changedSections} from './save-codec.js';
+const DB=profileDatabase, STORE='profile-sections-v5', INDEX='profile-index-v5';
 let opening;
 function database(){
   if(!opening)opening=new Promise((resolve,reject)=>{
     if(!globalThis.indexedDB){reject(Error('IndexedDB unavailable'));return;}
-    const req=indexedDB.open(DB,2);
-    req.onupgradeneeded=()=>{
+    const req=indexedDB.open(DB,3);
+    req.onupgradeneeded=event=>{
       const d=req.result;
-      for(const name of [STORE,INDEX])if(!d.objectStoreNames.contains(name))d.createObjectStore(name,{keyPath:'key'});
+      if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:['key','section']});
+      if(!d.objectStoreNames.contains(INDEX))d.createObjectStore(INDEX,{keyPath:'key'});
+      // Intermediate alpha v5 monolithic index is not a released format.
+      if(event.oldVersion===2)req.transaction.objectStore(INDEX).clear();
     };
     req.onsuccess=()=>{const d=req.result;d.onversionchange=()=>{d.close();opening=null;};resolve(d);};
     req.onerror=()=>reject(req.error);
@@ -27,19 +30,26 @@ async function transact(names,mode,action){
     try{req=action(tx);}catch(e){tx.abort();reject(e);}
   });
 }
-function persist(key,packet,meta,insert){
-  return transact([STORE,INDEX],'readwrite',tx=>{
-    const method=insert?'add':'put';
-    tx.objectStore(STORE)[method]({key,packet});
-    return tx.objectStore(INDEX)[method]({key,...meta});
+const committed=new Map();
+const range=key=>IDBKeyRange.bound([key,''],[key,'\uffff']);
+async function persist(key,sections,meta,insert){
+  const previous=committed.get(key),diff=changedSections(previous,sections);
+  await transact([STORE,INDEX],'readwrite',tx=>{
+    const records=tx.objectStore(STORE),index=tx.objectStore(INDEX);
+    if(!previous&&!insert)records.delete(range(key));
+    for(const section of diff.deletes)records.delete([key,section]);
+    for(const section of diff.puts)records[insert?'add':'put']({key,section,packet:sections[section]});
+    return index[insert?'add':'put']({key,...meta});
   });
+  committed.set(key,sections);
+  return {sectionsWritten:diff.puts.length,sectionsDeleted:diff.deletes.length,sectionsTotal:Object.keys(sections).length};
 }
 // Only serialization is delegated; the IndexedDB transaction remains atomic.
 // A fresh worker per snapshot bounds retained memory and isolates failures.
 function prepareSnapshot(state){
   if(typeof Worker==='undefined'){
-    const start=performance.now(),packet=packSnapshot(state);
-    return Promise.resolve({packet,serializeMs:performance.now()-start,transferMs:0,bytes:new TextEncoder().encode(JSON.stringify(packet)).byteLength,worker:false});
+    const start=performance.now(),sections=splitSnapshot(state);
+    return Promise.resolve({sections,serializeMs:performance.now()-start,transferMs:0,bytes:new TextEncoder().encode(JSON.stringify(sections)).byteLength,worker:false});
   }
   return new Promise((resolve,reject)=>{
     let worker,timer;
@@ -58,16 +68,19 @@ function prepareSnapshot(state){
 export async function writeProfile(key,state,meta){
   const prepared=await prepareSnapshot(state);
   const start=performance.now();
-  await persist(key,prepared.packet,meta,false);
-  const {packet,...metrics}=prepared;
-  return {...metrics,writeMs:performance.now()-start};
+  const counts=await persist(key,prepared.sections,meta,false);
+  const {sections,...metrics}=prepared;
+  return {...metrics,...counts,writeMs:performance.now()-start};
 }
 export async function readProfile(key){
-  const row=await transact([STORE],'readonly',tx=>tx.objectStore(STORE).get(key));
-  return row?JSON.stringify(unpackSnapshot(row.packet)):null;
+  const rows=await transact([STORE],'readonly',tx=>tx.objectStore(STORE).getAll(range(key)));
+  if(!rows.length)return null;
+  const sections=Object.fromEntries(rows.map(row=>[row.section,row.packet]));
+  const state=joinSnapshot(sections);committed.set(key,sections);
+  return JSON.stringify(state);
 }
 export function listProfiles(){return transact([INDEX],'readonly',tx=>tx.objectStore(INDEX).getAll());}
-export function removeProfile(key){return transact([STORE,INDEX],'readwrite',tx=>{
-  tx.objectStore(STORE).delete(key);return tx.objectStore(INDEX).delete(key);
-});}
-export function addProfile(key,raw,meta){return persist(key,packSnapshot(JSON.parse(raw)),meta,true);}
+export async function removeProfile(key){await transact([STORE,INDEX],'readwrite',tx=>{
+  tx.objectStore(STORE).delete(range(key));return tx.objectStore(INDEX).delete(key);
+});committed.delete(key);}
+export function addProfile(key,raw,meta){return persist(key,splitSnapshot(JSON.parse(raw)),meta,true);}
