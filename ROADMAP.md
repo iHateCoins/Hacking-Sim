@@ -164,7 +164,7 @@ Derive cases from actual persistent events, NPC needs, relationships and organiz
 
 ## M24.5 — Technical Remediation & Gameplay Refinement
 
-See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression after persistence (B.08) and at completion (F.19). Current status: Block A verified (47906194159); Block B underway. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M25 gated on M24.5 acceptance and owner design review.
+See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression at F.19 only, before independent comparative review; formal benchmarks delegated to the consulting team. Current status: Block A verified (47906194159); Block B core implementation at 57ad8ed, pending final verification; continue C.09. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M25 gated on M24.5 acceptance and owner design review.
 
 ## M25 — Property & Infrastructure
 
@@ -264,4 +264,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24 complete, verified regression and production at 3687aeb. M24.5 Block A verified; continue Block B directly on main. Read AGENTS.md and M24.5-ROADMAP.md and verify current main. Continue coherent blocks with full regression after B.08 and F.19. Record exact commits and observed checks; pause for material scope changes, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
+M24 complete, verified regression and production at 3687aeb. M24.5 Block A verified; continue Block B directly on main. Read AGENTS.md and M24.5-ROADMAP.md and verify current main. Continue coherent blocks with full regression at F.19 only. Record exact commits and observed checks; pause for material scope changes, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
