@@ -9,7 +9,6 @@ import * as W from './world.js';
 import * as D from './data.js';
 import {weaknessDisclosed} from './technology.js';
 
-const r_pick = (...a) => a[Math.floor(Math.random() * a.length)];
 
 export const contractsMethods = {
 
@@ -293,6 +292,8 @@ export const contractsMethods = {
 
 
   motive(rel, target) {
+    const r = new RNG('motive:'+this.s.seed+':'+rel+':'+target.id);
+    const r_pick = (...options) => r.pick(options);
     const t = target.first[0].toUpperCase() + target.first.slice(1);
     if (rel === 'partner') return r_pick(`I think ${t} is seeing someone else.`, `${t} and I share everything. Supposedly.`);
     if (rel === 'family') return r_pick(`It's family business. ${t}.`, `${t} owes me, and won't admit it.`);
@@ -369,7 +370,7 @@ export const contractsMethods = {
     const ext = this.s.fin.extWorld;
     const tOrg = job.targetOrg && sim.orgs[job.targetOrg];
     if (tOrg && job.type!=='audit' && !isWorldReview(job) && (job.source === 'espionage' || job.type !== 'creds')) {
-      const loss = 5000 + Math.floor(Math.random() * 7000);
+      const loss = new RNG('breach-loss:'+this.s.seed+':'+job.id).int(5000,11999);
       if (tOrg.accOp) this.tx(tOrg.accOp, ext, loss, 'Breach losses'); else tOrg.cash = (tOrg.cash || 0) - loss;
       const cOrg = job.clientOrg && sim.orgs[job.clientOrg];
       if (cOrg && job.source === 'espionage') { if (cOrg.accOp) this.tx(ext, cOrg.accOp, 3000, 'Competitive gain'); else cOrg.cash = (cOrg.cash || 0) + 3000; }
