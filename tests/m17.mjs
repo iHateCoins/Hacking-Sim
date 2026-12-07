@@ -20,7 +20,7 @@ const server={lan:'3',host:'server',active:true,fs:dir(),services:[]};
 const home={ip:'home',player:true,machines:[gateway,desktop,server]};
 const machine={lan:'2',host:'office',role:'staff',personId:'p',active:false,
  users:['root','alice'],services:[{name:'http',ver:'1'}],fs:dir(),
- environment:{hardware:{cores:4,ram:8,condition:90,gpu:'Integrated'},packages:['GreyOS Desktop','Office Suite','Mail']}};
+ environment:{hardware:{cores:4,ram:8,condition:90,gpu:'Integrated'},packages:['Prestige OS Desktop','Office Suite','Mail']}};
 const net={ip:'town',name:'Example',sec:2,orgId:'org',machines:[{lan:'1',isRouter:true,fs:dir()},machine]};
 const person={id:'p',login:'alice',role:'accountant',employer:'org',email:'alice@fictional',contacts:['q']};
 const q={id:'q',login:'bob',email:'bob@fictional'};
@@ -97,7 +97,7 @@ check(networkLog.c.includes('GL-TEST')&&networkLog.c.includes('10 B payload'),'g
 const saved=JSON.parse(JSON.stringify(g.s.traffic));g.s.traffic=saved;g.initTraffic();g.trafficSample();
 check(g.s.traffic.samples.length===1&&g.trafficView().sent===5,'serialized traffic preserved');
 machine.environment.packages.push('Work Planner');
-const plannerSnap={active:true,app:'Work Planner'},plannerPath='/home/alice/Desktop/Work Planner.gex',reportPath='/home/alice/Desktop/Work Planner report.txt';
+const plannerSnap={active:true,app:'Work Planner'},plannerPath='/home/alice/Desktop/Work Planner.pex',reportPath='/home/alice/Desktop/Work Planner report.txt';
 check(!npcPlannerActivity(g,net,machine,{...plannerSnap,active:false},600),'inactive NPC planner never executes');
 check(npcPlannerActivity(g,net,machine,plannerSnap,600),'NPC planner executes trusted visual program');
 const plannerFile=getNode(machine.fs,plannerPath),reportFile=getNode(machine.fs,reportPath);
@@ -110,7 +110,7 @@ reportFile.p=true;check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'pub
 const originalPlanner=plannerFile.c;plannerFile.c='changed';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040),'modified NPC executable never runs');plannerFile.c=originalPlanner;
 reportFile.c='manual edit';check(!npcPlannerActivity(g,net,machine,plannerSnap,2040)&&reportFile.c==='manual edit','NPC report preserves manual edits');
 check(npcAppWeight('Ledger Desk',person,true)>npcAppWeight('Ledger Desk',{role:'designer'},true),'accounting work prefers accounting software');
-check(npcAppWeight('Developer Studio',{role:'engineer'},true)>npcAppWeight('Developer Studio',person,true),'technical work prefers development software');
+check(npcAppWeight('MAD Studio',{role:'engineer'},true)>npcAppWeight('MAD Studio',person,true),'technical work prefers development software');
 check(npcAppWeight('Personal Planner',{goal:{kind:'save'}},false)>npcAppWeight('Personal Planner',{},false),'personal goals influence planner use');
 check(selectNpcApp([],person,true,{next:()=>0})===null,'no app selected without eligible installed packages');
 check(selectNpcApp([{name:'Mail'}],person,true,{next:()=>.99})==='Mail','selection respects installed choices');
@@ -131,16 +131,16 @@ const businessReport=getNode(machine.fs,'/home/alice/Desktop/Business Summary re
 check(businessReport.c.includes('Net recorded cash flow: 375')&&!businessReport.p,'private calculated business report');
 check(!runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled report deduplicated');
 g.clock.min=slot+DAY;businessReport.p=true;check(!runNpcFinance(g,net,machine,'Business Summary',slot+DAY),'public finance report not overwritten');businessReport.p=false;
-const businessPkg=getNode(machine.fs,'/home/alice/Desktop/Business Summary.gex');businessPkg.p=true;check(!runNpcFinance(g,net,machine,'Business Summary',slot+DAY),'public finance package not executed');businessPkg.p=false;g.clock.min=slot;
+const businessPkg=getNode(machine.fs,'/home/alice/Desktop/Business Summary.pex');businessPkg.p=true;check(!runNpcFinance(g,net,machine,'Business Summary',slot+DAY),'public finance package not executed');businessPkg.p=false;g.clock.min=slot;
 machine.powered=false;check(!financeSlot(g.s.seed,net,machine,person,slot),'powered off device skips scheduled activity');machine.powered=true;
 org.accOp='foreign';check(financeInputs(g,net,machine,'Business Summary')===null,'foreign account rejected');
-person.role='engineer';machine.environment.packages.push('Developer Studio');
+person.role='engineer';machine.environment.packages.push('MAD Studio');
 const releaseDay=hashStr(g.s.seed+':developer:'+person.id)%3;
-const releaseMinute=releaseDay*DAY+600,devSnap={active:true,app:'Developer Studio'};
+const releaseMinute=releaseDay*DAY+600,devSnap={active:true,app:'MAD Studio'};
 check(developNpcSoftware(g,net,machine,devSnap,releaseMinute),'technical resident authors software during development session');
-const releasePath='/home/alice/Desktop/'+TASK_BOARD+'.gex';
+const releasePath='/home/alice/Desktop/'+TASK_BOARD+'.pex';
 const releaseFile=getNode(machine.fs,releasePath);
-check(parseExecutable(releaseFile.c).ok&&getNode(machine.fs,'/home/alice/Desktop/'+TASK_BOARD+'.gvs')?.o==='alice','NPC source and executable valid');
+check(parseExecutable(releaseFile.c).ok&&getNode(machine.fs,'/home/alice/Desktop/'+TASK_BOARD+'.mad')?.o==='alice','NPC source and executable valid');
 check(!developNpcSoftware(g,net,machine,devSnap,releaseMinute+3*DAY),'one release per developer');
 const recipient={lan:'4',role:'home',personId:'q',users:['bob'],fs:dir(),environment:{hardware:{cores:4,ram:8,condition:90,gpu:'Integrated'},packages:['Mail','Personal Planner']}};
 const residence={ip:'residence',player:false,machines:[recipient]};g.world.nets.residence=residence;q.contacts=['p'];q.goal={kind:'save'};
@@ -151,7 +151,7 @@ recipient.powered=false;check(!adoptNpcSoftware(g,residence,recipient,{active:tr
 const originalRelease=releaseFile.c;releaseFile.c='modified';
 check(!adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'modified release cannot be adopted');releaseFile.c=originalRelease;
 check(adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'contact adopts released software');
-const adopted=getNode(recipient.fs,'/home/bob/Desktop/'+TASK_BOARD+'.gex');
+const adopted=getNode(recipient.fs,'/home/bob/Desktop/'+TASK_BOARD+'.pex');
 check(adopted.o==='bob'&&!adopted.p&&adopted.c===releaseFile.c&&recipient.environment.packages.includes(TASK_BOARD),'adoption installs private independent copy');
 check(!adoptNpcSoftware(g,residence,recipient,{active:true,app:'Mail'},adoptMinute),'adoption idempotent');
 check(useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute),'resident uses installed authored utility');
@@ -159,7 +159,7 @@ const checklist=getNode(recipient.fs,'/home/bob/Desktop/'+TASK_BOARD+' checklist
 check(checklist.c.includes('[ ] Review savings progress')&&!checklist.p,'checklist uses recipient goal');
 check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute),'same-day use deduplicated');
 const originalChecklist=checklist.c;checklist.c='manual edit';check(!useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY)&&checklist.c==='manual edit','manual checklist preserved');
-delete person.npcSoftwareRelease;delete getNode(machine.fs,'/home/alice/Desktop').c[TASK_BOARD+'.gex'];
+delete person.npcSoftwareRelease;delete getNode(machine.fs,'/home/alice/Desktop').c[TASK_BOARD+'.pex'];
 checklist.c=originalChecklist;
 check(useNpcSoftware(g,residence,recipient,{active:true,app:TASK_BOARD},adoptMinute+DAY),'installed copy remains usable after original release disappears');
 reconcileNpcPackages(recipient,{id:'new-owner',role:'clerk'});

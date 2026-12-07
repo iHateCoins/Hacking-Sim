@@ -19,7 +19,7 @@ check(!validateProgram({...p,body:[{kind:'host',command:'anything'}]}).ok,'unkno
 check(!validateProgram({...p,body:[set('__proto__',1)]}).ok,'prototype key rejected');
 check(!runProgram({...p,body:[{kind:'display',value:variable('missing')}]}).ok,'undefined variable explicit error');
 check(!runProgram({...p,body:[{kind:'if',branches:[{when:cmp('gt',literal('5'),literal(4)),body:[]}],otherwise:null}]}).ok,'strict numeric type');
-check(runProgram({...p,body:[{kind:'if',branches:[{when:cmp('contains',literal('GreyOS'),literal('OS')),body:[show('yes')]}],otherwise:null}]}).output[0]==='yes','text condition');
+check(runProgram({...p,body:[{kind:'if',branches:[{when:cmp('contains',literal('Prestige OS'),literal('OS')),body:[show('yes')]}],otherwise:null}]}).output[0]==='yes','text condition');
 check(!runProgram({...p,body:Array.from({length:LIMITS.output+1},()=>show('x'))}).ok,'bounded output');
 let c=condition();for(let i=0;i<LIMITS.depth+1;i++)c={kind:'not',item:c};
 check(!validateProgram({...p,body:[{kind:'if',branches:[{when:c,body:[]}],otherwise:null}]}).ok,'bounded nesting');
@@ -66,7 +66,7 @@ check(!validateProgram({...inputProgram,inputs:[{name:'bad',type:'number',defaul
 check(parseProgram(serializeProgram(inputProgram).text).program.inputs.length===2,'input definitions persist');
 const waiting=newProgram();waiting.body=[{kind:'wait',minutes:literal(5)},show('after')];
 check(validateProgram(waiting).ok,'wait validates');
-check(!runProgram(waiting).ok&&runProgram(waiting).error.includes('scheduled GreyOS runtime'),'synchronous harness does not skip wait');
+check(!runProgram(waiting).ok&&runProgram(waiting).error.includes('scheduled Prestige OS runtime'),'synchronous harness does not skip wait');
 check(!runProgram({...waiting,body:[{kind:'wait',minutes:literal(-1)}]}).ok,'negative wait rejected');
 const attempt=(body,recover)=>({kind:'try',body,error:'fault',recover});
 const recovery=newProgram();recovery.body=[attempt([display(op('div',literal(1),literal(0))),show('unreachable')],[display(op('get',variable('fault'),literal('message'))),display(op('get',variable('fault'),literal('path')))]),show('continued')];
@@ -210,20 +210,20 @@ const yieldingGLS=compileGLS('function ask()\n answer = input("Name?")\n return 
 const nestedRun=programExecution(yieldingGLS.program);
 let nestedNext=nestedRun.next();while(!nestedNext.done&&nestedNext.value.inputPrompt===undefined)nestedNext=nestedRun.next();
 check(!nestedNext.done&&nestedNext.value.inputPrompt==='Name?','nested call yields for interactive input');
-nestedNext=nestedRun.next('GreyOS');while(!nestedNext.done)nestedNext=nestedRun.next();
-check(nestedNext.value.ok&&nestedNext.value.output[0]==='Hi GreyOS','nested call resumes after input');
+nestedNext=nestedRun.next('Prestige OS');while(!nestedNext.done)nestedNext=nestedRun.next();
+check(nestedNext.value.ok&&nestedNext.value.output[0]==='Hi Prestige OS','nested call resumes after input');
 check(!compileGLS('print(unknown(1))').ok&&!compileGLS('print(host.exec("x"))').ok,'reject unknown nested calls');
 
-const glsLibraries={"mathutils.glib":"import \"base.glib\"\nfunction twice(n)\n return add(n,n)\nend function","base.glib":"function add(a,b)\n return a+b\nend function"},glsOptions={loadLibrary:name=>glsLibraries[name]??null};
-const linkedSource="import \"mathutils.glib\"\nimport \"base.glib\"\nprint(twice(21))",linked=compileGLS(linkedSource,{},glsOptions);
+const glsLibraries={"mathutils.mlib":"import \"base.mlib\"\nfunction twice(n)\n return add(n,n)\nend function","base.mlib":"function add(a,b)\n return a+b\nend function"},glsOptions={loadLibrary:name=>glsLibraries[name]??null};
+const linkedSource="import \"mathutils.mlib\"\nimport \"base.mlib\"\nprint(twice(21))",linked=compileGLS(linkedSource,{},glsOptions);
 check(linked.ok&&runProgram(linked.program).output[0]==='42'&&linked.imports.length===2,'linked library dependencies execute once');
-check(linked.locations['Function twice.1'].file==='mathutils.glib','imported function source file retained');
+check(linked.locations['Function twice.1'].file==='mathutils.mlib','imported function source file retained');
 const linkedSaved=writeGLSProject(linkedSource,{},glsOptions);
 check(readGLSProject(linkedSaved.text,glsOptions).source===linkedSource,'import directives persist in source');
-check(!compileGLS('import "../bad.glib"',{},glsOptions).ok&&!compileGLS('import "missing.glib"',{},glsOptions).ok,'invalid/missing library denied');
-check(!compileGLS('import "a.glib"',{},{loadLibrary:n=>n==='a.glib'?'import "b.glib"':'import "a.glib"'}).ok,'library cycle rejected');
-check(!compileGLS('import "bad.glib"',{},{loadLibrary:()=> 'print("no")'}).ok,'library entry point rejected');
-check(!compileGLS('import "base.glib"\nfunction add(a,b)\n return 0\nend function',{},glsOptions).ok,'duplicate imported functions rejected');
+check(!compileGLS('import "../bad.mlib"',{},glsOptions).ok&&!compileGLS('import "missing.mlib"',{},glsOptions).ok,'invalid/missing library denied');
+check(!compileGLS('import "a.mlib"',{},{loadLibrary:n=>n==='a.mlib'?'import "b.mlib"':'import "a.mlib"'}).ok,'library cycle rejected');
+check(!compileGLS('import "bad.mlib"',{},{loadLibrary:()=> 'print("no")'}).ok,'library entry point rejected');
+check(!compileGLS('import "base.mlib"\nfunction add(a,b)\n return 0\nend function',{},glsOptions).ok,'duplicate imported functions rejected');
 import {glsReference} from '../js/gls-library.js';
 const ref=glsReference();
 check(ref.includes('finance.financeAccounts(')&&ref.includes('fs.cat(')&&ref.includes('op.mean(')&&ref.includes('condition.has('),'generated GLS reference reflects runtime catalogue');

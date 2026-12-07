@@ -53,7 +53,7 @@ check(job.result.variables.total===18,'scheduled inputs remain independent of sa
  check(oldMail.runs===2&&newMail.runs===2,'re-enabled task ignores events that arrived while disabled');
  for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
  g.programSchedules.remove(oldMail.id);g.programSchedules.remove(newMail.id);
-const parent=getNode(desktop.fs,'/home/fixture/Applications');delete parent.c['Calculator.gex'];
+const parent=getNode(desktop.fs,'/home/fixture/Applications');delete parent.c['Calculator.pex'];
 check(savedAppPreferences(g).length===1&&!readExecutable(g,exe.path).ok,'deleted application preferences remain visible');
 const replacement=exampleProject('calculator').program;replacement.inputs[0].default=99;
 check(packageProgram(g,replacement,'Calculator').ok,'replacement created at same path');
@@ -69,9 +69,9 @@ const interactiveProject=compileGLS('name = input("Name?")\nprint("Hello " + nam
 const inputRun=g.programs.start(interactiveProject,'Input',{interactive:true}).job;
 for(let i=0;i<100&&inputRun.status==='running';i++)g.programs.tick(.25);
 check(inputRun.status==='input'&&inputRun.inputPrompt==='Name?'&&g.resourceTasks.get(inputRun.id).kind==='idle','interactive input waits without CPU');
-check(!g.programs.respond(inputRun,123)&&g.programs.respond(inputRun,'GreyOS'),'validate and submit response');
+check(!g.programs.respond(inputRun,123)&&g.programs.respond(inputRun,'Prestige OS'),'validate and submit response');
 for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
-check(inputRun.status==='finished'&&inputRun.result.output[0]==='Hello GreyOS','interactive response resumes shared interpreter');
+check(inputRun.status==='finished'&&inputRun.result.output[0]==='Hello Prestige OS','interactive response resumes shared interpreter');
 const unattended=g.programs.start(interactiveProject,'Unattended').job;
 for(let i=0;i<100&&g.programs.active;i++)g.programs.tick(.25);
 check(unattended.status==='error'&&unattended.result.error.includes('Interactive input unavailable'),'unattended launch fails instead of hanging');

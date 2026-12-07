@@ -1,4 +1,4 @@
-// Explorer transfer contracts using only generated Greyline virtual devices.
+// Explorer transfer contracts using only generated Bad Connection virtual devices.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {file,dir,put,getNode} from '../js/fs.js';

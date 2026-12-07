@@ -1,4 +1,4 @@
-// Greyline regression suite. Run: node tests/regression.mjs
+// Bad Connection regression suite. Run: node tests/regression.mjs
 //
 // Covers the nine issues from the Nov-2026 stabilization review plus world
 // self-consistency invariants held over long, multi-seed simulations. Pure

@@ -9,8 +9,8 @@ function fixture(cached){
   const id='p'+i,login='user'+i,p={id,login,role:i%3===0?'engineer':'accountant',employer:'org',goal:{kind:'save'},contacts:[],accChk:id+'c',accSav:id+'s'};
   people[id]=p;
   const net={ip:'net'+i,sec:2,machines:[]};
-  const m={lan:'2',host:'desktop',role:'home',personId:id,users:[login],services:[],fs:dir(),environment:{hardware:{cores:4,ram:8,gpu:'Integrated',condition:90},packages:['GreyOS Desktop','Files','Notepad','Browser','Mail','Personal Planner','Personal Budget']}};
-  if(i%3===0)m.environment.packages.push('Developer Studio');
+  const m={lan:'2',host:'desktop',role:'home',personId:id,users:[login],services:[],fs:dir(),environment:{hardware:{cores:4,ram:8,gpu:'Integrated',condition:90},packages:['Prestige OS Desktop','Files','Notepad','Browser','Mail','Personal Planner','Personal Budget']}};
+  if(i%3===0)m.environment.packages.push('MAD Studio');
   put(m.fs,'/home/'+login,dir(login,false));put(m.fs,'/home/'+login+'/Desktop',dir(login,false));
   net.machines.push(m);nets[net.ip]=net;
  }

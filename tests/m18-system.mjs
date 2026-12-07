@@ -88,8 +88,8 @@ check(listExecutables(g).some(x=>x.path===built.path),'local application discove
 const exe=readExecutable(g,built.path);
 check(parseExecutableArgs(exe.program,['label=Hi there']).values.label==='Hi there'&&!parseExecutableArgs(exe.program,['unknown=1']).ok,'typed command inputs');
 check(!startExecutable(g,built.path,{},'old content').ok,'changed executable rejected');
-put(fs,home+'/Applications/Fake.gex',file('not an executable',g.p.user,false,true),g.clock.min);
-check(!readExecutable(g,home+'/Applications/Fake.gex').ok&&!readExecutable(g,'/bin/ls').ok,'invalid executable and OS binaries rejected');
+put(fs,home+'/Applications/Fake.pex',file('not an executable',g.p.user,false,true),g.clock.min);
+check(!readExecutable(g,home+'/Applications/Fake.pex').ok&&!readExecutable(g,'/bin/ls').ok,'invalid executable and OS binaries rejected');
 const one=startExecutable(g,built.path,{label:'One'}).job,two=startExecutable(g,built.path,{label:'Two'}).job;
 check(runtime.active===2&&one.id!==two.id,'two independent packaged processes');
 for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
@@ -137,7 +137,7 @@ g.connectionEpoch=(g.connectionEpoch||0)+1;sched.tick();check(connection.runs===
 const reloadedSchedules=new Game(JSON.parse(JSON.stringify(g.s)));check(reloadedSchedules.programSchedules.rows.some(r=>r.id===connection.id&&r.enabled)&&reloadedSchedules.programs.active===0,'schedule survives reload, process does not');
 reloadedSchedules.programSchedules.tick();check(reloadedSchedules.programs.active===0,'reload does not fabricate connection change');
 check(!sched.add(built.path,{label:3},'once',1).ok&&!sched.add(built.path,{},'repeat',1,0).ok,'invalid schedule inputs rejected');
-const missing=sched.add(built.path,{},'once',1).schedule;delete getNode(fs,home+'/Applications').c['Report App.gex'];
+const missing=sched.add(built.path,{},'once',1).schedule;delete getNode(fs,home+'/Applications').c['Report App.pex'];
 g.clock.min+=1;sched.tick();check(!missing.enabled&&missing.runs===0&&missing.last.includes('Skipped'),'missing package safely skipped');
 check(sched.remove(connection.id)&&!sched.rows.includes(connection),'remove schedule');
 check(run('exists','summary.txt').value===true&&run('exists','private').value===false,'exists hides inaccessible files');
@@ -177,8 +177,8 @@ check(!packageProgram(g,verApp,'Versioned',old).ok&&!startExecutable(g,versioned
 const newJob=startExecutable(g,versioned.path).job;
 for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
 check(oldJob.result.output[0]==='Old version'&&newJob.result.output[0]==='New version'&&oldJob.packageRevision===1&&newJob.packageRevision===2,'running snapshots keep original revision');
-const legacyExe=JSON.parse(old.text);delete legacyExe.revision;put(fs,home+'/Applications/Legacy.gex',file(JSON.stringify(legacyExe),g.p.user,false,true),g.clock.min);
-check(readExecutable(g,home+'/Applications/Legacy.gex').revision===1,'legacy package accepted as revision one');
+const legacyExe=JSON.parse(old.text);delete legacyExe.revision;put(fs,home+'/Applications/Legacy.pex',file(JSON.stringify(legacyExe),g.p.user,false,true),g.clock.min);
+check(readExecutable(g,home+'/Applications/Legacy.pex').revision===1,'legacy package accepted as revision one');
 // Hardware-based admission and live data reservation.
 const sleeperProgram=newProgram();sleeperProgram.body=[{kind:'wait',minutes:literal(100)}];
 const many=[];for(let i=0;i<64;i++){const r=runtime.start(sleeperProgram,'Concurrent '+i);if(!r.ok)break;many.push(r.job);}
@@ -205,7 +205,7 @@ const device=run('deviceResources',s.sess.m.lan);check(device.ok&&device.value.r
 check(!run('deviceResources','not-owned').ok&&!run('processes',owned.find(x=>x.type==='router').address,1).ok,'unknown and router resource access denied');
 const processJob=runtime.start(cancel,'Visible process').job;
 check(run('processes','',1).value.items.some(x=>x.name===processJob.label&&x.ram===processJob.ram),'owned process list uses actual allocation');runtime.stop(processJob);
-const inventory=run('installed',1).value;check(inventory.items.some(x=>x.name==='Developer Studio')&&inventory.total===g.softwareInventory().length,'installed software reflects authoritative inventory');
+const inventory=run('installed',1).value;check(inventory.items.some(x=>x.name==='MAD Studio')&&inventory.total===g.softwareInventory().length,'installed software reflects authoritative inventory');
 check(!run('installed',0).ok&&!run('processes','',0).ok,'invalid page rejected');
 const cs=run('computeStatus','').value;check(cs.active===false&&cs.mode===null&&cs.cycles===g.s.compute.devices[s.sess.m.lan].cycles,'owned workload status');
 const security=run('securityStatus').value;check(security.firewall===g.s.defense.firewall&&security.unread===g.defenseUnread(),'own protection settings');
@@ -388,4 +388,4 @@ check(!g.resourceCanOpenPlayerApp(),'overcommitted RAM rejects new graphical win
 const ended=runtime.start(cancel,'Ended').job;g.s.busted=true;runtime.tick(.25);
 check(ended.status==='stopped'&&runtime.active===0&&!g.resourceTasks.has(ended.id),'ended profile terminates active program');
 check(!run('create','never.txt','x').ok,'ended profile cannot mutate');
-console.log(count+' local GreyOS program integration checks passed.');
+console.log(count+' local Prestige OS program integration checks passed.');
