@@ -32,7 +32,7 @@ export function unpackSnapshot(packet){
 
 export function splitSnapshot(state){
   const sections=Object.create(null);
-  const put=(key,value)=>{sections[key]=packSnapshot(value);};
+  const put=(key,value)=>{if(value!==undefined)sections[key]=packSnapshot(value);};
   const {world,...root}=state;
   if(!world||typeof world!=='object')throw Error('Missing world');
   for(const [key,value] of Object.entries(root))put('root:'+key,value);

@@ -238,7 +238,7 @@ function invariants(g, label) {
       check('M20: actual objective completion',updateIntent(g,p,false).includes('upgradeCondition'));
       const copy=new Game(JSON.parse(JSON.stringify(g.s)));
       const restored=copy.world.sim.people[p.id],device=copy.world.nets[p.homeIp].machines.find(x=>x.lan===m.lan);
-      check('M20: v4 roundtrip preserves hardware and purchase',copy.s.v===4&&device.environment.hardware.condition===100&&restored.intent.lastHardwarePurchase.price===q.price);
+      check('M20: current-schema roundtrip preserves hardware and purchase',copy.s.v===5&&device.environment.hardware.condition===100&&restored.intent.lastHardwarePurchase.price===q.price);
       check('M20: reload cannot duplicate purchase',!npcBuyHardware(copy,restored,q));
       check('M20: hosted retailer remains available',hostingStatus(copy,seller.domain).ok);
     }

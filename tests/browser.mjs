@@ -453,6 +453,9 @@ try{
  g.tick(1);g.timeScale=90;g.tick(1);g.timeScale=1;
  check(g.s.audit.activityMinute<=g.clock.min,'NPC activity advanced');
  check(await g.save(),'IndexedDB save succeeds');
+ g.saveDiagnostics=[];
+ check(await g.save(),'Repeated current-schema save succeeds');
+ check(g.saveDiagnostics.at(-1)?.sectionsWritten<g.saveDiagnostics.at(-1)?.sectionsTotal,'Unchanged sections are not rewritten');
  const loaded=await Game.load(key);
  check(loaded?.hasItem('netscope')&&getNode(loaded.homeNet.machines[1].fs,path).c==='another change','IndexedDB round trip retains files and license');
  check(loaded.s.traffic.samples.length>0&&loaded.s.v===5,'traffic and save version retained');
@@ -467,6 +470,12 @@ try{
  const migrated=new Game(legacy);
  check(migrated.hasItem('netscope')&&!!migrated.s.traffic&&!!migrated.s.audit,'legacy v4 migration retains entitlements');
  check(getNode(migrated.homeNet.machines[1].fs,path).c==='another change','legacy migration retains content');
+ const backup=await Game.exportBackup(key),importedKey=await Game.importBackup(backup);
+ try{
+  const imported=await Game.load(importedKey);
+  check(imported?.s.v===5&&imported.p.user===g.p.user&&getNode(imported.homeNet.machines[1].fs,path)?.c==='another change','Current-schema backup imports as a distinct valid profile');
+  check((await Game.listSaves()).some(x=>x.key===key)&&importedKey!==key,'Import preserves original profile');
+ }finally{await Game.wipe(importedKey);}
  await g.saveQueue;
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();
