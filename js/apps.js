@@ -1078,9 +1078,26 @@ export function makeApps(os) {
       }
       if(g.s.living.owned){buy.append(el('div','desc','Rack slots '+g.infrastructureRackUsed()+'/'+g.infrastructureRackSlots()+' · device spaces '+(g.homeNet.machines.length-2)+'/'+g.infrastructureSlots()),btn('Install 8-slot rack · $1,800',()=>say(()=>g.infrastructureBuyRack())),btn('Sell empty rack · $810',()=>say(()=>g.infrastructureSellRack()),'btn ghost'));}
       this.list.append(buy);
-      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
-      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
-      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const backup=el('div','card'),versions=g.defenseBackupList(),settingsBackup=g.defenseBackupSettings();
+      backup.append(el('div','card-title','Local backup & recovery'),el('div','desc',versions.length+' versions · '+Math.round(settingsBackup.total/1024)+' / 500 KiB serialized allowance'),el('div','desc','Owned home files only. Existing files are preserved; choose separate recovery to retrieve an earlier copy. Local snapshots are lost during liquidation.'));
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter&&g.devicePowered(g.homeNet,m)),device=el('select','field');
+      device.setAttribute('aria-label','Backup or recovery computer');
+      for(const m of devices)device.append(new Option(m.host,m.lan));
+      if(devices.some(m=>m.lan===this.backupDevice))device.value=this.backupDevice;
+      device.onchange=()=>{this.backupDevice=device.value;};
+      backup.append(device,row('actions',btn('Create backup',()=>say(()=>g.defenseBackup(device.value))),btn(settingsBackup.automatic?'Daily backup on':'Daily backup off',()=>say(()=>g.defenseBackupAutomation(!settingsBackup.automatic)),settingsBackup.automatic?'btn':'btn ghost')));
+      backup.append(el('div','desc','Daily automation backs up the active workstation when powered. Use scheduled programs for additional owned devices.'));
+      if(versions.length){
+        const version=el('select','field');version.setAttribute('aria-label','Backup version');
+        for(const v of versions)version.append(new Option('#'+v.id+' · '+v.host+' · minute '+Math.floor(v.minute)+' · '+Math.round(v.size/1024*10)/10+' KB',String(v.id)));
+        if(versions.some(v=>v.id===this.backupVersion))version.value=String(this.backupVersion);
+        const selected=Number(version.value);version.onchange=()=>{this.backupVersion=Number(version.value);this.refresh();};
+        const entry=el('select','field');entry.setAttribute('aria-label','Backup entry to recover');
+        entry.append(new Option('Entire home folder',''));
+        for(const f of g.defenseBackupFiles(selected))entry.append(new Option(f.path+(f.type==='folder'?'/':''),f.path));
+        backup.append(version,entry,row('actions',btn('Restore missing',()=>say(()=>g.defenseRecover(selected,device.value,entry.value,false))),btn('Recover separate copy',()=>say(()=>g.defenseRecover(selected,device.value,entry.value,true)),'btn ghost')));
+      }else backup.append(el('div','desc dim','No saved backup versions.'));
+      this.list.append(backup);
       const incidentHistory=el('div','card');incidentHistory.append(el('div','card-title','Observed incident history'),el('div','desc','Only detected activity and discovered damage appear here.'));
       const observed=g.defenseIncidentView();
       if(!observed.length)incidentHistory.append(el('div','desc dim','No recorded incidents.'));
