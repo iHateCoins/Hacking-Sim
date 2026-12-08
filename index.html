@@ -50,6 +50,7 @@
   </div>
 </section>
 <div id="os" hidden>
+  <div id="save-warning" hidden role="alert">Progress is not saved. Keep this game open and retry saving. <button id="save-retry" type="button">Retry save</button></div>
   <header id="bar">
     <span class="logo"><span class="os-mark" aria-hidden="true">&gt;_</span> Prestige OS</span>
     <span class="stat"><b>IP</b> <span id="s-ip">-</span></span>
@@ -86,7 +87,7 @@
       </details>
       <p id="start-error" role="status"></p>
     </div>
-    <span id="save-warning" hidden role="status">Save failed</span>
+
     <button id="showdesk" title="Show desktop" aria-label="Show desktop"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><rect x="18" y="5" width="9" height="9" rx="1.5"/><rect x="5" y="18" width="9" height="9" rx="1.5"/><rect x="18" y="18" width="9" height="9" rx="1.5"/></svg></button>
     <button id="newterm" aria-label="New terminal"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h6"/></svg><span>+</span></button>
     <div id="tasks"></div>

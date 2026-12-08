@@ -46,14 +46,23 @@ async function persist(key,sections,meta,insert){
 }
 // Only serialization is delegated; the IndexedDB transaction remains atomic.
 // A fresh worker per snapshot bounds retained memory and isolates failures.
-function prepareSnapshot(state){
-  if(typeof Worker==='undefined'){
-    const start=performance.now(),sections=splitSnapshot(state);
-    return Promise.resolve({sections,serializeMs:performance.now()-start,transferMs:0,bytes:new TextEncoder().encode(JSON.stringify(sections)).byteLength,worker:false});
+let workerUnavailable=false;
+function localSnapshot(state){
+  const start=performance.now(),sections=splitSnapshot(state);
+  return {sections,serializeMs:performance.now()-start,transferMs:0,bytes:new TextEncoder().encode(JSON.stringify(sections)).byteLength,worker:false};
+}
+async function prepareSnapshot(state){
+  if(workerUnavailable||typeof Worker==='undefined')return localSnapshot(state);
+  try{return await workerSnapshot(state);}catch(error){
+    // A worker startup/clone failure must never prevent a durable save.
+    workerUnavailable=true;console.warn('Save worker unavailable; using local serialization.',error);
+    return localSnapshot(state);
   }
+}
+function workerSnapshot(state){
   return new Promise((resolve,reject)=>{
-    let worker,timer;
-    const finish=(error,value)=>{clearTimeout(timer);worker?.terminate();error?reject(error):resolve(value);};
+    let worker,timer,finished=false;
+    const finish=(error,value)=>{if(finished)return;finished=true;clearTimeout(timer);worker?.terminate();error?reject(error):resolve(value);};
     try{
       worker=new Worker(new URL('./save-worker.js',import.meta.url),{type:'module'});
       let transferMs=0;

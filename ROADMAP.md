@@ -21,7 +21,8 @@ The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 o
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
 | M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
-| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Block A verified; Block B underway |
+| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Regression and production passed at 6128f2d; independent follow-up identified blockers |
+| M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Approved; P0 hotfix committed, verification pending |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |

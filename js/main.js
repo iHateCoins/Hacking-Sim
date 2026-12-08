@@ -491,6 +491,7 @@ async function saveCurrent() {
   const ok = await game.save();
   if(g!==game||mode!=='play')return ok;
   $('save-warning').hidden = ok;
+  if(!ok)$('start-saved').textContent='Unsaved progress';
   if (ok) $('start-saved').textContent = 'Saved ' + new Date(g.s.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return ok;
 }
@@ -518,7 +519,7 @@ $('new-profile').addEventListener('submit', async e => {
     // Only new cities get initial digital history. Loaded/imported profiles are never backfilled.
     seedDigitalHistory(game,writingFS);
     game.saveKey = Game.newSlotKey();
-    if (!await game.save()) { mode='login'; return loginError('Could not create a save. Browser storage may be full.'); }
+    if (!await game.save()) { mode='login'; return loginError('Could not create a save. Check browser storage availability and retry.'); }
     enterDesktop(game, true);
   } catch (err) { mode='login'; console.error(err); loginError('Could not create this profile. Existing saves are unchanged.'); }
 });
@@ -622,6 +623,7 @@ $('start-add-site').addEventListener('click',()=>{if(!os.g)return;const r=addWeb
 $('touch-preference').value=touchMode;
 $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
+$('save-retry').addEventListener('click',()=>saveCurrent());
 $('start-save').addEventListener('click', async () => {
   $('start-error').textContent = await saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';
 });
@@ -630,7 +632,7 @@ $('start-logout').addEventListener('click', async () => {
   if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or MAD Studio before logging out.'; return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
-  if (!await g.save()) { mode='play'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
+  if (!await g.save()) { mode='play'; $('save-warning').hidden=false; $('start-saved').textContent='Unsaved progress'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
   mode = 'login';
   location.reload(); // discard all windows, sessions and pending UI state
 });

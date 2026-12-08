@@ -171,11 +171,12 @@ export class Game {
         const measuring=Array.isArray(this.saveDiagnostics);
         const start=measuring?performance.now():0;
         let metrics=null;
+        const previousSavedAt=this.s.savedAt;
         try{
           const now=Date.now();this.s.savedAt=now;
           const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
           metrics=await writeProfile(key,this.s,meta);ok=true;
-        }catch{ok=false;}
+        }catch(error){this.s.savedAt=previousSavedAt;this.lastSaveError=String(error?.message||error);ok=false;}
         finally{
           // Opt-in diagnostics for worker serialization, clone and commit.
           // Diagnostics live on the runtime instance, never inside the saved world.

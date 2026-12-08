@@ -408,7 +408,7 @@ textarea.note[readonly] { color: var(--ink); }
 #start-logout { color:var(--amber); border-top:1px solid #91acbe24 !important; margin-top:5px; }
 #start-error { margin:0; padding:0 10px; font-size:11px; color:var(--amber); }
 #start-error:not(:empty) { padding-bottom:8px; }
-#save-warning { color:var(--red); font-size:11px; flex:none; }
+#save-warning { position:absolute; z-index:10000; top:8px; left:8px; right:8px; padding:12px; background:#401c20; color:#fff; border:2px solid #ff7373; border-radius:6px; font-size:14px; font-weight:600; }
 @media (max-width:480px) { #login { padding:12px; } .login-panel { padding:18px; } #start-button { padding:0 7px; } }
 
 

@@ -160,6 +160,23 @@ try{
   await call('Page.reload');
   await until("document.getElementById('offline-status')?.textContent.includes('Offline game ready') && document.querySelectorAll('.profile-sign').length===2");
   console.log('PWA real Chromium: install, activate, backup round trip, reject malformed backup, offline reload, load/save, login/logout and profile persistence passed');
+ }else if(process.argv.includes('--offline-save')){
+  const base='http://127.0.0.1:8765/';
+  const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  const until=async(expression)=>{for(let i=0;i<240;i++){try{if(await evaluate(expression))return;}catch{}await sleep(250);}throw Error('Timed out: '+expression+'; '+errors.slice(-8).join(' | '));};
+  await call('Page.navigate',{url:base});
+  await until("navigator.serviceWorker.getRegistration().then(r=>!!r?.active)");
+  await call('Page.reload');
+  await until("crossOriginIsolated&&!!navigator.serviceWorker.controller&&document.getElementById('offline-status')?.textContent.includes('Offline game ready')&&document.getElementById('new-profile')?.dataset.ready==='true'");
+  const first=await evaluate("(async()=>{const {Game}=await import('./js/game.js');const g=Game.newGame('offlinesave','m246-offline');g.saveKey=Game.newSlotKey();g.saveDiagnostics=[];if(!await g.save())throw Error('Save under active shell failed');return {key:g.saveKey,worker:g.saveDiagnostics.at(-1).worker,minute:g.clock.min};})()");
+  if(!first.worker)throw Error('COEP worker did not start under active shell');
+  await call('Network.enable');
+  await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  await call('Page.reload');
+  await until("crossOriginIsolated&&!!navigator.serviceWorker.controller&&document.querySelectorAll('.profile-sign').length===1");
+  const result=await evaluate("(async()=>{const {Game}=await import('./js/game.js');const key="+JSON.stringify(first.key)+",g=await Game.load(key);if(!g)throw Error('Offline reload failed');g.saveDiagnostics=[];g.clock.min+=1;if(!await g.save()||!g.saveDiagnostics.at(-1).worker)throw Error('Offline worker save failed');const original=window.Worker;window.Worker=class{constructor(){throw Error('Forced worker startup failure');}};try{g.clock.min+=1;if(!await g.save()||g.saveDiagnostics.at(-1).worker!==false)throw Error('Fallback save failed');}finally{window.Worker=original;}const copy=await Game.load(key);if(!copy||copy.clock.min!==g.clock.min)throw Error('Fallback not durable');return true;})()");
+  if(!result)throw Error('Offline save check failed');
+  console.log('M24.6: isolated shell worker, fully offline reload/save and forced main-thread fallback passed');
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;

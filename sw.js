@@ -1,6 +1,6 @@
 // Bad Connection native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
-const RELEASE='v15-native-014';
+const RELEASE='v15-native-015';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -170,9 +170,10 @@ self.addEventListener('fetch',e=>{
     const hit=await cache.match(key);
     // Don't mix release files with a newer server deployment when cache is damaged.
     if(!hit)return new Response('Offline release incomplete. Reinstall or deploy a new release.',{status:503,headers:{'Content-Type':'text/plain'}});
-    if(key!==ENTRY)return hit;
+    // Worker entry scripts also need COEP when the owner page is isolated.
+    if(key!==ENTRY&&!url.pathname.endsWith('.js'))return hit;
     const headers=new Headers(hit.headers);
-    headers.set('Cross-Origin-Opener-Policy','same-origin');
+    if(key===ENTRY)headers.set('Cross-Origin-Opener-Policy','same-origin');
     headers.set('Cross-Origin-Embedder-Policy','require-corp');
     return new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers});
   })());

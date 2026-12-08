@@ -1,6 +1,10 @@
 # AGENTS.md — Bad Connection development guide
 
-## Current handoff — December 7, 2026 (read first)
+## M24.6 active handoff — December 7, 2026
+
+Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) first. M24.5 passed regression and deployed at 6128f2d, but independent review found P0 offline saving and two P1 issues. Owner approved narrow closeout; .01 hotfix in this commit, .02–.05 follow. Do not expand scope or begin M25. Prior M24.5 notes below are historical.
+
+## Current handoff — December 7, 2026 (historical)
 
 M24.5 is underway. A verified by focused run 47906194159; B compact incremental persistence at 57ad8ed; C ownership/scheduling at 341499a; D shared evaluator and additional real-world simulation case varieties at e48ea49; E interface polish in this commit. B–E runtime verification pending. F integration adds fresh-profile LinkLab and full-world snapshot fixture, repeated IndexedDB save and backup import coverage. Final regression requested; verify exact release SHA and results before independent comparative review. Formal performance/economy benchmarking is delegated to the consulting team. No M25 until acceptance and scope review. See M24.5-ROADMAP.md for canonical packages and constraints.
 - A reliability: isolate dev mode, pause hidden/suspended clock and trace, guard duplicate mixin names, seed authoritative decisions.
