@@ -37,7 +37,8 @@ function recordLanView(g,view,services){
   const id=observe(g,row.net,row.m);
   if(!id)continue;
   ids.push(id);
-  if(gatewayId&&id!==gatewayId)link(g,gatewayId,id,'lan');
+  if(id!=='home'&&row.segment)state(g).nodes[id].segment=row.segment;
+  if(gatewayId&&id!==gatewayId)link(g,gatewayId,id,row.routed?'route':'lan');
   if(services&&id!=='home'){
    const n=state(g).nodes[id];
    n.services=(row.m.services||[]).filter(s=>serviceOperational(row.m,s)).map(s=>({port:s.port,name:s.name,version:s.ver}));
@@ -96,9 +97,10 @@ export function mapLogin(g,sh,id){
  if(!n||n.router||!n.login)return {err:'No saved login for this discovered computer.'};
  if(!sh||sh.sess.kind!=='shell')return {err:'A shell session is required.'};
  if(deviceKey(g,sh.sess.net,sh.sess.m)===id)return {err:'Already connected to this computer.'};
- const same=sh.networkView()?.publicIp===n.ip;
- const address=same?n.lan:n.login.address;
- if(!same&&isLan(address))return {err:'This LAN address is not reachable from the current network. Connect to its router or enter a known public route.'};
+ const view=sh.networkView();
+ const reachable=view?.rows?.some(row=>deviceKey(g,row.net,row.m)===id);
+ const address=reachable?n.lan:n.login.address;
+ if(!reachable&&isLan(address))return {err:'This LAN address is not reachable from the current network. Connect to its router or enter a known public route.'};
  return {ok:true,id,user:n.login.user,password:n.login.password,address,port:n.login.port};
 }
 export function discoveryRevision(g,sh){
@@ -108,7 +110,7 @@ export function buildDiscoveredGraph(g,sh){
  const state=g.s.discoveredNetwork||{nodes:{},links:{}};
  const active=(sh?.sessions||[]).map(s=>s.local?'home':deviceKey(g,s.net,s.m));
  const reachable=new Set(reachableIds(g,sh));
- const nodes=[homeNode(g),...Object.values(state.nodes)].map(n=>({id:n.id,host:n.host,label:n.host,ip:n.ip,lan:n.lan,router:n.router,type:n.type||(n.router?'Router':'Computer'),local:!!n.local,lastSeen:n.lastSeen,connectedAt:n.connectedAt,services:(n.services||[]).map(s=>({...s})),servicesSeen:n.servicesSeen,users:(n.users||[]).slice(),login:n.login?{...n.login}:null,active:active.includes(n.id),current:active.at(-1)===n.id,reachable:reachable.has(n.id),size:n.router?15:12,x:0,y:0}));
+ const nodes=[homeNode(g),...Object.values(state.nodes)].map(n=>({id:n.id,host:n.host,label:n.host,ip:n.ip,lan:n.lan,router:n.router,type:n.type||(n.router?'Router':'Computer'),segment:n.segment||null,local:!!n.local,lastSeen:n.lastSeen,connectedAt:n.connectedAt,services:(n.services||[]).map(s=>({...s})),servicesSeen:n.servicesSeen,users:(n.users||[]).slice(),login:n.login?{...n.login}:null,active:active.includes(n.id),current:active.at(-1)===n.id,reachable:reachable.has(n.id),size:n.router?15:12,x:0,y:0}));
  const index=new Map(nodes.map((n,i)=>[n.id,i])),edges=[],adj=nodes.map(()=>[]),seen=new Set();
  const add=(a,b,kind,live=false)=>{
   const s=index.get(a),t=index.get(b);if(s==null||t==null||s===t)return;
