@@ -6,9 +6,9 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 ## Current development roadmap
 
-**Current tested baseline: M25.4 complete (development).** M25.4 development accepted December 8, 2026. Tested baseline `15f819872356e5b6bd7819bb9bf2b09e1a5c9338`, regression 48160312701: all eight jobs passed (36 standard native suites, browser, full scenarios and five 120-day seeds). Standard job ~1m56s, full parallel elapsed ~5m14s versus previous sequential native tests ~25m15s. Production publication 48169896581 at b54e040 passed. Separate police staffing, named NPC adjudication, player-facing dispute UI and old random grade migration remain deferred. Owner authorized M26 immediately; no manual gate. See [M26 roadmap](M26-ROADMAP.md) and [connected systems guide](CONNECTED-SYSTEMS.md).
+**Current tested baseline: M26 complete (development).** M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication pending separate verification. Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish is next; await owner scope/direction before feature implementation.
 
-**Next: [M25 — Property & Infrastructure design review](M25-ROADMAP.md).** Start with economic progression and meaningful costs, then consolidate housing, property and computing capacity around existing systems. Implementation requires owner approval. See [AGENTS.md](AGENTS.md) for active development instructions and [ROADMAP.md](ROADMAP.md) for the full milestone sequence. Prior M24 and M24.5 records remain in their milestone documents and historical sections.
+**Next: M27 — Tutorial, UX & Polish.** See [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier M25 and M26 implementation details remain in historical milestone sections.
 
 ## Play on GitHub Pages
 
