@@ -70,6 +70,14 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - M25.1 regression 47995522981 at 00d06cf: browser passed and all M25 A–H plus M25.1 native fixtures passed; legacy M24 mailreport test at line 358 failed because it directly invoked a player-only command without a shell. Supply an explicit local shell in both M24 assertions; retain remote denial. Owner revised primary hostnames to `old-laptop` and `<playername>-desktop`; preserve existing saves and test assembly, reload and laptop fallback. Replacement full regression pending.
 
+## M25.2 — Approved playtest depth
+- M25.1 replacement regression 47996701872 and publication 47996701931 passed. Owner approved M25.2 on Dec 8, 2026.
+- A: password-authenticated local root, exit returns to player, root-aware filesystem and Explorer, local-only passwd, independent fictional credentials, profile root setup and new desktop optional setup. No real credentials. Preserve existing profiles; the Security UI exposes game credentials. Existing generated infrastructure credentials retained.
+- B: 3225 first names and 3512 surnames, unique full names, low first-name duplication, deterministic new worlds, no renaming existing residents. Data adapted from MIT Faker with attribution; ASCII normalization for existing login identifiers.
+- C: LinkLab meaningful fictional analysis choices and diagnostics, no forced repetitive puzzles or auto solution in new UI; easy networks remain approachable.
+- D: correlated seeded reception variation, available bandwidth and unpredictable weak-signal disconnections, saved passes retained, revoke remote sessions and interrupted transfers, no costly per-NPC radio model. Full regression after D.
+- M26 proposal: shared simulated offensive and defensive authentication, credential discovery, permissions, escalation, adversary behavior and organizational policies; no development until owner approves the M26 scope.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

@@ -101,7 +101,7 @@ export function generateSociety(seed, opts = {}) {
   for (const kind of r.shuffle(plan)) buildOrg(S, r, kind);
 
   // ---- 2. people ----
-  const usedLogins = new Set();
+  const usedLogins = new Set(), usedFullNames=new Set(), firstCounts=new Map(), nameRng=new RNG('resident-names:'+seed);
   const loginFor = (first, last) => {
     let base = first, cand = base, n = 2;
     if (usedLogins.has(cand)) cand = first + last[0];
@@ -111,7 +111,14 @@ export function generateSociety(seed, opts = {}) {
   };
   for (let i = 0; i < peopleN; i++) {
     const id = 'p' + pid++;
-    const first = r.pick(D.FIRST_NAMES), last = r.pick(D.LAST_NAMES);
+    let first=r.pick(D.FIRST_NAMES),last=r.pick(D.LAST_NAMES);
+    // Prefer variety without making repeated first names impossible.
+    for(let attempt=0;attempt<8&&(firstCounts.get(first)||0)>0;attempt++){
+      if((firstCounts.get(first)||0)===1&&nameRng.chance(.12))break;
+      first=nameRng.pick(D.FIRST_NAMES);
+    }
+    while(usedFullNames.has(first+' '+last))last=nameRng.pick(D.LAST_NAMES);
+    usedFullNames.add(first+' '+last);firstCounts.set(first,(firstCounts.get(first)||0)+1);
     const trait = weightedKey(r, D.TRAITS, 'weight');
     const t = D.TRAITS[trait];
     const login = loginFor(first, last);
