@@ -61,6 +61,13 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - H.32 verified: tested gameplay commit `de61e40ff3160b305c2d92c7c0d47cbee5a74c68`; native/browser regression 47985241640 and production publication 47985241605 completed successfully. Final broad suite 446098 checks passed, 0 failed. H seeded first contract rewards $190/$270; post-move cash $130/$1015 (second includes independent investigation); snapshot split 40/44 ms, 405/439 sections, 8055780/8725536 serialized bytes on CI. These are not full save latency measurements. Lease RNG sample 202/256 (78.9%) had at least one nonrenewal in three eligible renewals; introductory term protected. Illustrative 12-hour cash $23170 against $20000 down, based on assumed earnings, not observed gameplay. Owner confirmed regression passed; next fresh-profile playtest and feedback. No gameplay changes in verification handoff. Do not start M26 until playtest feedback and owner direction.
 
+## M25.1 — Owner playtest corrections
+- Approved after fresh-profile playtest. Wi-Fi dock only manages connections; rental browsing in Browser/Living. Four-day prepaid rent for all tiers (not a refundable deposit), daily billing resumes afterward. Update relocation affordability and fixtures.
+- Rename visible hostnames and `/opt/prestigeos` system paths, Prestige Mail sender; narrow existing-folder rename preserves deleted/modified package files; retain internal save keys and serialization format IDs for compatibility.
+- Actual stale contract was Accomplice web board, which lacked live refresh. Add board-only keyed refresh, preserve matching stage form drafts and scroll, native board key distinguishes open/active. Download objective explicitly includes `~/Downloads` and player home; `/home` stays system-owned. Existing ledger completion unchanged.
+- Session isolation: player-only commands local to active own desktop, dispatcher and direct handler guarded, help/completion/shortcuts follow resolution. GUI actions have explicit local session independent of active terminal. Remote filesystem/network/service/program contexts remain available. SSH authentication unchanged.
+- Native and browser M25.1 fixtures cover actual virtual download, single payout, removal from active web board without navigation, remote root isolation, prepaid rent and reload. Syntax checks passed; combined full regression and production pending. No claim of verified fix until CI passes; owner retest existing profile afterward.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

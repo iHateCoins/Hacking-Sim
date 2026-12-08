@@ -476,6 +476,23 @@ try{
   check(imported?.s.v===5&&imported.p.user===g.p.user&&getNode(imported.homeNet.machines[1].fs,path)?.c==='another change','Current-schema backup imports as a distinct valid profile');
   check((await Game.listSaves()).some(x=>x.key===key)&&importedKey!==key,'Import preserves original profile');
  }finally{await Game.wipe(importedKey);}
+ // Separate fresh profile: reproduce the Accomplice board staying open during a transfer.
+ const play=Game.newGame('boardcheck','m25.1-board');play.saveDisabled=true;
+ check(play.livingCoffee().ok&&play.livingGarage(play.garageListings()[0].id).ok&&play.undergroundJoin('boardcheck').ok,'M25.1 fresh garage and Accomplice access');
+ const boardJob=play.s.jobs.open.find(j=>j.type==='steal'&&j.currency==='fiat'&&play.jobDoable(j));
+ check(!!boardJob&&play.contractBoardAction('accept',boardJob.id).ok,'M25.1 accept file retrieval');
+ const boardOS={...os,g:play,wm:{setTitle(){}}},boardApp=makeApps(boardOS).find(a=>a.id==='browser');mount(boardApp);boardApp.go('198.51.100.73/work',true);
+ const activeSelector='form[data-action="contract-drop"] input[name=id][value="'+boardJob.id+'"]';
+ check(!!boardApp.content.querySelector(activeSelector),'M25.1 browser shows active retrieval');
+ const unchangedHistory=boardApp.history.length,unchangedURL=boardApp.cur();
+ const remoteShell=play.makeShell('board-transfer'),targetNet=play.world.nets[boardJob.ip],targetMachine=targetNet.machines.find(m=>m.lan===boardJob.lan);remoteShell.connect(targetNet,targetMachine,'root','file','fixture');
+ const beforePay=play.p.money,owed=play.s.benefactor.owed;
+ check((await downloadSessionFile(play,remoteShell.sess,boardJob.path,async()=>true)).ok,'M25.1 actual virtual file transfer');
+ play.checkJobs();boardApp.liveUpdate();
+ check(!boardApp.content.querySelector(activeSelector)&&boardApp.content.textContent.includes('Active (0/3)'),'M25.1 completed card disappears without browser reload');
+ check(boardApp.history.length===unchangedHistory&&boardApp.cur()===unchangedURL,'M25.1 board updates without navigating');
+ check(play.p.money===beforePay+boardJob.reward-Math.min(owed,boardJob.reward),'M25.1 net payment matches ledger');
+ const boardPaid=play.p.money;play.checkJobs();boardApp.liveUpdate();check(play.p.money===boardPaid,'M25.1 repeated refresh cannot pay twice');
  await g.saveQueue;
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();

@@ -23,7 +23,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H implemented; regression and production passed; owner playtest |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H verified; M25.1 playtest corrections implemented, regression pending |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
