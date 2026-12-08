@@ -2,10 +2,45 @@
 // match the existing fictional NPC authentication model.
 import {RNG,fakeHash} from './rng.js';
 import {getNode,updateContent} from './fs.js';
+import {WORDS,WEAK_PW} from './data.js';
 export const validGamePassword=p=>typeof p==='string'&&p.length>=4&&p.length<=48&&!/[\s\x00-\x1f\x7f]/.test(p);
+// Fictional gameplay scoring, not a real password audit or cracking model.
+// Identical game passwords always receive identical complexity, regardless
+// of who created them or where the hash is encountered.
+export const PASSWORD_WORK=Object.freeze([2,5,15,35,90,180,420,900,1800]);
+export const passwordStars=tier=>Math.min(5,1+Math.floor(Math.max(0,Number(tier)||0)/2));
+const common=new Set([...WEAK_PW,'toor']);
+const words=new Set(WORDS);
 export function passwordStrength(p){
- if(typeof p!=='string'||p.length<6||/^(toor|password|123456|qwerty|admin|letmein)$/i.test(p))return 0;
- return Math.min(8,Math.max(1,Math.floor(p.length/3)+Number(/[0-9]/.test(p))+Number(/[A-Z]/.test(p))+Number(/[^a-z0-9]/i.test(p))));
+ if(typeof p!=='string'||p.length<6||common.has(p.toLowerCase()))return 0;
+ const lower=p.toLowerCase();
+ const word=lower.replace(/[0-9]+$/,'');
+ // Recognize only the game's own deliberately predictable word templates.
+ if(words.has(word)){
+  const suffix=p.length-word.length;
+  return suffix<3?1:/[A-Z]/.test(p)?3:2;
+ }
+ const classes=Number(/[a-z]/.test(p))+Number(/[A-Z]/.test(p))+Number(/[0-9]/.test(p))+Number(/[^a-zA-Z0-9]/.test(p));
+ const score=p.length+2*Math.max(0,classes-1);
+ const tier=[8,11,14,17,20,23,27].findIndex(max=>score<=max);
+ return tier<0?8:tier+1;
+}
+export function makeGamePassword(r,target){
+ const tier=Math.max(0,Math.min(8,Math.round(Number(target)||0)));
+ let pw;
+ if(tier===0)pw=r.pick(WEAK_PW);
+ else if(tier<=3){
+  const word=r.pick(WORDS);
+  pw=(tier===3?word[0].toUpperCase()+word.slice(1):word)+String(tier===1?r.int(1,99):r.int(100,999));
+ }else{
+  const groups=['abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789','!@#$%&*'];
+  const [min,max]=[[10,11],[12,14],[15,17],[18,21],[22,24]][tier-4];
+  const length=r.int(min,max),all=groups.join('');
+  const chars=groups.map(group=>r.pick(group));
+  while(chars.length<length)chars.push(r.pick(all));
+  pw=r.shuffle(chars).join('');
+ }
+ return {pw,s:passwordStrength(pw)};
 }
 export function registerDeviceCredentials(g,m){
  for(const user of m.users){const pw=m.pw[user];if(typeof pw==='string')g.world.sim.pw[fakeHash(pw)]={pw,s:passwordStrength(pw)};}
