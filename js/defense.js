@@ -188,6 +188,7 @@ export const defenseMethods = {
   infrastructureRackSlots(){return (this.s.living.owned?.racks||0)*8;},
   infrastructureRackUsed(){return Object.values(this.s.defense.devices).filter(x=>x.kind==='rack').length;},
   infrastructureBuyRack(){const o=this.s.living.owned;if(!o||!this.livingFullInternet()||this.s.busted)return {err:'Property ownership and connectivity required.'};if(this.infrastructureRackSlots()>=o.servers)return {err:'No rack floor space available.'};if(!this.spend(1800,'Server rack installation'))return {err:'Insufficient funds.'};o.racks=(o.racks||0)+1;this.s.living.revision++;return {ok:true,message:'Eight-slot server rack installed.'};},
+  infrastructureSellRack(){const o=this.s.living.owned;if(!o?.racks||this.s.busted||!this.livingFullInternet()||this.infrastructureRackUsed()>(o.racks-1)*8)return {err:'Empty a rack before selling it.'};if(!this.earn(810,'Used server rack buyback'))return {err:'Buyback unavailable.'};o.racks--;this.s.living.revision++;return {ok:true,message:'Rack sold.'};},
   infrastructureCanAdd(kind,watts){const l=this.s.living,limits=this.livingRentalLimits?.()||l.owned;
     if(!this.livingWired()||this.homeNet.machines.length-2>=this.infrastructureSlots())return false;
     if(kind==='rack'&&(!l.owned||this.infrastructureRackUsed()>=this.infrastructureRackSlots()))return false;

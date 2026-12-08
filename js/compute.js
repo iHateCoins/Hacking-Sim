@@ -156,7 +156,7 @@ export const computeMethods={
       const pause=message=>{this.computeLog(lan,'Workload paused: '+message,'warn');this.mail('Prestige OS Compute','Workload paused',this.homeDevice(lan).host+': '+message);};
       // Servers earn more over time when serviced proactively. Keep the
       // workstation threshold lower: a full rig service can be costly.
-      const serviceThreshold=lan===this.homeNet.machines[1].lan?4000:7500;
+      const serviceThreshold=lan===this.homeNet.machines[1].lan||this.rigExtra?.(lan)?4000:7500;
       if(c.autoService&&d.condition<serviceThreshold){
         const repair=this.computeRepair(lan);
         if(repair.err){pause(repair.err);return;}

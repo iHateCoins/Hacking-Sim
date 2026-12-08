@@ -86,7 +86,7 @@ export const livingMethods={
   livingCanMove(kind,listing=null){
     const cap=HOUSING[kind]?.servers;if(cap==null)return false;
     const servers=this.homeNet?.machines?.slice(2)||[],limits=this.livingRentalLimits(kind,listing);
-    return servers.length<=cap&&(!limits||((limits.largeServers||!servers.some(m=>this.s.defense?.devices[m.lan]?.kind==='workstation'||this.s.defense?.devices[m.lan]?.kind==='rack'))&&this.livingEquipmentWatts()<=limits.power));
+    return servers.length<=cap&&!servers.some(m=>this.s.defense?.devices[m.lan]?.kind==='rack')&&(!limits||((limits.largeServers||!servers.some(m=>this.s.defense?.devices[m.lan]?.kind==='workstation'||this.s.defense?.devices[m.lan]?.kind==='rack'))&&this.livingEquipmentWatts()<=limits.power));
   },
   livingRentRate(){const l=this.s.living;return Number.isSafeInteger(l.rentRate)?l.rentRate:dailyRent(HOUSING[l.housing]);},
   livingLeaseMove(){

@@ -52,6 +52,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - Midpoint replacement 47977362593 at acaf12c: native and browser both successful, owner confirmed. E.17–20 implemented: single active title, cash/mortgage purchase from NPC seller, actual bank disbursement, integer-dollar daily amortization ($684 starter), early principal, resale into a suitable rental, foreclosure and equity forfeiture; separate virtual Civic Credit Registry intake and protected record machine, authoritative lending decision, legitimate credit improvements and NPC score data. Provisional equivalent rent $575/day (~19% mortgage premium), owner power caps enforced. Offline cache includes both modules. Resale external market buyer; purchase opportunity message generic; one active title and no simultaneous ownership yet. Focused E fixture added; full native/browser execution pending. Next F.21–24; full regression after H.
 
+- F infrastructure slice: independent additional desktop assembly with exclusive component ownership, per-device FS/CPU/GPU/RAM/storage and condition, concurrent workloads, rack purchases and rack compute nodes, property-dependent device/power limits, resale/disassembly, owner-to-owner trade-in with equipment and rack retention. Original laptop and main desktop still share the interactive primary slot; additional desktops accessible through existing virtual LAN sessions. Added full Game F fixture; native execution pending. Next verify interfaces, refine device lifecycle and proceed G. E focused source checks passed 26 assertions; optional credit challenge manual playtest still pending.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 
