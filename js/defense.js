@@ -12,6 +12,7 @@ import { DAY } from './clock.js';
 import { reqMet } from './world.js';
 import { UNDERGROUND, targetPreference } from './underground.js';
 import {planRivalObjective,finishRivalObjective} from './rival-objectives.js';
+import {createOwnedBackup,restoreLatestBackup,backupVersions,backupFiles,recoverOwnedBackup,configureBackupAutomation,backupDailyStep,initBackupArchive} from './owned-backups.js';
 
 export const DEFENSE = {
   maxServers: 4, eventCap: 40, backupBytes: 64000,
@@ -286,32 +287,13 @@ export const defenseMethods = {
     this.defenseLog(d.monitor?'notice':'info',msg);
     return {ok:true,message:msg};
   },
-  defenseBackup(){
-    const home=this.homeNet.machines[1],path='/home/'+this.p.user,n=getNode(home.fs,path);
-    if(!n||n.t!=='d')return {err:'Home folder missing.'};
-    const raw=JSON.stringify(n);
-    if(raw.length>DEFENSE.backupBytes)return {err:'Home folder exceeds the local backup limit.'};
-    this.s.defense.backup={t:this.s.clock.min,node:JSON.parse(raw),size:raw.length};
-    this.defenseLog('info','Private home-folder backup created.');return {ok:true};
-  },
-  defenseRestore(){
-    const b=this.s.defense.backup,home=this.homeNet.machines[1],path='/home/'+this.p.user;
-    if(!b)return {err:'No backup available.'};
-    let n=getNode(home.fs,path),count=0;
-    if(!n){put(home.fs,path,clone(b.node),this.clock.min);count=1;}
-    else if(n.t!=='d')return {err:'Home path is not a directory.'};
-    else{
-      // Restore missing data only. Never overwrite current files or roll back
-      // wallets, finances, progression, credentials or world state.
-      const merge=(dst,old)=>{for(const [k,v] of Object.entries(old.c)){
-        if(['__proto__','constructor','prototype'].includes(k))continue;
-        if(!Object.prototype.hasOwnProperty.call(dst.c,k)){dst.c[k]=clone(v);markModified(dst,this.clock.min);count++;}
-        else if(dst.c[k].t==='d'&&v.t==='d')merge(dst.c[k],v);
-      }};
-      merge(n,b.node);
-    }
-    this.defenseLog('info','Backup restore: '+count+' missing entries recovered.');return {ok:true,count};
-  },
+  defenseBackup(lan=''){return createOwnedBackup(this,lan);},
+  defenseRestore(){return restoreLatestBackup(this);},
+  defenseBackupList(){return backupVersions(this);},
+  defenseBackupFiles(id){return backupFiles(this,id);},
+  defenseRecover(id,lan='',selection='',separate=false){return recoverOwnedBackup(this,id,lan,selection,separate);},
+  defenseBackupAutomation(enabled){return configureBackupAutomation(this,enabled);},
+  defenseBackupSettings(){const a=initBackupArchive(this);return {automatic:a.automatic,total:a.versions.reduce((n,v)=>n+v.size,0),versions:a.versions.length};},
   // Rival operations are abstract game events, never real network activity.
   // A known, reachable fictional weakness is required at every stage.
   defenseWeaknesses(h){
@@ -437,5 +419,6 @@ export const defenseMethods = {
   defenseStep(){
     const d=this.s.defense,day=Math.floor(this.s.clock.min/DAY);
     if(d.autoPatch&&day>d.lastPatchDay)this.defensePatch();
+    backupDailyStep(this,day);
   }
 };
