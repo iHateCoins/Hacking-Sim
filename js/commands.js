@@ -525,7 +525,7 @@ export const COMMANDS = {
     run(ctx) {
       const a=ctx.sh.networkView();if(!a)return ctx.out('No connected LAN.','warn');
       recordObservation(ctx.g,'lan',a.publicIp,a.rows.map(m=>({address:m.lan,host:m.host,router:m.isRouter,self:m.self})));
-      for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':''}`,'',[touch('Inspect','nmap '+m.lan,m.lan)]);
+      for(const m of a.rows)ctx.out(`${pad(m.lan,15)}${pad(m.host,14)}${m.isRouter?'router':m.self?'(this)':m.routed?'routed':m.segment||''}`,'',[touch('Inspect','nmap '+m.lan,m.lan)]);
     },
   },
 
@@ -535,7 +535,8 @@ export const COMMANDS = {
       if (!a) return ctx.out('usage: ping <ip>', 'err');
       const loc = ctx.sh.locate(a);
       if (!await ctx.wait(500)) return;
-      if (!loc) return ctx.out(`${a}: unreachable`, 'err');
+      const live=ctx.sh.locate(a);
+      if (!loc||!live||live.net!==loc.net||live.m!==loc.m) return ctx.out(`${a}: unreachable`, 'err');
       ctx.out(`${a} is up (${10 + (a.length * 7) % 80}ms)`, 'ok');
     },
   },
@@ -562,6 +563,8 @@ export const COMMANDS = {
       if (!loc) return ctx.out(`${a}: host unreachable`, 'err');
       ctx.out(`Starting nmap on ${a} ...`, 'dim');
       if (!await ctx.progress('scanning', 1.2, 'net')) return;
+      const live=ctx.sh.locate(a);
+      if(!live||live.net!==loc.net||live.m!==loc.m)return ctx.out('Connection changed.','err');
       const rows = [];
       if (loc.m) {
         if (loc.m.isRouter) rows.push(['0', 'router', loc.m.routerVer, loc.m.lan]);
@@ -630,6 +633,7 @@ export const COMMANDS = {
       }
       for (const t of targets) {
         if (!await ctx.progress(`${t.lib} ${t.ver}`, 1.4 + Math.random() * 1.2, 'net')) return;
+        if(a!=='local'){const live=target(ctx,a,portArg);if(live.err||live.net!==t.net||live.m!==t.m||live.ver!==t.ver)return ctx.out('Connection changed.','err');}
         const vs = g.vulns(t.lib, t.ver);
         g.remember(t.lib, t.ver, vs);
         if (!vs.length) { ctx.out(`${t.lib} ${t.ver}: no vulnerabilities found`, 'warn'); continue; }
@@ -663,6 +667,7 @@ export const COMMANDS = {
       }
       ctx.out(`Overflowing ${addr} in ${t.lib} ...`, 'dim');
       if (!await ctx.progress('injecting', 1.6, 'cpu')) return;
+      if(a!=='local'){const live=target(ctx,a,b);if(live.err||live.net!==t.net||live.m!==t.m||live.ver!==t.ver)return ctx.out('Connection changed.','err');}
       const v = g.vulns(t.lib, t.ver).find(x => x.addr.toLowerCase() === addr.toLowerCase() && x.key === key);
       if (!v) return ctx.out('Exploit failed: nothing to overflow at that address.', 'err');
       // Active-user conditions are a snapshot, not a device power-state change.
