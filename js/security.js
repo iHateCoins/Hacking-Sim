@@ -2,9 +2,9 @@
 // responds — rotating credentials, patching software, closing ports, locking
 // down and going on alert. Methods are mixed onto Game.prototype.
 
-import { RNG, fakeHash } from './rng.js';
+import { RNG } from './rng.js';
+import {replaceVirtualPasswords} from './credentials.js';
 import {recordIncidentResponse} from './investigations.js';
-import { getNode, updateContent } from './fs.js';
 import { installServicePackage,serviceOperational } from './software-state.js';
 import {availableServiceVersions} from './technology.js';
 import { makePassword } from './sim.js';
@@ -58,20 +58,23 @@ export const securityMethods = {
   // New passwords on a machine. Anything you cracked here stops working; the new
   // ones are registered so they are crackable again, and matching contracts update.
   rotatePasswords(net, m, r, includeRoot) {
-    let changed = false;
-    for (const u of m.users) {
-      if (u === 'root' && !includeRoot) continue;
-      const np = makePassword(r, Math.min(8, net.sec + r.int(0, 2)));
-      m.pw[u] = np.pw;
-      this.world.sim.pw[fakeHash(np.pw)] = { pw: np.pw, s: np.s };
-      for (const job of this.s.jobs.open.concat(this.s.jobs.active)) {
-        if (job.type === 'creds' && job.ip === net.ip && job.lan === m.lan && job.user === u) job.answer = np.pw;
-      }
-      changed = true;
+    const next={...m.pw},changed=[];
+    // An administrative reset follows the network's declared security policy.
+    // Ordinary residents creating their own passwords use their personal stance.
+    for(const u of m.users){
+      if(u==='root'&&!includeRoot)continue;
+      const tier=Math.min(8,Math.max(0,(net.sec-1)*2)+r.int(0,1));
+      let np=makePassword(r,tier);
+      for(let retry=0;retry<3&&np.pw===m.pw[u];retry++)np=makePassword(r,tier);
+      if(np.pw===m.pw[u])continue;
+      next[u]=np.pw;changed.push(u);
     }
-    const pwNode = getNode(m.fs, '/etc/passwd');
-    if(pwNode)updateContent(pwNode,m.users.map(u=>`${u}:${fakeHash(m.pw[u])}`).join('\n'),this.clock.min);
-    return changed;
+    if(!changed.length||!replaceVirtualPasswords(this,m,next))return false;
+    for(const job of this.s.jobs.open.concat(this.s.jobs.active)){
+      if(job.type==='creds'&&job.ip===net.ip&&job.lan===m.lan&&changed.includes(job.user))job.answer=next[job.user];
+    }
+    this.log?.(m,'[system] Administrator rotated virtual account credentials');
+    return true;
   },
 
 
