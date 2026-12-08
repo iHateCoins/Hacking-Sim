@@ -44,6 +44,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - C initial slice: seeded rental listings/actual landlords, property-specific daily prices, seven-day lease cadence retained across moves, protected first term, persisted renewal/nonrenewal/increase decisions and three-day notices, capacity-aware relocation and common eviction hook. Actual permanent loss and recovery remain D; purchase offers wait for E. Listing bandwidth/electrical enforcement and provider restrictions remain G (displayed allowances provisional). Source parse checked; native tests pending. Next C focused checks/constraints, then D.
 
+- Verified the committed B/C model source with narrow isolated fixtures: 34 lease/relocation/garage/reserve assertions passed, plus A's 18 assertions re-passed. Added tests/m25-c.mjs to the native runner. This is not full Game or browser execution. Next: enforce rental capabilities, complete C relocation/eviction semantics in tandem with D, then first full regression.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 
