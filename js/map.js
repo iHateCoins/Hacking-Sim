@@ -373,7 +373,7 @@ export class DiscoveredMapView extends MapView{
  showCard(i){
   const n=this.g.nodes[i];if(!n)return;
   this.card.querySelector('h3').textContent=n.host;
-  this.card.querySelector('.map-sub').textContent=n.local?'Your computer':n.type+' · '+n.ip+' / '+n.lan+' · '+(n.current?'Current session':n.active?'In active chain':n.reachable?'Reachable on current LAN':n.connectedAt!=null?'Previously connected · historical':'Previously observed · historical');
+  this.card.querySelector('.map-sub').textContent=n.local?'Your computer':n.type+' · '+n.ip+' / '+n.lan+(n.segment?' · '+n.segment:'')+' · '+(n.current?'Current session':n.active?'In active chain':n.reachable?'Reachable from current connection':n.connectedAt!=null?'Previously connected · historical':'Previously observed · historical');
   const box=this.card.querySelector('.map-links');box.textContent='';
   const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
   const button=(text,fn)=>{const b=make('button',text);b.className='btn';b.onclick=fn;return b;};
@@ -391,7 +391,7 @@ export class DiscoveredMapView extends MapView{
    const connect=button('Connect',async()=>{connect.disabled=true;const r=save();if(r.err){msg.textContent=r.err;connect.disabled=false;return;}msg.textContent='Opening current terminal…';await this.actions.connect(n.id);this.actions.refresh();});connect.disabled=!!n.current;actions.append(connect);
    box.append(inputs,actions,msg);
   }else if(n.router)box.append(make('div','Router login uses the existing terminal access mechanics; no SSH login is assumed.'));
-  for(const e of this.g.adj[i]){const target=this.g.nodes[e.n];const b=button((e.kind==='lan'?'LAN · ':'Link · ')+target.host,()=>{this.center(e.n);this.select(e.n);});box.append(b);}
+  for(const e of this.g.adj[i]){const target=this.g.nodes[e.n];const b=button((e.kind==='lan'?'LAN · ':e.kind==='route'?'Route · ':'Link · ')+target.host,()=>{this.center(e.n);this.select(e.n);});box.append(b);}
   this.card.classList.add('show');
  }
 }
