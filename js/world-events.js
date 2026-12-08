@@ -96,3 +96,12 @@ export function recordEducationFact(g,person,org,kind){
  facts.push(fact);if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
  return employmentFactCopy(fact);
 }
+
+// Internal domain transitions, not a player-facing event publishing API.
+export function appendInstitutionFact(g,kind,subject,data,revision){
+ if(!['civic.review','credit.opened','credit.adopted','credit.payment','credit.review','credit.lending'].includes(kind)||!Number.isSafeInteger(revision)||revision<1)return null;
+ const state=g.s.worldEvents||initWorldEvents(g),facts=state.facts??=[];
+ const fact={id:'EV-'+state.next++,m:g.clock.min,kind,pub:false,subject:{...subject},revision,data:JSON.parse(JSON.stringify(data))};
+ facts.push(fact);if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
+ return JSON.parse(JSON.stringify(fact));
+}
