@@ -36,6 +36,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - A initial slice: daily rent/internet accrual with arrears and service grace, housing UI/runway and ledger flow counters. Existing rental tiers converted provisionally; eviction still retains equipment until C/D, electricity still per-cycle until G, finance interface and full balancing remain open. Focused checks pending; next A.03 banking visibility and A.04 instrumentation validation.
 
+- A follow-up: bank dashboard adds player-only daily budget; corrected rental buttons and descriptions; added focused M25 A fixture to native runner. A still requires actual test execution and income balancing; next verify focused fixture, then B. No full regression before D.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

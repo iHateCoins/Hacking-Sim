@@ -319,7 +319,9 @@ registerSite({
     }
     // Dashboard
     const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.type === 'savings' ? 'Savings' : 'Checking') + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
-    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div><p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
+    const bills=sess.player?game.livingBills():null;
+    const budget=bills?`<div class="wacct"><b>Daily housing &amp; internet</b><div>${money(bills.rate)} per game day · outstanding ${money(bills.arrears)}</div><div class="wdim">${bills.runway==null?'No active recurring housing or internet charges':bills.runway.toFixed(1)+' game days of checking reserves, excluding compute expenses'}</div></div>`:'';
+    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div>${budget}<p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host, bank = req.ctx.org;

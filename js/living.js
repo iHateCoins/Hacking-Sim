@@ -8,7 +8,7 @@ export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'
 // M25 A: daily billing, with provisional conversion of existing rental tiers.
 // The listing market replaces these baseline rates in Block C.
 export const ECONOMIC_PROGRESSION=Object.freeze({dayMinutes:DAY,leaseDays:7,rentGraceDays:3,serviceGraceDays:1,startingAdvance:120,starterHousePrice:100000,starterDown:20000,starterAPR:.15,starterMortgageDays:120});
-const BILL=DAY,GRACE=ECONOMIC_PROGRESSION.rentGraceDays*DAY;
+const GRACE=ECONOMIC_PROGRESSION.rentGraceDays*DAY;
 const nextBill=now=>(Math.floor(now/DAY)+1)*DAY;
 export const dailyRent=h=>Math.ceil(h.rent/30);
 export const dailyInternet=p=>Math.ceil(p.monthly/30);
