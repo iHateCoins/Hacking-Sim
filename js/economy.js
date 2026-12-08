@@ -1,4 +1,5 @@
 import {recordFinancialObservation} from './investigations.js';
+import {educationStep} from './education.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
 // surplus, and live balances are written into the fictional ledgers. Mixed onto
 // Game.prototype. Tuning lives in ECON.
@@ -215,6 +216,7 @@ export const economyMethods = {
     for (const org of Object.values(sim.orgs)) {
       if (org.kind !== 'bank' && (org.redDays || 0) >= 5 && org.cash < -1500 && r.chance(0.35)) this.bankruptOrg(org);
     }
+    educationStep(this); // actual adult education, before future hiring decisions
     this.socialStep(r); // the labour market and relationships move too
     this.npcStep(days); // residents make their own decisions (incl. saving) and correspond
     // Keep the town's firm count near target: found eagerly when short, rarely when full.
