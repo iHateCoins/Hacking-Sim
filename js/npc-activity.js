@@ -17,7 +17,8 @@ import { npcPlannerActivity } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
 import { publishNpcUtility } from './software-public.js';
-import {authenticateVirtualAccount,replaceVirtualPasswords,passwordStrength} from './credentials.js';
+import {authenticateVirtualAccount,replaceVirtualPasswords,makeGamePassword} from './credentials.js';
+import {TRAITS} from './data.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
@@ -68,10 +69,10 @@ export function npcAuthenticationStep(g,net,m,planned,minute){
  if(minute-a.failedSince<delay||Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
  const actor=recoveryActor(g,net,m,p);if(!actor)return false;
  const rng=new RNG('npc-account-recovery:'+g.s.seed+':'+net.ip+':'+m.lan+':'+p.id+':'+minute);
- const password='npc-'+rng.hex(12);
+ const credential=makeGamePassword(rng,p.passwordPolicy??TRAITS[p.trait]?.strength??2),password=credential.pw;
  if(!replaceVirtualPasswords(g,m,{...m.pw,[p.login]:password}))return false;
- if(m.role==='home'){p.homePw=password;p.homePwS=passwordStrength(password);}
- else{p.workPw=password;p.workPwS=passwordStrength(password);}
+ if(m.role==='home'){p.homePw=password;p.homePwS=credential.s;}
+ else{p.workPw=password;p.workPwS=credential.s;}
  a.failedSince=null;a.loggedIn=true;a.retryAt=minute;
  event('Account recovered · '+p.login+' · authorized by '+actor.login);
  event('Account authenticated · '+p.login);return true;
