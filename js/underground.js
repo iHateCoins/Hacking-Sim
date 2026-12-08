@@ -293,7 +293,7 @@ export const undergroundMethods = {
     }
     const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2).map(t=>({...t,score:t.score*(1-(1-h.risk)*0.09*t.net.sec)*rivalCandidateWeight(this,h,t.net,day)}));
     const playerScore=includePlayer?this.defenseTargetScore(h,day):0;
-    if(playerScore>0)viable.push({net:this.homeNet,alias:u.player.alias||null,score:playerScore*rivalCandidateWeight(this,h,this.homeNet,day)});
+    if(playerScore>0)viable.push({net:this.homeNet,alias:u.player.alias||null,score:playerScore*Math.min(1,rivalCandidateWeight(this,h,this.homeNet,day))});
     let x=r.next()*viable.reduce((s,t)=>s+t.score,0);
     for(const t of viable){x-=t.score;if(x<=0)return t;}
     return null;
