@@ -45,7 +45,7 @@ export function resolveWorldIdentity(g,ref){
 // newspaper events out of their existing retention window. No consumer polling
 // or speculative event bus: domain owners call this after successful mutation.
 // A fact is evidence of a transition, not a mutable organizational record.
-export function recordEmploymentFact(g,person,org,kind,previous){
+export function recordEmploymentFact(g,person,org,kind,previous,qualification=null){
  if(!person||!org||resolveWorldIdentity(g,{type:'person',id:person.id})!==person||
     resolveWorldIdentity(g,{type:'org',id:org.id})!==org)return null;
  if(kind==='started'){
@@ -64,7 +64,7 @@ export function recordEmploymentFact(g,person,org,kind,previous){
  if(existing)return null;
  const fact={id:'EV-'+state.next++,m:g.clock.min,kind:'employment.'+kind,pub:false,key,
    subject:{type:'person',id:person.id},organization:{type:'org',id:org.id},
-   data:{role:kind==='started'?person.role:previous.role,salary:kind==='started'?person.salary:previous.salary},revision};
+   data:{role:kind==='started'?person.role:previous.role,salary:kind==='started'?person.salary:previous.salary,...(kind==='started'&&qualification?{qualification:{...qualification}}:{})},revision};
  person.employmentRevision=revision;
  person.employmentLastFact={kind,org:org.id};
  facts.push(fact);
@@ -75,4 +75,24 @@ function employmentFactCopy(fact){return {...fact,subject:{...fact.subject},orga
 export function employmentFacts(g,personId){
  if(!resolveWorldIdentity(g,{type:'person',id:personId}))return [];
  return (g.s.worldEvents?.facts||[]).filter(e=>e.subject?.type==='person'&&e.subject.id===personId&&['employment.started','employment.ended'].includes(e.kind)).map(employmentFactCopy);
+}
+
+// Education transitions are emitted only from the resident's current simulated
+// enrollment/assessment state. No imported grades or fabricated prior history.
+export function recordEducationFact(g,person,org,kind){
+ if(!person||!org||org.kind!=='school'||resolveWorldIdentity(g,{type:'person',id:person.id})!==person||resolveWorldIdentity(g,{type:'org',id:org.id})!==org)return null;
+ const e=person.education;
+ if(!e||e.school!==org.id||e.lastFactKind===kind||!['enrolled','assessed'].includes(kind))return null;
+ if(kind==='enrolled'&&(e.attended!==0||e.score!==null))return null;
+ const teacher=g.world.sim.people[e.teacher];
+ if(!teacher||teacher.employer!==org.id||teacher.role!=='teacher'||!org.employees.includes(teacher.id))return null;
+ if(kind==='assessed'&&(e.attended<5||!Number.isInteger(e.score)||e.score<0||e.score>100))return null;
+ const state=g.s.worldEvents||initWorldEvents(g),facts=state.facts??=[];
+ const revision=(Number.isSafeInteger(e.revision)?e.revision:0)+1;
+ const fact={id:'EV-'+state.next++,m:g.clock.min,kind:'education.'+kind,pub:false,
+  key:'education:'+person.id+':'+revision,subject:{type:'person',id:person.id},organization:{type:'org',id:org.id},revision,
+  data:{status:kind,score:e.score,attended:e.attended,teacher:teacher.id}};
+ e.revision=revision;e.lastFactKind=kind;
+ facts.push(fact);if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
+ return employmentFactCopy(fact);
 }
