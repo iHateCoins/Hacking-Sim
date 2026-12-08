@@ -297,7 +297,7 @@ export const financeMethods = {
     return BANKING.reserveBase + Math.round(deposits * BANKING.reserveFraction);
   },
   _performingLoans(bankId) {
-    return Object.values(this.s.fin.loans).reduce((s, l) => s + (l.bank === bankId && l.status === 'active' ? l.balance : 0), 0);
+    return Object.values(this.s.fin.loans).reduce((s, l) => s + (l.bank === bankId && l.status === 'active' ? l.balance : 0), 0)+(this.s.fin.mortgage?.bank===bankId&&this.s.fin.mortgage.status==='active'?this.s.fin.mortgage.balance:0);
   },
   _centralCreditLimit(bank) {
     const b = bank.banking;

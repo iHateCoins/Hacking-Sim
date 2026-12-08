@@ -186,8 +186,8 @@ export const defenseMethods = {
   defenseBuyServer(kind){
     const spec=Object.prototype.hasOwnProperty.call(DEFENSE.serverTypes,kind)?DEFENSE.serverTypes[kind]:null,d=this.s.defense,net=this.homeNet;
     if(!spec)return {err:'Unknown server.'};
-    if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,studio:0,apartment:2,house:4,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
-    const limits=this.livingRentalLimits?.();if(limits&&((kind==='workstation'&&!limits.largeServers)||this.livingEquipmentWatts()+(kind==='workstation'?650:250)>limits.power))return {err:'This rental does not permit that server or power load.'};
+    if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,garage:0,studio:0,apartment:2,house:4,ownedHouse:6,ownedLarge:16,ownedWorkshop:32,ownedWarehouse:64,ownedFacility:128,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
+    const limits=this.livingRentalLimits?.()||this.s.living.owned;if(limits&&((kind==='workstation'&&limits.largeServers===false)||this.livingEquipmentWatts()+(kind==='workstation'?650:250)>limits.power))return {err:'This rental does not permit that server or power load.'};
     if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
     let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
     const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
