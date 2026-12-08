@@ -110,7 +110,7 @@ export const COMMANDS = {
   },
 
   linklab: {
-    group:'system',usage:'linklab [list | survey <number> | status | resolve [auto|legacy|standard] | connect <number> | cancel]',file:true,
+    group:'system',usage:'linklab [list | survey <number> | status | resolve <configuration|extend|compute|deep> | connect <number> | cancel]',file:true,
     help:'Offline Prestige OS utility for signal surveys and saved network passes.',
     run(ctx,[action,arg]){
       const g=ctx.g,aps=g.livingAccessPoints(),lab=g.linkStatus(),ap=aps[Number(arg)-1];
@@ -123,10 +123,10 @@ export const COMMANDS = {
       if(action==='status'){
         if(!lab)return ctx.out('No active survey. Saved passes appear in linklab list.','dim');
         ctx.out((g.world.nets[lab.id]?.name||'Network')+' · '+lab.stage+' · '+lab.percent+'%','hi');
-        if(lab.stage==='ready'&&lab.report){const q=lab.report;ctx.out('Link revision: '+q.revision);ctx.out('Signal quality: '+q.signal+'/4');ctx.out('Recommended analyzer: '+q.engine);ctx.out('Estimated processing: '+q.estimated+' game min');ctx.out('Run the analyzer with linklab resolve.','dim');}
+        if(lab.stage==='ready'&&lab.report){const q=lab.report;ctx.out('Link revision: '+q.revision);ctx.out('Signal quality: '+q.signal+'/4');ctx.out('Sample quality: '+q.quality+'% · Configuration exposure: '+q.exposure+'% · Resistance: '+q.resistance+'%');if(q.diagnostic)ctx.out(q.diagnostic,'dim');for(const method of q.methods)ctx.out(method.id+' · '+method.estimate+' game min · '+method.detail);}
         return;
       }
-      const r=action==='survey'&&ap?g.linkStart(ap.id):action==='resolve'&&lab?g.linkSelect(lab.id,String(arg||'auto').toLowerCase()):action==='connect'&&ap?g.livingConnect(ap.id):action==='cancel'?g.linkCancel():{err:'Invalid selection. Type linklab list.'};
+      const r=action==='survey'&&ap?g.linkStart(ap.id):action==='resolve'&&lab?g.linkSelect(lab.id,String(arg||'').toLowerCase()):action==='connect'&&ap?g.livingConnect(ap.id):action==='cancel'?g.linkCancel():{err:'Invalid selection. Type linklab list.'};
       ctx.out(r.err||r.message,r.err?'err':'ok');
     },
   },

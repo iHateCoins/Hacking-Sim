@@ -548,7 +548,7 @@ function refreshNetworkTray(){
   const strength=l.link==='borrowed'?g.livingSignal(l.wifi):['shared','coffee'].includes(l.link)?3:0;
   const iconKey=wired?'wired':String(strength);
   if(tray.dataset.icon!==iconKey){tray.dataset.icon=iconKey;tray.innerHTML=networkSvg(wired,strength);}
-  const label=wired?(g.internetPlan()?.name||'Wired')+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Rental Wi-Fi · Connected':l.link==='coffee'?'Coffee shop Wi-Fi · Restricted':'Wi-Fi · Not connected';
+  const label=wired?(g.internetPlan()?.name||'Wired')+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · '+strength+'/4 signal · '+g.resourceNetworkCapacity().toFixed(1)+' Mbps':l.link==='shared'?'Rental Wi-Fi · Connected':l.link==='coffee'?'Coffee shop Wi-Fi · Restricted':'Wi-Fi · Not connected';
   tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
   if($('network-flyout').hidden)return;
   const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[l.revision,l.link,l.wifi,l.district,l.location,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security+':'+a.signal)].join('|');
@@ -573,12 +573,12 @@ function refreshNetworkTray(){
   if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
   if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingDailyCost()+'/day'));
   if(l.link==='shared')list.append(netEl('p','dim','Rental Wi-Fi is included with rent.'));
-  if(l.housing==='street'&&l.link==='borrowed'){
+  if(['street','garage'].includes(l.housing)&&l.link==='borrowed'){
     const disconnect=netEl('button','btn ghost','Disconnect');disconnect.onclick=()=>networkAction(()=>{g.livingDisconnect();return {ok:true};});cur.append(disconnect);
   }
   for(const a of aps){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
-    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':!['street','garage'].includes(l.housing)?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected · '+a.signal+'/4 signal':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':!['street','garage'].includes(l.housing)?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
     button.disabled=!['street','garage'].includes(l.housing)||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};
@@ -588,16 +588,17 @@ function refreshNetworkTray(){
       panel.append(netEl('strong','','LinkLab · offline utility'));
       if(g.linkKnown(a.id)){
         panel.append(netEl('small','ok','Saved link pass · ready to connect'));
-        action('Connect',()=>g.livingConnect(a.id));
+        action(a.signal?'Connect':'Waiting for signal',()=>g.livingConnect(a.id)).disabled=!a.signal;
       }else if(lab?.id===a.id){
         if(lab.stage==='ready'){
           const q=lab.report;
           if(q){
-            panel.append(netEl('div','link-diagnostics','Analysis complete\nLink revision: '+q.revision+'\nSignal quality: '+q.signal+'/4\nAnalyzer: '+q.engines.find(e=>e.id===q.engine).label+'\nProcessing estimate: '+q.estimated+' game min'));
-            action('Run analyzer',()=>g.linkSelect(a.id,'auto'));
+            panel.append(netEl('div','link-diagnostics','Survey complete · '+q.revision+'\nSignal: '+q.signal+'/4 · Sample: '+q.quality+'%\nConfiguration exposure: '+q.exposure+'% · Resistance: '+q.resistance+'%'));
+            if(q.diagnostic)panel.append(netEl('small','dim',q.diagnostic));
+            for(const method of q.methods){const b=action(method.label+' · '+method.estimate+'s',()=>g.linkSelect(a.id,method.id));b.disabled=method.id==='extend'&&(!q.signal||q.quality>=100);panel.append(netEl('small','dim',method.detail));}
           }
         }else{
-          panel.append(netEl('small','dim',(lab.stage==='survey'?'Analyzing network':'Processing link pass')+' · '+lab.percent+'%'));
+          panel.append(netEl('small','dim',(lab.stage==='survey'?'Surveying network':lab.stage==='extend'?'Collecting more samples':'Processing link pass')+' · '+lab.percent+'%'));
           const bar=netEl('progress','link-progress');bar.max=100;bar.value=lab.percent;panel.append(bar);
         }
         action('Cancel',()=>g.linkCancel()).className='btn ghost';
@@ -606,7 +607,7 @@ function refreshNetworkTray(){
         action('Cancel current session',()=>g.linkCancel()).className='btn ghost';
       }else{
         panel.append(netEl('small','dim','Analyze the selected network. Signal quality and computer performance affect processing time.'));
-        action('Analyze network',()=>g.linkStart(a.id));
+        action(a.signal?'Survey network':'Waiting for signal',()=>g.linkStart(a.id)).disabled=!a.signal;
       }
       row.append(panel);
     }

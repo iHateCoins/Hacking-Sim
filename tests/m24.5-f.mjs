@@ -10,14 +10,20 @@ assert.equal(g.livingOnline(),false);
 const sh=g.makeShell('freshcheck');
 const command=async(name,args=[])=>{const rows=[];await COMMANDS[name].run({g,sh,out:(s,c)=>rows.push({s,c}),wait:async()=>true,progress:async()=>true},args);return rows;};
 assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
-const aps=g.livingAccessPoints(),index=aps.findIndex(a=>a.security<=2);
+const aps=g.livingAccessPoints(),index=aps.findIndex(a=>a.security<=2&&a.signal>=2);
 assert(index>=0);
 assert.match(linkDifficulty(aps[index].security),/easy|moderate/);
 assert((await command('linklab',['list'])).some(x=>x.s.includes(aps[index].name)));
 assert((await command('linklab',['survey',String(index+1)])).some(x=>x.c==='ok'));
 g.clock.min=g.s.living.linkLab.work.due;g.linkTick();
-assert((await command('linklab',['resolve','auto'])).some(x=>x.c==='ok'));
-g.clock.min=g.s.living.linkLab.work.due;g.linkTick();
+// Choose explicit analysis and improve the sample if needed.
+for(let tries=0;tries<5&&!g.linkKnown(aps[index].id);tries++){
+ const q=g.linkStatus().report;
+ if(q.quality<Math.max(68,q.resistance-14)){while(!g.livingSignal(aps[index].id))g.clock.min+=10;assert((await command('linklab',['resolve','extend'])).some(x=>x.c==='ok'));}
+ else assert((await command('linklab',['resolve','deep'])).some(x=>x.c==='ok'));
+ g.clock.min=g.s.living.linkLab.work.due;g.linkTick();
+}
+assert(g.linkKnown(aps[index].id));while(!g.livingSignal(aps[index].id))g.clock.min+=10;
 assert((await command('linklab',['connect',String(index+1)])).some(x=>x.c==='ok'));
 assert(g.livingOnline());assert(g.s.underground.player.invited);
 const snapshot=joinSnapshot(splitSnapshot(g.s));

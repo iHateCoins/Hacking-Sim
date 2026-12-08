@@ -41,6 +41,17 @@ function defaultLocation(g,district){
 }
 // LinkLab is a local Prestige OS compatibility/analysis simulation, not real wireless security.
 const LINK_CAP=32;
+export function wirelessReception(seed,id,base,minute){
+ if(base<=0)return 0;
+ const bucket=Math.floor(minute/10),roll=i=>new RNG('reception:'+seed+':'+id+':'+i).next();
+ const q=.56*roll(bucket)+.29*roll(bucket-1)+.15*roll(bucket-2);
+ if(base===1)return q<.32?0:q>.78?2:1;
+ if(base===2)return q<.14?0:q<.35?1:q>.79?3:2;
+ if(base===3)return q<.14?2:q>.78?4:3;
+ return q<.18?3:4;
+}
+export const wirelessThroughput=bars=>[0,.12,.4,.75,1][bars]||0;
+const METHOD_LABELS={configuration:'Configuration analysis',extend:'Collect more samples',compute:'Computational analysis',deep:'Deep analysis'};
 const LINK_ENGINES={legacy:{label:'Legacy analyzer',version:'1.4'},standard:{label:'Standard analyzer',version:'2.1'}};
 const linkClamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const RENTAL_HOST='rentals.prestige';
@@ -61,7 +72,7 @@ export const livingMethods={
   garageNeighbors(){const l=this.s.living,home=this.world.nets[l.garageId];if(!home)return [];
     // Fixed geography per rental; recompute only on a move, not on each UI refresh.
     if(!Array.isArray(l.garageNeighborIds)){const at=accessPointPosition(home);l.garageNeighborIds=Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n!==home).map(n=>{const p=accessPointPosition(n),distance=Math.hypot(p.x-at.x,p.y-at.y)+(p.district===at.district?0:20+Math.abs(p.district-at.district));return {n,distance};}).sort((a,b)=>a.distance-b.distance||a.n.ip.localeCompare(b.n.ip)).slice(0,8).map(x=>x.n.ip);}
-    return l.garageNeighborIds.map((id,i)=>({n:this.world.nets[id],signal:Math.max(1,4-Math.floor(i/2))})).filter(x=>x.n?.type==='home'&&!x.n.player).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal}));},
+    return l.garageNeighborIds.map((id,i)=>({n:this.world.nets[id],signal:Math.max(1,4-Math.floor(i/2))})).filter(x=>x.n?.type==='home'&&!x.n.player).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,baseSignal:signal,signal:wirelessReception(this.s.seed,n.ip,signal,this.clock.min)}));},
   livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],utility=this.utilityMoveCost(),cost=q.price+(l.rentArrears||0)+(l.netArrears||0)+utility;if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price-utility;if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'shared',wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();this.livingInvite();this.initCredit?.();return {ok:true,message:'Garage rented. Four days prepaid; shared guest Wi-Fi connected.'};},
   propertyListings(){
     const r=new RNG('property-market:'+this.s.seed),homes=this.garageListings(),kinds=['studio','apartment','apartment','house'];
@@ -233,7 +244,12 @@ export const livingMethods={
   livingMonthlyCost(){return this.livingDailyCost()*30;},
   livingBills(){const l=this.s.living,rate=this.livingDailyCost(),arrears=(l.rentArrears||0)+(l.netArrears||0)+(this.mortgageView?.()?.arrears||0)+(l.utility?.arrears||0);return {rate,arrears,runway:rate?Math.max(0,this.p.money-arrears)/rate:null,rentDue:l.paidUntil,netDue:l.netUntil};},
   livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
-  livingSignal(id){const l=this.s.living;if(l.housing==='garage')return this.garageNeighbors().find(a=>a.id===id)?.signal||0;return accessPointSignal(this.world.nets[id],l.district,l.location);},
+  livingBaseSignal(id){const l=this.s.living;if(l.housing==='garage'){
+    if(!Array.isArray(l.garageNeighborIds))this.garageNeighbors();
+    const i=l.garageNeighborIds?.indexOf(id)??-1;return i>=0&&this.world.nets[id]?Math.max(1,4-Math.floor(i/2)):0;
+  }return accessPointSignal(this.world.nets[id],l.district,l.location);},
+  livingSignal(id){const base=this.livingBaseSignal(id);return this.s.living.housing==='garage'?wirelessReception(this.s.seed,id,base,this.clock.min):base;},
+  livingWirelessFactor(){return this.s.living.link==='borrowed'&&this.s.living.housing==='garage'?wirelessThroughput(this.livingSignal(this.s.living.wifi)):1;},
   livingAccessPoints(){const l=this.s.living;if(l.housing==='garage')return this.garageNeighbors();if(l.housing==='street'&&l.m25Start)return [];return Object.values(this.world.nets).map(n=>({n,signal:accessPointSignal(n,l.district,l.location)})).filter(a=>a.signal>0).sort((a,b)=>a.n.sec-b.n.sec||b.signal-a.signal||a.n.ip.localeCompare(b.n.ip)).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal}));},
   livingMove(i,location=null){
     const l=this.s.living;
@@ -250,7 +266,7 @@ export const livingMethods={
   livingMoveLocation(location){return this.livingMove(this.s.living.district,location);},
   linkTarget(id){
     const l=this.s.living,n=this.world.nets[id];
-    return !this.s.busted&&(l.housing==='garage'||l.housing==='street'&&!l.m25Start)&&n&&wireless(n)&&n.sec<=2&&this.livingSignal(id)>0?n:null;
+    return !this.s.busted&&(l.housing==='garage'||l.housing==='street'&&!l.m25Start)&&n&&wireless(n)&&n.sec<=2&&this.livingBaseSignal(id)>0?n:null;
   },
   linkUnavailableReason(id){
     const n=this.world.nets[id];
@@ -258,7 +274,8 @@ export const livingMethods={
     if(this.s.living.housing==='street'&&this.s.living.m25Start)return 'Rent a garage to access local residential networks.';
     if(!['street','garage'].includes(this.s.living.housing))return 'Your housing includes a network connection.';
     if(!n||!wireless(n))return 'This simulated network is no longer available.';
-    if(!this.livingSignal(id))return 'Network out of signal range. Try another street location.';
+    if(!this.livingBaseSignal(id))return 'Network out of signal range. Try another street location.';
+    if(!this.livingSignal(id))return 'Signal temporarily lost. Reconnect when reception returns.';
     if(n.sec>2)return 'Advanced network security is unsupported by LinkLab.';
     return 'This simulated network is unavailable.';
   },
@@ -267,17 +284,28 @@ export const livingMethods={
     const n=this.linkTarget(id);if(!n)return null;
     const signal=this.livingSignal(id),engine=n.sec===1?'legacy':'standard';
     const revision=engine==='legacy'?'GL-1.4':'GL-2.1';
-    return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/Math.max(.2,this.cpuMult())),4,60)};
+    const prng=new RNG('link-profile:'+this.s.seed+':'+id);
+    const exposure=n.sec===1?prng.int(58,96):prng.int(18,83);
+    const resistance=n.sec===1?prng.int(28,58):prng.int(50,92);
+    const work=this.s.living.linkLab.work,quality=work?.id===id?(work.sample??Math.min(100,35+15*this.livingBaseSignal(id))):0;
+    const cpu=Math.max(.2,this.cpuMult()),gpu=Math.max(.2,this.gpuMult());
+    const methods=[
+      {id:'configuration',label:METHOD_LABELS.configuration,estimate:linkClamp(Math.ceil((5+n.sec*2)/cpu),4,28),detail:'Fast; exposed settings and enough sample quality.'},
+      {id:'extend',label:METHOD_LABELS.extend,estimate:6+(4-signal)*2,detail:'Adds sample quality when reception is available.'},
+      {id:'compute',label:METHOD_LABELS.compute,estimate:linkClamp(Math.ceil((8+resistance/6)/gpu),8,45),detail:'Works best with good samples and lower resistance.'},
+      {id:'deep',label:METHOD_LABELS.deep,estimate:linkClamp(Math.ceil((18+resistance/4)/gpu),15,70),detail:'More processing; tolerates higher resistance and needs a strong sample.'}
+    ];
+    return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/cpu),4,60),quality,exposure,resistance,methods,diagnostic:work?.diagnostic||null};
   },
   linkStart(id){
     if(this.s.living.utility?.suspended)return {err:'Restore electricity or use essential coffee shop access.'};
-    if(!this.linkTarget(id))return {err:this.linkUnavailableReason(id)};
+    if(!this.linkTarget(id)||!this.livingSignal(id))return {err:this.linkUnavailableReason(id)};
     if(this.linkKnown(id))return {ok:true,message:'Saved link pass available. Connect from the tray.'};
     const l=this.s.living,lab=l.linkLab;
     if(lab.work)return {err:'LinkLab already has a session. Cancel it before selecting another network.'};
     const n=this.world.nets[id],signal=this.livingSignal(id);
     const duration=6+n.sec*3+(4-signal)*3;
-    lab.work={id,stage:'survey',start:this.s.clock.min,due:this.s.clock.min+duration};
+    lab.work={id,stage:'survey',start:this.s.clock.min,due:this.s.clock.min+duration,startSignal:signal,sample:0,diagnostic:null};
     l.revision++;return {ok:true,message:'LinkLab: analysis started.'};
   },
   linkCancel(){
@@ -288,36 +316,57 @@ export const livingMethods={
     const w=this.s.living.linkLab.work;
     if(!w)return null;
     const percent=w.due==null?100:linkClamp(Math.floor((this.s.clock.min-w.start)/Math.max(1,w.due-w.start)*100),0,100);
-    const report=['match','ready','decode'].includes(w.stage)?this.linkReport(w.id):null;
+    const report=['match','ready','decode','extend'].includes(w.stage)?this.linkReport(w.id):null;
     return {id:w.id,stage:w.stage==='match'?'ready':w.stage,percent,report};
   },
   linkSelect(id,profile){
     const l=this.s.living,w=l.linkLab.work;
     if(!this.linkTarget(id)||!w||w.id!==id||!['ready','match'].includes(w.stage))return {err:'Finish the LinkLab analysis first.'};
     const q=this.linkReport(id);
-    // Auto mode is intentionally supported: the player operates the tool,
-    // rather than solving a detached matching game.
-    if(profile!=='auto'&&profile!==q.engine)return {err:'Analyzer incompatible with detected Prestige OS link revision. Use the recommended engine or automatic selection.'};
-    const duration=q.estimated;
-    Object.assign(w,{stage:'decode',start:this.s.clock.min,due:this.s.clock.min+duration});
-    l.revision++;return {ok:true,message:'LinkLab: local processing started.'};
+    // Compatibility for old non-M25 roaming fixtures; current games require
+    // a deliberate approach and no automatic successful solution.
+    if(!l.m25Start&&['auto','legacy','standard'].includes(profile)){
+      if(profile!=='auto'&&profile!==q.engine)return {err:'Incompatible fictional analyzer.'};
+      Object.assign(w,{stage:'decode',profile:'compat',start:this.clock.min,due:this.clock.min+q.estimated});l.revision++;return {ok:true,message:'Legacy LinkLab processing started.'};
+    }
+    const method=q.methods.find(x=>x.id===profile);
+    if(!method)return {err:'Choose configuration, extend, compute or deep.'};
+    if(profile==='extend'&&!q.signal)return {err:'Wait for signal before collecting more samples.'};
+    if(profile==='extend'&&q.quality>=100)return {err:'Sample quality is already complete.'};
+    Object.assign(w,{stage:profile==='extend'?'extend':'decode',profile,startSignal:q.signal,start:this.clock.min,due:this.clock.min+method.estimate,diagnostic:null});
+    l.revision++;return {ok:true,message:'LinkLab: '+method.label+' started.'};
   },
   linkTick(){
     const l=this.s.living,lab=l.linkLab,w=lab.work;
     if(!w)return;
     if(!this.linkTarget(w.id)){lab.work=null;l.revision++;return;}
     if(w.due==null||this.s.clock.min<w.due)return;
-    if(w.stage==='survey'){w.stage='ready';w.due=null;}
-    else if(w.stage==='decode'){
-      lab.passes=lab.passes.filter(id=>id!==w.id&&this.world.nets[id]);
-      lab.passes.push(w.id);if(lab.passes.length>LINK_CAP)lab.passes.shift();
-      lab.work=null;
+    const q=this.linkReport(w.id);
+    if(w.stage==='survey'){
+      w.sample=linkClamp(34+10*(w.startSignal??this.livingBaseSignal(w.id))+5*q.signal,25,94);
+      w.stage='ready';w.due=null;w.diagnostic=q.signal?'Sample collected. Choose an approach.':'Weak reception: sample incomplete. Collect more when the signal returns.';
+    }else if(w.stage==='extend'){
+      w.sample=linkClamp((w.sample||0)+Math.max(8,10+3*((w.startSignal||0)+q.signal)),0,100);
+      w.stage='ready';w.due=null;w.diagnostic='Sample collection complete.';
+    }else if(w.stage==='decode'){
+      const quality=q.quality,profile=w.profile;
+      const success=profile==='compat'||
+        profile==='configuration'&&q.exposure>=60&&quality>=50||
+        profile==='compute'&&quality>=Math.max(55,q.resistance)||
+        profile==='deep'&&quality>=Math.max(68,q.resistance-14);
+      if(success){
+        lab.passes=lab.passes.filter(id=>id!==w.id&&this.world.nets[id]);
+        lab.passes.push(w.id);if(lab.passes.length>LINK_CAP)lab.passes.shift();lab.work=null;
+      }else{
+        w.stage='ready';w.due=null;
+        w.diagnostic=profile==='configuration'&&q.exposure<60?'Configuration analysis found insufficient exposure. Choose a different approach.':'Analysis incomplete: improve the sample or choose a heavier method.';
+      }
     }
     l.revision++;
   },
   livingConnect(id){
     const l=this.s.living;
-    if(!this.linkTarget(id))return {err:this.linkUnavailableReason(id)};
+    if(!this.linkTarget(id)||!this.livingSignal(id))return {err:this.linkUnavailableReason(id)};
     if(!this.linkKnown(id))return {err:'Resolve its link pass using LinkLab first.'};
     if(!borrowedAddress(this.world.nets[id]))return {err:'No simulated LAN address available.'};
     if(l.wifi===id&&l.link==='borrowed')return {ok:true,message:'Already connected to this simulated LAN.'};
@@ -368,7 +417,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
+    if(l.link==='borrowed'&&!this.livingOnline()){const id=l.wifi,name=this.world.nets[id]?.name||'Wi-Fi';this.livingDisconnect();if(l.housing==='garage'&&this.livingBaseSignal(id)>0)this.onMessage?.('\nWireless signal lost: '+name+'. Saved pass retained; reconnect when reception returns.','warn');else this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     this.utilityTick?.();
     this.livingLeaseTick?.();
     this.mortgageTick?.();

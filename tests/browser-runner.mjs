@@ -66,7 +66,7 @@ try{
   if(!(await evaluate(modelStatus)).complete)throw Error('Model cache not retained offline');
   console.log('V15: offline shell and model reopened');
   // Real login flow; a disposable debug city gives a controlled publication deadline.
-  await evaluate("history.replaceState(null,'','#dev');document.getElementById('profile-handle').value='v15smoke';document.getElementById('new-profile').requestSubmit();true");
+  await evaluate("history.replaceState(null,'','#dev');document.getElementById('profile-handle').value='v15smoke';document.getElementById('profile-root-password').value='fixture-game-password';document.getElementById('new-profile').requestSubmit();true");
   await until("!!window.__greyline?.s.v14History&&document.getElementById('v14-enable')?.checked");
   if(!await evaluate("document.getElementById('v14-backend').value==='auto'&&document.getElementById('v14-budget').value==='0'&&document.getElementById('v14-threads').value==='2'"))throw Error('Default local writing settings incorrect');
   const configured=await evaluate("(async()=>{const g=window.__greyline;const initialSpeed=g.timeScale;g.timeScale=0;const {writingMonitorSnapshot}=await import('./local-writing/live.js');const monitor=writingMonitorSnapshot();if(initialSpeed!==90||!monitor||monitor.active)throw Error('Unexpected inference state at developer login: '+JSON.stringify({initialSpeed,active:monitor?.active}));const b=document.getElementById('v14-backend');b.value='wasm4';b.dispatchEvent(new Event('change'));const d=document.getElementById('v14-budget');d.value='100';d.dispatchEvent(new Event('change'));return {hardware:{...g.s.v14Writing.hardware},selected:b.value,disabled:b.disabled,attempted:g.s.v14Writing.attempted};})()");
