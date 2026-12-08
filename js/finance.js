@@ -124,6 +124,13 @@ export const financeMethods = {
     if(!Number.isSafeInteger(src)||!Number.isSafeInteger(dst)||!Number.isSafeInteger(src-amount)||!Number.isSafeInteger(dst+amount))return null;
     this.acctAdjust(srcId, -amount);
     this.acctAdjust(dstId, amount);
+    // M25 diagnostics: distinguish regional flows from local ledger circulation.
+    // Escrow and central accounts are internal, not the external world.
+    const flow=this.s.fin.flows??={inflow:0,outflow:0,internal:0};
+    if(srcId!==dstId){
+      const key=srcId===this.s.fin.extWorld?'inflow':dstId===this.s.fin.extWorld?'outflow':'internal';
+      flow[key]+=amount;
+    }
     const id = 't' + (this.s.fin.txSeq++);
     this._pushHist(srcId, -amount, desc, dstId);
     this._pushHist(dstId, amount, desc, srcId);

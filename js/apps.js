@@ -20,7 +20,7 @@ import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
 import { COMPUTE } from './compute.js';
-import { DISTRICTS, LOCATIONS, HOUSING, INTERNET } from './living.js';
+import { DISTRICTS, LOCATIONS, HOUSING, INTERNET, dailyRent, dailyInternet } from './living.js';
 import { PARTS, SLOTS } from './rig.js';
 
 const svg = (inner, color) => `<svg class="glyph" style="--gc:${color}" viewBox="0 0 32 32" aria-hidden="true">${inner}</svg>`;
@@ -693,6 +693,5996 @@ export function makeApps(os) {
       const say=fn=>{const x=fn();this.foot.textContent=x.err||x.message||'Saved.';this.foot.className='foot '+(x.err?'err':'ok');if(!x.err){g.save();const w=os.wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}os.refresh();};
       const c=el('div','card');
       c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]+' · '+LOCATIONS[l.location].name));
+      const bills=g.livingBills();c.append(el('div','desc','Daily housing + internet: (el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · ,()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<dailyInternet(p)+(l.netArrears||0);net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.rate+' · Outstanding: (el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
+      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.rate+' · Outstanding: (el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
+      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++dailyInternet(p)+'/day',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.rate+' · Outstanding: (el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
+      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.rate+' · Outstanding: (el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      this.list.append(c);
+      if(l.housing==='street'){
+        const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
+        for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
+        const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
+        const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
+        this.list.append(districts,street);
+      }
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','30 days prepaid, shared Wi-Fi included. Three-day grace period; equipment retained if evicted.'));
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+        const b=btn(h.name+' · $'+h.rent+'/month',()=>{if(confirm('Pay first month and move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<h.rent;rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+      }
+      this.list.append(rent);
+      if(l.housing!=='street'){
+        const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','30 days prepaid. Enables desktop assembly, public forwarding and sustained compute.'));
+        for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+p.monthly+'/month',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<p.monthly;net.append(row('actions',b));}
+        this.list.append(net);
+      }
+      this.list.scrollTop=scroll;
+    }
+  };
+
+  // ---------------- Newspaper ----------------
+  const news = {
+    id: 'news', title: 'News', glyph: GLYPHS.news, size: [520, 460],
+    mount(body) {
+      body.classList.add('app', 'split');
+      this.list = el('div', 'list mail-list');
+      this.view = el('div', 'reader paper');
+      body.append(this.list, this.view);
+    },
+    refresh() {
+      const g = os.g;
+      this.list.textContent = '';
+      if (!g.s.news.length) { this.list.append(el('div', 'empty', 'First edition at 5am.')); this.view.textContent = ''; return; }
+      g.s.news.forEach((ed, i) => {
+        const it = el('button', 'item mail-item' + (ed.read ? '' : ' unread') + (i === this.sel ? ' sel' : ''));
+        it.append(el('span', 'name', ed.date), el('span', 'meta', i === 0 ? 'latest' : ''));
+        it.addEventListener('click', () => { this.sel = i; ed.read = true; g.save(); os.refresh(); });
+        this.list.append(it);
+      });
+      if (this.sel == null) this.sel = 0;
+      const ed = g.s.news[this.sel];
+      this.view.textContent = '';
+      if (!ed) return;
+      ed.read = true;
+      this.view.append(el('div', 'masthead', `THE ${ed.town.toUpperCase()} DISPATCH`), el('div', 'dim', ed.date));
+      for (const it of ed.items) { this.view.append(el('div', 'art-h', it.h), el('div', 'art-b', it.b)); }
+    },
+  };
+
+  // ---------------- Web browser ----------------
+  const DEFAULT_BOOKMARKS = () => [
+    { url: web.SEARCH_HOST, title: 'WebSeek' },
+    { url: web.DIR_HOST, title: 'City Directory' },
+    { url: web.newsHost(os.g), title: 'Dispatch' },
+  ];
+  const browser = {
+    id: 'browser', title: 'Web Browser', glyph: GLYPHS.browser, size: [900, 620],
+    mount(body) {
+      body.classList.add('browser-app');
+      this.sessions = {};this.authRevision=0;
+      this.history = []; this.hidx = -1;this.tabs=[{history:this.history,hidx:-1}];this.activeTab=0;
+      this.tabBar=el('div','wtabs');this.tabBar.setAttribute('role','tablist');this.tabBar.setAttribute('aria-label','Browser tabs');
+      this.tabBar.addEventListener('keydown',e=>{const tabs=[...this.tabBar.querySelectorAll('[role=tab]')],i=tabs.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;this.switchTab(next);this.tabBar.querySelectorAll('[role=tab]')[next]?.focus({preventScroll:true});});
+      const bar = el('div', 'wtoolbar');
+      this.bBack = btn('‹', () => this.back(), 'wtb');
+      this.bFwd = btn('›', () => this.fwd(), 'wtb');
+      this.bReload = btn('⟳', () => this.go(this.cur(), false), 'wtb');
+      this.addr = el('input', 'waddr'); this.addr.setAttribute('aria-label','Web address or search'); this.addr.placeholder = 'Search WebSeek or type an address'; this.addr.spellcheck = false; this.addr.autocapitalize = 'off';
+      this.addr.addEventListener('keydown', e => { if (e.key === 'Enter') this.open(this.addr.value); });
+      this.bStar = btn('☆', () => this.toggleBookmark(), 'wtb');
+      for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
+      bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
+      this.bmBar = el('div', 'wbookmarks');
+      this.content = el('div', 'wcontent');
+      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content.addEventListener('click', e => {
+        const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
+        const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
+      });
+      this.content.addEventListener('submit', e => { e.preventDefault(); this.action(e.target.dataset.action, e.target); });
+      this.content.addEventListener('change',e=>{const form=e.target.closest('[data-mail-compose]');if(form)composeChange(form,e.target);});
+      this.content.addEventListener('input',e=>{const form=e.target.closest('[data-mail-compose]');if(form)syncCompose(form);});
+    },
+    onOpen() {
+      if (!os.g) return;
+      if (!os.g.p.bookmarks || !os.g.p.bookmarks.length) os.g.p.bookmarks = DEFAULT_BOOKMARKS();
+      this.renderBookmarks();
+      if (!this.history.length) this.go(this.pending || web.SEARCH_HOST, true);
+      this.pending = null;
+    },
+    // One active DOM surface, independent histories and unsent field values.
+    // Authentication is browser-wide; never restore a draft across auth changes.
+    captureTab(){
+      const t=this.tabs[this.activeTab];if(!t)return;
+      Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+    },
+    newTab(url=web.SEARCH_HOST){
+      if(this.tabs.length>=16)return false;
+      this.captureTab();
+      this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
+      this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
+    },
+    switchTab(index,capture=true){
+      if(index===this.activeTab&&capture||!this.tabs[index])return;
+      if(capture)this.captureTab();
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
+      this.go(this.cur()||web.SEARCH_HOST,false);
+      if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
+        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+        this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
+      }
+    },
+    closeTab(index){
+      if(!this.tabs[index])return;
+      if(this.tabs.length===1){this.history=[];this.hidx=-1;this.tabs=[{history:[],hidx:-1}];this.activeTab=0;this.go(web.SEARCH_HOST,true);return;}
+      const active=this.activeTab;this.captureTab();this.tabs.splice(index,1);
+      if(index===active){this.activeTab=-1;this.switchTab(Math.min(index,this.tabs.length-1),false);}
+      else{this.activeTab=active-(index<active?1:0);this.renderTabs();}
+    },
+    renderTabs(){
+      if(!this.tabBar)return;const scroll=this.tabBar.scrollLeft;this.tabBar.textContent='';
+      for(const [i,t] of this.tabs.entries()){
+        const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
+        const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
+        this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
+      }
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
+    },
+    goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
+    cur() { return this.history[this.hidx]; },
+    open(url) {
+      url = (url || '').trim(); if (!url) return;
+      if (!url.includes('.') && !url.includes('/') && !url.includes(':')) url = web.SEARCH_HOST + '?q=' + encodeURIComponent(url); // bare words → search
+      dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
+      this.go(url, true);
+    },
+    go(url, push) {
+      if (!os.g) return;
+      url = (url == null ? '' : String(url));
+      let pg;
+      try { pg = web.resolve(os.g, url, this.sessions); }
+      catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
+      if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
+      const landed = pg.url || web.hostOf(url) || url;
+      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.innerHTML = pg.body;
+      for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
+      this.content.scrollTop = 0;
+      this.addr.value = landed;
+      this.page = pg;
+      os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
+      this.bBack.disabled = this.hidx <= 0;
+      this.bFwd.disabled = this.hidx >= this.history.length - 1;
+      this.updateStar();this.renderTabs();
+    },
+    back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
+    fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },
+    action(name, form) {
+      if (!os.g || !name) return;
+      const fields = {};
+      if (form && form.querySelectorAll) form.querySelectorAll('input,select,textarea').forEach(i => { if (i.name&&!i.disabled) fields[i.name] = i.value; });
+      const host = web.hostOf(this.cur());
+      let res;
+      try { res = web.submit(os.g, host, name, fields, this.sessions); }
+      catch (e) { res = { goto: host }; }
+      if (!res) res = { goto: host };
+      if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
+      if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
+      if(res.reaction&&form){
+        const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
+        if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
+      if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
+      this.go(res.goto, true);
+    },
+    renderBookmarks() {
+      this.bmBar.textContent = '';
+      for (const b of (os.g.p.bookmarks || [])) {
+        const a = el('button', 'wbm', b.title || b.url);
+        a.title = b.url;
+        a.addEventListener('click', () => this.open(b.url));
+        this.bmBar.append(a);
+      }
+    },
+    isBookmarked() { const u = this.cur(); return (os.g.p.bookmarks || []).some(b => b.url === u); },
+    updateStar() { this.bStar.textContent = this.isBookmarked() ? '★' : '☆'; this.bStar.classList.toggle('on', this.isBookmarked());this.bStar.setAttribute('aria-pressed',String(this.isBookmarked())); },
+    toggleBookmark() {
+      const u = this.cur(); if (!u) return;
+      const bm = os.g.p.bookmarks || (os.g.p.bookmarks = []);
+      const i = bm.findIndex(b => b.url === u);
+      if (i >= 0) bm.splice(i, 1);
+      else bm.push({ url: u, title: (this.page && this.page.title || u).slice(0, 24) });
+      os.g.save(); this.renderBookmarks(); this.updateStar();
+    },
+  };
+
+  // ---------------- Wallet (HushCoin) ----------------
+  const wallet = {
+    id: 'wallet', title: 'Wallet', glyph: GLYPHS.wallet, size: [560, 520],
+    mount(body) {
+      body.classList.add('app', 'wallet-app');
+      this.sel = null; this.reveal = null;
+      this.head = el('div', 'section');
+      this.list = el('div', 'list');
+      this.foot = el('div', 'foot dim');
+      body.append(this.head, this.list, this.foot);
+    },
+    say(msg, err) { this.foot.textContent = msg || ''; this.foot.className = 'foot ' + (err ? 'err' : 'ok'); },
+    refresh() {
+      const g = os.g; if (!g.s.crypto) return;
+      const wallets = g.playerWallets();
+      if (!this.sel || !g.wallet(this.sel)) this.sel = (g.s.crypto.player.software || (wallets[0] && wallets[0].id));
+      const total = g.totalPlayerNits();
+      this.head.textContent = '';
+      this.head.append(
+        el('div', 'wal-total', `${g.fmtNul(total)} HUSH`),
+        el('div', 'dim', `≈ $${Math.round(g.fiatOf(total)).toLocaleString()} · HUSH $${g.s.crypto.price.toFixed(2)}`),
+      );
+      const bar = el('div', 'actions');
+      bar.append(btn('Open HushX exchange', () => os.browse(CRYPTO.exHost)));
+      this.head.append(bar);
+
+      this.list.textContent = '';
+      // Wallet cards
+      for (const w of wallets) {
+        const c = el('div', 'card' + (w.id === this.sel ? ' on' : ''));
+        const typeLabel = w.type === 'exchange' ? 'exchange' : w.type === 'cold' ? 'cold (offline)' : 'software';
+        c.append(row('card-head', el('span', 'card-title', w.label), el('span', 'reward', `${g.fmtNul(w.balance)}`)));
+        c.append(el('div', 'desc mono', w.addr));
+        c.append(el('div', 'desc', `${typeLabel} · ${w.prov} funds`));
+        const act = el('div', 'actions');
+        act.append(btn('Select', () => { this.sel = w.id; this.reveal = null; os.refresh(); }, 'btn ghost'));
+        if (w.type !== 'exchange') act.append(btn(this.reveal === w.id ? 'Hide recovery' : 'Recovery', () => { this.reveal = this.reveal === w.id ? null : w.id; os.refresh(); }, 'btn ghost'));
+        c.append(act);
+        if (this.reveal === w.id) c.append(el('div', 'wal-seed mono', `recovery phrase: ${w.seed}`));
+        this.list.append(c);
+      }
+
+      // Create wallet
+      const mk = el('div', 'card');
+      mk.append(el('div', 'card-title', 'New wallet'));
+      const typeSel = el('select'); typeSel.append(new Option('Software (convenient)', 'software'), new Option('Cold (offline, safer)', 'cold'));
+      const labelIn = el('input'); labelIn.placeholder = 'label (optional)';
+      const mkRow = el('div', 'actions'); mkRow.append(typeSel, labelIn, btn('Create', () => {
+        const res = g.createPlayerWallet(typeSel.value, labelIn.value.trim());
+        this.say(res.err || `Created ${res.wallet.label}.`, !!res.err); g.save(); os.refresh();
+      }));
+      mk.append(mkRow);
+      this.list.append(mk);
+
+      // Send panel
+      const sel = g.wallet(this.sel);
+      if (sel) {
+        const sp = el('div', 'card');
+        sp.append(el('div', 'card-title', `Send from ${sel.label} (${g.fmtNul(sel.balance)})`));
+        const toIn = el('input'); toIn.placeholder = 'destination address HUSH1…';
+        const amtIn = el('input'); amtIn.placeholder = `amount HUSH (${Math.round(CRYPTO.transferFee * 100)}% fee)`;
+        const sRow = el('div', 'actions'); sRow.append(toIn, amtIn, btn('Send', () => {
+          const res = g.cryptoTransfer(sel.id, toIn.value.trim(), g._nits(+amtIn.value || 0));
+          this.say(res.err || `Sent ${g.fmtNul(res.recv)} (fee ${g.fmtNul(res.fee)}).`, !!res.err); g.save(); os.refresh();
+        }));
+        sp.append(sRow);
+        // History of selected wallet
+        const h = el('div', 'wal-hist');
+        const rows = sel.history.slice().reverse().slice(0, 10);
+        if (!rows.length) h.append(el('div', 'dim', 'No transactions yet.'));
+        for (const t of rows) {
+          h.append(row('wal-row', el('span', '', t.desc), el('span', t.amt < 0 ? 'err' : 'ok', `${t.amt < 0 ? '−' : '+'}${g.fmtNul(Math.abs(t.amt))}`)));
+        }
+        sp.append(el('div', 'card-title', 'Recent'), h);
+        this.list.append(sp);
+      }
+    },
+  };
+
+  // ---------------- Personal Network & Security ----------------
+  const defense = {
+    id:'defense',title:'Network & Security',glyph:GLYPHS.defense,size:[740,580],
+    mount(body){
+      body.classList.add('app','defense-app');
+      this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
+      body.append(this.list,this.foot);
+    },
+    onOpen(){this.reveal=null;},
+    refresh(){
+      const g=os.g,d=g.s.defense,a=g.defenseAudit(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const summary=el('div','card defense-summary');
+      summary.append(row('card-head',el('span','card-title','Personal network'),el('span',a.safe?'ok':'warn',a.safe?'INBOUND CLOSED':'PUBLIC SERVICES OPEN')));
+      summary.append(el('div','desc',g.p.ip+' · '+g.homeNet.machines.length+' devices · '+a.exposed.length+' public services'));
+      summary.append(el('div','desc',(a.weak?a.weak+' device(s) with default credentials':'Credentials hardened')+' · '+(a.stale?a.stale+' outdated libraries':'Libraries current')));
+      summary.append(el('div','desc','Rivals require a reachable weakness. Keep services private or maintain their security.'));
+      summary.append(el('div','desc',d.stats.attempts+' operations · '+d.stats.blocked+' stopped/failed · '+d.stats.compromises+' compromises'));
+      if(d.operation?.detected){
+        const op=d.operation,alert=el('div','card');
+        alert.append(el('div','card-title warn','LIVE SECURITY ALERT'),el('div','desc',op.stage==='recon'?'Suspicious inbound reconnaissance':'Attempted intrusion'),el('div','desc mono',op.lan+':'+op.port+' · '+(op.method==='credentials'?'Default credentials':'Outdated software')),el('div','desc','Close the public rule, isolate inbound traffic, or correct the identified weakness.'));
+        this.timer=el('div','warn mono',Math.ceil(op.remaining)+' seconds to next stage');alert.append(this.timer,row('actions',btn('Contain now',()=>say(()=>g.defenseContain()))));this.list.append(alert);
+      }else this.timer=null;
+      const quick=el('div','actions');
+      quick.append(btn('Run security exercise',()=>say(()=>g.defenseExercise())),btn(d.isolated?'End inbound isolation':'Isolate inbound traffic',()=>say(()=>g.defenseSet('isolated',!d.isolated)),d.isolated?'btn':'btn ghost'));
+      summary.append(quick);this.list.append(summary);
+      const settings=el('div','card');settings.append(el('div','card-title','Protection'));
+      for(const [key,label,desc] of [['firewall','Firewall','Default deny; explicit public rules remain open. Turning it off exposes active services.'],['monitor','Intrusion monitoring','Detects inbound rival operations and sends security alerts.'],['autoContain','Automatic containment','With monitoring on, closes the affected public service as soon as a threat is detected.'],['autoPatch','Automatic updates','Keeps local libraries current once per game day.'],['isolated','Inbound isolation','Closes all public forwards regardless of other settings.']]){
+        const item=row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(d[key]?'On':'Off',()=>say(()=>g.defenseSet(key,!d[key])),d[key]?'btn':'btn ghost'));settings.append(item);
+      }
+      settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
+      this.list.append(el('div','section','Private LAN'));
+      for(const m of g.homeNet.machines){
+        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        const actions=el('div','actions');
+        actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
+        c.append(actions);
+        if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
+        if(!m.isRouter){
+          for(const name of ['ssh','ftp','http']){
+            const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
+            const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
+            const toggle=btn(svc?'Stop':'Start',()=>say(()=>g.defenseService(m.lan,name,!svc)),'btn ghost');toggle.disabled=!!quarantine;sr.append(toggle);
+            if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
+            c.append(sr);
+          }
+          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+        }
+        this.list.append(c);
+      }
+      const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
+      for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+      }
+      this.list.append(buy);
+      const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
+      const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
+      backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
+      for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastSecurityKey=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+    },
+    liveUpdate(){
+      const d=os.g?.s.defense;if(!d||!this.list)return;
+      const key=[d.seq,d.operation?.stage,d.operation?.detected,d.operation?.id,d.stats.compromises].join(':');
+      if(key!==this.lastSecurityKey){this.refresh();return;}
+      if(this.timer&&d.operation?.detected)this.timer.textContent=Math.ceil(d.operation.remaining)+' seconds to next stage';
+    }
+  };
+
+  // ---------------- Compute Manager ----------------
+  const compute={
+    id:'compute',title:'Compute Manager',glyph:GLYPHS.compute,size:[740,580],
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    refresh(){
+      const g=os.g,c=g.s.compute,scroll=this.list.scrollTop;
+      this.list.textContent='';this.timers={};
+      const say=(fn)=>{const r=fn();this.foot.textContent=r.err||'Settings saved.';this.foot.className='foot '+(r.err?'err':'ok');if(!r.err)g.save();os.refresh();};
+      const overview=el('div','card');
+      overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
+      overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
+      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
+        overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
+      }
+      this.list.append(overview);
+      for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
+        const d=c.devices[m.lan];if(!d)continue;
+        const card=el('div','card'),condition=(d.condition/100).toFixed(1);
+        card.append(row('card-head',el('span','card-title',m.host+' · '+m.lan),el('span','reward',g.computeCapacity(m.lan)+' units')));
+        card.append(el('div','desc','Condition '+condition+'% · '+d.cycles+' completed cycles'));
+        if(g.computeQuarantined(m.lan))card.append(el('div','warn','Security quarantine — remediate in Network & Security.'));
+        if(d.run){
+          card.append(el('div','ok',d.run.mode.toUpperCase()+(d.repeat?' · repeating':' · stopping after cycle')));
+          const timer=el('div','desc mono','');this.timers[m.lan]=timer;card.append(timer);
+          const actions=el('div','actions');
+          const stop=btn('Stop after cycle',()=>say(()=>g.computeStop(m.lan)),'btn ghost');stop.disabled=!d.repeat;
+          actions.append(stop,btn('Cancel now',()=>{if(confirm('Cancel current work? Prepaid costs will not be refunded.'))say(()=>g.computeStop(m.lan,true));},'btn ghost'));card.append(actions);
+        }else{
+          for(const [mode,label] of [['mining','Mine HUSH'],['distributed','Distributed computing'],['research','Background research']]){
+            const q=g.computeQuote(m.lan,mode);if(!q)continue;
+            const forecast=mode==='mining'?'~'+q.nul.toFixed(3)+' HUSH/cycle · ~$'+(g.quoteSell(g._nits(q.nul)).net-q.cost).toFixed(2)+' estimated net before maintenance':mode==='distributed'?'~$'+q.fiat+'/cycle before costs':'~'+q.research.toFixed(1)+' research points/cycle';
+            const b=btn(label+' · $'+q.cost,()=>say(()=>g.computeStart(m.lan,mode)));
+            b.disabled=g.p.money<q.cost||d.condition<COMPUTE.minCondition||g.computeUsed()+q.capacity>g.computeBandwidth()||g.computeQuarantined(m.lan);
+            card.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',forecast)),b));
+          }
+          const cost=g.computeRepairQuote(m.lan),b=btn('Service hardware · $'+cost,()=>say(()=>g.computeRepair(m.lan)),'btn ghost');b.disabled=!cost||g.p.money<cost;card.append(row('actions',b));
+        }
+        this.list.append(card);
+      }
+      const logs=el('div','card');logs.append(el('div','card-title','Recent workload activity'));
+      for(const event of c.history.slice(0,15))logs.append(row('defense-event',el('span',event.kind==='warn'?'warn':'dim',event.lan),el('span','desc',event.text)));
+      this.list.append(logs);this.list.scrollTop=scroll;
+      this.lastComputeKey=this.key();this.liveUpdate();
+    },
+    key(){const g=os.g;return [g.s.compute.revision,g.s.compute.lastDay,g.p.money,g.p.hw.gpu,g.p.hw.net,g.s.defense.seq,g.s.crypto.price].join(':');},
+    liveUpdate(){
+      if(!os.g||!this.list)return;
+      if(this.key()!==this.lastComputeKey){this.refresh();return;}
+      for(const [lan,timer] of Object.entries(this.timers||{})){
+        const run=os.g.s.compute.devices[lan]?.run;
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+      }
+    }
+  };
+
+  // ---------------- Case Desk ----------------
+  const justice={
+    id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
+    mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
+    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
+    refresh(){
+      const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
+      this.list.textContent='';
+      const summary=el('div','card');
+      summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
+      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
+      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
+      if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
+      this.list.append(summary);
+      const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
+      for(const [title,body] of [
+        ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+      ]){guide.append(el('div','card-title',title),el('div','desc',body));}
+      this.list.append(guide);
+      const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
+      if(!j.evidence.length)ecard.append(el('div','desc','No recorded incidents.'));
+      const kinds={trace:'Completed trace',log:'Attributed administrator report',fraud:'Attributed bank transaction'};
+      for(const e of j.evidence.slice(0,16)){
+        ecard.append(row('defense-event',el('span',e.resolved?'dim':'warn',e.resolved?'CLOSED':'OPEN'),el('span','desc',(kinds[e.kind]||'Incident')+' · '+e.target+' · '+e.points+' pt · game day '+(Math.floor(e.t/1440)+1))));
+      }
+      this.list.append(ecard);
+      const hcard=el('div','card');hcard.append(el('div','card-title','Case history'),el('div','desc',j.convictions+' assessments · $'+j.totalFines.toLocaleString()+' fines · $'+j.totalRestitution.toLocaleString()+' restitution'));
+      if(!j.history.length)hcard.append(el('div','desc','No prior decisions.'));
+      for(const h of j.history.slice(0,12)){
+        hcard.append(el('div','desc',h.status+' · '+h.points+' evidence points · game day '+(Math.floor(h.t/1440)+1)+(h.status==='assessment'?' · $'+h.fine+' fine · $'+h.restitution+' restitution · '+h.days+' restriction day(s)':'')));
+      }
+      this.list.append(hcard);this.list.scrollTop=scroll;this.lastKey=this.key();
+    }
+  };
+  // Read-only monitor: all numbers come from simulated work and open windows.
+  const resources={
+    id:'resources',title:'Resource Monitor',glyph:GLYPHS.resources,size:[570,490],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Owned computer');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Computer'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g,devices=g.homeNet.machines.filter(m=>!m.isRouter);
+      const key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){this.select.textContent='';for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}this.deviceKey=key;}
+      if(!devices.some(m=>m.lan===this.lan))this.lan=devices[0]?.lan;
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.resourceSnapshot(this.lan);if(!q)return;
+      const h=q.hardware,key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';const card=el('div','card');card.append(row('card-head',el('span','card-title',h.host),el('span',h.active?'ok':'dim',h.active?'Online locally':'Inactive')));
+      const bar=(label,value,detail)=>{const line=el('div','resource-line');line.append(row('card-head',el('span','',label),el('span','mono',Math.round(value)+'%')));const meter=el('progress','resource-meter');meter.max=100;meter.value=Math.min(100,value);line.append(meter,el('div','desc',detail));card.append(line);};
+      bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
+      bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
+      bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
+      card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
+      this.list.append(card);
+      const work=el('div','card');work.append(el('div','card-title','Current resource users'));
+      for(const r of q.rows){
+        const details=[r.ram.toFixed(2)+' GB RAM',...(r.cpuPct?['CPU '+r.cpuPct+'%']:[]),...(r.gpuPct?['GPU '+r.gpuPct+'%']:[]),...(r.mbps?[r.mbps+' Mbps']:[])];
+        work.append(row('card-head',el('span','desc',r.name),el('span','mono',details.join(' · '))));
+      }
+      work.append(el('div','desc','Foreground tasks share available processing capacity. Background computing retains its reserved capacity. Minimized windows still reserve memory.'));this.list.append(work);
+    }
+  };
+  const netscope={
+    id:'netscope',title:'NetScope',glyph:GLYPHS.netscope,size:[680,570],
+    mount(body){
+      body.classList.add('app');this.list=el('div','list cards');this.select=el('select','field');
+      this.select.setAttribute('aria-label','Traffic device');this.select.onchange=()=>{this.lan=this.select.value;this.lastKey='';this.liveUpdate();};
+      body.append(row('toolbar',el('span','dim','Device'),this.select),this.list);
+    },
+    refresh(){
+      const g=os.g;if(!g)return;
+      const devices=g.homeNet.machines.filter(m=>!m.isRouter),key=devices.map(m=>m.lan+':'+m.host).join('|');
+      if(key!==this.deviceKey){
+        this.select.textContent='';const all=el('option','','All owned devices');all.value='';this.select.append(all);
+        for(const m of devices){const o=el('option','',m.host+' · '+m.lan);o.value=m.lan;this.select.append(o);}
+        this.deviceKey=key;
+      }
+      if(!devices.some(m=>m.lan===this.lan))this.lan='';
+      this.select.value=this.lan;this.lastKey='';this.liveUpdate();
+    },
+    liveUpdate(){
+      const g=os.g;if(!g||!this.list)return;
+      const q=g.trafficView(this.lan||null);
+      if(!q){this.select.disabled=true;this.list.textContent='';this.list.append(el('div','card','NetScope is not installed.'),btn('Open software shop',()=>os.openApp('shop')));return;}
+      this.select.disabled=false;
+      const key=JSON.stringify(q);if(key===this.lastKey)return;this.lastKey=key;
+      this.list.textContent='';
+      const c=el('div','card');c.append(row('card-head',el('span','card-title','Shared internet'),el('span',q.capacity?'ok':'dim',q.capacity?'Online':'Offline')));
+      if(q.attachment)c.append(el('div','desc',q.attachment.name+' · LAN '+q.attachment.lan+' · Gateway '+q.attachment.gateway+' · Public '+q.attachment.publicIp));
+      const meter=el('progress','resource-meter');meter.max=Math.max(1,q.capacity);meter.value=q.allocated;
+      c.append(meter,el('div','mono',q.allocated+' / '+q.capacity+' Mbps allocated'),el('div','desc','Allocation is a reservation, not measured data transferred.'));
+      const hist=el('div','card');hist.append(el('div','card-title','Recent shared bandwidth samples'));
+      const samples=q.samples.slice(-24);
+      if(!samples.length)hist.append(el('div','dim','No samples collected since installation.'));
+      for(const s of samples){const line=el('progress','resource-meter');line.max=Math.max(1,s.capacity);line.value=s.allocated;
+        hist.append(row('card-head',el('span','mono',fmt(s.minute).time),line,el('span','mono',s.allocated+' Mbps')));}
+      const live=el('div','card');live.append(el('div','card-title','Current allocations'));
+      if(!q.rows.length)live.append(el('div','dim','No network workloads.'));
+      for(const r of q.rows)live.append(row('card-head',el('span','desc',r.host+' · '+r.name),el('span','mono',r.mbps+' Mbps')));
+      const ledger=el('div','card');ledger.append(el('div','card-title','Recent recorded events'),el('div','desc','Known payload in: '+q.received.toLocaleString()+' B · out: '+q.sent.toLocaleString()+' B. Events with unknown size are not included in byte totals.'));
+      for(const e of q.events){const line=el('div','desc',fmt(e.minute).date+' '+fmt(e.minute).time+' · '+(e.attachment?.lan||e.lan)+' · '+e.app+' · '+e.kind+' · '+e.peer+' · '+e.direction+(e.bytes==null?' · size unknown':' · '+e.bytes+' B'));ledger.append(line);}
+      if(!q.events.length)ledger.append(el('div','dim','No recorded events.'));
+      this.list.append(c,live,hist,ledger);
+    }
+  };
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  if(os.devMode)all.push(makeWritingMonitor(os));
+  // No game yet (choosing a handle): apps stay blank.
+  for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
+  return all;
+}
++bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
       if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);

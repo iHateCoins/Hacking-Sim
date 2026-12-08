@@ -563,7 +563,7 @@ function refreshNetworkTray(){
     list.append(netEl('small','dim',aps.length+' access points within range. Move to another street to discover more.'));
   }
   if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
-  if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingMonthlyCost()+'/30 days'));
+  if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingDailyCost()+'/day'));
   if(l.link==='shared')list.append(netEl('p','dim','Apartment Wi-Fi is included with rent.'));
   if(l.housing==='street'&&l.link==='borrowed'){
     const disconnect=netEl('button','btn ghost','Disconnect');disconnect.onclick=()=>networkAction(()=>{g.livingDisconnect();return {ok:true};});cur.append(disconnect);

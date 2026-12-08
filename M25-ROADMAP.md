@@ -34,6 +34,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 ## Execution record
 - Owner approved entire M25 plan December 7, 2026. Next: A.01 economic parameters, followed by A.02 daily billing. No new code/test results yet.
 
+- A initial slice: daily rent/internet accrual with arrears and service grace, housing UI/runway and ledger flow counters. Existing rental tiers converted provisionally; eviction still retains equipment until C/D, electricity still per-cycle until G, finance interface and full balancing remain open. Focused checks pending; next A.03 banking visibility and A.04 instrumentation validation.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 
