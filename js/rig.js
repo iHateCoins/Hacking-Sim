@@ -40,6 +40,7 @@ export const rigMethods={
     let next=saved[target];delete saved[target];
     if(!next){
       next={...current,host:target==='laptop'?'old-laptop':this.p.user+'-desktop',deviceId:target,services:[],pw:deviceCredentials(this,target,rootPassword)};
+      delete next.backupIdentity; // a newly assembled disk is not the previous workstation
       next.fs=stampTree(baseFS(next),this.clock.min);
       const path='/home/'+this.p.user,home=getNode(current.fs,path);
       if(home)put(next.fs,path,clone(home),this.clock.min);
