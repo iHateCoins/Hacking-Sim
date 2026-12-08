@@ -91,6 +91,7 @@ const FILES=[
   "js/public-links.js",
   "js/resources.js",
   "js/rig.js",
+  "js/rival-objectives.js",
   "js/rng.js",
   "js/search.js",
   "js/security.js",
