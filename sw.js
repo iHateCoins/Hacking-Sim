@@ -29,6 +29,7 @@ const FILES=[
   "js/deployment.js",
   "js/desktop-layout.js",
   "js/economy.js",
+  "js/education.js",
   "js/factions.js",
   "js/file-access.js",
   "js/finance.js",
