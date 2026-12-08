@@ -49,6 +49,7 @@ const FILES=[
   "js/mobile-viewport.js",
   "js/netgen.js",
   "js/network-discovery.js",
+  "js/network-segments.js",
   "js/news.js",
   "js/npc-activity.js",
   "js/npc-admin.js",
