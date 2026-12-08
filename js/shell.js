@@ -36,6 +36,7 @@ export class Shell {
     const s=this.sess,a=this.g.livingAttachment();
     if(this.g.livingRestricted?.()||s.local&&!a)return null;
     const net=s.local?a.net:s.net,lan=s.local?a.lan:s.m.lan;
+    if(net.segments&&!s.local&&!this.g.devicePowered(net,s.m))return null;
     const rows=virtualReachable(this.g,net,lan,s.user).map(({m,segment,routed})=>({net,m,lan:m.lan,host:m.host,isRouter:m.isRouter,self:m===s.m,segment,routed}));
     if(a?.net===net&&net!==this.g.homeNet){
       const m=this.g.homeNet.machines[1];
@@ -54,7 +55,9 @@ export class Shell {
     }
     const ip = W.resolveHost(this.g.world, addr);
     if (!ip) return null;
-    return { net: this.g.world.nets[ip], m: null };
+    const net=this.g.world.nets[ip];
+    if(net.segments&&!this.g.devicePowered(net,net.machines.find(m=>m.isRouter)))return null;
+    return { net, m: null };
   }
 
   // A destination can observe only its immediate simulated connection origin.
