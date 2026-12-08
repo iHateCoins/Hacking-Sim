@@ -153,8 +153,9 @@ function serverDB(sim, r, m, org) {
   }
   if (org.grades) {
     const students = sim.order.map(id => sim.people[id]).filter(p => p.age <= 24).slice(0, 14);
-    put(m.fs, '/srv/db/grades.db', file(students.map(p =>
-      `${p.login}: ${r.pick(['A', 'A-', 'B+', 'B', 'C', 'D', 'F'])}`).join('\n') || '(no records)', 'root', false));
+    // Preserve the old generator's RNG draw budget, but do not invent grades.
+    for(const p of students)r.pick(['A', 'A-', 'B+', 'B', 'C', 'D', 'F']);
+    put(m.fs, '/srv/db/grades.db', file('Student assessments are filed in /srv/records/education/. No grades are assigned before a simulated assessment.', 'root', false));
   }
   if (org.customers) {
     const clients = sim.order.map(id => sim.people[id]).filter(() => r.chance(0.12)).slice(0, 14);
