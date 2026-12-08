@@ -9,6 +9,7 @@
 
 import { RNG, fakeHash } from './rng.js';
 import * as D from './data.js';
+import {makeGamePassword,passwordStars} from './credentials.js';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -66,11 +67,11 @@ export function buildOrg(S, r, kind) {
 
 // Build a password whose guessability matches a person's habit strength (0 weak … 8 strong).
 function makePassword(r, strength) {
-  if (strength <= 0) return { pw: r.pick(D.WEAK_PW), s: 0 };
-  if (strength <= 2) return { pw: r.pick(D.WORDS) + r.int(1, 999), s: strength };
-  if (strength <= 5) return { pw: cap(r.pick(D.WORDS)) + r.pick(D.WORDS) + r.int(10, 99), s: strength };
-  const sym = r.pick(['!', '@', '#', '$', '%', '&', '*']);
-  return { pw: cap(r.pick(D.WORDS)) + sym + r.pick(D.WORDS) + r.int(100, 999), s: strength };
+  // Keep the original world RNG draw budget so password tuning doesn't
+  // reshuffle residents, employers, service layouts or unrelated events.
+  const draws=strength<=0?1:strength<=2?2:strength<=5?3:4;
+  for(let i=0;i<draws;i++)r.next();
+  return makeGamePassword(new RNG('game-credential:'+(r.s>>>0)+':'+strength),strength);
 }
 
 function weightedKey(r, obj, field) {
@@ -127,6 +128,7 @@ export function generateSociety(seed, opts = {}) {
     const person = {
       id, first, last, full: `${cap(first)} ${cap(last)}`, login,
       age: r.int(19, 72), trait, reuse: t.reuse, notesProb: t.notes,
+      passwordPolicy:strength, securityStance:passwordStars(strength),
       homePw: register(home), homePwS: home.s,
       email: null, emailPw: null, emailPwS: 0,
       bank: null, acct: null, balance: 0,
@@ -176,7 +178,7 @@ export function generateSociety(seed, opts = {}) {
     person.role = role;
     person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
     if (r.chance(person.reuse)) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
-    else { const w = makePassword(r, person.homePwS); person.workPw = register(w); person.workPwS = w.s; }
+    else { const w = makePassword(r, person.passwordPolicy??person.homePwS); person.workPw = register(w); person.workPwS = w.s; }
     org.employees.push(person.id);
     if (role === org.adminRole && !org.adminId) org.adminId = person.id;
   };
