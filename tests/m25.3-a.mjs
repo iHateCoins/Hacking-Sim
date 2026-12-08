@@ -25,7 +25,7 @@ assert(log(m).includes('Authentication failed'));assert(log(m).includes('File tr
 sh.disconnect();assert(log(m).includes('Session closed'));assert.equal(g.s.reviews.length,reviews);
 for(let i=0;i<130;i++)g.log(m,'Bounded simulated log fixture '+i);
 assert(log(m).split('\n').length<=120);assert(!log(m).includes('Bounded simulated log fixture 0\n'));
-const weak='fixture-weak',strong='fixture-strong';
+const weak='password',strong='Ab3!Cd4@Ef5#Gh6$Ij7%Kl8&';
 g.world.sim.pw[fakeHash(weak)]={pw:weak,s:0};g.world.sim.pw[fakeHash(strong)]={pw:strong,s:8};
 assert(g.crackSeconds(fakeHash(strong)).work>=30*g.crackSeconds(fakeHash(weak)).work);
 assert(g.crackSeconds(fakeHash(strong)).t>g.crackSeconds(fakeHash(weak)).t);
