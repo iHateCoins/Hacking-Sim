@@ -694,6 +694,7 @@ export function makeApps(os) {
       const c=el('div','card');
       c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]+' · '+LOCATIONS[l.location].name));
       const bills=g.livingBills();c.append(el('div','desc','Daily housing + internet: $'+bills.rate+' · Outstanding: $'+bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
+      const owned=g.mortgageView?.();if(owned)c.append(el('div','desc',owned.balance?'Mortgage balance $'+owned.balance.toLocaleString()+' · equity $'+owned.equity.toLocaleString()+' · $'+owned.payment+'/day':'Property owned outright · equity $'+owned.equity.toLocaleString()));
       if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
       if(l.lease?.nextAt!=null)c.append(el('div','desc','Lease ends in '+Math.max(0,Math.ceil((l.lease.nextAt-g.s.clock.min)/1440))+' game days'+(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved?' · NONRENEWAL — MOVE BEFORE DEADLINE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
@@ -709,7 +710,7 @@ export function makeApps(os) {
         this.list.append(districts,street);
       }
       const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','Daily rent, included connectivity. Three-day grace period; eviction permanently removes equipment except your original laptop.'));
-      if(l.m25Start)rent.append(btn('Browse rental properties',()=>os.browse('rentals.prestige')));
+      if(l.m25Start)rent.append(btn('Browse rental & purchase properties',()=>os.browse('rentals.prestige')));
       for(const [id,h] of Object.entries(HOUSING))if(h.rent&&id!=='garage'&&!l.m25Start){
         const b=btn(h.name+' · $'+dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
         b.disabled=!g.livingOnline()||l.housing===id||g.p.money<dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));

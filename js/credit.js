@@ -1,0 +1,46 @@
+// Fictional credit bureau. The protected virtual record is authoritative.
+import {DAY} from './clock.js';
+import {RNG,fakeHash} from './rng.js';
+import {baseFS,publicIP} from './netgen.js';
+import {file,put,getNode,stampTree,updateContent} from './fs.js';
+import * as D from './data.js';
+export const CREDIT_HOST='civiccredit.prestige';
+const scorePath='/srv/credit/member.record';
+const clamp=n=>Math.max(300,Math.min(850,Math.round(n)));
+export const creditMethods={
+ initCredit(){
+   if(!this.s.living?.m25Start)return;
+   if(this.s.credit)return;
+   const world=this.world,sim=world.sim,r=new RNG('credit-bureau:'+this.s.seed),used=new Set(Object.keys(world.nets)),ip=publicIP(r,used);
+   const bank=sim.orgs[this.p.bank],keeper=sim.people[bank?.adminId]||sim.people[sim.order[0]],lanBase='10.77.0';
+   const net={ip,type:'business',name:'Civic Credit Registry',domain:CREDIT_HOST,sec:2,slug:'civic-credit',lanBase,admin:{name:keeper?.full||'Registry operator',email:keeper?.email||'operator@'+CREDIT_HOST},label:'Regional credit bureau',machines:[],fwd:{},player:false};
+   const ver=D.LIB_VERSIONS[0],ssh=D.SERVICES.ssh;
+   const service=()=>({name:'ssh',port:ssh.port,lib:ssh.lib,ver});
+   const make=(n,host,router,users,pw,services)=>{const m={lan:lanBase+'.'+n,isRouter:router,host,users,pw,services,routerVer:router?ver:null,kernelVer:router?null:ver,active:true,personId:null,role:router?'router':'server'};m.fs=stampTree(baseFS(m),this.clock.min);return m;};
+   const password=()=> 'registry'+r.int(100,999),gateway=make(1,'registry-gw',true,['root'],{root:password()},[]),front=make(2,'registry-intake',false,['root','clerk'],{root:password(),clerk:password()},[service()]),vault=make(3,'registry-records',false,['root','reviewer'],{root:password(),reviewer:password()},[service()]);
+   for(const m of [gateway,front,vault])for(const pw of Object.values(m.pw))sim.pw[fakeHash(pw)]={pw,s:2};
+   put(front.fs,'/home/clerk/Desktop/routing-note.txt',file('Registry intake and protected records are separate virtual machines. Internal records service: '+vault.lan+'. Review operators maintain the authoritative member record.', 'clerk',false),this.clock.min);
+   put(front.fs,'/root/registry-access.txt',file('Internal review service: '+vault.lan+'\nreviewer '+vault.pw.reviewer,'root',false),this.clock.min);
+   put(vault.fs,scorePath,file('member='+this.p.user+'\nscore=482','root',false),this.clock.min);
+   net.machines.push(gateway,front,vault);net.fwd[ssh.port]=front.lan;world.nets[ip]=net;world.domains[CREDIT_HOST]=ip;if(Array.isArray(world.used))world.used.push(ip);
+   this.s.credit={ip,lan:vault.lan,path:scorePath,base:482,declined:false,lastReviewDay:Math.floor(this.clock.min/DAY),lastJobs:this.s.jobs.done,paidDays:0};
+ },
+ creditNode(){const c=this.s.credit;return c?getNode(this.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan)?.fs,c.path):null;},
+ creditScore(){this.initCredit();const n=this.creditNode(),match=n?.t==='f'&&String(n.c).match(/^member=([^\n]+)\nscore=(\d{3})\s*$/);return match&&match[1]===this.p.user?clamp(Number(match[2])):300;},
+ creditDeclined(){this.initCredit();const c=this.s.credit;if(!c||c.declined)return;c.declined=true;this.mentorMail('A door that stays closed','The lender uses Civic Credit Registry ('+CREDIT_HOST+'). Its public intake and internal records systems are separate. Your application reads the protected member record. You can also build a legitimate payment and work history, or buy outright. Your choice. — Unknown');},
+ creditPayment(ok){const c=this.s.credit;if(!c)return;const n=this.creditNode(),old=this.creditScore();if(!n||n.t!=='f')return;const score=clamp(old+(ok?1:-25));updateContent(n,'member='+this.p.user+'\nscore='+score,this.clock.min);},
+ creditTick(){
+   const c=this.s.credit;if(!c)return;const day=Math.floor(this.clock.min/DAY);if(day<=c.lastReviewDay)return;
+   const elapsed=day-c.lastReviewDay;c.lastReviewDay=day;
+   const jobs=Math.max(0,this.s.jobs.done-c.lastJobs);c.lastJobs=this.s.jobs.done;
+   const n=this.creditNode();if(!n||n.t!=='f')return;
+   const l=this.s.living,onTime=l.housing!=='street'&&!l.rentArrears&&!l.netArrears&&!this.mortgage()?.missed;
+   const increase=Math.min(20,jobs*3)+(onTime?Math.min(7,elapsed)*2:0);
+   if(increase)updateContent(n,'member='+this.p.user+'\nscore='+clamp(this.creditScore()+increase),this.clock.min);
+ },
+ npcCreditScore(id){
+   const p=this.world.sim.people[id];if(!p)return null;
+   const loans=this.loansOf(id),late=loans.reduce((sum,l)=>sum+(l.missed||0),0);
+   return clamp(620+Math.min(130,Math.floor(Math.max(0,p.balance||0)/1000))-late*25-(loans.some(l=>l.status==='default')?70:0)+(p.employer?30:-30));
+ }
+};

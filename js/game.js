@@ -36,6 +36,7 @@ import { operationMethods } from './operations.js';
 import { justiceMethods } from './justice.js';
 import { livingMethods, streetStart } from './living.js';
 import { propertyMethods } from './property.js';
+import { creditMethods } from './credit.js';
 import { rigMethods } from './rig.js';
 import { resourceMethods } from './resources.js';
 import { ProgramRuntime } from './program-runtime.js';
@@ -409,7 +410,7 @@ installGameMethods(Game.prototype, [
   ['npc',npcMethods], ['commerce',commerceMethods], ['crypto',cryptoMethods],
   ['underground',undergroundMethods], ['defense',defenseMethods], ['compute',computeMethods],
   ['factions',factionMethods], ['operations',operationMethods], ['justice',justiceMethods],
-  ['living',livingMethods], ['property',propertyMethods], ['rig',rigMethods], ['resources',resourceMethods],
+  ['living',livingMethods], ['property',propertyMethods], ['credit',creditMethods], ['rig',rigMethods], ['resources',resourceMethods],
   ['audit',auditMethods], ['npc-activity',npcActivityMethods], ['traffic',trafficMethods],
   ['software',softwareMethods],
 ]);
