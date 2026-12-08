@@ -85,7 +85,7 @@ export function recordEducationFact(g,person,org,kind){
  if(!e||e.school!==org.id||e.lastFactKind===kind||!['enrolled','assessed'].includes(kind))return null;
  if(kind==='enrolled'&&(e.attended!==0||e.score!==null))return null;
  const teacher=g.world.sim.people[e.teacher];
- if(!teacher||teacher.employer!==org.id||teacher.role!=='teacher'||!org.employees.includes(teacher.id))return null;
+ if(!teacher||teacher.id===person.id||teacher.employer!==org.id||teacher.role!=='teacher'||!org.employees.includes(teacher.id))return null;
  if(kind==='assessed'&&(e.attended<5||!Number.isInteger(e.score)||e.score<0||e.score>100))return null;
  const state=g.s.worldEvents||initWorldEvents(g),facts=state.facts??=[];
  const revision=(Number.isSafeInteger(e.revision)?e.revision:0)+1;
