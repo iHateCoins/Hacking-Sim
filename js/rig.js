@@ -37,7 +37,7 @@ export const rigMethods={
   },
   rigBusy(){return !!this.s.compute?.devices[this.homeNet.machines[1].lan]?.run;},
   rigAssemble(selection){
-    if(this.s.busted||this.s.living.housing==='street'||!this.livingWired())return {err:'Rent housing and subscribe to wired internet first.'};
+    if(this.s.busted||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
     const r=this.s.rig;r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
@@ -72,7 +72,7 @@ export const rigMethods={
     return out;
   },
   rigBuy(used,id){
-    if(this.s.busted||!this.livingOnline())return {err:'Connect first.'};
+    if(this.s.busted||!this.livingFullInternet())return {err:'Connect first.'};
     if(Object.keys(this.s.rig.parts).length>=RIG.inventoryCap)return {err:'Inventory full. Resell unused parts.'};
     const listing=this.rigListings(used).find(x=>x.id===id);if(!listing||this.p.money<listing.price)return {err:'Unavailable or insufficient funds.'};
     const p=listing.seller&&this.world.sim.people[listing.seller],retailer=Object.values(this.world.sim.orgs).find(o=>o.kind==='tech'&&o.accOp),dst=used?p?.accChk:retailer?.accOp||this.s.fin.extWorld;

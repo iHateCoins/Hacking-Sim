@@ -31,7 +31,7 @@ export class Shell {
   // Filesystem ownership and network attachment are different contexts.
   networkView(){
     const s=this.sess,a=this.g.livingAttachment();
-    if(s.local&&!a)return null;
+    if(this.g.livingRestricted?.()||s.local&&!a)return null;
     const net=s.local?a.net:s.net,lan=s.local?a.lan:s.m.lan;
     const rows=net.machines.filter(m=>this.g.devicePowered(net,m)).map(m=>({net,m,lan:m.lan,host:m.host,isRouter:m.isRouter,self:m===s.m}));
     if(a?.net===net&&net!==this.g.homeNet){
@@ -64,6 +64,7 @@ export class Shell {
   }
 
   connect(net, m, user, kind, how) {
+    if(this.g.livingRestricted?.())return;
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
     const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net),route:this.auditRoute(net,m)};
     const source=this.sess;this.sessions.push(session);
