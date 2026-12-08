@@ -60,7 +60,7 @@ export function incidentDefenseBrief(j){
 }
 export function incidentDefenseObservation(g,j){
  const reports=g.s.programObservations?.reports||[];
- return reports.find(r=>r.kind==='services'&&r.publicTarget===j.ip&&r.minute>=j.acceptedAt&&r.rows.some(x=>x.address===j.lan&&x.service===j.service&&x.version===j.version))||null;
+ return reports.find(r=>r.kind==='services'&&r.publicTarget===j.ip&&r.minute>=j.acceptedAt&&r.id>(j.observationFloor??0)&&r.rows.some(x=>x.address===j.lan&&x.service===j.service&&x.version===j.version))||null;
 }
 export function closeIncidentDefense(g,j,status){
  const c=findCase(g,j.eventId);
