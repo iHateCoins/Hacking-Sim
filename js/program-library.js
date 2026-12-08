@@ -44,8 +44,10 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  trafficSamples:spec('List own traffic samples',[['First item',1]],'Requires NetScope. Read recorded bandwidth samples, from NetScope.','items (minute, allocated, capacity), total, next'),
  programRuns:spec('List program runs',[['First item',1]],'Read current processes and recent completed runs from Program Manager. Does not expose other programs’ variables or inputs.','items (id, name, status, steps, ram, peakRam, revision), total, next'),
  scheduleList:spec('List scheduled applications',[['First item',1]],'Read saved schedule status and launch counts. Does not expose launch inputs.','items (id, path, mode, enabled, next, interval, last, runs), total, next'),
- backupCreate:spec('Create home backup',[],'Create or replace the single private home-folder backup using Network & Security.','minute, size'),
+ backupCreate:spec('Create home backup',[],'Create a versioned private home-folder backup of the active workstation; unchanged content does not consume another version.','minute, size'),
  protectionDetails:spec('List own exposed services',[['First item',1]],'Read existing personal security audit entries. No new inspection.','items (address, host, service, port, version, knownIssues, weak), total, next'),
+ backupDevice:spec('Backup owned computer',[['Owned device address','']],'Create a bounded home-file snapshot on a powered owned computer. Empty address means active workstation.','id, minute, size, unchanged'),
+ backupVersions:spec('List backup versions',[['First item',1]],'Read owned backup version metadata only; no file contents or automatic restore.','items (id, source, host, minute, size), total, next'),
  backupStatus:spec('Read home backup status',[],'Read the time and size of the current home folder backup.','available, minute, size'),
  financeAccounts:spec('Read own account balances',[],'Read only the player’s own simulated checking and savings balances.','items (type, balance)'),
  financeHistory:spec('Read own account history',[['Account type','checking'],['First item',1]],'Read bounded history from own simulated checking or savings account only.','items, total, next'),
@@ -55,7 +57,7 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
 // Presentation-only groups. Stable instruction IDs and serialized source remain unchanged.
 export const SYSTEM_GROUPS=Object.freeze({
  'Files and folders':['cwd','cd','ls','stat','cat','mkdir','create','write','exists','append','copy','move'],
- 'Computer and software':['identity','resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus','backupCreate','protectionDetails'],
+ 'Computer and software':['identity','resources','devices','deviceResources','processes','installed','computeStatus','securityStatus','numericStats','mailHeaders','securityAlerts','protectionAudit','enableProtection','patchOwned','computeQuote','computeHistory','computeFinishCycle','programRuns','scheduleList','backupStatus','backupCreate','backupDevice','backupVersions','protectionDetails'],
  'Network observations':['connection','networkReports','networkReportRows','trafficSummary','trafficEvents','ownedServices','trafficSamples'],
  'Existing sessions':['sessionList','sessionInfo','sessionFolder','sessionStat'],
  'Finance':['financeAccounts','financeHistory'],
@@ -63,7 +65,7 @@ export const SYSTEM_GROUPS=Object.freeze({
 });
 
 // Stable textual aliases for the future GLS compiler; serialized M18 IDs remain unchanged.
-const namespaces={"fs":"cwd cd ls stat cat mkdir create write exists append copy move","system":"identity resources devices deviceResources computeStatus securityStatus numericStats mailHeaders securityAlerts protectionAudit enableProtection patchOwned computeQuote computeHistory computeFinishCycle backupStatus backupCreate protectionDetails","net":"connection networkReports networkReportRows trafficSummary trafficEvents ownedServices trafficSamples","session":"sessionList sessionInfo sessionFolder sessionStat","process":"processes programRuns scheduleList","software":"installed","time":"clock","finance":"financeAccounts financeHistory"};
+const namespaces={"fs":"cwd cd ls stat cat mkdir create write exists append copy move","system":"identity resources devices deviceResources computeStatus securityStatus numericStats mailHeaders securityAlerts protectionAudit enableProtection patchOwned computeQuote computeHistory computeFinishCycle backupStatus backupCreate backupDevice backupVersions protectionDetails","net":"connection networkReports networkReportRows trafficSummary trafficEvents ownedServices trafficSamples","session":"sessionList sessionInfo sessionFolder sessionStat","process":"processes programRuns scheduleList","software":"installed","time":"clock","finance":"financeAccounts financeHistory"};
 export const SYSTEM_NAMESPACES=Object.freeze(Object.fromEntries(Object.entries(namespaces).map(([ns,ids])=>[ns,Object.freeze(Object.fromEntries(ids.split(' ').map(id=>[id,id])))])));
 export function resolveSystemInstruction(name){
  if(typeof name!=='string')return null;
