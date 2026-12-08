@@ -11,6 +11,7 @@ import { getNode, put, file, clone, stampTree, updateContent, markModified } fro
 import { DAY } from './clock.js';
 import { reqMet } from './world.js';
 import { UNDERGROUND, targetPreference } from './underground.js';
+import {planRivalObjective,finishRivalObjective} from './rival-objectives.js';
 
 export const DEFENSE = {
   maxServers: 4, eventCap: 40, backupBytes: 64000,
@@ -312,7 +313,8 @@ export const defenseMethods = {
   defenseStartOperation(h,day,r){
     if(!this.defenseTargetScore(h,day))return false;
     const d=this.s.defense,weak=r.pick(this.defenseWeaknesses(h));
-    d.operation={id:d.seq++,actor:h.id,day,stage:'recon',remaining:DEFENSE.reconSeconds,detected:!!d.monitor,...weak};
+    const objective=planRivalObjective(this,h,{net:this.homeNet},day,'active');
+    d.operation={id:d.seq++,actor:h.id,...(objective?{objectiveId:objective.id}:{}),day,stage:'recon',remaining:DEFENSE.reconSeconds,detected:!!d.monitor,...weak};
     d.stats.attempts++;
     if(d.monitor)this.trafficRecord?.({lan:weak.lan,app:'Network Security',peer:'Unknown peer',direction:'in',kind:'Observed inbound activity'});
     d.nextTargetDay=day+r.int(...UNDERGROUND.playerCooldown);
@@ -335,6 +337,7 @@ export const defenseMethods = {
     const h=this.s.underground.actors[op.actor],day=Math.floor(this.s.clock.min/DAY);
     const r=new RNG('contain-cooldown:'+this.s.seed+':'+op.id);
     d.operation=null;
+    if(h?.objective?.id===op.objectiveId)finishRivalObjective(h,day,outcome);
     d.nextTargetDay=Math.max(d.nextTargetDay,day+r.int(...UNDERGROUND.playerCooldown));
     if(outcome==='compromised'){d.stats.compromises++;if(h){h.successes++;h.reputation=Math.min(100,h.reputation+1);}}
     else d.stats.blocked++;
