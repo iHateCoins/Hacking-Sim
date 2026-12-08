@@ -4,6 +4,7 @@
 
 import { getNode } from './fs.js';
 import {sessionLive} from './file-access.js';
+import {authenticateVirtualAccount} from './credentials.js';
 import * as W from './world.js';
 import {recordConnection,recordUser} from './network-discovery.js';
 
@@ -81,7 +82,7 @@ export class Shell {
     const s=this.sess,m=s.m;
     if(s.kind!=='shell'||!sessionLive(this.g,s))return {err:'A live shell is required.'};
     if(this.g.world.nets[s.net.ip]!==s.net||!s.net.machines.includes(m)||!this.g.devicePowered(s.net,m))return {err:'Computer unavailable.'};
-    if(!m.users.includes(user)||!Object.hasOwn(m.pw,user)||m.pw[user]!==password){
+    if(!authenticateVirtualAccount(m,user,password)){
       this.g.auditEvent({...s,user},'failed');return {err:'Access denied.'};
     }
     if(user===s.user)return {ok:true};
