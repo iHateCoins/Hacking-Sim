@@ -15,7 +15,7 @@ import * as D from './data.js';
 import { ensureNpcEnvironment } from './npc-devices.js';
 import { initDeviceSoftware } from './software-state.js';
 
-export const BIN = ['ls','cd','cat','rm','mv','cp','mkdir','touch','pwd','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','get','arp'];
+export const BIN = ['ls','cd','cat','rm','mv','cp','mkdir','touch','pwd','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','cypher','passwd','get','arp'];
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const ROOT_STRENGTH = [1, 1, 2, 4, 6, 8]; // by security level 0..5
