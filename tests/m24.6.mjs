@@ -1,0 +1,31 @@
+// Actual generated world, actual ledger event, owner-funded shortfall.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {recordFinancialObservation,refreshIncidentReviews} from '../js/investigations.js';
+import {getNode} from '../js/fs.js';
+const g=Game.newGame('closeout','m246-shortfall');g.saveDisabled=true;
+const org=Object.values(g.world.sim.orgs).find(o=>o.ownerId&&o.accOp&&g.world.sim.people[o.ownerId]?.email&&g.world.sim.people[o.ownerId]?.accChk&&Object.values(g.world.nets).some(n=>n.orgId===o.id&&n.machines.some(m=>!m.isRouter&&m.fs)));
+assert(org);
+const owner=g.world.sim.people[org.ownerId],payer=owner.accChk;
+const starting=g.acctBalance(payer);
+if(starting<5000)g.tx(g.s.fin.extWorld,payer,5000-starting,'Fixture owner funding');
+const opening=g.acctBalance(org.accOp);
+if(opening<0)g.tx(g.s.fin.extWorld,org.accOp,-opening,'Fixture opening');
+const before=g.acctBalance(org.accOp);
+g.tx(org.accOp,g.s.fin.extWorld,before+100,'Fixture operating shortfall');
+const event=g.recordEvent('business',2,org.name+' is struggling to make payroll.',true,{org:org.id,kind:'struggling'});
+assert(recordFinancialObservation(g,event,org,{kind:'shortfall',before,after:g.acctBalance(org.accOp)}));
+const c=g.s.investigations.financials.find(x=>x.id===event.id);
+for(const j of g.s.jobs.open.slice())if(j.ip===c.ip&&j.lan===c.lan){g.s.jobs.open=g.s.jobs.open.filter(x=>x!==j);g.refundJob(j);}
+g.s.jobs.done=4;const ownerBefore=g.acctBalance(payer),companyBefore=g.acctBalance(org.accOp);
+const job=refreshIncidentReviews(g);assert(job&&job.eventId===event.id);
+assert.equal(job.clientId,owner.id);assert.equal(job.escrowSrc,payer);assert.equal(job.escrow,job.reward);
+assert.equal(g.acctBalance(payer),ownerBefore-job.reward);assert.equal(g.acctBalance(org.accOp),companyBefore);
+assert(g.jobDoable(job));
+const m=g.homeNet.machines[1];
+for(let n=0;n<150;n++)g.log(m,'short line '+n);
+assert(getNode(m.fs,'/var/system.log').c.split('\n').length<=120);
+for(let n=0;n<35;n++)g.log(m,'é😀'.repeat(300));
+const log=getNode(m.fs,'/var/system.log').c;
+assert(new TextEncoder().encode(log).byteLength<=32768);assert(log.includes('é😀'));
+console.log('M24.6 generated-world owner escrow and bounded Unicode log checks passed');

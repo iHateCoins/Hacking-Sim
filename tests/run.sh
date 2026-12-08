@@ -8,6 +8,7 @@ node tests/m24.5-c.mjs
 node tests/m24.5-d.mjs
 node tests/profile-backup.mjs
 node tests/m24.5-f.mjs
+node tests/m24.6.mjs
 node tests/m24.mjs
 node tests/m17.mjs
 node tests/balance.mjs

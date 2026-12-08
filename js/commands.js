@@ -99,7 +99,7 @@ export const COMMANDS = {
         ctx.out(`\n${title}`, 'accent');
         for (const [name, cmd] of Object.entries(COMMANDS)) {
           if (cmd.group !== k || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
-          ctx.out('  '+name+' — '+cmd.help.split('.')[0]);
+          ctx.out('  '+name+' — '+cmd.help);
         }
       }
       const custom=installedCommands(ctx.g,ctx.sh?.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name));

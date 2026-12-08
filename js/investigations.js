@@ -22,8 +22,20 @@ const lookup=(g,id)=>cases(g).find(x=>x.id===id);
 const machine=(g,c)=>g.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan&&(!c.borrower||m.personId===c.borrower));
 const reviewType=c=>c.borrower?PERSONAL_REVIEW:c.family?FINANCIAL_REVIEW:INCIDENT_REVIEW;
 function reviewClient(g,c){
- const org=g.world.sim.orgs[c.org],client=g.world.sim.people[c.borrower||org?.adminId];
- return {org,client,payer:c.borrower?client?.accChk:org?.accOp};
+ const org=g.world.sim.orgs[c.org],people=g.world.sim.people;
+ if(c.family==='shortfall'&&org){
+  // The actual owner has a financial stake and authority over company records.
+  // A funded offer pins the client, so changing balances cannot swap sponsors.
+  const owner=people[org.ownerId],admin=people[org.adminId];
+  const ownerChoice={org,client:owner,payer:owner?.accChk,fundingOrg:null};
+  const companyChoice={org,client:admin,payer:org.accOp,fundingOrg:org.id};
+  if(c.sponsor)return c.sponsor==='owner'?ownerChoice:companyChoice;
+  if(owner?.email&&owner.accChk&&g.acctBalance(owner.accChk)>=rewardMin(c)*10)return {...ownerChoice,sponsor:'owner'};
+  if(admin?.email&&org.accOp&&g.acctBalance(org.accOp)>=rewardMin(c)*10)return {...companyChoice,sponsor:'company'};
+  return {org,client:null,payer:null,fundingOrg:null};
+ }
+ const client=people[c.borrower||org?.adminId];
+ return {org,client,payer:c.borrower?client?.accChk:org?.accOp,fundingOrg:c.borrower?null:org?.id};
 }
 const rewardCap=c=>c.borrower?400:800, rewardMin=c=>c.borrower?100:MIN_REWARD;
 function retainLine(g,m,path,line,marker){
@@ -167,18 +179,18 @@ export function refreshIncidentReviews(g){
  for(const c of cases(g).sort((a,b)=>b.minute-a.minute||a.id.localeCompare(b.id))){
   const type=reviewType(c);
   if(jobs.some(j=>j.type===type)||c.offered||c.settlement||!c.response||g.clock.min-c.minute>AGE||g.clock.min<c.response.minute)continue;
-  const net=g.world.nets[c.ip],m=machine(g,c),{org,client,payer}=reviewClient(g,c);
+  const net=g.world.nets[c.ip],m=machine(g,c),{org,client,payer,fundingOrg,sponsor}=reviewClient(g,c);
   if(!net||!m||!client?.accChk||!payer||!lineExists(m,c.observation.line,c.observation.path)||(!c.family&&!lineExists(m,c.response.line,c.response.path)))continue;
   if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan))continue;
   const balance=g.acctBalance(payer),reward=Math.min(rewardCap(c),Math.floor(balance*.1/50)*50);
   if(!Number.isFinite(reward)||reward<rewardMin(c))continue;
   const j={id:g.s.nextId++,type,source:c.borrower?'world-personal':c.family?'world-finance':'world-incident',eventId:c.id,
-   title:c.borrower?'Personal payment review: '+client.full:(c.family?'Financial review: ':'Incident review: ')+org.name,client:client.full,clientId:client.id,clientEmail:client.email,clientOrg:c.borrower?null:org.id,targetOrg:c.borrower?null:org.id,targetId:m.personId||null,
+   title:c.borrower?'Personal payment review: '+client.full:(c.family?'Financial review: ':'Incident review: ')+org.name,client:client.full,clientId:client.id,clientEmail:client.email,clientOrg:fundingOrg,targetOrg:c.borrower?null:org.id,targetId:m.personId||null,
    ip:net.ip,lan:m.lan,host:m.host,where:net.domain||net.ip,netType:net.type,sec:net.sec,
    currency:'fiat',reward,posted:g.clock.min,expires:g.clock.min+OFFER,duration:WORK,deadline:null,stage:0,negotiated:false,verified:[]};
-  j.desc=incidentReviewBrief(g,j);g.fundContract(j,client.id,c.borrower?null:org.id);
+  j.desc=incidentReviewBrief(g,j);g.fundContract(j,client.id,fundingOrg);
   if(j.escrow!==reward){g.refundContract(j);continue;}
-  if(!offerJob(g.s.jobs,j)){g.refundContract(j);continue;}c.offered=true;c.status='offered';return j;
+  if(!offerJob(g.s.jobs,j)){g.refundContract(j);continue;}if(sponsor)c.sponsor=sponsor;c.offered=true;c.status='offered';return j;
  }
  return null;
 }
@@ -260,7 +272,7 @@ export function submitIndependentReport(g,report,options={}){
  const id=report.event.trim(),c=lookup(g,id);
  const observedAt=snapshot?.sent??g.clock.min;
  if(!c||!(snapshot?snapshot.visited.includes(id):state(g).viewed.some(v=>v.id===id))||observedAt-c.minute>AGE||observedAt<c.minute)return {err:'No current, visited public report matches that reference.'};
- const {org,client,payer}=reviewClient(g,c);
+ const {org,client,payer,sponsor}=reviewClient(g,c);
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
  if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};
  if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
@@ -277,7 +289,7 @@ export function submitIndependentReport(g,report,options={}){
  if(!Number.isFinite(reward)||reward<(full?rewardMin(c):100))return {err:'The client cannot fund this report at present.'};
  if(open){removeJob(g.s.jobs,open);g.refundJob(open,'superseded by independent report');}
  if(g.acctBalance(payer)<reward||!g.tx(payer,g.p.accChk,reward,'Independent report '+id))return {err:'Client funding unavailable.'};
- c.offered=true;c.status=full?'independent completed':'independent partial';c.closed=g.clock.min;
+ if(sponsor)c.sponsor=sponsor;c.offered=true;c.status=full?'independent completed':'independent partial';c.closed=g.clock.min;
  c.settlement={minute:g.clock.min,amount:reward,conclusion,route:'independent',outcome:full?'complete':'partial',verified:evidence.map(e=>e.kind)};
  applyReviewConsequences(g,c);
  const body=(full?'The report is supported by the retained records.':'The limited findings are useful, but do not establish a complete explanation.')+' Payment: $'+reward+'. This event is settled.';

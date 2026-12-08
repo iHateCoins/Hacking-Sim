@@ -13,3 +13,6 @@ for(const [truth,claim] of [[{kind:'recovery',before:1000,after:13000},'cash rec
 }
 assert(REVIEW_HYPOTHESES.finance.includes('operating shortfall'));
 console.log('Evidence-dependent claim evaluation checks passed');
+
+assert.deepEqual(REVIEW_HYPOTHESES.security,['documented response','inconclusive']);
+assert(!Object.values(REVIEW_HYPOTHESES).flat().some(x=>['fraud confirmed','loan forgiven','identified actor','confirmed breach'].includes(x)));

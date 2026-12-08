@@ -135,16 +135,15 @@ export class Game {
   static async load(key=SAVE_KEY){
     if(!validSlot(key))return null;
     try{
-      const raw=await readProfile(key);if(!raw)return null;
-      const st=JSON.parse(raw);if(st.v!==SAVE_VER)return null;
+      const st=await readProfile(key);if(!st||st.v!==SAVE_VER)return null;
       const g=new Game(st);g.saveKey=key;return g;
     }catch{return null;}
   }
   static async exportBackup(key){
     if(!validSlot(key))throw Error('Invalid profile.');
-    const raw=await readProfile(key);
-    if(!raw)throw Error('Saved profile not found.');
-    return encodeBackup(raw,SAVE_VER);
+    const state=await readProfile(key);
+    if(!state)throw Error('Saved profile not found.');
+    return encodeBackup(JSON.stringify(state),SAVE_VER);
   }
   static async importBackup(text){
     const st=decodeBackup(text,SAVE_VER),raw=JSON.stringify(st);
@@ -252,10 +251,18 @@ export class Game {
     const stamp=C.fmt(minute);
     const line='['+stamp.date+' '+stamp.time+'] '+String(text).replace(/[\r\n]/g,' ');
     const lines=(n?.c?n.c.split('\n'):[]).concat(line);
-    const bounded=lines.slice(-120),encoder=new TextEncoder();
-    let size=0,first=bounded.length;
-    while(first>0){const bytes=encoder.encode(bounded[first-1]).byteLength+(first<bounded.length?1:0);if(size+bytes>32768)break;size+=bytes;first--;}
-    const content=bounded.slice(first).join('\n');
+    const bounded=lines.slice(-120);
+    let content=bounded.join('\n');
+    // UTF-8 needs at most three bytes per UTF-16 code unit. Typical short
+    // logs never approach the limit, so avoid encoding them at all.
+    if(content.length*3>32768){
+      const encoder=new TextEncoder();
+      if(encoder.encode(content).byteLength>32768){
+        let size=0,first=bounded.length;
+        while(first>0){const bytes=encoder.encode(bounded[first-1]).byteLength+(first<bounded.length?1:0);if(size+bytes>32768)break;size+=bytes;first--;}
+        content=bounded.slice(first).join('\n');
+      }
+    }
     if(n)updateContent(n,content,Math.max(n.modified??minute,minute));else put(m.fs,'/var/system.log',file(content,'root',true),minute);
     return line;
   }

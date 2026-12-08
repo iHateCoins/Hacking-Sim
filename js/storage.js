@@ -86,7 +86,7 @@ export async function readProfile(key){
   if(!rows.length)return null;
   const sections=Object.fromEntries(rows.map(row=>[row.section,row.packet]));
   const state=joinSnapshot(sections);committed.set(key,sections);
-  return JSON.stringify(state);
+  return state;
 }
 export function listProfiles(){return transact([INDEX],'readonly',tx=>tx.objectStore(INDEX).getAll());}
 export async function removeProfile(key){await transact([STORE,INDEX],'readwrite',tx=>{

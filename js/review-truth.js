@@ -1,8 +1,8 @@
 // Public categories define hypotheses; private source facts establish claims.
 export const REVIEW_HYPOTHESES=Object.freeze({
- security:Object.freeze(['documented response','confirmed breach','identified actor','inconclusive']),
- finance:Object.freeze(['cash recovery','capital received','operating shortfall','fraud confirmed','inconclusive']),
- personal:Object.freeze(['missed payment recorded','payment resumed','loan forgiven','fraud confirmed','inconclusive'])
+ security:Object.freeze(['documented response','inconclusive']),
+ finance:Object.freeze(['cash recovery','capital received','operating shortfall','inconclusive']),
+ personal:Object.freeze(['missed payment recorded','payment resumed','inconclusive'])
 });
 export function reviewCategory(c){return c.borrower?'personal':c.family?'finance':'security';}
 export function supportedClaim(c){
