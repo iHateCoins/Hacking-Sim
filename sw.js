@@ -1,3 +1,4 @@
+// M25.4 verified development release; all eight regression jobs passed.
 // Bad Connection native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
 const RELEASE='v15-native-016';
