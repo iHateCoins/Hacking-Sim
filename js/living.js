@@ -215,7 +215,7 @@ export const livingMethods={
     if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
     for(const m of this.homeNet.machines.slice(2))this.defenseRemoveServer?.(m.lan,false);
     this.rigUseLaptop(true);r.parts={};r.installed={};r.extra={};if(r.inactive)delete r.inactive.desktop;r.revision++;
-    if(this.s.defense){const d=this.s.defense;d.backup=null;if(d.archive){d.archive.versions=[];d.archive.automatic=false;d.archive.legacyAdopted=true;}d.rules={};d.quarantine={};d.operation=null;d.firewall=true;d.isolated=false;this.syncHomeFirewall();}
+    if(this.s.defense){const d=this.s.defense;d.backup=null;if(d.archive){d.archive.versions=[];d.archive.automatic=false;d.archive.legacyAdopted=true;}d.rules={};d.quarantine={};d.operation=null;d.policies={};d.firewall=true;d.isolated=false;this.syncHomeFirewall();}
     if(this.s.compute){const device=this.s.compute.devices[this.homeNet.machines[1].lan];if(device){device.run=null;device.repeat=false;}this.s.compute.revision++;}
     this.rigApply();
   },
