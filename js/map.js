@@ -338,10 +338,11 @@ export class DiscoveredMapView extends MapView{
  constructor(host,actions){
   super(host);this.actions=actions;this.modeSelect.remove();
   host.querySelector('.map-search').placeholder='Find discovered computer…';
+  const scan=document.createElement('button');scan.className='map-scanlan';scan.textContent='ScanLAN';scan.onclick=()=>{const r=this.actions.scan?.();if(r?.err)this.meta.textContent=r.err;else if(r?.ok)this.meta.textContent=r.count+' reachable devices observed · '+r.network;};host.querySelector('.map-toolbar').append(scan);
  }
  buildLegend(){
   this.legend.textContent='';
-  for(const [color,label] of [['#7ee787','Current session'],['#79c0ff','Active chain'],['#e3b341','Router'],['#8b949e','Discovered']]){
+  for(const [color,label] of [['#7ee787','Current session'],['#79c0ff','Active chain'],['#e3b341','Reachable router'],['#d2a8ff','Reachable server'],['#56d4dd','Reachable workstation'],['#8b949e','Historical']]){
    const e=document.createElement('span');e.className='map-tog static';const i=document.createElement('i');i.style.background=color;e.append(i,document.createTextNode(label));this.legend.append(e);
   }
  }
@@ -364,7 +365,7 @@ export class DiscoveredMapView extends MapView{
   ctx.font='11px monospace';ctx.textBaseline='middle';
   for(const [i,n] of nodes.entries()){
    const x=this.SX(n.x),y=this.SY(n.y),r=Math.max(5,Math.min(12,n.size*this.scale*.5));
-   ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=n.current?'#7ee787':n.active?'#79c0ff':n.router?'#e3b341':'#8b949e';ctx.fill();
+   ctx.beginPath();if(n.type==='Server')ctx.rect(x-r,y-r,r*2,r*2);else if(n.router){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();}else ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=n.current?'#7ee787':n.active?'#79c0ff':!n.reachable?'#8b949e':n.router?'#e3b341':n.type==='Server'?'#d2a8ff':'#56d4dd';ctx.fill();
    if(i===this.focus){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();}
    if(this.scale>.4||i===this.focus||n.current){ctx.fillStyle='#d7dee6';ctx.fillText(n.label,x+r+4,y);}
   }
@@ -372,11 +373,12 @@ export class DiscoveredMapView extends MapView{
  showCard(i){
   const n=this.g.nodes[i];if(!n)return;
   this.card.querySelector('h3').textContent=n.host;
-  this.card.querySelector('.map-sub').textContent=n.local?'Your computer':(n.router?'Router':'Computer')+' · '+n.ip+' / '+n.lan+' · '+(n.current?'Current session':n.active?'In active chain':n.connectedAt!=null?'Previously connected':'Discovered downstream');
+  this.card.querySelector('.map-sub').textContent=n.local?'Your computer':n.type+' · '+n.ip+' / '+n.lan+' · '+(n.current?'Current session':n.active?'In active chain':n.reachable?'Reachable on current LAN':n.connectedAt!=null?'Previously connected · historical':'Previously observed · historical');
   const box=this.card.querySelector('.map-links');box.textContent='';
   const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
   const button=(text,fn)=>{const b=make('button',text);b.className='btn';b.onclick=fn;return b;};
   if(!n.local&&n.lastSeen!=null)box.append(make('div','Last observed: day '+(Math.floor(n.lastSeen/1440)+1)));
+  if(n.servicesSeen!=null){box.append(make('div','Service observation · day '+(Math.floor(n.servicesSeen/1440)+1)));for(const s of n.services)box.append(make('div',s.port+' · '+s.name+' '+s.version));if(!n.services.length)box.append(make('div','No open services observed.'));}
   if(!n.local&&!n.router){
    const msg=make('div','');msg.className='map-sub';
    const inputs=make('div','');inputs.className='map-login';
