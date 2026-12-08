@@ -2,6 +2,8 @@
 import * as D from './data.js';
 import { RNG } from './rng.js';
 import { DAY } from './clock.js';
+import { clone, getNode, put, dir, stampTree } from './fs.js';
+import { baseFS } from './netgen.js';
 export const RIG={floor:2000,full:10000,inventoryCap:60,wear:8};
 export const SLOTS=['board','cpu','ram','gpu','psu','storage','case'];
 const catalog={};
@@ -24,6 +26,29 @@ export const rigMethods={
     }
     this.rigApply();
   },
+  // The inactive device is stored separately; the active workstation occupies
+  // the established primary LAN slot until Block F generalizes device routing.
+  rigSwitchDevice(target){
+    const r=this.s.rig;if(!this.s.living.m25Start||r.active===target)return;
+    const net=this.homeNet,current=net.machines[1],old=r.active;
+    this.cloudSync?.(true);
+    this.programs?.stopAll('Workstation switched.');
+    for(const sh of this.shells||[])sh.disconnectAll();
+    const saved=r.inactive??={};
+    saved[old]=current;
+    let next=saved[target];delete saved[target];
+    if(!next){
+      next={...current,host:target==='laptop'?'grey-laptop':'greybox',deviceId:target,services:[],pw:{root:'toor',[this.p.user]:'toor'}};
+      next.fs=stampTree(baseFS(next),this.clock.min);
+      const path='/home/'+this.p.user,home=getNode(current.fs,path);
+      if(home)put(next.fs,path,clone(home),this.clock.min);
+    }
+    current.deviceId=old;next.deviceId=target;net.machines[1]=next;
+    for(const sh of this.shells||[]){sh.sessions=[{net,m:next,user:this.p.user,kind:'shell',cwd:'/home/'+this.p.user,local:true}];sh.onPromptChange?.();}
+    const d=this.s.defense;if(d){for(const [port,addr] of Object.entries(d.rules))if(addr===current.lan)delete d.rules[port];for(const [key,q] of Object.entries(d.quarantine))if(q.lan===current.lan)delete d.quarantine[key];this.syncHomeFirewall();}
+    this.livingConnectionChanged?.();
+    if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
+  },
   rigAdd(model,c){const r=this.s.rig,id='part'+r.seq++,p={id,model,condition:condition(c)};r.parts[id]=p;return p;},
   rigPart(id){return Object.hasOwn(this.s.rig.parts,id)?this.s.rig.parts[id]:null;},
   rigInstalled(slot){return this.rigPart(this.s.rig.installed[slot]);},
@@ -41,10 +66,10 @@ export const rigMethods={
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
     const limits=this.livingRentalLimits?.();if(limits&&this.livingEquipmentWatts(q.watts)>limits.power)return {err:'This rental cannot supply the equipment power required.'};
-    const r=this.s.rig;r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
+    const r=this.s.rig;this.rigSwitchDevice('desktop');r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
   },
-  rigUseLaptop(force=false){if(this.rigBusy()&&!force)return {err:'Stop the primary workload first.'};this.s.rig.active='laptop';this.s.rig.revision++;this.rigApply();return {ok:true};},
-  rigDisassemble(){if(this.s.rig.active!=='laptop')return {err:'Switch to laptop first.'};this.s.rig.installed={};this.s.rig.revision++;return {ok:true,message:'Desktop parts returned to loose inventory.'};},
+  rigUseLaptop(force=false){if(this.rigBusy()&&!force)return {err:'Stop the primary workload first.'};this.rigSwitchDevice('laptop');this.s.rig.active='laptop';this.s.rig.revision++;this.rigApply();return {ok:true};},
+  rigDisassemble(){if(this.s.rig.active!=='laptop')return {err:'Switch to laptop first.'};this.s.rig.installed={};if(this.s.rig.inactive)delete this.s.rig.inactive.desktop;this.s.rig.revision++;return {ok:true,message:'Desktop parts returned to loose inventory.'};},
   rigApply(){const r=this.s.rig;for(const s of ['cpu','gpu','ram'])this.p.hw[s]=r.active==='desktop'?(PARTS[this.rigInstalled(s)?.model]?.tier||0):0;this.homeNet.machines[1].host=r.active==='desktop'?'greybox':'grey-laptop';if(this.s.compute?.devices[this.homeNet.machines[1].lan])this.s.compute.devices[this.homeNet.machines[1].lan].condition=Math.round(this.rigFactor()*RIG.full);},
   rigFactor(slot){
     const r=this.s.rig;if(!r)return 1;if(r.active==='laptop')return condition(r.laptop)/RIG.full;

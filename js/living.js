@@ -2,6 +2,7 @@
 import { DAY } from './clock.js';
 import { hashStr, RNG } from './rng.js';
 import { UNDERGROUND } from './underground.js';
+import { clone, getNode, put, dir, markModified } from './fs.js';
 export const DISTRICTS=['Old Quarter','Market District','Northside','Riverside','Industrial Park','Downtown'];
 export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},garage:{name:'Rented garage',rent:300,servers:0},studio:{name:'Studio',rent:450,servers:0},apartment:{name:'Apartment',rent:750,servers:2},house:{name:'Small house',rent:1200,servers:4},legacy:{name:'Established home',rent:0,servers:4}};
 export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'Fiber',monthly:100},{name:'Dedicated',monthly:250}];
@@ -54,7 +55,7 @@ export const livingMethods={
   initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;this.s.living.linkLab??={work:null,passes:[]};const l=this.s.living;if(!Number.isInteger(l.location)||!LOCATIONS[l.location]){const n=this.world.nets[l.wifi||l.linkLab.work?.id];l.location=wireless(n)&&districtOf(n)===DISTRICTS[l.district]?accessPointPosition(n).location:defaultLocation(this,l.district);}},
   livingRestricted(){return this.s.living?.link==='coffee';},
   livingFullInternet(){return this.livingOnline()&&!this.livingRestricted();},
-  livingCoffee(){const l=this.s.living;if(this.s.busted||l.housing!=='street')return {err:'Coffee shop access is available while homeless.'};if(l.link==='coffee')return {ok:true};this.livingDisconnect();l.link='coffee';l.revision++;return {ok:true,message:'Coffee shop Wi-Fi connected. Rentals, personal banking and mail only.'};},
+  livingCoffee(){const l=this.s.living;if(this.s.busted||l.housing!=='street')return {err:'Coffee shop access is available while homeless.'};if(l.link==='coffee')return {ok:true};this.livingDisconnect();l.link='coffee';l.revision++;if(l.cloud?.snapshots?.desktop&&l.cloud.restoredAt!==l.cloud.snapshots.desktop.at&&l.collapses)this.cloudRestore();this.recoveryAdvance?.();return {ok:true,message:'Coffee shop Wi-Fi connected. Rentals, personal banking and mail only.'};},
   garageListings(){const r=new RNG('garage-market:'+this.s.seed),sim=this.world.sim;return r.shuffle(Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n.machines.some(m=>m.personId!=null&&sim.people[m.personId]?.accChk))).slice(0,8).map(n=>{const pos=accessPointPosition(n),owner=n.machines.find(m=>m.personId!=null&&sim.people[m.personId]?.accChk).personId;return {id:n.ip,owner,district:pos.district,location:pos.location,price:ECONOMIC_PROGRESSION.garageMoveIn,daily:ECONOMIC_PROGRESSION.garageDaily,speed:15};});},
   garageNeighbors(){const l=this.s.living,home=this.world.nets[l.garageId];if(!home)return [];
     // Fixed geography per rental; recompute only on a move, not on each UI refresh.
@@ -112,9 +113,52 @@ export const livingMethods={
     if(decision.action==='increase'&&!decision.moved)l.rentRate=decision.rate;
     q.nextAt+=ECONOMIC_PROGRESSION.leaseDays*DAY;q.decision=null;l.revision++;
   },
+  cloudSync(force=false){
+    const l=this.s.living;if(!l?.m25Start||!this.livingFullInternet())return false;
+    const now=this.s.clock.min,cloud=l.cloud??={snapshots:{},nextAt:0};
+    if(!force&&now<cloud.nextAt)return false;cloud.nextAt=now+60;
+    const device=this.s.rig?.active||'laptop',path='/home/'+this.p.user,node=getNode(this.homeNet.machines[1].fs,path);
+    if(!node||node.t!=='d')return false;
+    const raw=JSON.stringify(node),prev=cloud.snapshots[device];
+    if(raw.length>512000){cloud.error='Home folder exceeds cloud allowance.';return false;}
+    if(!prev||JSON.stringify(prev.node)!==raw)cloud.snapshots[device]={at:now,node:JSON.parse(raw)};
+    cloud.error=null;return true;
+  },
+  cloudRestore(){
+    const l=this.s.living;if(!this.livingOnline())return {err:'Connect to restore your cloud files.'};
+    const snapshot=l.cloud?.snapshots?.desktop;if(!snapshot)return {err:'No desktop backup available.'};
+    const path='/home/'+this.p.user,fs=this.homeNet.machines[1].fs,home=getNode(fs,path);
+    if(!home||home.t!=='d')return {err:'Home folder unavailable.'};
+    // Missing files restore in place; conflicting files go into a recovery
+    // folder, preserving laptop edits rather than silently overwriting them.
+    let count=0;const conflicts=dir(this.p.user,false);
+    const merge=(dst,src,conf)=>{for(const [key,node] of Object.entries(src.c)){
+      if(['__proto__','constructor','prototype'].includes(key))continue;
+      if(!Object.hasOwn(dst.c,key)){dst.c[key]=clone(node);markModified(dst,this.s.clock.min);count++;}
+      else if(dst.c[key].t==='d'&&node.t==='d'){const child=dir(this.p.user,false);merge(dst.c[key],node,child);if(Object.keys(child.c).length)conf.c[key]=child;}
+      else if(JSON.stringify(dst.c[key])!==JSON.stringify(node)){conf.c[key]=clone(node);count++;}
+    }};
+    merge(home,snapshot.node,conflicts);
+    if(Object.keys(conflicts.c).length){let i=1,name='Recovered desktop';while(Object.hasOwn(home.c,name))name='Recovered desktop '+(++i);put(fs,path+'/'+name,conflicts,this.s.clock.min);}
+    l.cloud.restoredAt=snapshot.at;return {ok:true,count,message:count+' cloud entries recovered. Conflicts are in Recovered desktop.'};
+  },
+  livingLiquidate(){
+    const r=this.s.rig;if(!r)return;
+    // Do not synchronize after a disconnect: only previously successful cloud
+    // snapshots survive. The original laptop's local disk is never liquidated.
+    this.programs?.stopAll('Housing lost.');
+    if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
+    for(const m of this.homeNet.machines.slice(2))this.defenseRemoveServer?.(m.lan,false);
+    this.rigUseLaptop(true);r.parts={};r.installed={};if(r.inactive)delete r.inactive.desktop;r.revision++;
+    if(this.s.defense){const d=this.s.defense;d.backup=null;d.rules={};d.quarantine={};d.operation=null;d.firewall=true;d.isolated=false;this.syncHomeFirewall();}
+    if(this.s.compute){const device=this.s.compute.devices[this.homeNet.machines[1].lan];if(device){device.run=null;device.repeat=false;}this.s.compute.revision++;}
+    this.rigApply();
+  },
   livingEvict(reason){
-    const l=this.s.living;this.livingDisconnect();Object.assign(l,{housing:'street',rentalLimits:null,propertyId:null,rentOwner:null,rentRate:null,rentBase:null,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:null,graceUntil:null,netUntil:null,netGraceUntil:null});if(l.lease){l.lease.nextAt=null;l.lease.decision=null;}
-    this.p.hw.net=0;this.livingRefreshDevices();l.revision++;this.mail('Rental office','Rental ended',reason+' Reconnect and rent again. Equipment temporarily retained until recovery implementation.');
+    const l=this.s.living;this.livingDisconnect();if(l.m25Start)this.livingLiquidate();Object.assign(l,{housing:'street',rentalLimits:null,propertyId:null,rentOwner:null,rentRate:null,rentBase:null,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:null,graceUntil:null,netUntil:null,netGraceUntil:null});if(l.lease){l.lease.nextAt=null;l.lease.decision=null;}
+    this.p.hw.net=0;this.livingRefreshDevices();l.revision++;
+    if(l.m25Start){l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
+    else this.mail('Rental office','Rental ended',reason+' Reconnect and rent again.');
   },
   livingGuest(){const l=this.s.living;if(this.s.busted||l.housing!=='garage')return {err:'No garage rental.'};if(l.link==='shared')return {ok:true};this.livingDisconnect();l.link='shared';l.revision++;this.livingInvite();return {ok:true,message:'Rental guest Wi-Fi connected.'};},
   livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray. — Unknown');}},
@@ -268,6 +312,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
+    this.cloudSync?.();
     if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     this.livingLeaseTick?.();
     if(l.paidUntil!=null){

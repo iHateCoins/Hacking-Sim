@@ -173,6 +173,7 @@ export class Game {
         let metrics=null;
         const previousSavedAt=this.s.savedAt;
         try{
+          this.cloudSync?.(true);
           const now=Date.now();this.s.savedAt=now;
           const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
           metrics=await writeProfile(key,this.s,meta);ok=true;

@@ -132,6 +132,23 @@ export const financeMethods = {
     this.s.benefactor.owed=amount;this.s.benefactor.advances=1;
     this.mentorMail('A little help','I transferred $120 to your checking account. Connect to coffee shop Wi-Fi and visit rentals.prestige for a garage. Pay me back from your first completed job. — Unknown');
   },
+  recoveryAdvance(){
+    const l=this.s.living,b=this.s.benefactor;
+    if(!b||!l?.m25Start||l.housing!=='street'||!l.collapses||b.lastRecovery===l.collapses)return 0;
+    if(Math.max(0,this.p.money)+Math.max(0,this.p.savings||0)>=40)return 0;
+    const account=b.account,person=this.world.sim.people[b.personId],floor=120;
+    // The benefactor funds a short reserve from their checking balance, with
+    // an explicit outside-world donor contribution only when necessary.
+    let reserve=this.acctBalance(account),short=Math.max(0,floor-reserve);
+    if(short){const local=Math.min(short,Math.max(0,this.acctBalance(person?.accChk)));
+      if(local&&this.tx(person.accChk,account,local,'Recovery reserve funding'))short-=local;
+      if(short&&!this.tx(this.s.fin.extWorld,account,short,'Outside donor reserve funding'))return 0;
+    }
+    reserve=this.acctBalance(account);if(reserve<floor||!this.tx(account,this.p.accChk,reserve,'Recovery assistance'))return 0;
+    b.owed=floor;b.advances++;b.lastRecovery=l.collapses;
+    this.mentorMail('Back where we started','I heard you lost your place. I sent you $'+reserve.toLocaleString()+' to get back on your feet. Find another garage. Same arrangement as before. — Unknown');
+    return reserve;
+  },
   repayBenefactor(payout){
     const b=this.s.benefactor;if(!b||!b.owed||!Number.isSafeInteger(payout)||payout<=0)return 0;
     const amount=Math.min(b.owed,payout,Math.max(0,this.p.money));
