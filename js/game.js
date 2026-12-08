@@ -101,7 +101,9 @@ export class Game {
     initBusinessPublic(this);
     initWebHosting(this);
     initTechnology(this);initWorldSoftware(this.world,this.clock.min);
-    for(const m of [...this.homeNet.machines,...Object.values(this.s.rig?.inactive||{})])if(m){m.host=String(m.host).replace(/^grey-laptop$/,'prestige-laptop').replace(/^greybox$/,'prestige-desktop').replace(/^grey-(desktop|server)-/,'prestige-$1-');if(m.fs?.c?.opt?.c?.greyos&&!m.fs.c.opt.c.prestigeos){m.fs.c.opt.c.prestigeos=m.fs.c.opt.c.greyos;delete m.fs.c.opt.c.greyos;}}
+    for(const m of [...this.homeNet.machines,...Object.values(this.s.rig?.inactive||{})])if(m){m.host=String(m.host).replace(/^grey-laptop$|^prestige-laptop$/,'old-laptop').replace(/^greybox$|^prestige-desktop$/,this.p.user+'-desktop').replace(/^grey-(desktop|server)-/,'prestige-$1-');if(m.fs?.c?.opt?.c?.greyos&&!m.fs.c.opt.c.prestigeos){m.fs.c.opt.c.prestigeos=m.fs.c.opt.c.greyos;delete m.fs.c.opt.c.greyos;}}
+    this.homeNet.machines[1].host=this.s.rig.active==='desktop'?this.p.user+'-desktop':'old-laptop';
+    for(const [kind,m] of Object.entries(this.s.rig.inactive||{}))if(m&&['desktop','laptop'].includes(kind))m.host=kind==='desktop'?this.p.user+'-desktop':'old-laptop';
     for(const msg of this.p.mail||[])if(msg.from==='Greymail')msg.from='Prestige Mail';
     socialStep(this);
     businessPublicStep(this);

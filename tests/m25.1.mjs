@@ -6,7 +6,7 @@ import {COMMANDS,LOCAL_COMMANDS,resolveCommand,complete} from '../js/commands.js
 import {downloadSessionFile,localFileSession,canModifyNode} from '../js/file-access.js';
 import {getNode} from '../js/fs.js';
 const g=Game.newGame('playtest','m25.1-fresh');g.saveDisabled=true;
-assert.equal(g.homeNet.machines[1].host,'prestige-laptop');
+assert.equal(g.homeNet.machines[1].host,'old-laptop');
 assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);assert(g.undergroundJoin('playtest').ok);
 const job=g.s.jobs.open.find(j=>j.type==='steal'&&j.currency==='fiat'&&g.jobDoable(j));assert(job);assert(g.contractBoardAction('accept',job.id).ok);
 const sh=g.makeShell('m25.1'),local=sh.sess,net=g.world.nets[job.ip],machine=net.machines.find(m=>m.lan===job.lan);
@@ -27,6 +27,11 @@ assert(g.livingRent(listing.kind,listing.id).ok);assert.equal(g.p.money,cash-4*l
 assert.equal(g.s.living.paidUntil,(Math.floor(g.clock.min/DAY)+4)*DAY);
 const saved=JSON.parse(JSON.stringify(g.s)),savedHome=saved.world.nets[g.homeNet.ip].machines[1];savedHome.host='grey-laptop';
 const opt=getNode(savedHome.fs,'/opt');if(opt?.c?.prestigeos){opt.c.greyos=opt.c.prestigeos;delete opt.c.prestigeos;}
-const loaded=new Game(saved);assert.equal(loaded.homeNet.machines[1].host,'prestige-laptop');assert(!getNode(loaded.homeNet.machines[1].fs,'/opt/greyos'));
-assert(!loaded.s.jobs.active.some(j=>j.id===job.id));assert.equal(loaded.p.money,g.p.money);
+const loaded=new Game(saved);assert.equal(loaded.homeNet.machines[1].host,'old-laptop');assert(!getNode(loaded.homeNet.machines[1].fs,'/opt/greyos'));
+assert(!loaded.s.jobs.active.some(j=>j.id===job.id));
+// Switch between devices and verify both identities on reload.
+const models={board:'board0',cpu:'cpu0',ram:'ram0DDR3',gpu:'gpu0',psu:'psu0',storage:'storage0',case:'case0'};
+const selection=Object.fromEntries(Object.entries(models).map(([slot,model])=>[slot,loaded.rigAdd(model,9000).id]));
+assert(loaded.rigAssemble(selection).ok);assert.equal(loaded.homeNet.machines[1].host,'playtest-desktop');assert.equal(loaded.s.rig.inactive.laptop.host,'old-laptop');
+const desktopReload=new Game(JSON.parse(JSON.stringify(loaded.s)));assert.equal(desktopReload.homeNet.machines[1].host,'playtest-desktop');assert(desktopReload.rigUseLaptop().ok);assert.equal(desktopReload.homeNet.machines[1].host,'old-laptop');assert.equal(loaded.p.money,g.p.money);
 console.log('M25.1 native: session isolation, download completion, single payout, prepaid rent and reload passed');

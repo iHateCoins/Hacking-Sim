@@ -68,6 +68,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 - Session isolation: player-only commands local to active own desktop, dispatcher and direct handler guarded, help/completion/shortcuts follow resolution. GUI actions have explicit local session independent of active terminal. Remote filesystem/network/service/program contexts remain available. SSH authentication unchanged.
 - Native and browser M25.1 fixtures cover actual virtual download, single payout, removal from active web board without navigation, remote root isolation, prepaid rent and reload. Syntax checks passed; combined full regression and production pending. No claim of verified fix until CI passes; owner retest existing profile afterward.
 
+- M25.1 regression 47995522981 at 00d06cf: browser passed and all M25 A–H plus M25.1 native fixtures passed; legacy M24 mailreport test at line 358 failed because it directly invoked a player-only command without a shell. Supply an explicit local shell in both M24 assertions; retain remote denial. Owner revised primary hostnames to `old-laptop` and `<playername>-desktop`; preserve existing saves and test assembly, reload and laptop fallback. Replacement full regression pending.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 
