@@ -1,38 +1,54 @@
 #!/usr/bin/env bash
 # Bad Connection regression runner. Requires Node 18+. No browser or network needed.
+# Every suite runs in an independent process. Report all failures, then fail CI.
 set -e
 cd "$(dirname "$0")/.."
-node tests/m24.5-a.mjs
-node tests/m24.5-b.mjs
-node tests/m24.5-c.mjs
-node tests/m24.5-d.mjs
-node tests/profile-backup.mjs
-node tests/m24.5-f.mjs
-node tests/m24.6.mjs
-node tests/m25-a.mjs
-node tests/m25-b.mjs
-node tests/m25-c.mjs
-node tests/m25-d.mjs
-node tests/m25-e.mjs
-node tests/m25-f.mjs
-node tests/m25-g.mjs
-node tests/m25-h.mjs
-node tests/m25.1.mjs
-node tests/m25.2.mjs
-node tests/m25.3-a.mjs
-node tests/m25.4-a.mjs
-node tests/m24.mjs
-node tests/m17.mjs
-node tests/balance.mjs
-node tests/wifi.mjs
-node tests/m18.mjs
-node tests/m18-focused.mjs
-node tests/m18-performance.mjs
-node tests/m18-system.mjs
-node tests/m19.mjs
-node tests/m20.mjs
-node tests/m20.5.mjs
-node tests/m21.7.mjs
-node tests/m21.mjs
-node tests/m22.mjs
-node tests/regression.mjs
+failed=()
+run_suite() {
+  if node "$1"; then
+    printf 'PASS suite: %s\n' "$1"
+  else
+    failed+=("$1")
+    printf 'FAIL suite: %s\n' "$1" >&2
+  fi
+}
+run_suite tests/m24.5-a.mjs
+run_suite tests/m24.5-b.mjs
+run_suite tests/m24.5-c.mjs
+run_suite tests/m24.5-d.mjs
+run_suite tests/profile-backup.mjs
+run_suite tests/m24.5-f.mjs
+run_suite tests/m24.6.mjs
+run_suite tests/m25-a.mjs
+run_suite tests/m25-b.mjs
+run_suite tests/m25-c.mjs
+run_suite tests/m25-d.mjs
+run_suite tests/m25-e.mjs
+run_suite tests/m25-f.mjs
+run_suite tests/m25-g.mjs
+run_suite tests/m25-h.mjs
+run_suite tests/m25.1.mjs
+run_suite tests/m25.2.mjs
+run_suite tests/m25.3-a.mjs
+run_suite tests/m25.4-a.mjs
+run_suite tests/m24.mjs
+run_suite tests/m17.mjs
+run_suite tests/balance.mjs
+run_suite tests/wifi.mjs
+run_suite tests/m18.mjs
+run_suite tests/m18-focused.mjs
+run_suite tests/m18-performance.mjs
+run_suite tests/m18-system.mjs
+run_suite tests/m19.mjs
+run_suite tests/m20.mjs
+run_suite tests/m20.5.mjs
+run_suite tests/m21.7.mjs
+run_suite tests/m21.mjs
+run_suite tests/m22.mjs
+run_suite tests/regression.mjs
+if (("${#failed[@]}" > 0)); then
+  printf '\nFailed suites (%s):\n' "${#failed[@]}" >&2
+  printf '  %s\n' "${failed[@]}" >&2
+  exit 1
+fi
+printf '\nAll 34 native suites passed.\n'
