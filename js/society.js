@@ -9,6 +9,7 @@ import { payFor, roleLabel } from './sim.js';
 import { relationshipStep } from './relationships.js';
 import { recordEmploymentFact,resolveWorldIdentity } from './world-events.js';
 import {publishInstitutionRecord} from './institution-records.js';
+import {educationHiringPreference} from './education.js';
 
 export const societyMethods = {
 
@@ -35,13 +36,14 @@ export const societyMethods = {
     if(!person||!org||person.employer!=null||org.employees.includes(person.id)||
        resolveWorldIdentity(this,{type:'person',id:person.id})!==person||
        resolveWorldIdentity(this,{type:'org',id:org.id})!==org)return false;
-    const role = r.pick(Object.keys(org.roles || { staff: 1 }));
+    const selected = r.pick(Object.keys(org.roles || { staff: 1 }));
+    const {role,qualification}=educationHiringPreference(this,person,org,selected);
     person.employer = org.id; person.role = role;delete person.jobSearchUntil;
     person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
     if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
     if (!org.employees.includes(person.id)) org.employees.push(person.id);
     this.reconcileOrg(org); // give them a desk if one's free
-    const fact=recordEmploymentFact(this,person,org,'started',null);
+    const fact=recordEmploymentFact(this,person,org,'started',null,qualification);
     if(fact)publishInstitutionRecord(this,org,'employment',person.id,fact.id);
     return true;
   },
