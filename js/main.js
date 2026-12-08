@@ -551,7 +551,7 @@ function refreshNetworkTray(){
   if(key===networkKey)return;networkKey=key;
   const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
-  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
+  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingRestricted()?'Restricted access · rentals, banking and mail':g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
   current.append(symbol,details);cur.append(current);
   if(l.housing==='street'&&l.m25Start){
     const coffee=netEl('button','btn',l.link==='coffee'?'Browse rentals':'Connect to coffee shop Wi-Fi');coffee.onclick=()=>l.link==='coffee'?os.browse('rentals.prestige'):networkAction(()=>g.livingCoffee());list.append(coffee);
@@ -568,13 +568,13 @@ function refreshNetworkTray(){
   }
   if(wired){list.append(netEl('p','dim','Personal wired connection active. Nearby wireless networks are listed below.'));}
   if(l.housing!=='street')cur.append(netEl('small','dim','Housing + internet: $'+g.livingDailyCost()+'/day'));
-  if(l.link==='shared')list.append(netEl('p','dim','Apartment Wi-Fi is included with rent.'));
+  if(l.link==='shared')list.append(netEl('p','dim','Rental Wi-Fi is included with rent.'));
   if(l.housing==='street'&&l.link==='borrowed'){
     const disconnect=netEl('button','btn ghost','Disconnect');disconnect.onclick=()=>networkAction(()=>{g.livingDisconnect();return {ok:true};});cur.append(disconnect);
   }
   for(const a of aps){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
-    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':l.housing!=='street'?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
+    const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':!['street','garage'].includes(l.housing)?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
     button.disabled=!['street','garage'].includes(l.housing)||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};

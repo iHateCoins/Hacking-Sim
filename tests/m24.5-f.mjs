@@ -9,6 +9,7 @@ const g=Game.newGame('freshcheck','m24.5-functional');g.saveDisabled=true;
 assert.equal(g.livingOnline(),false);
 const sh=g.makeShell('freshcheck');
 const command=async(name,args=[])=>{const rows=[];await COMMANDS[name].run({g,sh,out:(s,c)=>rows.push({s,c}),wait:async()=>true,progress:async()=>true},args);return rows;};
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
 const aps=g.livingAccessPoints(),index=aps.findIndex(a=>a.security<=2);
 assert(index>=0);
 assert.match(linkDifficulty(aps[index].security),/easy|moderate/);

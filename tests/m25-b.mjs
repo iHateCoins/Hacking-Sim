@@ -1,0 +1,31 @@
+// Real fresh Game, browser allowlist, NPC ledger and garage handoff.
+import assert from 'node:assert/strict';
+import { Game } from '../js/game.js';
+import { resolve, submit } from '../js/web.js';
+import { RENTAL_HOST } from '../js/living.js';
+import { DAY } from '../js/clock.js';
+const g=Game.newGame('garagecheck','m25-garage');g.saveDisabled=true;
+const b=g.s.benefactor,person=g.world.sim.people[b.personId],acct=g.acct(b.account);
+assert.equal(g.p.money,120);assert.equal(b.owed,120);assert.equal(g.acctBalance(b.account),0);
+assert.equal(acct.owner.id,person.id);assert.equal(acct.label,'Philanthropy');assert(g.accountsOfPerson(person.id).includes(b.account));
+assert(!g.acct(g.p.accChk).history.some(h=>h.other===acct.no));
+g.initBenefactor();assert.equal(g.p.money,120);
+assert(!g.livingOnline());assert.equal(g.livingAccessPoints().length,0);
+assert(g.livingCoffee().ok);assert(g.livingOnline());assert(g.livingRestricted());assert(!g.livingAttachment());assert(!g.livingWorkReady());
+assert(!g.makeShell('coffee').locate(person.email));assert(!resolve(g,'198.51.100.73').ok);assert(!resolve(g,'statusphere.net').ok);
+assert(resolve(g,RENTAL_HOST).ok);assert(g.livingRent('studio').err);
+const listings=g.garageListings();assert(listings.length>0);assert.deepEqual(listings,g.garageListings());
+const q=listings[0],landlord=g.world.sim.people[q.owner],cash=g.acctBalance(landlord.accChk);
+assert(g.livingGarage('invalid').err);assert.equal(g.p.money,120);
+submit(g,RENTAL_HOST,'rentgarage',{id:q.id});
+assert.equal(g.s.living.housing,'garage');assert.equal(g.p.money,80);assert.equal(g.acctBalance(landlord.accChk),cash+40);
+assert.equal(g.s.living.paidUntil,4*DAY);assert(g.livingFullInternet());assert(g.s.underground.player.invited);
+assert.equal(g.livingAttachment().net,g.homeNet);assert(!g.livingWired());assert(g.livingSubscribe(0).err);
+const near=g.livingAccessPoints();assert.equal(near.length,8);assert.equal(new Set(near.map(a=>a.id)).size,8);assert(near.every(a=>g.world.nets[a.id].type==='home'&&a.id!==q.id));
+assert(g.undergroundJoin('garagecheck').ok);assert(g.livingWorkReady());
+// Exercise the repayment primitive on a settled fiat payment.
+g.earn(200,'Contract fixture');assert.equal(g.repayBenefactor(200),120);assert.equal(g.p.money,160);assert.equal(g.acctBalance(b.account),120);assert.equal(b.owed,0);assert.equal(g.repayBenefactor(200),0);
+const saved=new Game(JSON.parse(JSON.stringify(g.s)));saved.saveDisabled=true;
+assert.equal(saved.p.money,160);assert.equal(saved.acctBalance(b.account),120);assert.deepEqual(saved.livingAccessPoints(),near);
+assert(saved.livingGuest().ok);assert.equal(saved.p.money,160);
+console.log('M25 B: fresh-profile coffee shop, real garage, ledger repayment and reload passed');

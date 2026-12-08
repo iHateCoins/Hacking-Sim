@@ -40,6 +40,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - A foundation status: corrected intermediate app source duplication at 8cee365; re-fetched changed files and syntax-parsed all five JS modules; focused billing/ledger fixture executed from retrieved source with dependency stubs (17 assertions passed). This was not native CI or a complete Game integration test. Added on-demand liquid balance summary and target constants; expanded isolated fixture passed 18 assertions before commit; housing rates still interim, utility usage and final income balancing G/H. Next B.05–.08 coffee shop, benefactor and garage. Full regression after D and H only.
 
+- B implementation: actual NPC reserve and contract repayment, restricted coffee shop and first garage, guest reconnect, eight nearby household networks, browser rental listings and player-only essential access. Starting player statement hides benefactor account number; account remains visible under its NPC owner. Garage is $40/four days prepaid, $10/day. Fresh-profile native fixture added; existing street geometry test explicitly uses old roaming scenario. Source syntax checked; native/browser regression deferred until D. D still owns recovery and permanent hardware loss; C next property listing/lease lifecycle. No full regression yet.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

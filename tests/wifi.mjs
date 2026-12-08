@@ -7,6 +7,8 @@ import {DISTRICTS,LOCATIONS,districtOf,accessPointPosition,accessPointSignal} fr
 let checks=0;
 const check=(ok,name)=>{if(!ok)throw Error('Wi-Fi regression: '+name);checks++;};
 const g=Game.newGame('wifi-test','wifi-attachment'),sh=g.makeShell('wifi-test');
+// Explicit roaming geometry fixture for the pre-M25 street scenario. New-profile onboarding is tested separately.
+g.s.living.m25Start=false;
 const home=g.homeNet,pc=home.machines[1],local=localFileSession(g),identity=g.p.ip;
 const path=local.cwd+'/wifi note.txt';
 put(pc.fs,path,file('kept on laptop',g.p.user,false),g.clock.min);

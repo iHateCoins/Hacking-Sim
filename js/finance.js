@@ -130,7 +130,7 @@ export const financeMethods = {
     if(local<amount)this.tx(this.s.fin.extWorld,account,amount-local,'Opening reserve funding');
     if(!this.tx(account,this.p.accChk,amount,'Personal assistance'))throw Error('Benefactor funding failed');
     this.s.benefactor.owed=amount;this.s.benefactor.advances=1;
-    this.mentorMail('A little help','I transferred $120 to your checking account. Pay me back from your first completed job. — Unknown');
+    this.mentorMail('A little help','I transferred $120 to your checking account. Connect to coffee shop Wi-Fi and visit rentals.prestige for a garage. Pay me back from your first completed job. — Unknown');
   },
   repayBenefactor(payout){
     const b=this.s.benefactor;if(!b||!b.owed||!Number.isSafeInteger(payout)||payout<=0)return 0;
@@ -161,7 +161,8 @@ export const financeMethods = {
   _pushHist(id, amt, desc, otherId) {
     const a = this.s.fin.accounts[id]; if (!a || a.owner.type === 'ext' || a.cap === 0) return;
     const other = this.s.fin.accounts[otherId];
-    a.history.push({ t: this.s.clock.min, amt, desc, other: other ? other.no : '—' });
+    const anonymousAssistance=a.owner.type==='player'&&otherId===this.s.benefactor?.account&&['Personal assistance','Advance repayment','Recovery assistance'].includes(desc);
+    a.history.push({ t: this.s.clock.min, amt, desc, other: anonymousAssistance?'Private remittance':other ? other.no : '—' });
     if (a.history.length > a.cap) a.history.splice(0, a.history.length - a.cap);
   },
 
