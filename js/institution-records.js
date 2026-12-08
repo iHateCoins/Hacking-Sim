@@ -8,6 +8,11 @@ const PREFIX='/srv/records/',MAX_RECORDS=1024,MAX_HISTORY=12;
 const own=(o,k)=>Object.hasOwn(o,k);
 const equalKeys=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>own(obj,k));
 const schemas={
+ education:{
+  source:(fact,org,person)=>org.kind==='school'&&fact?.subject?.type==='person'&&fact.subject.id===person.id&&fact.organization?.id===org.id&&['education.enrolled','education.assessed'].includes(fact.kind),
+  fromFact:fact=>({status:fact.data.status,score:fact.data.score,attended:fact.data.attended}),
+  valid:d=>equalKeys(d,['status','score','attended'])&&['enrolled','assessed'].includes(d.status)&&Number.isInteger(d.attended)&&d.attended>=0&&d.attended<=5&&(d.status==='enrolled'?d.score===null:Number.isInteger(d.score)&&d.score>=0&&d.score<=100&&d.attended===5)
+ },
  employment:{
   source:(fact,org,person)=>fact?.subject?.type==='person'&&fact.subject.id===person.id&&fact.organization?.type==='org'&&fact.organization.id===org.id&&['employment.started','employment.ended'].includes(fact.kind),
   fromFact:fact=>({status:fact.kind==='employment.started'?'active':'ended',role:fact.data.role,salary:fact.data.salary}),
@@ -52,7 +57,7 @@ export function publishInstitutionRecord(g,org,collectionId,subjectId,factId){
   if(fact.revision<=meta.source.revision)return null;
   const host=findHost(g,org,meta),node=host&&getNode(host.m.fs,path),old=node?.t==='f'?parse(meta,node.c):null;
   if(!old)return null;
-  retain(meta,old,g.clock.min,{type:'system',id:'employment'});
+  retain(meta,old,g.clock.min,{type:'system',id:collectionId});
   meta.source=source;meta.updated=g.clock.min;updateContent(node,encode(meta,data),g.clock.min);
  }else{
   if(Object.keys(records).length>=MAX_RECORDS)return null;
