@@ -52,10 +52,12 @@ export function recordEmploymentFact(g,person,org,kind,previous,qualification=nu
   if(previous!==null||person.employer!==org.id||!org.employees.includes(person.id)||typeof person.role!=='string')return null;
  }else if(kind==='ended'){
   if(!previous||previous.org!==org.id||person.employer!==null||org.employees.includes(person.id))return null;
+ }else if(kind==='salary'){
+  if(!previous||previous.org!==org.id||person.employer!==org.id||!org.employees.includes(person.id)||!Number.isSafeInteger(previous.salary)||previous.salary===person.salary||person.employmentLastSalary===person.salary)return null;
  }else return null;
  const state=g.s.worldEvents||initWorldEvents(g),facts=state.facts??=[];
  const last=person.employmentLastFact;
- if(last?.kind===kind&&last.org===org.id)return null;
+ if(kind!=='salary'&&last?.kind===kind&&last.org===org.id)return null;
  const prior=Number.isSafeInteger(person.employmentRevision)&&person.employmentRevision>=0?person.employmentRevision:0;
  const revision=prior+1;
  if(!Number.isSafeInteger(revision))return null;
@@ -64,9 +66,10 @@ export function recordEmploymentFact(g,person,org,kind,previous,qualification=nu
  if(existing)return null;
  const fact={id:'EV-'+state.next++,m:g.clock.min,kind:'employment.'+kind,pub:false,key,
    subject:{type:'person',id:person.id},organization:{type:'org',id:org.id},
-   data:{role:kind==='started'?person.role:previous.role,salary:kind==='started'?person.salary:previous.salary,...(kind==='started'&&qualification?{qualification:{...qualification}}:{})},revision};
+   data:{role:kind==='ended'?previous.role:person.role,salary:kind==='ended'?previous.salary:person.salary,...(kind==='salary'?{previousSalary:previous.salary}:{}),...(kind==='started'&&qualification?{qualification:{...qualification}}:{})},revision};
  person.employmentRevision=revision;
- person.employmentLastFact={kind,org:org.id};
+ if(kind!=='salary')person.employmentLastFact={kind,org:org.id};
+ person.employmentLastSalary=kind==='ended'?null:person.salary;
  facts.push(fact);
  if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
  return employmentFactCopy(fact);
@@ -74,7 +77,7 @@ export function recordEmploymentFact(g,person,org,kind,previous,qualification=nu
 function employmentFactCopy(fact){return {...fact,subject:{...fact.subject},organization:{...fact.organization},data:{...fact.data,...(fact.data.qualification?{qualification:{...fact.data.qualification}}:{})}};}
 export function employmentFacts(g,personId){
  if(!resolveWorldIdentity(g,{type:'person',id:personId}))return [];
- return (g.s.worldEvents?.facts||[]).filter(e=>e.subject?.type==='person'&&e.subject.id===personId&&['employment.started','employment.ended'].includes(e.kind)).map(employmentFactCopy);
+ return (g.s.worldEvents?.facts||[]).filter(e=>e.subject?.type==='person'&&e.subject.id===personId&&['employment.started','employment.ended','employment.salary'].includes(e.kind)).map(employmentFactCopy);
 }
 
 // Education transitions are emitted only from the resident's current simulated
