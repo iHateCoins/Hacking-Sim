@@ -6,7 +6,7 @@ import {linkDifficulty} from './living.js';
 
 import { normalize, getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import {deviceKey,rememberLogin} from './network-discovery.js';
+import {deviceKey,rememberLogin,scanCurrentLan,recordKnownServices} from './network-discovery.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import { serviceOperational } from './software-state.js';
 import { sessionServiceRows,maintainVirtualService } from './software-maintenance.js';
@@ -515,6 +515,11 @@ export const COMMANDS = {
     },
   },
 
+  scanlan: {
+    group:'net',usage:'scanlan',help:'Discover currently reachable virtual LAN devices and open their observed topology.',
+    run(ctx){if(!needShell(ctx))return;const r=scanCurrentLan(ctx.g,ctx.sh);if(r.err)return ctx.out(r.err,'err');ctx.out('ScanLAN: '+r.count+' reachable devices observed.','ok');ctx.openApp?.('map');}
+  },
+
   arp: {
     group: 'net', usage: 'arp', help: 'Lists the machines on this LAN.',
     run(ctx) {
@@ -570,6 +575,7 @@ export const COMMANDS = {
         }
       }
       recordObservation(g,'services',a,rows.map(r=>({address:r[3],service:r[1],version:r[2]})),loc.m?null:loc.net.ip);
+      recordKnownServices(g,loc,rows);
       if (!rows.length) ctx.out('All ports closed.', 'warn');
       else {
         ctx.out(`${pad('PORT', 6)}${pad('SERVICE', 8)}${pad('VER', 7)}LAN`, 'accent');
