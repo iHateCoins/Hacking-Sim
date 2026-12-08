@@ -16,8 +16,8 @@ const schemas={
   valid:d=>equalKeys(d,['status','score','attended'])&&['enrolled','assessed'].includes(d.status)&&Number.isInteger(d.attended)&&d.attended>=0&&d.attended<=5&&(d.status==='enrolled'?d.score===null:Number.isInteger(d.score)&&d.score>=0&&d.score<=100&&d.attended===5)
  },
  employment:{
-  source:(fact,org,person)=>fact?.subject?.type==='person'&&fact.subject.id===person.id&&fact.organization?.type==='org'&&fact.organization.id===org.id&&['employment.started','employment.ended'].includes(fact.kind),
-  fromFact:fact=>({status:fact.kind==='employment.started'?'active':'ended',role:fact.data.role,salary:fact.data.salary}),
+  source:(fact,org,person)=>fact?.subject?.type==='person'&&fact.subject.id===person.id&&fact.organization?.type==='org'&&fact.organization.id===org.id&&['employment.started','employment.ended','employment.salary'].includes(fact.kind),
+  fromFact:fact=>({status:fact.kind==='employment.ended'?'ended':'active',role:fact.data.role,salary:fact.data.salary}),
   valid:d=>equalKeys(d,['status','role','salary'])&&['active','ended'].includes(d.status)&&typeof d.role==='string'&&d.role.length>0&&d.role.length<=80&&!/[\x00-\x1f]/.test(d.role)&&Number.isSafeInteger(d.salary)&&d.salary>=0&&d.salary<=10000000
  }
 };
@@ -145,4 +145,15 @@ export function removeCivicClaim(g,subject){
  const host=findHost(g,org,meta),parent=host&&getNode(host.m.fs,'/srv/records/civic');
  if(parent?.t==='d')delete parent.c[subject+'.json'];
  delete org.institutionRecords[id];
+}
+
+// Keep bounded internal historical snapshots when an institution closes;
+// no old server remains live and archives are not a discovery surface.
+export function archiveInstitutionRecords(g,org){
+ const records=Object.keys(org.institutionRecords||{}).map(id=>institutionRecord(g,org,id)).filter(Boolean);
+ if(!records.length)return 0;
+ const archive=g.s.institutionArchive??=[];
+ for(const record of records)archive.push({organization:org.id,name:org.name||org.id,closedAt:g.clock.min,record});
+ if(archive.length>256)archive.splice(0,archive.length-256);
+ return records.length;
 }
