@@ -1,6 +1,7 @@
 import {offerJob,removeJob} from './job-state.js';
 import { installServicePackage } from './software-state.js';
 import {latestServiceVersion} from './technology.js';
+import {incidentDefenseOffer,isIncidentDefense,incidentDefenseDoable,incidentDefenseBrief,incidentDefenseObservation,closeIncidentDefense} from './incident-defense.js';
 import {isWorldReview,incidentReviewDoable,submitIncidentReview,closeIncidentReview} from './investigations.js';
 // Advanced contracts operate exclusively on Bad Connection's fictional world.
 import * as D from './data.js';
@@ -23,6 +24,7 @@ export const operationMethods={
   },
   operationDoable(j){
     if(isWorldReview(j))return incidentReviewDoable(this,j);
+    if(isIncidentDefense(j))return incidentDefenseDoable(this,j);
     const {net,m,svc}=this.operationTarget(j);
     if(!net||!m||net.player||!this.world.sim.people[j.clientId]||(j.clientOrg&&!this.world.sim.orgs[j.clientOrg]))return false;
     if(j.type==='audit')return !!svc&&net.fwd[j.port]===m.lan&&svc.ver===j.version;
@@ -36,6 +38,7 @@ export const operationMethods={
   operationOffer(r,sponsor,level,taken){
     if(this.s.jobs.done<OPERATIONS.unlock)return null;
     if(!sponsor&&taken.some(j=>!j.sponsor&&isAdvanced(j)&&!isWorldReview(j)))return null;
+    if(!sponsor){const followup=incidentDefenseOffer(this,level,taken);if(followup)return followup;}
     const sim=this.world.sim,candidates=[];
     for(const net of Object.values(this.world.nets)){
       if(net.player||net.sec>level+1)continue;
@@ -98,6 +101,7 @@ export const operationMethods={
     if(j)this.mail('nyx','Advanced contract available','A new '+(j.type==='audit'?'authorized security review':'evidence investigation')+' is available in Contracts. It has a deadline after acceptance and does not occupy an ordinary public slot.');
   },
   operationBrief(j){
+    if(isIncidentDefense(j))return incidentDefenseBrief(j);
     const prefix=j.type==='audit'?'Authorized review commissioned by the network owner. ':'Client requests two corroborating records. ';
     if(j.stage===0)return prefix+'Inspect '+j.where+' in Terminal. Report the observed version of public service '+j.port+' using the contract answer field. '+(j.type==='audit'?'No intrusion is required or authorized.':'Further instructions follow after the survey.');
     if(j.type==='audit')return 'Finding verified. Apply the authorized update to public service '+j.port+' using Complete remediation. No remote login is needed.';
@@ -130,6 +134,7 @@ export const operationMethods={
     if(j.stage!==0)return {err:'Complete the current objective first.'};
     if(!this.operationDoable(j))return {err:'The network changed; this operation will be cancelled.'};
     if(String(answer||'').trim()!==j.version)return {err:'That observation does not match the current service.'};
+    if(isIncidentDefense(j)){const observation=incidentDefenseObservation(this,j);if(!observation)return {err:'Inspect the assigned public service after accepting this contract.'};j.observationId=observation.id;}
     j.stage=1;j.desc=this.operationBrief(j);this.mail(j.client,'Stage verified: '+j.title,j.desc);
     return {ok:true,message:'Survey verified. Next objective unlocked.'};
   },
@@ -140,9 +145,10 @@ export const operationMethods={
     const version=latestServiceVersion(this,svc.name);
     if(!installServicePackage(m,{...svc,ver:version},this.clock.min))return {err:'Authorized package update failed: filesystem conflict.'};
     svc.ver=version;
+    if(isIncidentDefense(j)){j.remediatedVersion=version;this.log?.(m,'[security] ['+j.eventId+'] Authorized incident follow-up · service '+svc.name+' updated');}
     j.stage=2;
     this.completeJob(j);
-    this.recordEvent('admin',0,net.name+' completed an authorized security update.');
+    this.recordEvent('admin',0,net.name+' completed an authorized security update.',false,net.orgId?{org:net.orgId}:null,isIncidentDefense(j)?j.eventId:null);
     this.revalidateJobs();
     return {ok:true,message:'Authorized service updated; contract paid.'};
   },
@@ -171,9 +177,10 @@ export const operationMethods={
   operationHistory(j,status){
     if(!isAdvanced(j))return;
     this.s.jobs.history??=[];
-    this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null,...(isWorldReview(j)?{eventId:j.eventId,conclusion:status==='completed'?j.conclusion:null,outcome:status==='completed'?(j.outcome||'complete'):null,verified:(j.verified||[]).map(v=>v.kind)}:{})});
+    this.s.jobs.history.unshift({id:j.id,title:j.title,status,t:this.s.clock.min,reward:status==='completed'?this.rewardText(j):null,...(isWorldReview(j)?{eventId:j.eventId,conclusion:status==='completed'?j.conclusion:null,outcome:status==='completed'?(j.outcome||'complete'):null,verified:(j.verified||[]).map(v=>v.kind)}:isIncidentDefense(j)?{eventId:j.eventId,observationId:j.observationId??null,from:j.version,to:status==='completed'?j.remediatedVersion:null}:{})});
     if(this.s.jobs.history.length>OPERATIONS.historyCap)this.s.jobs.history.length=OPERATIONS.historyCap;
     if(isWorldReview(j))closeIncidentReview(this,j,status);
+    if(isIncidentDefense(j))closeIncidentDefense(this,j,status);
     this.operationCleanup(j);
   },
   operationExpire(){
