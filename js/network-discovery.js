@@ -1,35 +1,76 @@
-// Player-observed fictional topology. All observations come from successful
-// sessions, never from public searches, hidden credentials or global scans.
+// Player-observed fictional topology. Sessions and explicit virtual LAN
+// scans supply observations; no hidden credentials or global discovery.
 import {isLan} from './world.js';
+import {sessionLive} from './file-access.js';
+import {serviceOperational} from './software-state.js';
+import {recordObservation} from './program-observations.js';
 export const deviceKey=(g,net,m)=>net===g.homeNet&&m===g.homeNet.machines[1]?'home':JSON.stringify([net.ip,m.lan]);
 const state=g=>g.s.discoveredNetwork??={revision:0,nodes:{},links:{}};
 const own=(o,k)=>Object.hasOwn(o,k);
-const homeNode=g=>({id:'home',host:g.homeNet.machines[1].host,router:false,local:true});
-const MAX_NODES=2000;
+const homeNode=g=>({id:'home',host:g.homeNet.machines[1].host,router:false,type:'Workstation',local:true});
+const deviceType=m=>m.isRouter?'Router':m.role==='server'?'Server':'Workstation';
+const MAX_NODES=2000,MAX_LINKS=6000;
 function observe(g,net,m,connected=false,user=null){
  const s=state(g),id=deviceKey(g,net,m);if(id==='home')return id;
  if(!own(s.nodes,id)&&Object.keys(s.nodes).length>=MAX_NODES)return null;
  const n=s.nodes[id]??={id,ip:net.ip,lan:m.lan,host:m.host,router:!!m.isRouter,users:[],firstSeen:g.clock.min};
  // Hostnames and service information are snapshots, not live lookups.
- n.host=m.host;n.router=!!m.isRouter;n.lastSeen=g.clock.min;
+ n.host=m.host;n.router=!!m.isRouter;n.type=deviceType(m);n.lastSeen=g.clock.min;
  if(connected){n.connectedAt=g.clock.min;if(user&&!n.users.includes(user))n.users.push(user);}
  s.revision++;return id;
 }
 function link(g,a,b,kind){
  if(!a||!b||a===b)return;
  const s=state(g),key=JSON.stringify([a,b,kind]);
- if(!own(s.links,key)){s.links[key]={a,b,kind};s.revision++;}
+ if(!own(s.links,key)&&Object.keys(s.links).length<MAX_LINKS){s.links[key]={a,b,kind};s.revision++;}
 }
-export function recordConnection(g,source,dest){
+export function recordConnection(g,source,dest,view=null){
  if(!g?.s||!dest?.net||!dest?.m||g.s.busted)return;
  const a=source?.local?'home':source?deviceKey(g,source.net,source.m):'home';
  const b=observe(g,dest.net,dest.m,true,dest.user);link(g,a,b,'connection');
- if(dest.m.isRouter&&b){
-  for(const m of dest.net.machines){
-   if(m===dest.m)continue;
-   const id=observe(g,dest.net,m);link(g,b,id,'lan');
+ if(dest.m.isRouter&&b&&view?.net===dest.net)recordLanView(g,view,false);
+}
+function recordLanView(g,view,services){
+ const ids=[],gateway=view.rows.find(x=>x.isRouter&&x.lan===view.gateway);
+ const gatewayId=gateway?observe(g,gateway.net,gateway.m):null;
+ for(const row of view.rows){
+  const id=observe(g,row.net,row.m);
+  if(!id)continue;
+  ids.push(id);
+  if(gatewayId&&id!==gatewayId)link(g,gatewayId,id,'lan');
+  if(services&&id!=='home'){
+   const n=state(g).nodes[id];
+   n.services=(row.m.services||[]).filter(s=>serviceOperational(row.m,s)).map(s=>({port:s.port,name:s.name,version:s.ver}));
+   n.servicesSeen=g.clock.min;
   }
  }
+ return ids;
+}
+// ScanLAN takes its scope from the same live virtual interface as terminal
+// address resolution. The journal is also available to player programs.
+export function scanCurrentLan(g,sh){
+ if(!sh?.sess||sh.sess.kind!=='shell'||!sessionLive(g,sh.sess)||g.s.busted)return {err:'A live virtual shell is required.'};
+ const view=sh.networkView();if(!view)return {err:'No connected LAN.'};
+ const ids=recordLanView(g,view,true);
+ recordObservation(g,'lan',view.publicIp,view.rows.map(row=>({address:row.lan,host:row.host,router:row.isRouter,self:row.self})));
+ return {ok:true,count:ids.length,network:view.publicIp};
+}
+// Nmap updates service observations on already-known devices only; a public
+// port result does not reveal the rest of a hidden network or a new hostname.
+export function recordKnownServices(g,loc,rows){
+ const s=state(g),groups=new Map();
+ for(const [port,name,version,lan] of rows){
+  const id=JSON.stringify([loc.net.ip,lan]);if(!own(s.nodes,id))continue;
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push({port:Number(port),name,version});
+ }
+ if(loc.m){const id=deviceKey(g,loc.net,loc.m);if(own(s.nodes,id)&&!groups.has(id))groups.set(id,[]);}
+ for(const [id,services] of groups){s.nodes[id].services=services;s.nodes[id].servicesSeen=g.clock.min;s.revision++;}
+}
+function reachableIds(g,sh){
+ const view=sh?.networkView?.();if(!view)return [];
+ const known=g.s.discoveredNetwork?.nodes||{};
+ return view.rows.map(r=>deviceKey(g,r.net,r.m)).filter(id=>id==='home'||own(known,id)).sort();
 }
 export function recordUser(g,s){
  if(!s?.local)observe(g,s.net,s.m,true,s.user);
@@ -61,12 +102,13 @@ export function mapLogin(g,sh,id){
  return {ok:true,id,user:n.login.user,password:n.login.password,address,port:n.login.port};
 }
 export function discoveryRevision(g,sh){
- return (g.s.discoveredNetwork?.revision||0)+'|'+(sh?.sessions||[]).map(s=>s.local?'home':deviceKey(g,s.net,s.m)).join('>');
+ return (g.s.discoveredNetwork?.revision||0)+'|'+(sh?.sessions||[]).map(s=>s.local?'home':deviceKey(g,s.net,s.m)).join('>')+'|'+reachableIds(g,sh).join('>');
 }
 export function buildDiscoveredGraph(g,sh){
  const state=g.s.discoveredNetwork||{nodes:{},links:{}};
  const active=(sh?.sessions||[]).map(s=>s.local?'home':deviceKey(g,s.net,s.m));
- const nodes=[homeNode(g),...Object.values(state.nodes)].map(n=>({id:n.id,host:n.host,label:n.host,ip:n.ip,lan:n.lan,router:n.router,local:!!n.local,lastSeen:n.lastSeen,connectedAt:n.connectedAt,users:(n.users||[]).slice(),login:n.login?{...n.login}:null,active:active.includes(n.id),current:active.at(-1)===n.id,size:n.router?15:12,x:0,y:0}));
+ const reachable=new Set(reachableIds(g,sh));
+ const nodes=[homeNode(g),...Object.values(state.nodes)].map(n=>({id:n.id,host:n.host,label:n.host,ip:n.ip,lan:n.lan,router:n.router,type:n.type||(n.router?'Router':'Computer'),local:!!n.local,lastSeen:n.lastSeen,connectedAt:n.connectedAt,services:(n.services||[]).map(s=>({...s})),servicesSeen:n.servicesSeen,users:(n.users||[]).slice(),login:n.login?{...n.login}:null,active:active.includes(n.id),current:active.at(-1)===n.id,reachable:reachable.has(n.id),size:n.router?15:12,x:0,y:0}));
  const index=new Map(nodes.map((n,i)=>[n.id,i])),edges=[],adj=nodes.map(()=>[]),seen=new Set();
  const add=(a,b,kind,live=false)=>{
   const s=index.get(a),t=index.get(b);if(s==null||t==null||s===t)return;
