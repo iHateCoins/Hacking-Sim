@@ -275,6 +275,7 @@ export function submitIndependentReport(g,report,options={}){
  if(!c||!(snapshot?snapshot.visited.includes(id):state(g).viewed.some(v=>v.id===id))||observedAt-c.minute>AGE||observedAt<c.minute)return {err:'No current, visited public report matches that reference.'};
  const {org,client,payer,sponsor}=reviewClient(g,c);
  if(!client?.email||client.email.toLowerCase()!==report.recipient.trim().toLowerCase())return {err:'The recipient is not the appropriate contact for this report.'};
+ if([...g.s.jobs.open,...g.s.jobs.active].some(j=>j.source==='incident-defense'&&j.eventId===id))return {err:'An authorized incident follow-up is already assigned to this event. Submit an independent review after it closes.'};
  if(c.settlement||c.status==='completed'||c.status==='independent completed'||c.status==='independent partial')return {err:'This event has already been settled.'};
  if(g.s.jobs.active.some(j=>isWorldReview(j)&&j.eventId===id))return {err:'You already accepted the related contract. Submit findings through Contracts.'};
  const conclusion=report.conclusion.trim().toLowerCase();
