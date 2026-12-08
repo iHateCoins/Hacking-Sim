@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {DAY} from '../js/clock.js';
 import {RNG} from '../js/rng.js';
+import {organizationRecordServer} from '../js/organizations.js';
 import {registryRecord,institutionRecord,publishInstitutionRecord} from '../js/institution-records.js';
 import {recordEmploymentFact,publicEvent,worldEvent} from '../js/world-events.js';
 import {civicReviewStep,correctCivicClaim} from '../js/civic-records.js';
@@ -60,7 +61,7 @@ assert.equal(updated.source.data.previous,750);
 sh.disconnectAll();
 // Real wage transition and closing organization: record history survives
 // removal of the live network, while its authority no longer resolves.
-const closing=Object.values(sim.orgs).find(o=>o.kind!=='bank'&&o.employees.length&&o.employees.some(id=>sim.people[id].employer===o.id)&&(o.grades||o.customers));
+const closing=Object.values(sim.orgs).find(o=>o.kind!=='bank'&&o.employees.length&&o.employees.some(id=>sim.people[id].employer===o.id)&&(o.grades||o.customers)&&organizationRecordServer(g,o));
 assert(closing);
 const employee=sim.people[closing.employees[0]],oldSalary=employee.salary;
 employee.salary+=500;const previous={org:closing.id,role:employee.role,salary:oldSalary};
