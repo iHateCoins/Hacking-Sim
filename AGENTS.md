@@ -1,10 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M24.6 closed
+## Active handoff — M25 design review next
 
-M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval.
-
-Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) and [ROADMAP.md](ROADMAP.md). Historical instructions below do not supersede this handoff.
+M24.6 is closed. Tested gameplay release `9e8ec6800b84cbb410def6fd7190cae26580faaa`; native/browser regression 47952177831 and production 47952177736 passed, plus owner live save/reload check. Owner enjoyed a one-hour playtest. No M24.7. Read [M25-ROADMAP.md](M25-ROADMAP.md) first, then [ROADMAP.md](ROADMAP.md) and [M24.6-ROADMAP.md](M24.6-ROADMAP.md). Verify current main and review the proposed M25 income/cost and infrastructure scope with the owner **before implementation**. The owner expects autonomous coherent development after approval, large regression checkpoints, and no unnecessary stops. Historical instructions below are not active milestone status.
 
 ## Current handoff — December 7, 2026 (historical)
 
@@ -21,7 +19,7 @@ M24.5 is underway. A verified by focused run 47906194159; B compact incremental 
 
 **Standing owner policy — early alpha (December 7, 2026):** Do not prioritize backward save compatibility, build legacy migrations, or maintain parallel persistence formats for old profiles. Fresh profiles must work, current-schema saves must round-trip correctly, and existing records should not be intentionally erased. A local clone is not required; work directly on main with coherent commits, source checks and GitHub Actions. Do not stop solely for an unverified intermediate package, old-save incompatibility or lack of local checkout. This policy supersedes conflicting historical instructions until the owner explicitly revises it.
 
-The historical handoffs below preserve prior decisions and evidence; the current M24.5 plan supersedes stale milestone status and conflicting historical next steps. Existing applicable architecture, invariants and workflow constraints still apply. Documentation consolidation itself is package E.16.
+Historical handoffs preserve prior decisions and evidence; the active M25 design review handoff supersedes stale milestone status and conflicting historical next steps. Existing applicable architecture, invariants and workflow constraints still apply. Documentation consolidation itself is package E.16.
 
 
 ## Historical decisions

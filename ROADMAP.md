@@ -1,8 +1,8 @@
 # Bad Connection — Consolidated development roadmap
 
-Last reviewed December 6, 2026. Baseline [733843e](https://github.com/iHateCoins/Hacking-Sim/commit/733843e908a869ff010ed2bf535e247b6cf0d0b3).
+Last reviewed December 7, 2026. Tested gameplay baseline `9e8ec68` (M24.6).
 
-The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 on December 7, 2026; M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
 ## Baseline status
 
@@ -21,9 +21,9 @@ The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 o
 | M23 | Programming, Hacking & Evolving Technology | Completed; final regression passed per owner |
 | M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
-| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Regression and production passed at 6128f2d; independent follow-up identified blockers |
+| M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | Property & Infrastructure | Planned |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | Design review next; implementation not authorized |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -165,13 +165,15 @@ Derive cases from actual persistent events, NPC needs, relationships and organiz
 
 ## M24.5 — Technical Remediation & Gameplay Refinement
 
-See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression at F.19 only, before independent comparative review; formal benchmarks delegated to the consulting team. Current status: Block A verified (47906194159); Block B core implementation at 57ad8ed, pending final verification; continue C.09. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M25 gated on M24.5 acceptance and owner design review.
+See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression at F.19 only, before independent comparative review; formal benchmarks delegated to the consulting team. Final regression and publication passed at 6128f2d; independent review findings led to M24.6, now closed. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M24.5/M24.6 acceptance gate satisfied; M25 still requires owner design review.
 
 ## M24.6 — Closeout accepted
 
 M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval.
 
 ## M25 — Property & Infrastructure
+
+See [M25 design review handoff](M25-ROADMAP.md) for the kickoff sequence, inherited deferrals and execution expectations. The package list below is provisional.
 
 **Goal:** Give accumulated wealth long-term usefulness through capability, capacity and infrastructure progression rather than artificial character levels.
 
@@ -269,4 +271,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24 complete, verified regression and production at 3687aeb. M24.5 Block A verified; continue Block B directly on main. Read AGENTS.md and M24.5-ROADMAP.md and verify current main. Continue coherent blocks with full regression at F.19 only. Record exact commits and observed checks; pause for material scope changes, unresolved failures or execution limits. Do not start M25 before M24.5 acceptance and separate owner review.
+M24.6 complete, tested release 9e8ec68; native/browser regression, production build/deploy and owner live save/reload passed. Read AGENTS.md and M25-ROADMAP.md, verify main, and review the income/cost curve and infrastructure design with the owner. No implementation until approval. No M24.7; remaining work is explicitly scheduled in M25–M28.
