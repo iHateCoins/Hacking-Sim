@@ -70,7 +70,7 @@ export class Shell {
     const cwd = user === 'root' ? '/root' : `/home/${user}`;
     const session={net,m,user,kind,cwd:getNode(m.fs,cwd)?cwd:'/',monitor:this.g.auditMonitor(net),route:this.auditRoute(net,m)};
     const source=this.sess;this.sessions.push(session);
-    recordConnection(this.g,source,session);
+    recordConnection(this.g,source,session,m.isRouter?this.networkView():null);
     this.g.auditEvent(session,'connection');
     this.g.trafficSession?.(session,'Session opened');
     if (!net.player) this.g.recordEvent('access', 1, `Accessed ${m.host} on ${net.name || net.ip} as ${user}.`); // private until detected
