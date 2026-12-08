@@ -1,0 +1,82 @@
+// M25.4 E/F: real Game incident, credit, employment and archival boundaries.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {DAY} from '../js/clock.js';
+import {RNG} from '../js/rng.js';
+import {registryRecord,institutionRecord,publishInstitutionRecord} from '../js/institution-records.js';
+import {recordEmploymentFact,publicEvent,worldEvent} from '../js/world-events.js';
+import {civicReviewStep,correctCivicClaim} from '../js/civic-records.js';
+import {recordIncidentObservation,recordIncidentResponse} from '../js/investigations.js';
+import {getNode} from '../js/fs.js';
+import {writeSessionFile,deleteSessionNode} from '../js/file-access.js';
+import {splitSnapshot,joinSnapshot} from '../js/save-codec.js';
+const g=Game.newGame('civiccheck','m254-justice');g.saveDisabled=true;
+const sim=g.world.sim,net=Object.values(g.world.nets).find(n=>n.orgId&&n.machines.some(m=>!m.isRouter&&g.feasible(n,m)));
+assert(net);const org=sim.orgs[net.orgId],actor=Object.values(g.s.underground.actors)[0];assert(actor);
+// Exercise the real autonomous operation boundary, with a deterministic target
+// and noticed outcome; actor identity remains internal, not a public finding.
+const target=g.undergroundTarget;g.undergroundTarget=()=>({net,alias:null});
+const r=new RNG('civic-operation');r.chance=()=>true;
+actor.nextOperationDay=0;const attempts=actor.attempts;
+g.undergroundOperation(actor,Math.floor(g.clock.min/DAY),r);g.undergroundTarget=target;
+assert.equal(actor.attempts,attempts+1);
+const cases=Object.values(g.s.civic.cases),c=cases.at(-1);assert(c&&c.status==='reported');
+const observed=g.s.investigations.incidents.find(x=>x.id===c.id);assert(observed);
+assert(publicEvent(g,c.id));
+assert(!recordIncidentObservation(g,worldEvent(g,c.id),net,net.machines.find(m=>m.lan===observed.lan),observed.observation.line));
+assert.equal(registryRecord(g,'civic',c.id),null); // before registry activation
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
+const credit=g.s.credit,registry=g.world.nets[credit.ip],vault=registry.machines.find(m=>m.lan===credit.lan),sh=g.makeShell('civic');
+sh.connect(registry,vault,'root','shell','fixture');
+let rec=registryRecord(g,'civic',c.id);assert(rec&&rec.data.status==='reported');
+assert.equal(rec.context.organization,org.id);
+assert(!JSON.stringify(rec).includes(actor.alias));
+const caseNode=getNode(vault.fs,rec.path),claim=JSON.parse(caseNode.c);
+claim.context.organization='forged';assert(!writeSessionFile(g,sh.sess,rec.path,caseNode,JSON.stringify(claim)));
+claim.context.organization=org.id;claim.data.status='closed';assert(writeSessionFile(g,sh.sess,rec.path,caseNode,JSON.stringify(claim)));
+assert.equal(c.status,'reported');assert(correctCivicClaim(g,c.id));assert(!correctCivicClaim(g,c.id));
+assert.equal(registryRecord(g,'civic',c.id).data.status,'reported');
+g.clock.min+=60;
+const m=net.machines.find(m=>m.lan===observed.lan),response=g.recordEvent('admin',0,'Documented administrator response',false,{org:org.id},c.id);
+const line=g.log(m,'[security] ['+c.id+'] Administrator response · fixture maintenance');
+assert(recordIncidentResponse(g,c.id,response,net,m,line));assert.equal(c.status,'reviewed');
+g.clock.min=c.due;civicReviewStep(g);rec=registryRecord(g,'civic',c.id);
+assert.equal(rec.data.status,'closed');assert.equal(rec.data.finding,'insufficient evidence');
+assert(!publicEvent(g,rec.source.id));assert.equal(g.s.justice.convictions,0);
+const version=rec.version;civicReviewStep(g);assert.equal(registryRecord(g,'civic',c.id).version,version);
+// Credit is the existing member file and its edits do not alter the ledger.
+const creditNode=g.creditNode(),initial=registryRecord(g,'credit','player');
+assert.equal(initial.data.score,482);
+assert(!writeSessionFile(g,sh.sess,credit.path,creditNode,'member=wrong\nscore=750'));
+assert(!writeSessionFile(g,sh.sess,credit.path,creditNode,'member='+g.p.user+'\nscore=999'));
+assert(!deleteSessionNode(g,sh.sess,'/srv/credit',true).ok);
+assert(writeSessionFile(g,sh.sess,credit.path,creditNode,'member='+g.p.user+'\nscore=750'));
+assert.equal(g.creditScore(),750);
+const edited=registryRecord(g,'credit','player');assert.equal(edited.version,initial.version+1);
+g.creditPayment(false);
+const updated=registryRecord(g,'credit','player');
+assert.equal(updated.data.score,725);assert.equal(updated.history.at(-1).data.score,750);
+assert.equal(updated.source.data.previous,750);
+sh.disconnectAll();
+// Real wage transition and closing organization: record history survives
+// removal of the live network, while its authority no longer resolves.
+const closing=Object.values(sim.orgs).find(o=>o.kind!=='bank'&&o.employees.length&&o.employees.some(id=>sim.people[id].employer===o.id)&&(o.grades||o.customers));
+assert(closing);
+const employee=sim.people[closing.employees[0]],oldSalary=employee.salary;
+employee.salary+=500;const previous={org:closing.id,role:employee.role,salary:oldSalary};
+const raised=recordEmploymentFact(g,employee,closing,'salary',previous);assert(raised);
+assert(!recordEmploymentFact(g,employee,closing,'salary',previous));
+const employment=publishInstitutionRecord(g,closing,'employment',employee.id,raised.id);assert(employment);
+assert.equal(institutionRecord(g,closing,employment).data.salary,oldSalary+500);
+const closingNet=closing.ip;g.bankruptOrg(closing);
+assert(!g.world.nets[closingNet]);assert(!sim.orgs[closing.id]);
+const archived=g.s.institutionArchive.find(a=>a.record.id===employment);
+assert(archived&&archived.record.data.status==='ended');
+assert(archived.record.history.some(v=>v.data.salary===oldSalary+500));
+assert(g.s.institutionArchive.length<=256);
+const loaded=new Game(joinSnapshot(splitSnapshot(g.s)));loaded.saveDisabled=true;
+assert.equal(registryRecord(loaded,'credit','player').data.score,725);
+assert.equal(registryRecord(loaded,'civic',c.id).data.status,'closed');
+assert(loaded.s.institutionArchive.some(a=>a.record.id===employment));
+assert.equal(registryRecord(loaded,'credit','player').version,updated.version);
+console.log('M25.4 E/F: actual NPC incident, no attribution, correction, protected credit, wage change, closure archive and save roundtrip passed');
