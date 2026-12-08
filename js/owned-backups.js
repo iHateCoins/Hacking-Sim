@@ -29,7 +29,7 @@ function identity(g,m){
 }
 function home(g,lan){
  const m=lan===''||lan==null?g.homeNet.machines[1]:g.homeDevice(lan);
- return m&&!m.isRouter&&g.devicePowered(g.homeNet,m)?m:null;
+ return m&&!m.isRouter&&g.devicePowered(g.homeNet,m)&&(m===g.homeNet.machines[1]||g.livingAttachment?.()?.net===g.homeNet)?m:null;
 }
 function prune(a){
  const seen={};let size=0;
@@ -101,7 +101,10 @@ export function recoverOwnedBackup(g,id,lan='',selection='',separate=false){
  if(!v||!m||!parts)return {err:'Choose an existing backup, owned destination and relative home path.'};
  const source=childAt(v.node,parts);
  if(!source)return {err:'Selected backup entry not found.'};
- const user=g.p.user,dst=getNode(m.fs,'/home/'+user);
+ const user=g.p.user,base=getNode(m.fs,'/home');
+ if(!validName(user)||base?.t!=='d')return {err:'Owned destination home folder unavailable.'};
+ if(!own(base.c,user)){base.c[user]=stampTree(dir(user,false),g.clock.min);markModified(base,g.clock.min);}
+ const dst=base.c[user];
  if(dst?.t!=='d'||dst.o!==user)return {err:'Owned destination home folder unavailable.'};
  const same=v.source===m.backupIdentity||v.source==='legacy'&&m===g.homeNet.machines[1];
  const folder='Recovered backup '+v.id;
