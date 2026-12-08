@@ -317,6 +317,7 @@ function status() {
   if(netWindow?.open&&!netWindow.min&&g.hasItem('netscope'))netWindow.app.liveUpdate();
   const jobsWindow=wm.wins.jobs;
   if(jobsWindow?.open&&!jobsWindow.min)jobsWindow.app.liveUpdate();
+  const browserWindow=wm.wins.browser;if(browserWindow?.open&&!browserWindow.min)browserWindow.app.liveUpdate();
   const caseStatus=g.justiceStatus(),caseBadge=g.s.justice.phase!=='clear'?'!':'';
   const caseIcon=document.querySelector('.icon[data-app="justice"]');
   if(caseIcon)caseIcon.dataset.badge=caseBadge;

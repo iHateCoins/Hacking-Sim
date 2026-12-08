@@ -40,7 +40,7 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
   }
  }else return {err:'Unknown maintenance action.'};
  // The existing virtual audit and job systems remain authoritative.
- g.auditEvent?.(s,'mutation','/opt/greyos/services/'+name+'.gsp');
+ g.auditEvent?.(s,'mutation','/opt/prestigeos/services/'+name+'.gsp');
  g.revalidateJobs?.();
  return {ok:true,message:'Virtual service '+name+' updated. Routing rules unchanged.'};
 }

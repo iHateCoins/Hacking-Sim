@@ -43,7 +43,7 @@ export const npcMethods = {
       p.email = `${p.user}@${this._pickProvider(r)}`;
       p.emailPw = p.emailPw || this._word(r) + r.int(10, 99);
       p.mail = p.mail || []; p.sent = p.sent || [];
-      this.mail('Greymail', 'Your webmail is live', `Your public email account is ready.\n\n  address: ${p.email}\n  password: ${p.emailPw}\n\nSign in at ${p.email.split('@')[1]} from the Browser to read and send mail. People you contact may write back.`);
+      this.mail('Prestige Mail', 'Your webmail is live', `Your public email account is ready.\n\n  address: ${p.email}\n  password: ${p.emailPw}\n\nSign in at ${p.email.split('@')[1]} from the Browser to read and send mail. People you contact may write back.`);
     }
   },
   _pickProvider(r) { const D = this.world.sim; return r.pick(['mailbox.net', 'postbox.org', 'quicksend.com', 'cloudpost.net', 'inbox.io']); },
@@ -87,7 +87,7 @@ export const npcMethods = {
   // The player composes/replies from webmail; NPCs may answer after a short delay.
   playerSendEmail(toAddr, subj, body, attachments=[]) {
     const res = this.sendEmail(this.s.player.email, toAddr, subj, body,attachments);
-    if (!res.ok) { this.sendEmail('mailer-daemon@greymail', this.s.player.email, 'Delivery failed', `No account at ${toAddr}. The message was not delivered.`); return { ok: false }; }
+    if (!res.ok) { this.sendEmail('mailer-daemon@prestige-mail', this.s.player.email, 'Delivery failed', `No account at ${toAddr}. The message was not delivered.`); return { ok: false }; }
     const to = this.personByEmail(toAddr);
     if (to && to.personId != null) {
       const p = this.world.sim.people[to.personId];

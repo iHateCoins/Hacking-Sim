@@ -46,6 +46,9 @@ export const GLYPHS = {
   wallet: svg('<rect x="4" y="8" width="24" height="17" rx="3"/><path d="M4 13h24M22 18h3"/><circle cx="22" cy="18.5" r="1.2"/>', '#f2cc60'),
 };
 
+// Used by the native Contracts app and the web board. The board itself is
+// the only DOM subtree replaced when a contract changes outside the browser.
+export function contractBoardKey(g){const J=g.s.jobs,shape=j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated,j.requestedRecord,j.verified?.length];return JSON.stringify([g.livingWorkReady(),J.done,J.history?.[0]?.id,J.open.map(shape),J.active.map(shape)]);}
 function row(cls, ...kids) { const r = el('div', cls); r.append(...kids); return r; }
 function btn(text, fn, cls = 'btn') { const b = el('button', cls, text); b.addEventListener('click', fn); return b; }
 
@@ -562,7 +565,7 @@ export function makeApps(os) {
       }
       this.lastJobsKey=this.key();this.list.scrollTop=scroll;
     },
-    key(){const J=os.g.s.jobs;return JSON.stringify([os.g.livingWorkReady(),J.done,J.history?.[0]?.id,J.open.map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated]),J.active.map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated])]);},
+    key(){return contractBoardKey(os.g);},
     liveUpdate(){
       if(!os.g||!this.list)return;
       if(this.key()!==this.lastJobsKey)this.refresh();
@@ -863,10 +866,31 @@ export function makeApps(os) {
       this.content.scrollTop = 0;
       this.addr.value = landed;
       this.page = pg;
+      this.boardKey=this.content.querySelector('[data-live-contract-board]')?contractBoardKey(os.g):null;
       os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
       this.bBack.disabled = this.hidx <= 0;
       this.bFwd.disabled = this.hidx >= this.history.length - 1;
       this.updateStar();this.renderTabs();
+    },
+    liveUpdate(){
+      if(!os.g||!this.content||this.boardKey==null)return;
+      const key=contractBoardKey(os.g);if(key===this.boardKey)return;
+      const board=this.content.querySelector('[data-live-contract-board]');if(!board)return;
+      const pg=web.resolve(os.g,this.cur(),this.sessions),template=document.createElement('template');template.innerHTML=pg.body;
+      const next=template.content.querySelector('[data-live-contract-board]');
+      if(!next){this.go(this.cur(),false);return;}
+      const formKey=f=>[f.dataset.action,f.querySelector('[name=id]')?.value,f.dataset.stage].join('|');
+      const drafts=new Map();let focused=null;
+      for(const f of board.querySelectorAll('form'))for(const input of f.querySelectorAll('input:not([type=hidden]),select,textarea')){
+        const id=formKey(f)+'|'+input.name;drafts.set(id,input.value);
+        if(input===document.activeElement)focused={id,start:input.selectionStart,end:input.selectionEnd};
+      }
+      const scroll=this.content.scrollTop;board.replaceWith(next);
+      for(const f of next.querySelectorAll('form'))for(const input of f.querySelectorAll('input:not([type=hidden]),select,textarea')){
+        const id=formKey(f)+'|'+input.name;if(drafts.has(id))input.value=drafts.get(id);
+        if(focused?.id===id){input.focus({preventScroll:true});if(focused.start!=null&&input.setSelectionRange)input.setSelectionRange(focused.start,focused.end);}
+      }
+      this.content.scrollTop=scroll;this.page=pg;this.boardKey=key;
     },
     back() { if (this.hidx > 0) { this.hidx--; this.go(this.history[this.hidx], false); } },
     fwd() { if (this.hidx < this.history.length - 1) { this.hidx++; this.go(this.history[this.hidx], false); } },

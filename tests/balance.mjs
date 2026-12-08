@@ -45,7 +45,7 @@ check(g.trafficLive().allocated===0,'release restores available bandwidth');
 const starting=g.p.money,offers=g.s.jobs.open.filter(j=>j.starter&&j.currency==='fiat');
 check(offers.length>=2&&offers.every(j=>g.jobDoable(j)),'starter contract availability');
 const starter=offers.map(j=>j.reward).sort((a,b)=>a-b);
-const rent=Math.min(...g.propertyListings().filter(q=>q.kind==='studio').map(q=>q.daily));
+const rent=Math.min(...g.propertyListings().filter(q=>q.kind==='studio').map(q=>4*q.daily));
 const garage=g.garageListings()[0].price,advance=g.s.benefactor.owed;
 const rig=['board0','cpu0','ram0DDR3','gpu0','psu0','storage0','case0'].reduce((n,id)=>n+PARTS[id].price,0);
 const ns=SHOP_ITEMS.find(x=>x.id==='netscope').price;

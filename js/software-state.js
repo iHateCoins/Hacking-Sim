@@ -6,8 +6,8 @@ import {knownServiceVersion,availableServiceVersions,technologyNotes} from './te
 import {getNode,put,file} from './fs.js';
 const own=(o,k)=>Object.hasOwn(o,k);
 const valid=s=>!!s&&own(SERVICES,s.name)&&SERVICES[s.name].lib===s.lib&&SERVICES[s.name].port===s.port&&knownServiceVersion(s.name,s.ver);
-const manifestPath=name=>'/opt/greyos/services/'+name+'.gsp';
-const settingsPath=name=>'/opt/greyos/settings/'+name+'.gcf';
+const manifestPath=name=>'/opt/prestigeos/services/'+name+'.gsp';
+const settingsPath=name=>'/opt/prestigeos/settings/'+name+'.gcf';
 const settingsText=mode=>JSON.stringify({format:'greyline.settings',schema:1,mode});
 export function serviceMode(m,name){
  if(!own(SERVICES,name))return null;
@@ -17,7 +17,7 @@ export function serviceMode(m,name){
  return ['ready','maintenance'].find(mode=>n.c===settingsText(mode))||null;
 }
 export function setServiceMode(m,name,mode,minute){
- if(!own(SERVICES,name)||!['ready','maintenance'].includes(mode)||!m.fs||!safeParent(m.fs,'/opt/greyos/settings'))return false;
+ if(!own(SERVICES,name)||!['ready','maintenance'].includes(mode)||!m.fs||!safeParent(m.fs,'/opt/prestigeos/settings'))return false;
  const path=settingsPath(name),old=getNode(m.fs,path);
  if(old&&old.t!=='f')return false;
  put(m.fs,path,file(settingsText(mode),'root',true),minute);return true;
@@ -40,7 +40,7 @@ function safeParent(root,path){
 }
 export function writeServicePackage(m,s,minute=null,root=m.fs,{replace=false}={}){
  const text=servicePackageText(s);
- if(!text||!root||!safeParent(root,'/opt/greyos/services'))return false;
+ if(!text||!root||!safeParent(root,'/opt/prestigeos/services'))return false;
  const path=manifestPath(s.name),old=getNode(root,path);
  if(old&&!replace)return old.t==='f'&&old.c===text;
  if(old&&old.t!=='f')return false;
@@ -48,6 +48,10 @@ export function writeServicePackage(m,s,minute=null,root=m.fs,{replace=false}={}
 }
 export function initDeviceSoftware(m,root=m.fs,minute=null){
  if(!root)return;
+ const opt=getNode(root,'/opt');
+ if(opt?.t==='d'&&Object.hasOwn(opt.c,'greyos')&&!Object.hasOwn(opt.c,'prestigeos')){
+   opt.c.prestigeos=opt.c.greyos;delete opt.c.greyos;
+ }
  if(m.softwareSchema!==1){
   for(const s of m.services||[])writeServicePackage(m,s,minute,root);
   m.softwareSchema=1;
@@ -56,7 +60,7 @@ export function initDeviceSoftware(m,root=m.fs,minute=null){
   for(const name of Object.keys(SERVICES)){
    if(!m.services?.some(s=>s.name===name)&&!getNode(root,manifestPath(name)))continue;
    const path=settingsPath(name);
-   if(!getNode(root,path)&&safeParent(root,'/opt/greyos/settings'))put(root,path,file(settingsText('ready'),'root',true),minute);
+   if(!getNode(root,path)&&safeParent(root,'/opt/prestigeos/settings'))put(root,path,file(settingsText('ready'),'root',true),minute);
   }
   m.settingsSchema=1;
  }
@@ -94,7 +98,7 @@ export function packageVersions(g=null){
 // Explicit installation/repair transaction for authorized maintenance callers.
 // Do not overwrite folders or recreate a corrupted directory tree implicitly.
 export function installServicePackage(m,s,minute){
- if(!valid(s)||!m.fs||!safeParent(m.fs,'/lib')||!safeParent(m.fs,'/opt/greyos/services')||!safeParent(m.fs,'/opt/greyos/settings'))return false;
+ if(!valid(s)||!m.fs||!safeParent(m.fs,'/lib')||!safeParent(m.fs,'/opt/prestigeos/services')||!safeParent(m.fs,'/opt/prestigeos/settings'))return false;
  const settings=getNode(m.fs,settingsPath(s.name));
  if(settings&&settings.t!=='f')return false;
  const path='/lib/'+s.lib,lib=getNode(m.fs,path),manifest=getNode(m.fs,manifestPath(s.name));
@@ -117,9 +121,9 @@ export function stagedService(m,name){
 export function removeStagedService(m,name){
  const s=stagedService(m,name);
  if(!s||m.services.some(x=>x.name===name))return false;
- const folder=getNode(m.fs,'/opt/greyos/services'),lib=getNode(m.fs,'/lib');
+ const folder=getNode(m.fs,'/opt/prestigeos/services'),lib=getNode(m.fs,'/lib');
  if(folder?.t!=='d'||lib?.t!=='d'||lib.c[s.lib]?.t!=='f'||lib.c[s.lib].c!==libraryText(s.lib,s.ver))return false;
- const settings=getNode(m.fs,'/opt/greyos/settings');
+ const settings=getNode(m.fs,'/opt/prestigeos/settings');
  if(settings?.t==='d'&&settings.c[name+'.gcf']?.t==='f')delete settings.c[name+'.gcf'];
  delete folder.c[name+'.gsp'];delete lib.c[s.lib];return true;
 }

@@ -26,7 +26,7 @@ assert(g.livingSubscribe(0).ok);assert(g.livingRent('studio').err);
 const m=g.mortgage();g.clock.min=m.nextDue;const cash=g.p.money;g.mortgageTick();
 assert.equal(g.p.money,cash-684);assert.equal(m.balance,79348);g.mortgageTick();assert.equal(g.p.money,cash-684);
 g.earn(100000,'Fixture payoff');assert(g.mortgagePay(100000).ok);assert.equal(g.mortgage(),null);assert.equal(g.mortgageView().equity,100000);assert.equal(g.s.living.owned.kind,'ownedHouse');
-const studio=g.propertyListings().find(q=>q.kind==='studio'),preSale=g.p.money;assert(g.propertySell(studio.id).ok);assert.equal(g.p.money,preSale+100000-studio.daily);assert.equal(g.propertyOwned(),null);
+const studio=g.propertyListings().find(q=>q.kind==='studio'),preSale=g.p.money;assert(g.propertySell(studio.id).ok);assert.equal(g.p.money,preSale+100000-4*studio.daily);assert.equal(g.propertyOwned(),null);
 assert(g.propertyBuy(q.id,true).ok);const m2=g.mortgage();g.spend(g.p.money,'Fixture loss');g.clock.min=m2.nextDue;g.mortgageTick();assert(m2.graceUntil);g.clock.min=m2.graceUntil;g.mortgageTick();
 assert.equal(m2.status,'foreclosed');assert.equal(m2.balance,0);assert(m2.forfeited>0);assert.equal(g.s.living.housing,'street');assert.equal(g.p.money,120);assert.equal(g.propertyOwned(),null);
 const loaded=new Game(JSON.parse(JSON.stringify(g.s)));assert.equal(loaded.creditScore(),g.creditScore());assert.equal(loaded.s.fin.mortgage.status,'foreclosed');

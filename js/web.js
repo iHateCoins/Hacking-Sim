@@ -629,7 +629,7 @@ registerSite({
       }
     }else if(req.path==='/work'){
       body+='<h2>Contract exchange</h2><p>Accept up to three contracts. The terminal jobs and submit commands use this same board. '+link(host+'/tools','Basic tools')+' · '+link(host+'/market','Accomplice market')+'</p>';
-      const form=(action,j,label,extra='')=>'<form class="wform" data-action="contract-'+action+'"><input type="hidden" name="id" value="'+j.id+'">'+extra+'<button type="submit">'+esc(label)+'</button></form>';
+      const form=(action,j,label,extra='')=>'<form class="wform" data-stage="'+(j.stage??0)+'" data-action="contract-'+action+'"><input type="hidden" name="id" value="'+j.id+'">'+extra+'<button type="submit">'+esc(label)+'</button></form>';
       const card=(j,active)=>{
         let html='<div class="nulcard"><h3>#'+j.id+' '+esc(j.title)+'</h3><p>'+esc(game.rewardText(j))+' · security '+j.sec+'/5 · '+esc(j.where)+'</p>';
         if(game.beginnerContract(j))html+='<p class="wpos">Beginner · direct route · starter tools</p>';
@@ -651,8 +651,9 @@ registerSite({
         return html+'</div>';
       };
       const J=game.s.jobs;
-      body+='<h2>Active ('+J.active.length+'/3)</h2>'+(J.active.map(j=>card(j,true)).join('')||'<p class="wdim">No active contracts.</p>')+'<h2>Open</h2>'+(J.open.map(j=>card(j,false)).join('')||'<p class="wdim">No offers available.</p>');
+      body+='<div data-live-contract-board><h2>Active ('+J.active.length+'/3)</h2>'+(J.active.map(j=>card(j,true)).join('')||'<p class="wdim">No active contracts.</p>')+'<h2>Open</h2>'+(J.open.map(j=>card(j,false)).join('')||'<p class="wdim">No offers available.</p>');
       if(J.history?.length)body+='<h2>Recent operations</h2>'+J.history.slice(0,8).map(h=>'<p>'+esc(h.title)+' · '+esc(h.outcome==='partial'?'limited findings':h.status)+'</p>').join('');
+      body+='</div>';
     }else if(req.path==='/tools'){
       body+='<h2>Basic software tools</h2><p>Checking: $'+game.p.money.toLocaleString()+' · '+link(host+'/work','Contracts')+'</p>';
       for(const it of game.softwareCatalog())body+='<div class="nulcard"><h3>'+esc(it.name)+'</h3><p>'+esc(it.desc)+'</p>'+(it.installed?'<p class="wpos">Installed</p>':'<form class="wform" data-action="tool-buy"><input type="hidden" name="id" value="'+esc(it.id)+'"><button type="submit">Buy $'+it.price+'</button></form>')+'</div>';
