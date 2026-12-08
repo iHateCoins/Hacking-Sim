@@ -1,6 +1,9 @@
 // Shared virtual file access for the terminal and graphical explorer.
 // A remote window holds the exact session object, not a host/user lookup.
 import { getNode, canRead, canWrite, mkdirp, put, file, parentOf, dir, clone, markModified, stampTree, updateContent, nodeMetadata } from './fs.js';
+import {applyVirtualPasswordRecord} from './credentials.js';
+const AUTH_RECORD='/etc/passwd';
+const protectsAuthentication=path=>path===AUTH_RECORD||AUTH_RECORD.startsWith(path+'/');
 export function sessionLive(g,s){
   if(!g||!s||g.s.busted)return false;
   if(s.local)return s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&[...g.shells].some(sh=>sh.sessions.includes(s)))&&s.kind==='shell';
@@ -43,12 +46,18 @@ export function canEditSessionFile(g,s,path){
 export function writeSessionFile(g,s,path,expected,content){
   const n=readSessionNode(g,s,path);
   if(!n||n!==expected||!canEditSessionFile(g,s,path))return false;
+  if(path===AUTH_RECORD){
+    if(s.user!=='root')return false;
+    if(n.c===content)return true;
+    if(!applyVirtualPasswordRecord(g,s.m,content))return false;
+    g.auditEvent?.(s,'password');if(s.net.player)g.defenseRecheck?.();return true;
+  }
   if(n.c!==content){updateContent(n,content,g.clock?.min);g.auditEvent?.(s,'mutation',path);}return true;
 }
 // Explicit package rebuild only: ordinary text editors still cannot alter executable content.
 export function replaceSessionExecutable(g,s,path,expected,text,content,allowRemote=false){
  const n=readSessionNode(g,s,path);
- if((!s.local&&!allowRemote)||!n||n!==expected||n.t!=='f'||!n.x||n.c!==text||!canModifyNode(g,s,path))return false;
+ if(path===AUTH_RECORD||(!s.local&&!allowRemote)||!n||n!==expected||n.t!=='f'||!n.x||n.c!==text||!canModifyNode(g,s,path))return false;
  if(n.c!==content){updateContent(n,content,g.clock?.min);g.auditEvent?.(s,'mutation',path);}return true;
 }
 const deny=()=>({err:'Permission denied or session unavailable.'});
@@ -58,7 +67,7 @@ function writableParent(g,s,path){
   return validName(name)&&parent?.t==='d'&&canModifyNode(g,s,d)?{parent,name}:null;
 }
 export function createSessionNode(g,s,path,kind,content=''){
-  if(!sessionCanModify(g,s))return deny();
+  if(!sessionCanModify(g,s)||path===AUTH_RECORD)return deny();
   const dest=writableParent(g,s,path);
   if(!dest)return deny();
   if(Object.hasOwn(dest.parent.c,dest.name))return {err:'Destination already exists.'};
@@ -68,6 +77,7 @@ export function createSessionNode(g,s,path,kind,content=''){
 }
 export function deleteSessionNode(g,s,path,recursive=false,expected=null,record=true){
   if(path==='/')return {err:'Cannot remove the filesystem root.'};
+  if(protectsAuthentication(path))return {err:'Protected virtual authentication record.'};
   const n=readSessionNode(g,s,path);
   if(!n||!canModifyNode(g,s,path)||(expected&&expected!==n))return deny();
   if(n.t==='d'&&!recursive)return {err:'Folder requires recursive deletion.'};
@@ -89,6 +99,12 @@ export function copySessionNode(g,s,source,destination,move=false,expected=null,
   const destNode=readSessionNode(g,s,destination);
   if(destNode?.t==='d')destination=(destination==='/'?'':destination)+'/'+parentOf(source)[1];
   if(destination===source||destination.startsWith(source+'/'))return {err:'Cannot copy or move a node into itself.'};
+  if(move&&protectsAuthentication(source))return {err:'Protected virtual authentication record.'};
+  if(destination===AUTH_RECORD){
+    if(move||!allowOverwrite||n.t!=='f'||n.x)return deny();
+    const target=readSessionNode(g,s,destination);
+    return target&&writeSessionFile(g,s,destination,target,n.c)?{ok:true}:deny();
+  }
   const dest=writableParent(g,s,destination);
   if(!dest)return deny();
   if(Object.hasOwn(dest.parent.c,dest.name)){
@@ -152,6 +168,7 @@ export async function uploadSessionFile(g,s,source,folder,progress,expected=null
      readSessionNode(g,s,folder)!==target||!canModifyNode(g,s,folder))return {err:'Connection, file or destination changed during transfer.'};
   if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
   const path=(folder==='/'?'':folder)+'/'+name;
+  if(path===AUTH_RECORD)return {err:'Protected virtual authentication record.'};
   target.c[name]=stampTree(file(content,s.user,false,exec),g.clock?.min);
   markModified(target,g.clock?.min);
   g.auditEvent?.(s,'mutation',path);
