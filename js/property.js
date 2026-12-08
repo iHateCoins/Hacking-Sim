@@ -20,13 +20,13 @@ export const propertyMethods={
  },
  propertyOwned(){return this.s.living.owned||null;},
  mortgage(){return this.s.fin.mortgage?.status==='active'?this.s.fin.mortgage:null;},
- mortgageView(){const owned=this.propertyOwned(),m=this.mortgage();return owned?{name:owned.name,price:owned.price,equity:Math.max(0,owned.price-(m?.balance||0)),balance:m?.balance||0,payment:m?.payment||0,arrears:m?Math.min(m.balance,m.missed*m.payment):0,next:m?.nextDue??null,grace:m?.graceUntil??null}:null;},
+ mortgageView(){const owned=this.propertyOwned(),m=this.mortgage();return owned?{name:owned.name,price:owned.price,equity:Math.max(0,owned.price-(m?.balance||0)),balance:m?.balance||0,payment:m?.payment||0,arrears:m?Math.min(m.balance,Math.max(0,m.missed*m.payment-(m.arrearsPaid||0))):0,next:m?.nextDue??null,grace:m?.graceUntil??null}:null;},
  propertyBuy(id,finance=false){
    const l=this.s.living,q=this.propertyForSale().find(x=>x.id===id),previous=l.owned,oldLoan=this.mortgage();
    if(!l.m25Start||this.s.busted||!this.livingFullInternet()||l.housing==='street'||!q||previous?.id===q.id)return {err:'Connect from a property and choose a different available property.'};
    if(this.homeNet.machines.length-2>q.servers||this.livingEquipmentWatts()>q.power||(previous?.racks||0)>Math.ceil(q.servers/8))return {err:'The property cannot accommodate your equipment.'};
    const seller=this.world.sim.people[q.owner],bank=this.world.sim.orgs[this.p.bank],quote=mortgageQuote(q.price,finance?Math.round(q.price*.2):q.price);
-   const arrears=(l.rentArrears||0)+(l.netArrears||0),cash=quote.down+arrears,equity=previous?previous.price-(oldLoan?.balance||0):0,oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
+   const arrears=(l.rentArrears||0)+(l.netArrears||0),cash=quote.down+arrears+(this.utilityMoveCost?.()||0),equity=previous?previous.price-(oldLoan?.balance||0):0,oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
    if(!seller?.accChk||!this.acct(seller.accChk)||equity<0||this.p.money+equity<cash||oldLoan&&!this.acct(oldBank?.accOp))return {err:'Insufficient funds, equity or seller/lender unavailable.'};
    if(finance){
      const score=this.creditScore?.()??480;
@@ -44,7 +44,7 @@ export const propertyMethods={
    if(finance&&!this.tx(bank.accOp,seller.accChk,quote.principal,'Secured mortgage disbursement')){
      this.tx(seller.accChk,this.p.accChk,quote.down,'Cancelled purchase refund');return {err:'Mortgage funding failed.'};
    }
-   if(arrears)this.spend(arrears,'Outstanding rental bills');
+   if(arrears)this.spend(arrears,'Outstanding rental bills');this.utilityClose?.();
    this.livingDisconnect();Object.assign(l,{housing:q.kind,owned:{...q,racks:previous?.racks||0,acquired:this.s.clock.min},propertyId:q.id,rentalLimits:null,rentOwner:null,rentRate:0,rentBase:0,garageId:null,garageOwner:null,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:null,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'coffee',wiredTier:0,isp:null});
    if(l.lease){l.lease.nextAt=null;l.lease.decision=null;}
    l.linkLab.work=null;this.p.hw.net=0;
@@ -59,6 +59,7 @@ export const propertyMethods={
    const bank=this.world.sim.orgs[m.bank],pay=Math.min(amount,m.balance);
    if(!bank?.accOp||this.p.money<pay||!this.tx(this.p.accChk,bank.accOp,pay,scheduled?'Daily mortgage payment':'Mortgage principal payment'))return {err:'Insufficient checking funds or lender unavailable.'};
    m.balance-=pay;m.paid+=pay;
+   if(m.missed&&!scheduled){m.arrearsPaid=(m.arrearsPaid||0)+pay;const cleared=Math.min(m.missed,Math.floor(m.arrearsPaid/m.payment));m.missed-=cleared;m.arrearsPaid-=cleared*m.payment;if(!m.missed){m.arrearsPaid=0;m.graceUntil=null;}}
    if(!m.balance){m.status='paid';m.missed=0;m.graceUntil=null;this.mail('Prestige Property','Mortgage paid in full','Your property is now owned outright.');}
    this.s.living.revision++;return {ok:true,amount:pay,message:'Mortgage payment posted.'};
  },
@@ -71,8 +72,8 @@ export const propertyMethods={
      m.missed++;m.nextDue+=DAY;
    }
    if(m.missed){
-     const due=Math.min(m.balance,m.missed*m.payment);
-     if(this.p.money>=due&&this.mortgagePay(due,true).ok){m.missed=0;m.graceUntil=null;this.creditPayment?.(true);}
+     const due=Math.min(m.balance,Math.max(0,m.missed*m.payment-(m.arrearsPaid||0)));
+     if(this.p.money>=due&&this.mortgagePay(due,true).ok){m.missed=0;m.arrearsPaid=0;m.graceUntil=null;this.creditPayment?.(true);}
      else if(m.graceUntil==null){m.graceUntil=now+ECONOMIC_PROGRESSION.rentGraceDays*DAY;this.creditPayment?.(false);this.mail('Mortgage servicing','Mortgage overdue','Pay the outstanding scheduled amount within three game days to avoid foreclosure.');}
      else if(now>=m.graceUntil){m.status='foreclosed';m.forfeited=Math.max(0,this.propertyOwned().price-m.balance);m.balance=0;m.missed=0;m.graceUntil=null;this.creditPayment?.(false);this.livingEvict('Mortgage foreclosure. Property equity forfeited.');}
    }
@@ -81,7 +82,7 @@ export const propertyMethods={
    const l=this.s.living,owned=l.owned,m=this.mortgage(),q=this.propertyListings().find(x=>x.id===listingId);
    if(this.s.busted||!owned||!q||owned.racks||!this.livingFullInternet()||!this.livingCanMove(q.kind,q))return {err:'Select a rental that can accommodate your equipment.'};
    const balance=m?.balance||0,arrears=(l.rentArrears||0)+(l.netArrears||0),equity=owned.price-balance;
-   if(equity<0||this.p.money+equity<q.daily+arrears)return {err:'Insufficient equity and cash to settle and relocate.'};
+   if(equity<0||this.p.money+equity<q.daily+arrears+(this.utilityMoveCost?.()||0))return {err:'Insufficient equity and cash to settle and relocate.'};
    const bank=m&&this.world.sim.orgs[m.bank];
    // Market buyback is an explicit external purchase, not free ledger creation.
    if(balance&&(!bank?.accOp||!this.tx(this.s.fin.extWorld,bank.accOp,balance,'Property resale mortgage settlement')))return {err:'Lender settlement unavailable.'};

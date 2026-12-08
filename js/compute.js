@@ -59,7 +59,7 @@ export const computeMethods={
   },
   computeStart(lan,mode,at=this.s.clock.min){
     const c=this.s.compute,d=c.devices[lan],m=this.homeDevice(lan),q=this.computeQuote(lan,mode);
-    if(!this.livingWired()||(m===this.homeNet.machines[1]&&this.s.rig?.active!=='desktop'))return {err:'Personal wired internet and an assembled desktop or server are required.'};
+    if(!this.livingWired()||this.s.living?.utility?.suspended||(m===this.homeNet.machines[1]&&this.s.rig?.active!=='desktop'))return {err:'Personal wired internet and an assembled desktop or server are required.'};
     if(this.s.busted||!m||!m.active||!q||!d||d.run)return {err:'Device or workload unavailable.'};
     if(this.computeQuarantined(lan))return {err:'Remediate the security quarantine first.'};
     if(d.condition<COMPUTE.minCondition)return {err:'Service the hardware before running a workload.'};

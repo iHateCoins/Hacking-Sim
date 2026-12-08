@@ -125,7 +125,7 @@ export const rigMethods={
   },
   rigResale(id){const p=this.rigPart(id);return p?Math.max(0,Math.floor(PARTS[p.model].price*.45*p.condition/RIG.full)):0;},
   rigSell(id){
-    const r=this.s.rig,p=this.rigPart(id);if(this.s.busted||!this.livingOnline()||!p||this.rigAssigned(id))return {err:'Only uninstalled components may be sold while online.'};
+    const r=this.s.rig,p=this.rigPart(id);if(this.s.busted||!this.livingFullInternet()||!p||this.rigAssigned(id))return {err:'Only uninstalled components may be sold while online.'};
     const amount=this.rigResale(id);if(amount&&!this.earn(amount,'ReByte refurbished component buyback'))return {err:'Buyback unavailable.'};
     delete r.parts[id];r.revision++;return {ok:true,message:'Sold for $'+amount+'.'};
   }
