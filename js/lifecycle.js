@@ -6,6 +6,8 @@ import { buildOrg, payFor, bankLimit } from './sim.js';
 import { addOrgNetwork } from './netgen.js';
 import { hostingStep } from './web-hosting.js';
 import * as D from './data.js';
+import {recordEmploymentFact} from './world-events.js';
+import {publishInstitutionRecord} from './institution-records.js';
 
 export const lifecycleMethods = {
 
@@ -42,11 +44,16 @@ export const lifecycleMethods = {
         dest.banking[key] = (dest.banking[key] || 0) + (old.banking[key] || 0);
       }
       // Preserve jobs where the surviving bank has room; release redundant staff.
-      for (const id of old.employees) {
-        const p = sim.people[id];
-        p.workIp = null;
-        if (dest.employees.length < dest.sizeTarget) { p.employer = dest.id; dest.employees.push(id); }
-        else { p.employer = null; p.role = null; p.salary = 0; }
+      for (const id of old.employees.slice()) {
+        const p = sim.people[id],previous={org:old.id,role:p.role,salary:p.salary};
+        old.employees=old.employees.filter(x=>x!==id);
+        p.workIp = null;p.employer=null;
+        recordEmploymentFact(this,p,old,'ended',previous);
+        if (dest.employees.length < dest.sizeTarget) {
+          p.employer = dest.id; dest.employees.push(id);
+          const fact=recordEmploymentFact(this,p,dest,'started',null);
+          if(fact)publishInstitutionRecord(this,dest,'employment',p.id,fact.id);
+        } else { p.role = null; p.salary = 0; }
       }
       this.reassignOrgAdmin(dest);
       this.reconcileOrg(dest);
@@ -66,8 +73,12 @@ export const lifecycleMethods = {
   // contracts against it are cancelled, and the town reads about it.
   bankruptOrg(org) {
     const sim = this.world.sim;
-    for (const id of org.employees.slice()) { const p = sim.people[id]; p.employer = null; p.role = null; p.salary = 0; p.workIp = null; }
-    org.employees = [];
+    const staff=org.employees.slice();org.employees=[];
+    for (const id of staff) {
+      const p=sim.people[id],previous={org:org.id,role:p.role,salary:p.salary};
+      p.employer=null;p.role=null;p.salary=0;p.workIp=null;
+      recordEmploymentFact(this,p,org,'ended',previous);
+    }
     const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
     const drop = (arr, active) => {
       for (const j of arr.slice()) {
@@ -124,6 +135,7 @@ export const lifecycleMethods = {
     this._openCommerce(org, r);   // products, prices and market metrics
     const createdNet=addOrgNetwork(this.world,sim,org,this.s.seed);
     for(const m of createdNet.machines)stampTree(m.fs,this.clock.min);
+    for(const id of org.employees){const p=sim.people[id],fact=recordEmploymentFact(this,p,org,'started',null);if(fact)publishInstitutionRecord(this,org,'employment',id,fact.id);}
     if(this.s.webHosting)hostingStep(this,true);
     this.recordEvent('business', 1, `A new business, ${org.name}, opened on ${org.domain}.`, true, { org: org.id });
   }
