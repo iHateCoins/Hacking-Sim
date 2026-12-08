@@ -54,6 +54,8 @@ export function recordEmploymentFact(g,person,org,kind,previous){
   if(!previous||previous.org!==org.id||person.employer!==null||org.employees.includes(person.id))return null;
  }else return null;
  const state=g.s.worldEvents||initWorldEvents(g),facts=state.facts??=[];
+ const last=person.employmentLastFact;
+ if(last?.kind===kind&&last.org===org.id)return null;
  const prior=Number.isSafeInteger(person.employmentRevision)&&person.employmentRevision>=0?person.employmentRevision:0;
  const revision=prior+1;
  if(!Number.isSafeInteger(revision))return null;
@@ -64,6 +66,7 @@ export function recordEmploymentFact(g,person,org,kind,previous){
    subject:{type:'person',id:person.id},organization:{type:'org',id:org.id},
    data:{role:kind==='started'?person.role:previous.role,salary:kind==='started'?person.salary:previous.salary},revision};
  person.employmentRevision=revision;
+ person.employmentLastFact={kind,org:org.id};
  facts.push(fact);
  if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
  return employmentFactCopy(fact);
