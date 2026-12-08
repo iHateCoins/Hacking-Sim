@@ -19,10 +19,10 @@ const desktop={lan:'2',host:'desktop',active:true,fs:dir(),services:[]};
 const server={lan:'3',host:'server',active:true,fs:dir(),services:[]};
 const home={ip:'home',player:true,machines:[gateway,desktop,server]};
 const machine={lan:'2',host:'office',role:'staff',personId:'p',active:false,
- users:['root','alice'],services:[{name:'http',ver:'1'}],fs:dir(),
+ users:['root','alice'],pw:{root:'game-root',alice:'game-alice'},services:[{name:'http',ver:'1'}],fs:dir(),
  environment:{hardware:{cores:4,ram:8,condition:90,gpu:'Integrated'},packages:['Prestige OS Desktop','Office Suite','Mail']}};
 const net={ip:'town',name:'Example',sec:2,orgId:'org',machines:[{lan:'1',isRouter:true,fs:dir()},machine]};
-const person={id:'p',login:'alice',role:'accountant',employer:'org',email:'alice@fictional',contacts:['q']};
+const person={id:'p',login:'alice',workPw:'game-alice',role:'accountant',employer:'org',email:'alice@fictional',contacts:['q']};
 const q={id:'q',login:'bob',email:'bob@fictional'};
 const user={net,m:machine,user:'alice',kind:'shell'},readOnly={...user,kind:'file',user:'root'},root={...user,user:'root'};
 const local={net:home,m:server,user:'root',kind:'shell'};
@@ -125,6 +125,9 @@ check(Number.isFinite(slot),'weekday business report has deterministic slot');
 g.clock.min=slot+60;
 check(!runNpcFinance(g,net,machine,'Business Summary',slot)&&!getNode(machine.fs,'/home/alice/Desktop/Business Summary report.txt'),'missed financial slot cannot create a historical report');
 g.clock.min=slot;
+person.workPw='outdated-game-password';
+check(!g.npcSnapshot(net,machine,slot).rows.some(x=>x.kind==='scheduled'),'invalid remembered password suppresses scheduled activity');
+person.workPw='game-alice';
 check(g.npcSnapshot(net,machine,slot).rows.some(x=>x.name==='Business Summary'&&x.kind==='scheduled'),'scheduled application appears in resource rows');
 check(runNpcFinance(g,net,machine,'Business Summary',slot),'scheduled business report executes');
 const businessReport=getNode(machine.fs,'/home/alice/Desktop/Business Summary report.txt');
