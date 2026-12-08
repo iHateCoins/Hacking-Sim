@@ -8,7 +8,7 @@ const snapshot=f=>({id:f.id,kind:f.kind,minute:f.m,revision:f.revision,data:f.da
 function claim(c){return {status:c.status,finding:c.finding,response:!!c.response};}
 function publish(g,c){
  if(!g.s.credit)return;
- return publishRegistryClaim(g,'civic',c.id,c.source,claim(c));
+ return publishRegistryClaim(g,'civic',c.id,c.source,claim(c),{organization:c.org,reportedAt:c.minute,report:c.report});
 }
 export function civicReport(g,event,observation){
  if(!event?.id||worldEvent(g,event.id)!==event||event.kind!=='incident'||!event.pub||observation?.id!==event.id||observation.observation?.eventId!==event.id||!observation.observation.line)return false;
