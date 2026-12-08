@@ -1,7 +1,7 @@
 // Maintenance of Bad Connection's virtual objects only; no host API or shell.
 import {sessionLive,readSessionNode} from './file-access.js';
 import {parseRelease} from './software-repository.js';
-import {serviceHealth,stagedService,installServicePackage,setServiceMode} from './software-state.js';
+import {serviceHealth,stagedService,installServicePackage,setServiceMode,serviceMode} from './software-state.js';
 import {SERVICES} from './data.js';
 import {availableServiceVersions} from './technology.js';
 export function sessionServiceRows(g,s){
@@ -17,7 +17,7 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
  const m=s.m,owned=s.net===g.homeNet;
  if(!g.devicePowered(s.net,m))return {err:'Computer unavailable.'};
  if(!owned&&(s.user!=='root'||!g.livingOnline()||![...g.shells].some(sh=>sh.sess===s)))return {err:'A live administrative session is required.'};
- const running=m.services.find(x=>x.name===name),pkg=running||stagedService(m,name);
+ const running=m.services.find(x=>x.name===name),pkg=running||stagedService(m,name),oldMode=serviceMode(m,name);
  if(!pkg)return {err:'No installed package.'};
  if(owned){
   if(action==='repair')return g.defenseRepairService(m.lan,name);
@@ -40,7 +40,7 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
   }
  }else return {err:'Unknown maintenance action.'};
  // Service operations are recorded independently of incident attribution.
- if(!((action==='start'&&running)||(action==='stop'&&!running)))g.log?.(m,'[system] Service '+name+' · '+action);
+ if(!((action==='start'&&running)||(action==='stop'&&!running)||(['maintenance','ready'].includes(action)&&oldMode===action)))g.log?.(m,'[system] Service '+name+' · '+action);
  // The existing virtual audit and job systems remain authoritative.
  g.auditEvent?.(s,'mutation','/opt/prestigeos/services/'+name+'.gsp');
  g.revalidateJobs?.();
