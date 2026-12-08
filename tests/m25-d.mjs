@@ -1,0 +1,28 @@
+// Full Game integration: loss, independent laptop, cloud and recovery reserve.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {put,file,getNode} from '../js/fs.js';
+import {localFileSession,sessionLive} from '../js/file-access.js';
+import {DAY} from '../js/clock.js';
+const g=Game.newGame('recoverycheck','m25-recovery');g.saveDisabled=true;
+const b=g.s.benefactor,home='/home/'+g.p.user;
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
+const laptop=g.homeNet.machines[1],laptopCondition=g.s.rig.laptop;
+put(laptop.fs,home+'/laptop.txt',file('laptop only',g.p.user,false),g.clock.min);
+g.earn(20000,'Fixture income');assert.equal(g.repayBenefactor(20000),120);
+const house=g.propertyListings().find(q=>q.kind==='house');assert(g.livingRent('house',house.id).ok);assert(g.livingWired());assert(g.livingSubscribe(2).err);
+const selection={};for(const [slot,model] of Object.entries({board:'board0',cpu:'cpu0',ram:'ram0DDR3',gpu:'gpu0',psu:'psu0',storage:'storage0',case:'case0'}))selection[slot]=g.rigAdd(model,9000).id;
+assert(g.rigAssemble(selection).ok);const pc=g.homeNet.machines[1];assert.notEqual(pc,laptop);assert.equal(g.s.rig.inactive.laptop,laptop);
+put(pc.fs,home+'/desktop.txt',file('backed up',g.p.user,false),g.clock.min);assert(g.cloudSync(true));
+const oldSession=localFileSession(g);put(pc.fs,home+'/unsynced.txt',file('not backed up',g.p.user,false),g.clock.min);
+const server=g.defenseBuyServer('mini');assert(server.ok);assert(g.livingGarage(g.garageListings()[0].id).err);
+assert(g.tx(g.p.accChk,b.account,5000,'Secret contribution'));assert.equal(g.acctBalance(b.account),5120);
+assert(g.spend(g.p.money,'Fixture loss'));assert.equal(g.p.money,0);
+g.livingEvict('Fixture nonrenewal.');assert.equal(g.s.living.housing,'street');assert.equal(g.s.rig.active,'laptop');assert.equal(g.homeNet.machines[1],laptop);
+assert.equal(g.s.rig.laptop,laptopCondition);assert.equal(Object.keys(g.s.rig.parts).length,0);assert.equal(Object.keys(g.s.rig.installed).length,0);assert.equal(g.homeNet.machines.length,2);assert(!g.s.compute.devices[server.lan]);assert(!sessionLive(g,oldSession));assert(!g.s.rig.inactive.desktop);
+assert.equal(g.p.money,5120);assert.equal(g.acctBalance(b.account),0);assert.equal(b.owed,120);assert.equal(g.recoveryAdvance(),0);
+assert(g.livingCoffee().ok);assert.equal(getNode(laptop.fs,home+'/desktop.txt').c,'backed up');assert.equal(getNode(laptop.fs,home+'/laptop.txt').c,'laptop only');assert(!getNode(laptop.fs,home+'/unsynced.txt'));
+assert.equal(g.cloudRestore().count,0);assert(g.livingGarage(g.garageListings()[0].id).ok);
+assert(g.spend(g.p.money,'Fixture second loss'));g.livingEvict('Second fixture eviction.');assert.equal(g.p.money,120);assert.equal(b.owed,120);assert.equal(g.recoveryAdvance(),0);
+const loaded=new Game(JSON.parse(JSON.stringify(g.s)));loaded.saveDisabled=true;assert.equal(loaded.p.money,120);assert.equal(loaded.recoveryAdvance(),0);assert.equal(loaded.s.rig.laptop,laptopCondition);assert.equal(getNode(loaded.homeNet.machines[1].fs,home+'/desktop.txt').c,'backed up');assert(loaded.livingCoffee().ok);assert(loaded.livingGarage(loaded.garageListings()[0].id).ok);assert.equal(loaded.p.money,80);
+console.log('M25 D: independent laptop, cloud data, permanent loss, enhanced and repeated recovery passed');

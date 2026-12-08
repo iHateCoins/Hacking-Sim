@@ -698,6 +698,7 @@ export function makeApps(os) {
       if(l.lease?.nextAt!=null)c.append(el('div','desc','Lease ends in '+Math.max(0,Math.ceil((l.lease.nextAt-g.s.clock.min)/1440))+' game days'+(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved?' · NONRENEWAL — MOVE BEFORE DEADLINE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
+      if(l.m25Start){const cloud=el('div','card'),snapshot=l.cloud?.snapshots?.desktop;cloud.append(el('div','card-title','Prestige Cloud'),el('div','desc',snapshot?'Desktop data backed up at game minute '+snapshot.at+'.':'No desktop backup yet.'),el('div','desc','Home-folder files sync automatically when connected. Hardware and running sessions are not backed up.'));if(l.cloud?.error)cloud.append(el('div','warn',l.cloud.error));const sync=btn('Sync now',()=>say(()=>g.cloudSync(true)?{ok:true,message:'Cloud synchronized.'}:{err:'Unrestricted connection and available cloud storage required.'}));sync.disabled=!g.livingFullInternet();const restore=btn('Recover desktop files',()=>say(()=>g.cloudRestore()),'btn ghost');restore.disabled=!snapshot||!g.livingOnline()||g.s.rig.active!=='laptop';cloud.append(row('actions',sync,restore));this.list.append(cloud);}
       if(l.housing==='street'&&l.m25Start){const card=el('div','card');card.append(el('div','card-title','Coffee shop'),btn('Connect to coffee shop Wi-Fi',()=>say(()=>g.livingCoffee())),btn('Browse rental listings',()=>os.browse('rentals.prestige')));this.list.append(card);}
       if(l.housing==='garage'&&l.link!=='shared')this.list.append(btn('Reconnect to rental Wi-Fi',()=>say(()=>g.livingGuest())));
       if(l.housing==='street'&&!l.m25Start){
@@ -707,7 +708,7 @@ export function makeApps(os) {
         const spots=el('div','actions');for(const spot of LOCATIONS){const b=btn(spot.name,()=>say(()=>g.livingMoveLocation(spot.id)),'btn ghost');b.disabled=l.location===spot.id;spots.append(b);}street.append(spots);
         this.list.append(districts,street);
       }
-      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','Daily rent, shared Wi-Fi included. Three-day grace period; permanent equipment loss arrives in a later M25 block.'));
+      const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','Daily rent, included connectivity. Three-day grace period; eviction permanently removes equipment except your original laptop.'));
       if(l.m25Start)rent.append(btn('Browse rental properties',()=>os.browse('rentals.prestige')));
       for(const [id,h] of Object.entries(HOUSING))if(h.rent&&id!=='garage'&&!l.m25Start){
         const b=btn(h.name+' · $'+dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});

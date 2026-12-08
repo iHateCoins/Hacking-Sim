@@ -127,6 +127,8 @@ export const livingMethods={
   cloudRestore(){
     const l=this.s.living;if(!this.livingOnline())return {err:'Connect to restore your cloud files.'};
     const snapshot=l.cloud?.snapshots?.desktop;if(!snapshot)return {err:'No desktop backup available.'};
+    if(this.s.rig?.active!=='laptop')return {err:'Switch to the original laptop to restore desktop data.'};
+    if(l.cloud.restoredAt===snapshot.at)return {ok:true,count:0,message:'Latest desktop backup already recovered.'};
     const path='/home/'+this.p.user,fs=this.homeNet.machines[1].fs,home=getNode(fs,path);
     if(!home||home.t!=='d')return {err:'Home folder unavailable.'};
     // Missing files restore in place; conflicting files go into a recovery
@@ -157,7 +159,7 @@ export const livingMethods={
   livingEvict(reason){
     const l=this.s.living;this.livingDisconnect();if(l.m25Start)this.livingLiquidate();Object.assign(l,{housing:'street',rentalLimits:null,propertyId:null,rentOwner:null,rentRate:null,rentBase:null,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:null,graceUntil:null,netUntil:null,netGraceUntil:null});if(l.lease){l.lease.nextAt=null;l.lease.decision=null;}
     this.p.hw.net=0;this.livingRefreshDevices();l.revision++;
-    if(l.m25Start){l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
+    if(l.m25Start){l.linkLab.work=null;l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
     else this.mail('Rental office','Rental ended',reason+' Reconnect and rent again.');
   },
   livingGuest(){const l=this.s.living;if(this.s.busted||l.housing!=='garage')return {err:'No garage rental.'};if(l.link==='shared')return {ok:true};this.livingDisconnect();l.link='shared';l.revision++;this.livingInvite();return {ok:true,message:'Rental guest Wi-Fi connected.'};},
@@ -312,7 +314,6 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    this.cloudSync?.();
     if(l.link==='borrowed'&&!this.livingOnline()){this.livingDisconnect();this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     this.livingLeaseTick?.();
     if(l.paidUntil!=null){
@@ -333,6 +334,7 @@ export const livingMethods={
         else if(now>=l.netGraceUntil){this.livingDisconnect();l.link='shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended','Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
       }
     }
+    this.cloudSync?.();
   }
 };
 // Fictional difficulty labels describe the existing LinkLab rules, not real protocols.

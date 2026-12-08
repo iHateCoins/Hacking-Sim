@@ -46,6 +46,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - Verified the committed B/C model source with narrow isolated fixtures: 34 lease/relocation/garage/reserve assertions passed, plus A's 18 assertions re-passed. Added tests/m25-c.mjs to the native runner. This is not full Game or browser execution. Next: enforce rental capabilities, complete C relocation/eviction semantics in tandem with D, then first full regression.
 
+- C/D implementation: fixed listing connection and power/size restrictions; server resale; original laptop and desktop have separate stored machine/filesystem objects (only one occupies active workstation slot until F); simulated cloud home snapshots every 60 game minutes and on saves/switch, 512k serialized-character limit, restore missing files and preserve conflicts; all desktop/spare/server hardware and local backup lost on eviction; no proceeds. Recovery clears housing arrears, transfers reserve once per collapse when liquid bank funds below $40, refills to $120 via mentor checking then explicit external donor if needed; only $120 owed. Added full Game lifecycle fixture. Purchase offer deferred to E, simultaneous active machines F, electricity daily billing G. Midpoint regression requested; not yet verified. No new public documentation of reserve mechanic.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 
