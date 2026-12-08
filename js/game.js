@@ -2,7 +2,7 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
-import {registerDeviceCredentials,validGamePassword,deviceCredentials} from './credentials.js';
+import {registerDeviceCredentials,validGamePassword,deviceCredentials,passwordStrength,PASSWORD_WORK} from './credentials.js';
 import { getNode, put, file, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
@@ -384,8 +384,8 @@ export class Game {
     if (!reg) return null;
     // Fictional difficulty tiers, not real password-cracking estimates.
     // Easy starter hashes stay quick; strong ones give hardware upgrades value.
-    const tier=Math.max(0,Math.min(8,Math.round(Number(reg.s)||0)));
-    let work = [1.5,2.8,4.5,7,12,21,36,60,90][tier];
+    const tier=passwordStrength(reg.pw);
+    let work = PASSWORD_WORK[tier];
     if (this.hasItem('decipher2')) work /= 4; // legacy tool from older saves
     if (this.hasItem('crackrig')) work /= 3;
     return { pw: reg.pw, t: Math.max(0.4, work / this.gpuMult()), work };
