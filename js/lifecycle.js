@@ -7,7 +7,7 @@ import { addOrgNetwork } from './netgen.js';
 import { hostingStep } from './web-hosting.js';
 import * as D from './data.js';
 import {recordEmploymentFact} from './world-events.js';
-import {publishInstitutionRecord} from './institution-records.js';
+import {publishInstitutionRecord,archiveInstitutionRecords} from './institution-records.js';
 
 export const lifecycleMethods = {
 
@@ -48,7 +48,7 @@ export const lifecycleMethods = {
         const p = sim.people[id],previous={org:old.id,role:p.role,salary:p.salary};
         old.employees=old.employees.filter(x=>x!==id);
         p.workIp = null;p.employer=null;
-        recordEmploymentFact(this,p,old,'ended',previous);
+        const ended=recordEmploymentFact(this,p,old,'ended',previous);if(ended)publishInstitutionRecord(this,old,'employment',p.id,ended.id);
         if (dest.employees.length < dest.sizeTarget) {
           p.employer = dest.id; dest.employees.push(id);
           const fact=recordEmploymentFact(this,p,dest,'started',null);
@@ -57,6 +57,7 @@ export const lifecycleMethods = {
       }
       this.reassignOrgAdmin(dest);
       this.reconcileOrg(dest);
+      archiveInstitutionRecords(this,old);
       if (net) this.removeNet(net);
       if (old.accOp) delete this.s.fin.accounts[old.accOp];
       delete sim.orgs[old.id];
@@ -77,7 +78,7 @@ export const lifecycleMethods = {
     for (const id of staff) {
       const p=sim.people[id],previous={org:org.id,role:p.role,salary:p.salary};
       p.employer=null;p.role=null;p.salary=0;p.workIp=null;
-      recordEmploymentFact(this,p,org,'ended',previous);
+      const ended=recordEmploymentFact(this,p,org,'ended',previous);if(ended)publishInstitutionRecord(this,org,'employment',p.id,ended.id);
     }
     const net = Object.values(this.world.nets).find(nn => nn.orgId === org.id);
     const drop = (arr, active) => {
@@ -90,6 +91,7 @@ export const lifecycleMethods = {
       }
     };
     drop(this.s.jobs.open, false); drop(this.s.jobs.active, true);
+    archiveInstitutionRecords(this,org);
     if (net) this.removeNet(net);
     if (org.accOp) delete this.s.fin.accounts[org.accOp];
     delete sim.orgs[org.id];
