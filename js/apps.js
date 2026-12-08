@@ -547,7 +547,7 @@ export function makeApps(os) {
     refresh() {
       const J = os.g.s.jobs;
       const focusId = document.activeElement && this.list.contains(document.activeElement) && ['INPUT','SELECT'].includes(document.activeElement.tagName);
-      if (focusId) return; // don't wipe an answer being typed
+      if (focusId && this.lastJobsKey===this.key()) return; // preserve unchanged drafts, never retain stale completed cards
       const scroll=this.list.scrollTop;this.timers={};
       this.list.textContent = '';
       if(!os.g.livingWorkReady()){this.list.append(el('div','desc','Connect through Living & Network, then join Accomplice using the anonymous invitation.'));this.lastJobsKey=this.key();return;}
@@ -562,7 +562,7 @@ export function makeApps(os) {
       }
       this.lastJobsKey=this.key();this.list.scrollTop=scroll;
     },
-    key(){const J=os.g.s.jobs;return [os.g.livingWorkReady(),J.done,J.history?.[0]?.id,...[...J.open,...J.active].map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated].join(':'))].join('|');},
+    key(){const J=os.g.s.jobs;return JSON.stringify([os.g.livingWorkReady(),J.done,J.history?.[0]?.id,J.open.map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated]),J.active.map(j=>[j.id,j.stage,j.deadline,j.reward,j.negotiated])]);},
     liveUpdate(){
       if(!os.g||!this.list)return;
       if(this.key()!==this.lastJobsKey)this.refresh();
@@ -713,8 +713,8 @@ export function makeApps(os) {
       const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','Daily rent, included connectivity. Three-day grace period; eviction permanently removes equipment except your original laptop.'));
       if(l.m25Start)rent.append(btn('Browse rental & purchase properties',()=>os.browse('rentals.prestige')));
       for(const [id,h] of Object.entries(HOUSING))if(h.rent&&id!=='garage'&&!l.m25Start){
-        const b=btn(h.name+' · $'+dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
-        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
+        const b=btn(h.name+' · $'+dailyRent(h)+'/day',()=>{if(confirm('Pay four days of rent upfront and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
+        b.disabled=!g.livingOnline()||l.housing===id||g.p.money<4*dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
       }
       this.list.append(rent);
       if(l.rentalLimits){this.list.append(el('div','card','Included internet: '+l.rentalLimits.speed+' Mbps · '+l.rentalLimits.power+' W equipment allowance · '+l.rentalLimits.servers+' server slots. Rental infrastructure is fixed.'));}

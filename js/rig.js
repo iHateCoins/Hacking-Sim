@@ -38,7 +38,7 @@ export const rigMethods={
     saved[old]=current;
     let next=saved[target];delete saved[target];
     if(!next){
-      next={...current,host:target==='laptop'?'grey-laptop':'greybox',deviceId:target,services:[],pw:{root:'toor',[this.p.user]:'toor'}};
+      next={...current,host:target==='laptop'?'prestige-laptop':'prestige-desktop',deviceId:target,services:[],pw:{root:'toor',[this.p.user]:'toor'}};
       next.fs=stampTree(baseFS(next),this.clock.min);
       const path='/home/'+this.p.user,home=getNode(current.fs,path);
       if(home)put(next.fs,path,clone(home),this.clock.min);
@@ -88,7 +88,7 @@ export const rigMethods={
   },
   rigUseLaptop(force=false){if(this.rigBusy()&&!force)return {err:'Stop the primary workload first.'};this.rigSwitchDevice('laptop');this.s.rig.active='laptop';this.s.rig.revision++;this.rigApply();return {ok:true};},
   rigDisassemble(){if(this.s.rig.active!=='laptop')return {err:'Switch to laptop first.'};this.s.rig.installed={};if(this.s.rig.inactive)delete this.s.rig.inactive.desktop;this.s.rig.revision++;return {ok:true,message:'Desktop parts returned to loose inventory.'};},
-  rigApply(){const r=this.s.rig;for(const s of ['cpu','gpu','ram'])this.p.hw[s]=r.active==='desktop'?(PARTS[this.rigInstalled(s)?.model]?.tier||0):0;this.homeNet.machines[1].host=r.active==='desktop'?'greybox':'grey-laptop';if(this.s.compute?.devices[this.homeNet.machines[1].lan])this.s.compute.devices[this.homeNet.machines[1].lan].condition=Math.round(this.rigFactor()*RIG.full);},
+  rigApply(){const r=this.s.rig;for(const s of ['cpu','gpu','ram'])this.p.hw[s]=r.active==='desktop'?(PARTS[this.rigInstalled(s)?.model]?.tier||0):0;this.homeNet.machines[1].host=r.active==='desktop'?'prestige-desktop':'prestige-laptop';if(this.s.compute?.devices[this.homeNet.machines[1].lan])this.s.compute.devices[this.homeNet.machines[1].lan].condition=Math.round(this.rigFactor()*RIG.full);},
   rigFactor(slot){
     const r=this.s.rig;if(!r)return 1;if(r.active==='laptop')return condition(r.laptop)/RIG.full;
     const slots=slot?[slot,'board','psu','storage']:SLOTS;

@@ -98,7 +98,7 @@ export const COMMANDS = {
       for (const [k, title] of Object.entries(groups)) {
         ctx.out(`\n${title}`, 'accent');
         for (const [name, cmd] of Object.entries(COMMANDS)) {
-          if (cmd.group !== k || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
+          if (cmd.group !== k || !commandAvailable(ctx.g,ctx.sh?.sess,name) || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
           ctx.out('  '+name+' — '+cmd.help);
         }
       }
@@ -860,8 +860,18 @@ function copyMove(ctx,a,b,move){
 }
 
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
+// Player-desktop commands must not silently operate on the player's state
+// from a remote shell, even when that shell is authenticated as root.
+export const LOCAL_COMMANDS=Object.freeze(['mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&s.user===g.p.user;
+export function commandAvailable(g,s,name){
+ const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
+ return !!cmd&&(!LOCAL_COMMANDS.includes(name)||localCommandContext(g,s));
+}
+// Guard direct invocations as well as normal terminal dispatch.
+for(const name of LOCAL_COMMANDS){const cmd=COMMANDS[name],run=cmd.run;cmd.run=function(ctx,args){if(!localCommandContext(ctx.g,ctx.sh?.sess))return ctx.out(name+': available on your own desktop only.','err');return run.call(this,ctx,args);};}
 export function resolveCommand(g,s,name){
- if(Object.hasOwn(COMMANDS,name))return COMMANDS[name];
+ if(Object.hasOwn(COMMANDS,name))return commandAvailable(g,s,name)?COMMANDS[name]:null;
  const custom=installedCommand(g,s,name);if(!custom)return null;
  return {group:'system',usage:name+' [name=value ...]',help:'Installed Prestige OS utility (revision '+custom.revision+').',run(ctx,args){return COMMANDS.run.run(ctx,[custom.path,...args]);}};
 }
@@ -871,7 +881,7 @@ export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
-  if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => (!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
+  if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => commandAvailable(g,shell.sess,c)&&(!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
   else {
     const s = shell.sess;
     const slash = last.lastIndexOf('/');

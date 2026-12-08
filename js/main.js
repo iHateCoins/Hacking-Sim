@@ -25,7 +25,7 @@ import {UNDERGROUND} from './underground.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
-import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode } from './file-access.js';
+import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode, localFileSession } from './file-access.js';
 import { DISTRICTS, LOCATIONS, INTERNET } from './living.js';
 import {mapLogin} from './network-discovery.js';
 
@@ -80,7 +80,7 @@ const os = {
   quiet(name, args) {
     const lines = [];
     if (!g || mode !== 'play') return lines;
-    const sh = activeTerm ? activeTerm.shell : null;
+    const sh = {sess:localFileSession(g),remote:false,sessions:[localFileSession(g)]};
     const ctx = {
       g, sh,
       out: (t, c) => lines.push({ t, c }),
@@ -89,7 +89,8 @@ const os = {
       clear() {}, history: [], openApp: id => wm.launch(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
     if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return [{t:'Connect and join Relay to access work and tools.',c:'err'}];
-    COMMANDS[name].run(ctx, args);
+    const cmd=resolveCommand(g,sh.sess,name);if(!cmd)return [{t:'Command unavailable.',c:'err'}];
+    cmd.run(ctx,args);
     g.checkJobs(); saveCurrent();
     return lines;
   },
@@ -554,7 +555,7 @@ function refreshNetworkTray(){
   const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingRestricted()?'Restricted access · rentals, banking and mail':g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
   current.append(symbol,details);cur.append(current);
   if(l.housing==='street'&&l.m25Start){
-    const coffee=netEl('button','btn',l.link==='coffee'?'Browse rentals':'Connect to coffee shop Wi-Fi');coffee.onclick=()=>l.link==='coffee'?os.browse('rentals.prestige'):networkAction(()=>g.livingCoffee());list.append(coffee);
+    if(l.link!=='coffee'){const coffee=netEl('button','btn','Connect to coffee shop Wi-Fi');coffee.onclick=()=>networkAction(()=>g.livingCoffee());list.append(coffee);}
   }
   if(l.housing==='garage'&&l.link!=='shared'){const guest=netEl('button','btn','Reconnect to rental Wi-Fi');guest.onclick=()=>networkAction(()=>g.livingGuest());list.append(guest);}
   if(l.housing==='street'&&!l.m25Start){

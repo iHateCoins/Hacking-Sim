@@ -82,7 +82,7 @@ export const propertyMethods={
    const l=this.s.living,owned=l.owned,m=this.mortgage(),q=this.propertyListings().find(x=>x.id===listingId);
    if(this.s.busted||!owned||!q||owned.racks||!this.livingFullInternet()||!this.livingCanMove(q.kind,q))return {err:'Select a rental that can accommodate your equipment.'};
    const balance=m?.balance||0,arrears=(l.rentArrears||0)+(l.netArrears||0),equity=owned.price-balance;
-   if(equity<0||this.p.money+equity<q.daily+arrears+(this.utilityMoveCost?.()||0))return {err:'Insufficient equity and cash to settle and relocate.'};
+   if(equity<0||this.p.money+equity<4*q.daily+arrears+(this.utilityMoveCost?.()||0))return {err:'Insufficient equity and cash to settle and relocate.'};
    const bank=m&&this.world.sim.orgs[m.bank];
    // Market buyback is an explicit external purchase, not free ledger creation.
    if(balance&&(!bank?.accOp||!this.tx(this.s.fin.extWorld,bank.accOp,balance,'Property resale mortgage settlement')))return {err:'Lender settlement unavailable.'};

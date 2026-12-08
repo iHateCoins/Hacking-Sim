@@ -37,7 +37,7 @@ export function setupPlayer(world, user) {
   };
   gw.fs = baseFS(gw);
   const m = {
-    lan: '192.168.1.2', isRouter: false, host: 'greybox', users: ['root', user],
+    lan: '192.168.1.2', isRouter: false, host: 'prestige-desktop', users: ['root', user],
     pw: { root: 'toor', [user]: 'toor' }, services: [],
     routerVer: null, kernelVer: D.LIB_VERSIONS.at(-1), active: true, personId: null, role: 'home',
   };

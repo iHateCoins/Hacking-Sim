@@ -342,13 +342,13 @@ export const livingMethods={
     if(this.s.busted||l.owned||kind==='garage'||l.housing==='street'&&l.m25Start||!Object.hasOwn(HOUSING,kind)||!h.rent||!this.livingOnline()||!l.m25Start&&!this.livingCanMove(kind))return {err:'Connect and choose a rental with sufficient equipment capacity.'};
     const listing=l.m25Start?this.propertyListings().find(q=>q.kind===kind&&(!listingId||q.id===listingId)&&q.id!==l.propertyId):null;
     if(l.m25Start&&!listing||!l.m25Start&&l.housing===kind||listing&&!this.livingCanMove(kind,listing))return {err:'Choose another available rental.'};
-    const rate=listing?.daily??dailyRent(h),old=(l.rentArrears||0)+(l.netArrears||0),cost=rate+old+this.utilityMoveCost();
+    const rate=listing?.daily??dailyRent(h),old=(l.rentArrears||0)+(l.netArrears||0),prepaid=4*rate,cost=prepaid+old+this.utilityMoveCost();
     if(this.p.money<cost)return {err:'Insufficient checking funds for move-in and outstanding bills.'};
     const dst=this.world.sim.people[listing?.owner]?.accChk;
-    if(!(dst?this.tx(this.p.accChk,dst,rate,'Move-in rent: '+h.name):this.spend(rate,'Move-in rent: '+h.name)))return {err:'Rental unavailable.'};
+    if(!(dst?this.tx(this.p.accChk,dst,prepaid,'Four-day move-in rent: '+h.name):this.spend(prepaid,'Four-day move-in rent: '+h.name)))return {err:'Rental unavailable.'};
     if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();
-    this.livingDisconnect();l.linkLab.work=null;Object.assign(l,{housing:kind,rentalLimits:listing?this.livingRentalLimits(kind,listing):null,propertyId:listing?.id||null,rentOwner:listing?.owner||null,rentRate:rate,rentBase:rate,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:nextBill(this.s.clock.min),graceUntil:null,rentArrears:0,netArrears:0,netGraceUntil:null,link:'shared',netUntil:null});
-    if(listing){l.district=listing.district;l.location=listing.location;l.link='wired';l.wiredTier=listing.speed>=100?1:0;}this.p.hw.net=l.link==='wired'?l.wiredTier:0;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();return {ok:true,message:'Moved into '+(listing?.name||h.name)+'. Shared Wi-Fi included.'};
+    this.livingDisconnect();l.linkLab.work=null;Object.assign(l,{housing:kind,rentalLimits:listing?this.livingRentalLimits(kind,listing):null,propertyId:listing?.id||null,rentOwner:listing?.owner||null,rentRate:rate,rentBase:rate,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netGraceUntil:null,link:'shared',netUntil:null});
+    if(listing){l.district=listing.district;l.location=listing.location;l.link='wired';l.wiredTier=listing.speed>=100?1:0;}this.p.hw.net=l.link==='wired'?l.wiredTier:0;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();return {ok:true,message:'Moved into '+(listing?.name||h.name)+'. Four days of rent prepaid; listed connectivity included.'};
   },
   livingSubscribe(tier,provider=this.s.living.isp){
     const l=this.s.living,p=this.internetPlan(tier,provider);if(l.utility?.suspended)return {err:'Restore electricity before activating internet.'};if(l.m25Start&&l.rentalLimits)return {err:'Your rental includes its listed connection. Provider choice requires ownership.'};if(this.s.busted||!Number.isInteger(tier)||!p||['street','garage'].includes(l.housing)||!this.livingOnline())return {err:'A home and internet connection are required.'};

@@ -203,7 +203,7 @@ export const contractsMethods = {
         job.desc = `${motive} There's a file that needs to disappear: ${path} on ${at}. Delete it; I'll know when it's gone.`;
       } else {
         job.title = source === 'espionage' ? `Steal data from ${net.name}` : `Retrieve a file from ${m.host}`;
-        job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell or file session on the target; I'll pay when it lands in your home folder.`;
+        job.desc = `${motive} Get me ${path} from ${at}. "get" it from a shell or file session on the target; I'll pay automatically when the file is downloaded to your personal ~/Downloads folder (or another folder under /home/your-username). No need to move it afterward.`;
       }
     }
     // The client escrows the reward from a real account/wallet.

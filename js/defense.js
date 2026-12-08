@@ -197,7 +197,7 @@ export const defenseMethods = {
   },
   infrastructureMachine(kind){
     const d=this.s.defense,net=this.homeNet;let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
-    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:(kind==='custom'?'grey-desktop-':'grey-server-')+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:kind==='custom'?'personal-desktop':'personal-server'};
+    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:(kind==='custom'?'prestige-desktop-':'prestige-server-')+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:kind==='custom'?'personal-desktop':'personal-server'};
     m.fs=stampTree(baseFS(m),this.clock.min);net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};this.defenseRotate(lan);this.syncHomeFirewall();if(this.s.compute)this.computeReconcile();return m;
   },
   defenseBuyServer(kind){
