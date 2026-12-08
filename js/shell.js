@@ -7,6 +7,7 @@ import {sessionLive} from './file-access.js';
 import {authenticateVirtualAccount} from './credentials.js';
 import * as W from './world.js';
 import {recordConnection,recordUser} from './network-discovery.js';
+import {virtualReachable,segmentLabel} from './network-segments.js';
 
 const TRACE_RATE = [0, 0, 0, 0.9, 1.6, 2.6]; // % per second by target security
 
@@ -35,12 +36,12 @@ export class Shell {
     const s=this.sess,a=this.g.livingAttachment();
     if(this.g.livingRestricted?.()||s.local&&!a)return null;
     const net=s.local?a.net:s.net,lan=s.local?a.lan:s.m.lan;
-    const rows=net.machines.filter(m=>this.g.devicePowered(net,m)).map(m=>({net,m,lan:m.lan,host:m.host,isRouter:m.isRouter,self:m===s.m}));
+    const rows=virtualReachable(this.g,net,lan,s.user).map(({m,segment,routed})=>({net,m,lan:m.lan,host:m.host,isRouter:m.isRouter,self:m===s.m,segment,routed}));
     if(a?.net===net&&net!==this.g.homeNet){
       const m=this.g.homeNet.machines[1];
       rows.push({net:this.g.homeNet,m,lan:a.lan,host:m.host,isRouter:false,self:s.local,attached:true});
     }
-    return {net,lan,publicIp:net.ip,gateway:net.machines[0].lan,rows};
+    return {net,lan,publicIp:net.ip,gateway:net.machines[0].lan,segment:segmentLabel(net,lan),rows};
   }
 
   // Resolve an address from the current simulated interface or remote shell.
