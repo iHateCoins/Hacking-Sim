@@ -8,6 +8,7 @@ import { getNode, put, file, mkdirp, updateContent, markModified } from './fs.js
 import { payFor, roleLabel } from './sim.js';
 import { relationshipStep } from './relationships.js';
 import { recordEmploymentFact,resolveWorldIdentity } from './world-events.js';
+import {publishInstitutionRecord} from './institution-records.js';
 
 export const societyMethods = {
 
@@ -40,7 +41,8 @@ export const societyMethods = {
     if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
     if (!org.employees.includes(person.id)) org.employees.push(person.id);
     this.reconcileOrg(org); // give them a desk if one's free
-    recordEmploymentFact(this,person,org,'started',null);
+    const fact=recordEmploymentFact(this,person,org,'started',null);
+    if(fact)publishInstitutionRecord(this,org,'employment',person.id,fact.id);
     return true;
   },
   unemployPerson(person) {
@@ -48,7 +50,7 @@ export const societyMethods = {
     const org = this.world.sim.orgs[person.employer];
     const previous={org:person.employer,role:person.role,salary:person.salary};
     person.employer = null; person.role = null; person.salary = 0;
-    if (org) { org.employees = org.employees.filter(e => e !== person.id); this.reassignOrgAdmin(org); this.reconcileOrg(org); recordEmploymentFact(this,person,org,'ended',previous); }
+    if (org) { org.employees = org.employees.filter(e => e !== person.id); this.reassignOrgAdmin(org); this.reconcileOrg(org); const fact=recordEmploymentFact(this,person,org,'ended',previous);if(fact)publishInstitutionRecord(this,org,'employment',person.id,fact.id); }
     return true;
   },
 
