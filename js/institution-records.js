@@ -71,8 +71,8 @@ export function institutionRecord(g,org,id){
 // Only exact registered files on their original server are special. A copied
 // record is ordinary text; no registry authority follows the copy.
 export function protectedInstitutionRecord(g,s,path,ancestors=false){
- const org=g.world.sim.orgs[s.net.orgId];
- if(!org?.institutionRecords||(!path.startsWith(PREFIX)&&!(ancestors&&PREFIX.startsWith(path+'/'))))return null;
+ const org=g?.world?.sim?.orgs?.[s?.net?.orgId];
+ if(!org?.institutionRecords||typeof path!=='string'||(!path.startsWith(PREFIX)&&!(ancestors&&PREFIX.startsWith(path+'/'))))return null;
  return Object.values(org.institutionRecords).find(m=>m.ip===s.net.ip&&m.lan===s.m.lan&&(m.path===path||ancestors&&m.path.startsWith(path+'/')))||null;
 }
 export function editInstitutionRecord(g,s,path,node,text){
