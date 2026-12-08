@@ -23,7 +23,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H implemented; final regression pending |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H implemented; regression and production passed; owner playtest |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -252,4 +252,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, verify final A–H regression and production workflow results; then owner playtest. Actual 12-hour economic progression and optional credit challenge manual validation remain pending. No M24.7. Historical milestone instructions do not supersede active plan.
+M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, final A–H regression 47985241640 and production 47985241605 passed at de61e40; owner playtest next. Actual 12-hour economic progression and optional credit challenge manual validation remain pending. No M24.7. Historical milestone instructions do not supersede active plan.
