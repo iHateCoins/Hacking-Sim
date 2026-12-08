@@ -7,6 +7,7 @@ import { fakeHash } from './rng.js';
 import { getNode, put, file, mkdirp, updateContent, markModified } from './fs.js';
 import { payFor, roleLabel } from './sim.js';
 import { relationshipStep } from './relationships.js';
+import { recordEmploymentFact,resolveWorldIdentity } from './world-events.js';
 
 export const societyMethods = {
 
@@ -28,17 +29,27 @@ export const societyMethods = {
     }
   },
   employPerson(person, org, r) {
+    // Hiring and departure are the authoritative employment mutation boundary.
+    // Transfers use the existing depart-then-hire sequence.
+    if(!person||!org||person.employer!=null||org.employees.includes(person.id)||
+       resolveWorldIdentity(this,{type:'person',id:person.id})!==person||
+       resolveWorldIdentity(this,{type:'org',id:org.id})!==org)return false;
     const role = r.pick(Object.keys(org.roles || { staff: 1 }));
     person.employer = org.id; person.role = role;delete person.jobSearchUntil;
     person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;
     if (!person.workPw) { person.workPw = person.homePw; person.workPwS = person.homePwS; }
     if (!org.employees.includes(person.id)) org.employees.push(person.id);
     this.reconcileOrg(org); // give them a desk if one's free
+    recordEmploymentFact(this,person,org,'started',null);
+    return true;
   },
   unemployPerson(person) {
+    if(!person||resolveWorldIdentity(this,{type:'person',id:person.id})!==person||person.employer==null)return false;
     const org = this.world.sim.orgs[person.employer];
+    const previous={org:person.employer,role:person.role,salary:person.salary};
     person.employer = null; person.role = null; person.salary = 0;
-    if (org) { org.employees = org.employees.filter(e => e !== person.id); this.reassignOrgAdmin(org); this.reconcileOrg(org); }
+    if (org) { org.employees = org.employees.filter(e => e !== person.id); this.reassignOrgAdmin(org); this.reconcileOrg(org); recordEmploymentFact(this,person,org,'ended',previous); }
+    return true;
   },
 
   socialStep(r) {
