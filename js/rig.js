@@ -79,7 +79,7 @@ export const rigMethods={
   },
   rigBusy(){return !!this.s.compute?.devices[this.homeNet.machines[1].lan]?.run;},
   rigAssemble(selection){
-    if(this.s.busted||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
+    if(this.s.busted||this.s.living.utility?.suspended||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
     if(Object.values(this.s.rig.extra||{}).some(x=>Object.values(x.parts).some(id=>Object.values(selection).includes(id))))return {err:'Components are assigned to another computer.'};

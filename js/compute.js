@@ -43,7 +43,7 @@ export const computeMethods={
   computeQuote(lan,mode){
     const d=this.s.compute.devices[lan],capacity=this.computeCapacity(lan);
     if(!d||!capacity||!MODES.includes(mode))return null;
-    const power=Math.ceil(capacity*COMPUTE.powerPerUnit),cost=power+COMPUTE.connectivity;
+    const metered=!!this.s.living?.utility,power=metered?0:Math.ceil(capacity*COMPUTE.powerPerUnit),cost=power+(metered?0:COMPUTE.connectivity);
     const efficiency=Math.max(.2,d.condition/COMPUTE.maxCondition);
     const miningUnits=Math.max(0,this.computeMiningUsed()-(d.run?.mode==='mining'?d.run.capacity:0)+(mode==='mining'?capacity:0));
     const difficulty=clamp(this.s.compute.regional*(1+miningUnits*.025),.65,2);
@@ -67,12 +67,11 @@ export const computeMethods={
     // Local utility receives power revenue when present; connectivity is an
     // explicit external cost. No debt or free work from an unpaid cycle.
     const utility=Object.values(this.world.sim.orgs).find(o=>o.kind==='utility'&&o.accOp&&this.acct(o.accOp));
-    this.tx(this.p.accChk,utility?utility.accOp:this.s.fin.extWorld,q.power,'Compute electricity');
-    this.spend(COMPUTE.connectivity,'Compute connectivity');
+    if(!this.s.living?.utility){this.tx(this.p.accChk,utility?utility.accOp:this.s.fin.extWorld,q.power,'Compute electricity');this.spend(COMPUTE.connectivity,'Compute connectivity');}
     c.totals.cost+=q.cost;
     d.run={id:c.seq++,mode,capacity:q.capacity,cost:q.cost,efficiency:q.efficiency,difficulty:q.difficulty,started:at,due:at+COMPUTE.cycle};
     d.repeat=true;
-    this.computeLog(lan,'Started '+mode+' cycle ($'+q.cost+' prepaid).');
+    this.computeLog(lan,'Started '+mode+' cycle ('+(this.s.living?.utility?'daily utility billing':'$'+q.cost+' prepaid')+').');
     return {ok:true};
   },
   computeStop(lan,immediate=false){

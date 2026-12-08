@@ -50,7 +50,7 @@ export const propertyMethods={
    l.linkLab.work=null;this.p.hw.net=0;
    if(finance)this.s.fin.mortgage={id:'mortgage-'+this.s.fin.loanSeq++,bank:bank.id,property:q.id,principal:quote.principal,balance:quote.principal,apr:quote.apr,payment:quote.payment,days:quote.days,nextDue:nextDay(this.s.clock.min),missed:0,graceUntil:null,interestCarry:0,status:'active',paid:0};
    else delete this.s.fin.mortgage;
-   l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();
+   l.revision++;this.utilityStart?.();this.livingRefreshDevices();this.syncHomeFirewall();
    this.mail('Prestige Property','Purchase completed',q.name+' is yours. '+(finance?'Your daily mortgage payment is $'+quote.payment+'.':'No mortgage is outstanding.'));
    return {ok:true,message:'Purchased '+q.name+'. Select an internet subscription to activate infrastructure.'};
  },

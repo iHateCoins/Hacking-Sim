@@ -699,6 +699,7 @@ export function makeApps(os) {
       if(l.lease?.nextAt!=null)c.append(el('div','desc','Lease ends in '+Math.max(0,Math.ceil((l.lease.nextAt-g.s.clock.min)/1440))+' game days'+(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved?' · NONRENEWAL — MOVE BEFORE DEADLINE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
+      if(l.utility){const u=l.utility,power=el('div','card');power.append(el('div','card-title','Electricity · '+(u.suspended?'DISCONNECTED':'Active')),el('div','desc',Math.round(g.utilityWatts())+' W current draw · $'+g.utilityRate().toFixed(2)+'/kWh · ~$'+g.utilityProjected().toFixed(2)+'/day'),el('div','desc','Outstanding $'+u.arrears+' · Today '+u.kwh.toFixed(2)+' kWh'));if(u.suspended)power.append(btn('Connect to restricted coffee shop',()=>say(()=>g.livingCoffee())));power.append(btn(u.suspended?'Pay and reconnect':'Pay outstanding electricity',()=>say(()=>g.utilityPay())));this.list.append(power);}
       if(l.m25Start){const cloud=el('div','card'),snapshot=l.cloud?.snapshots?.desktop;cloud.append(el('div','card-title','Prestige Cloud'),el('div','desc',snapshot?'Desktop data backed up at game minute '+snapshot.at+'.':'No desktop backup yet.'),el('div','desc','Home-folder files sync automatically when connected. Hardware and running sessions are not backed up.'));if(l.cloud?.error)cloud.append(el('div','warn',l.cloud.error));const sync=btn('Sync now',()=>say(()=>g.cloudSync(true)?{ok:true,message:'Cloud synchronized.'}:{err:'Unrestricted connection and available cloud storage required.'}));sync.disabled=!g.livingFullInternet();const restore=btn('Recover desktop files',()=>say(()=>g.cloudRestore()),'btn ghost');restore.disabled=!snapshot||!g.livingOnline()||g.s.rig.active!=='laptop';cloud.append(row('actions',sync,restore));this.list.append(cloud);}
       if(l.housing==='street'&&l.m25Start){const card=el('div','card');card.append(el('div','card-title','Coffee shop'),btn('Connect to coffee shop Wi-Fi',()=>say(()=>g.livingCoffee())),btn('Browse rental listings',()=>os.browse('rentals.prestige')));this.list.append(card);}
       if(l.housing==='garage'&&l.link!=='shared')this.list.append(btn('Reconnect to rental Wi-Fi',()=>say(()=>g.livingGuest())));
@@ -1037,7 +1038,7 @@ export function makeApps(os) {
             if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
             c.append(sr);
           }
-          if(spec||kind==='custom'){c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));c.append(btn(kind==='custom'?'Disassemble desktop':'Sell server',()=>{if(confirm('Remove this device and permanently delete its local files?'))say(()=>g.defenseRemoveServer(m.lan));},'btn ghost'));}
+          if(spec||kind==='custom'){c.append(btn(m.manualOff?'Power on':'Power off',()=>say(()=>g.infrastructurePower(m.lan,!!m.manualOff)),'btn ghost'));c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));c.append(btn(kind==='custom'?'Disassemble desktop':'Sell server',()=>{if(confirm('Remove this device and permanently delete its local files?'))say(()=>g.defenseRemoveServer(m.lan));},'btn ghost'));}
         }
         this.list.append(c);
       }
@@ -1045,7 +1046,7 @@ export function makeApps(os) {
       for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
         const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||!g.infrastructureCanAdd(id,spec.watts??(id==='workstation'?650:250));buy.append(row('actions',b));
       }
-      if(g.s.living.owned){buy.append(el('div','desc','Rack slots '+g.infrastructureRackUsed()+'/'+g.infrastructureRackSlots()+' · device spaces '+(g.homeNet.machines.length-2)+'/'+g.infrastructureSlots()),btn('Install 8-slot rack · $1,800',()=>say(()=>g.infrastructureBuyRack())));}
+      if(g.s.living.owned){buy.append(el('div','desc','Rack slots '+g.infrastructureRackUsed()+'/'+g.infrastructureRackSlots()+' · device spaces '+(g.homeNet.machines.length-2)+'/'+g.infrastructureSlots()),btn('Install 8-slot rack · $1,800',()=>say(()=>g.infrastructureBuyRack())),btn('Sell empty rack · $810',()=>say(()=>g.infrastructureSellRack()),'btn ghost'));}
       this.list.append(buy);
       const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
       const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
@@ -1076,7 +1077,7 @@ export function makeApps(os) {
       overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
       overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
-      overview.append(el('div','desc','Six game hours per cycle. Costs are prepaid; work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      overview.append(el('div','desc','Six game hours per cycle. Metered properties pay daily utility bills; other fixtures prepay cycle costs. Work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
       for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
         overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
       }

@@ -207,6 +207,12 @@ export const defenseMethods = {
     if(!this.spend(spec.price,'Personal infrastructure: '+spec.name))return {err:'Insufficient checking funds.'};
     const m=this.infrastructureMachine(kind);this.defenseLog('info',spec.name+' installed at '+m.lan+' (private LAN only).');return {ok:true,lan:m.lan};
   },
+  infrastructurePower(lan,on){
+    const m=this.homeDevice(lan);if(!m||this.homeNet.machines.indexOf(m)<2||typeof on!=='boolean')return {err:'Choose an additional computer.'};
+    m.manualOff=!on;m.active=on&&this.livingWired()&&!this.s.living.utility?.suspended;
+    if(!m.active){this.computeStop(lan,true);for(const sh of this.shells||[])if(sh.sessions.some(s=>s.m===m)){sh.disconnectAll();sh.onPromptChange?.();}}
+    this.syncHomeFirewall();this.defenseRecheck();this.s.living.revision++;return {ok:true,message:m.active?'Device powered on.':on?'Device will start when services return.':'Device powered off.'};
+  },
   infrastructureRemove(lan){
     const m=this.homeDevice(lan),d=this.s.defense,net=this.homeNet;if(!m||net.machines.indexOf(m)<2)return {err:'Choose an additional device.'};
     for(const sh of this.shells||[])if(sh.sessions.some(s=>s.m===m)){sh.disconnectAll();sh.onPromptChange?.();}
