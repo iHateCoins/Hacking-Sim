@@ -14,6 +14,9 @@ const words=new Set(WORDS);
 export function passwordStrength(p){
  if(typeof p!=='string'||p.length<6||common.has(p.toLowerCase()))return 0;
  const lower=p.toLowerCase();
+ if(/^(.{1,3})\1+$/.test(lower))return 0;
+ const commonStem=lower.replace(/[0-9!@#$%&*]+$/,'');
+ if(common.has(commonStem))return 1;
  const word=lower.replace(/[0-9]+$/,'');
  // Recognize only the game's own deliberately predictable word templates.
  if(words.has(word)){
