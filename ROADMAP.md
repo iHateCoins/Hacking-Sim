@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-Last reviewed December 8, 2026. Tested gameplay baseline `42f1b10` (M25.2).
+Last reviewed December 8, 2026. Tested gameplay baseline `15f8198` (M25.4).
 
 The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
@@ -25,8 +25,8 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
 | M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H, M25.1 and M25.2 verified |
 | M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Full native/browser regression passed at `57b3081`; production not separately verified |
-| M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | A–D and education verified; E civic/credit and F integration implemented; final standard/browser + endurance checkpoint pending |
-| M26 | Advanced Defense & Adversaries | Planned |
+| M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | Development complete; all 8 regression jobs passed at `15f8198`; production pending |
+| M26 | [Advanced Defense & Adversaries](M26-ROADMAP.md) | Owner authorized; active |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
 
@@ -263,3 +263,6 @@ M25.2 verified at 42f1b10; regression 48085671299 and production 48085671545 pas
 Current M25.4 handoff: Verified combined M25.3/M25.4 A baseline 57b3081b35d821733c1f3a5e3afc96e0c144a341: regression 48146548752 completed successfully; owner confirmed. No separate production result available from the queried push. B–D and first E education consumer implemented; see M25.3-ROADMAP.md for exact scope, tests and remaining work. No M26 until E/F closeout.
 
 M25.4 E/F checkpoint: Verified M25.4 B–D and initial E baseline `3976d23f0f873f3197a106e3cb0c6813a04f7084`: native/browser regression 48154484323 completed successfully, owner confirmed. M25.4 E closeout implementation: actual retained NPC incident reports and admin responses now produce civic registry claims, bounded delayed evidence review, unattributed/insufficient-evidence closure and explicit internal correction; claims never identify an anonymous NPC or invent guilt. Pilot shares the existing protected credit registry server rather than adding a new police department. Credit member file retains original text format and score behavior, with validated root edits, opening/adoption provenance, real credit payment/review updates and actual mortgage decision source/version. Existing NPC credit table remains derived projection, ledger unchanged. Wage changes and closure/merger employment facts feed institutional records; at most 256 archived records survive institutional shutdown without restoring network access. See CONNECTED-SYSTEMS.md for the revised testing levels. Final milestone regression and production verification pending; named civic adjudication, separate police staffing and dispute UI are future scope, not silently counted complete.
+
+## Current handoff
+M25.4 development accepted December 8, 2026. Tested baseline `15f819872356e5b6bd7819bb9bf2b09e1a5c9338`, regression 48160312701: all eight jobs passed (36 standard native suites, browser, full scenarios and five 120-day seeds). Standard job ~1m56s, full parallel elapsed ~5m14s versus previous sequential native tests ~25m15s. Production publication requested separately; do not claim verified until observed. Separate police staffing, named NPC adjudication, player-facing dispute UI and old random grade migration remain deferred. Owner authorized M26 immediately; no manual gate.
