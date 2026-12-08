@@ -38,6 +38,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - A follow-up: bank dashboard adds player-only daily budget; corrected rental buttons and descriptions; added focused M25 A fixture to native runner. A still requires actual test execution and income balancing; next verify focused fixture, then B. No full regression before D.
 
+- A foundation status: corrected intermediate app source duplication at 8cee365; re-fetched changed files and syntax-parsed all five JS modules; focused billing/ledger fixture executed from retrieved source with dependency stubs (17 assertions passed). This was not native CI or a complete Game integration test. Added on-demand liquid balance summary and target constants; expanded isolated fixture passed 18 assertions before commit; housing rates still interim, utility usage and final income balancing G/H. Next B.05–.08 coffee shop, benefactor and garage. Full regression after D and H only.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

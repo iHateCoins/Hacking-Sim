@@ -143,6 +143,16 @@ export const financeMethods = {
     if (a.history.length > a.cap) a.history.splice(0, a.history.length - a.cap);
   },
 
+  // Diagnostic snapshot computed on demand, not stored redundantly in saves.
+  // Balances are signed liquid ledger values, not net worth/property equity.
+  economicFlowSummary(){
+    const fin=this.s.fin,liquid={player:0,person:0,org:0,ext:0};
+    for(const a of Object.values(fin.accounts)){
+      const kind=a.owner.type;if(Object.hasOwn(liquid,kind))liquid[kind]+=this.acctBalance(a.id);
+    }
+    const flow=fin.flows||{inflow:0,outflow:0,internal:0};
+    return {...flow,netExternal:flow.inflow-flow.outflow,liquid};
+  },
   // Player-facing helpers: earn routes money in from the outside world, spend out.
   earn(amount, desc) { return this.tx(this.s.fin.extWorld, this.s.player.accChk, amount, desc); },
   spend(amount, desc) { return this.tx(this.s.player.accChk, this.s.fin.extWorld, amount, desc); },

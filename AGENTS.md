@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M25 approved, Block A next
+## Active handoff — M25 A foundation implemented, B next
 
-M24.6 closed; tested release `9e8ec68`, regression 47952177831 and production 47952177736 passed, owner live save/reload passed. Owner approved M25 on December 7, 2026. [M25-ROADMAP.md](M25-ROADMAP.md) is canonical: 32 packages in A–H; full regression after D and H. Begin A.01–.04 and continue coherent blocks without intermediate approval. Verify head, record exact test status and next package. No legacy migration priority, no whole-world rewrite, all actions virtual. Preserve hidden philanthropy mechanic in developer documentation only. Historical instructions below do not supersede active scope.
+M24.6 closed; tested release `9e8ec68`, regression 47952177831 and production 47952177736 passed, owner live save/reload passed. Owner approved M25 on December 7, 2026. [M25-ROADMAP.md](M25-ROADMAP.md) is canonical: 32 packages in A–H; full regression after D and H. A.01–.04 initial foundations implemented; focused source fixture passed 17 assertions at 8cee365 (isolated execution of retrieved source, not native/browser CI). Complete B coffee shop, garage and benefactor next. Income curve and full lifecycle integration remain open through G/H. Continue coherent blocks without intermediate approval. Verify head, record exact test status and next package. No legacy migration priority, no whole-world rewrite, all actions virtual. Preserve hidden philanthropy mechanic in developer documentation only. Historical instructions below do not supersede active scope.
 
 ## Current handoff — December 7, 2026 (historical)
 

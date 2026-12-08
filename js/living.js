@@ -7,7 +7,7 @@ export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},studio:{
 export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'Fiber',monthly:100},{name:'Dedicated',monthly:250}];
 // M25 A: daily billing, with provisional conversion of existing rental tiers.
 // The listing market replaces these baseline rates in Block C.
-export const ECONOMIC_PROGRESSION=Object.freeze({dayMinutes:DAY,leaseDays:7,rentGraceDays:3,serviceGraceDays:1,startingAdvance:120,starterHousePrice:100000,starterDown:20000,starterAPR:.15,starterMortgageDays:120});
+export const ECONOMIC_PROGRESSION=Object.freeze({dayMinutes:DAY,leaseDays:7,rentGraceDays:3,serviceGraceDays:1,startingAdvance:120,starterHousePrice:100000,starterDown:20000,starterAPR:.15,starterMortgageDays:120,garageMoveIn:40,garageDaily:10,firstHouseTargetHours:12,nonrenewalChance:.4,noticeDays:3,earningReference:Object.freeze([[1,800],[4,1800],[8,2800],[12,4000],[25,6500],[50,11000]])});
 const GRACE=ECONOMIC_PROGRESSION.rentGraceDays*DAY;
 const nextBill=now=>(Math.floor(now/DAY)+1)*DAY;
 export const dailyRent=h=>Math.ceil(h.rent/30);
@@ -207,7 +207,7 @@ export const livingMethods={
       if(b.days){l.netUntil=b.due;l.netArrears=b.arrears;l.revision++;}
       if(l.netArrears>0){
         if(this.p.money>=l.netArrears&&this.spend(l.netArrears,'Daily internet: '+p.name)){l.netArrears=0;l.netGraceUntil=null;l.revision++;}
-        else if(l.netGraceUntil==null){l.netGraceUntil=now+DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One game day to cover outstanding internet charges.');}
+        else if(l.netGraceUntil==null){l.netGraceUntil=now+ECONOMIC_PROGRESSION.serviceGraceDays*DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One game day to cover outstanding internet charges.');}
         else if(now>=l.netGraceUntil){this.livingDisconnect();l.link='shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended','Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
       }
     }

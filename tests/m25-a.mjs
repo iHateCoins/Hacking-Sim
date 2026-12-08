@@ -18,4 +18,6 @@ g.p.money=100;g.livingTick();assert.equal(g.s.living.rentArrears,0);assert.equal
 const balances={outside:0,a:100,b:0};
 const f={s:{fin:{extWorld:'outside',accounts:{outside:{},a:{},b:{}},txSeq:1},clock:{min:0}},acctBalance:id=>balances[id],acctAdjust:(id,delta)=>balances[id]+=delta,_pushHist(){}};
 const tx=financeMethods.tx.bind(f);tx('outside','a',10,'income');tx('a','b',20,'transfer');tx('b','outside',5,'expense');assert.deepEqual(f.s.fin.flows,{inflow:10,outflow:5,internal:20});assert.equal(Object.values(balances).reduce((a,b)=>a+b,0),100);
+f.s.fin.accounts={outside:{id:'outside',owner:{type:'ext'}},a:{id:'a',owner:{type:'player'}},b:{id:'b',owner:{type:'person'}}};
+assert.deepEqual(financeMethods.economicFlowSummary.call(f),{inflow:10,outflow:5,internal:20,netExternal:5,liquid:{player:90,person:15,org:0,ext:-5}});
 console.log('M25 A: billing boundaries, arrears, suspension, repayment and ledger flow checks passed');
