@@ -118,6 +118,13 @@ export const npcActivityMethods={
   npcSnapshot(net,m,minute=this.clock.min){
     return npcDeviceSnapshot(this.s.seed,net,m,this.world.sim,minute);
   },
+  // The scheduler plans independently of authentication; the activity step
+  // enforces login and recovery against live state. Both cache paths share this.
+  npcPlannedSnapshot(net,m,minute){
+    if(m.isRouter||!['home','staff'].includes(m.role))return {active:false,app:null};
+    const {active,app,scheduled}=npcDeviceSnapshot(this.s.seed,net,m,this.world.sim,minute,true);
+    return {active,app,scheduled};
+  },
   // Only routine activity is cached; live process inventories remain fresh.
   // Check every input affecting scheduled active/app or RAM admission.
   npcRoutineSnapshot(net,m,minute){
@@ -128,7 +135,7 @@ export const npcActivityMethods={
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
-    const {active,app,scheduled}=npcDeviceSnapshot(this.s.seed,net,m,this.world.sim,minute,true),snapshot={active,app,scheduled};
+    const snapshot=this.npcPlannedSnapshot(net,m,minute);
     this.npcRoutineCache.set(m,{inputs,snapshot});return snapshot;
   },
   npcEventId(minute,scope){
