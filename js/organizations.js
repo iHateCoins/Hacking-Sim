@@ -20,7 +20,10 @@ export function organizationTemplate(org){
  if(rest.length)departments.push({id:'general',roles:rest});
  const collections=[];
  if(org.ledger??def.ledger)collections.push({id:'accounts',department:'administration',path:'/srv/ledger/accounts.db',policy:'root',mode:'legacy-ledger'});
- if(org.grades??def.grades)collections.push({id:'grades',department:'administration',path:'/srv/db/grades.db',policy:'root',mode:'legacy-grades'});
+ if(org.grades??def.grades){
+  collections.push({id:'grades',department:'administration',path:'/srv/db/grades.db',policy:'root',mode:'index'});
+  collections.push({id:'education',department:'administration',path:'/srv/records/education',policy:'root',mode:'typed'});
+ }
  if(org.customers??def.customers)collections.push({id:'clients',department:'administration',path:'/srv/data/clients.db',policy:'root',mode:'legacy-clients'});
  // Employment records use existing record servers; no synthetic extra devices.
  if(collections.length)collections.push({id:'employment',department:'administration',path:'/srv/records/employment',policy:'root',mode:'typed'});
