@@ -5,6 +5,7 @@ import * as D from './data.js';
 import { DAY } from './clock.js';
 import {recordIncidentObservation} from './investigations.js';
 import {serviceOperational} from './software-state.js';
+import {planRivalObjective,refreshRivalObjective,finishRivalObjective,rivalCandidateWeight} from './rival-objectives.js';
 
 export const UNDERGROUND = {
   host: '198.51.100.73', legacyHost: 'accomplice.hidden', population: 6, tiers: [0,0,1,1,2,3],
@@ -290,17 +291,18 @@ export const undergroundMethods = {
       if(!net)continue;
       targets.push({net,alias:null,score:targetPreference(this.hackerCapability(h),1+net.sec*1.6)*(0.5+Math.min(1,Math.max(0,org.cash||0)/60000))});
     }
-    const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2).map(t=>({...t,score:t.score*(1-(1-h.risk)*0.09*t.net.sec)}));
+    const viable=targets.filter(t=>t.score>=0.15&&t.net.sec<=h.tier+2).map(t=>({...t,score:t.score*(1-(1-h.risk)*0.09*t.net.sec)*rivalCandidateWeight(this,h,t.net,day)}));
     const playerScore=includePlayer?this.defenseTargetScore(h,day):0;
-    if(playerScore>0)viable.push({net:this.homeNet,alias:u.player.alias||null,score:playerScore});
+    if(playerScore>0)viable.push({net:this.homeNet,alias:u.player.alias||null,score:playerScore*rivalCandidateWeight(this,h,this.homeNet,day)});
     let x=r.next()*viable.reduce((s,t)=>s+t.score,0);
     for(const t of viable){x-=t.score;if(x<=0)return t;}
     return null;
   },
   undergroundOperation(h,day,r){
-    const u=this.s.underground;if(day<h.nextOperationDay)return;
+    const u=this.s.underground;if(day<h.nextOperationDay||refreshRivalObjective(this,h,day)?.stage==='active')return;
     const t=this.undergroundTarget(h,r,true,day);if(!t)return;
     if(t.net.player){this.defenseStartOperation(h,day,r);return;}
+    planRivalObjective(this,h,t,day,'active');
     h.nextOperationDay=day+r.int(...UNDERGROUND.actorCooldown);h.lastOperationDay=day;h.attempts++;
     // Abstract fictional probes: defensive security and an actually feasible
     // simulated service constrain outcomes. No player asset mutations.
@@ -317,6 +319,7 @@ export const undergroundMethods = {
     }
     u.operations.unshift({day,actor:h.id,target:t.net.ip,targetAlias:t.alias,success,noticed});
     if(u.operations.length>UNDERGROUND.operationCap)u.operations.length=UNDERGROUND.operationCap;
+    finishRivalObjective(h,day,success?'completed':m?'unsuccessful':'unavailable');
     if(t.alias){const other=Object.values(u.actors).find(a=>a.alias===t.alias);if(other&&noticed){other.contacts[h.alias]=Math.max(-20,(other.contacts[h.alias]||0)-1);this.factionNpcDispute(h,other);}}
   },
   undergroundStep(days){
@@ -331,6 +334,7 @@ export const undergroundMethods = {
       for(const j of this.s.jobs.open)if(u.seenJobs[j.id]==null)u.seenJobs[j.id]=day;
       for(const h of r.shuffle(Object.values(u.actors))){
         const p=sim.people[h.personId];if(!p)continue;
+        refreshRivalObjective(this,h,day);
         const act=activity(r);h.lastActivity=act;
         if(act==='research'){
           h.research=Math.min(this.hackerResearchGoal(h),h.research+1+(h.specialty==='research'?1:0));
@@ -363,7 +367,7 @@ export const undergroundMethods = {
           const body=topic==='Research'?'Working on a tool update.':topic==='Contracts'?'Watching for suitable commissions.':topic==='Security'?'Keeping my own workstation current.':'Checking prices and available tools.';
           this.undergroundPost(h.alias,topic,body);
         }else if(act==='recon'){
-          const t=this.undergroundTarget(h,r);if(t){h.lastRecon=t.net.ip;if(r.chance(0.45))this.undergroundRecordIntel(h,t,day);}
+          const t=this.undergroundTarget(h,r);if(t){h.lastRecon=t.net.ip;planRivalObjective(this,h,t,day);if(r.chance(0.45))this.undergroundRecordIntel(h,t,day);}
         }else if(act==='operation'&&r.chance(0.4+h.aggression*0.6))this.undergroundOperation(h,day,r);
       }
       u.lastDay=day;
