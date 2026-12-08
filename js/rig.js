@@ -49,7 +49,7 @@ export const rigMethods={
     current.deviceId=old;next.deviceId=target;net.machines[1]=next;registerDeviceCredentials(this,next);
     this.log?.(next,'[system] Workstation activated');
     for(const sh of this.shells||[]){sh.sessions=[{net,m:next,user:this.p.user,kind:'shell',cwd:'/home/'+this.p.user,local:true}];sh.onPromptChange?.();}
-    const d=this.s.defense;if(d){for(const [port,addr] of Object.entries(d.rules))if(addr===current.lan)delete d.rules[port];for(const [key,q] of Object.entries(d.quarantine))if(q.lan===current.lan)delete d.quarantine[key];this.syncHomeFirewall();}
+    const d=this.s.defense;if(d){if(d.policies)delete d.policies[current.lan];for(const [port,addr] of Object.entries(d.rules))if(addr===current.lan)delete d.rules[port];for(const [key,q] of Object.entries(d.quarantine))if(q.lan===current.lan)delete d.quarantine[key];this.syncHomeFirewall();this.defenseRecheck?.();}
     this.livingConnectionChanged?.();
     if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
   },
