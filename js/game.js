@@ -22,6 +22,7 @@ import {initTechnology,weaknessDisclosed} from './technology.js';
 import { publicReferences } from './public-links.js';
 import { contractsMethods } from './contracts.js';
 import { financeMethods } from './finance.js';
+import {civicReviewStep} from './civic-records.js';
 import { npcMethods } from './npc.js';
 import { initSocial, socialStep } from './social.js';
 import { initBusinessPublic, businessPublicStep } from './business-public.js';
@@ -90,6 +91,7 @@ export class Game {
     this.initOperations();
     this.initJustice();
     this.initLiving();
+    if(state.credit)this.initCredit();
     this.initRig();
     this.initResources();
     this.programs=new ProgramRuntime(this);
@@ -342,6 +344,7 @@ export class Game {
     this._processReplies(); // deliver scheduled email replies as they come due
     processStructuredMail(this);
     this.processAdmin();
+    civicReviewStep(this);
     this.operationExpire();
     refreshIncidentReviews(this);
     // Daily safety net also repairs unpinned desks in older v4 worlds.
