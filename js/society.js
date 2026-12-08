@@ -103,7 +103,9 @@ export const societyMethods = {
       const p = r.pick(employed);
       // Modest, occasional raises within the role's pay band, not endless compounding.
       if (p.employer&&r.chance(0.05) && p.salary < payFor(p.role) * 1.25) {
+        const previous={org:p.employer,role:p.role,salary:p.salary};
         p.salary = Math.min(Math.round(payFor(p.role) * 1.25 / 500) * 500, Math.round((p.salary * (1 + r.next() * 0.04)) / 500) * 500);
+        if(p.salary!==previous.salary){const org=sim.orgs[p.employer],fact=recordEmploymentFact(this,p,org,'salary',previous);if(fact)publishInstitutionRecord(this,org,'employment',p.id,fact.id);}
       }
     }
     // Social ties evolve from bounded contact history and shared workplaces.
