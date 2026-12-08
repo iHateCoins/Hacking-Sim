@@ -11,6 +11,7 @@
 import { dir, file, put, mkdirp, getNode } from './fs.js';
 import { fakeHash, RNG } from './rng.js';
 import { makePassword, roleLabel } from './sim.js';
+import { organizationTemplate } from './organizations.js';
 import * as D from './data.js';
 import { ensureNpcEnvironment } from './npc-devices.js';
 import { initDeviceSoftware } from './software-state.js';
@@ -175,6 +176,7 @@ export function addOrgNetwork(world, sim, org, seed) {
 
 // ---- organization network ----
 function orgNet(sim, r, org, used) {
+  const template=organizationTemplate(org);
   const ip = publicIP(r, used);
   const type = org.kind === 'bank' ? 'bank' : org.kind === 'school' ? 'university' : 'business';
   const admin = org.adminId ? sim.people[org.adminId] : null;
@@ -191,8 +193,8 @@ function orgNet(sim, r, org, used) {
   const roster = org.employees.slice();
   const ordered = [];
   if (org.adminId) ordered.push(org.adminId);
-  for (const id of r.shuffle(roster)) if (!ordered.includes(id) && ordered.length < 6) ordered.push(id);
-  const bizPool = ['ssh', 'http', 'sql', 'rdp', 'ftp', 'smtp'];
+  for (const id of r.shuffle(roster)) if (!ordered.includes(id) && ordered.length < template.devices.staffLimit) ordered.push(id);
+  const bizPool = template.devices.staffServices;
   let lanN = 2;
   for (const id of ordered) {
     const p = sim.people[id];
@@ -204,8 +206,8 @@ function orgNet(sim, r, org, used) {
   }
   // A server for orgs that keep records (needs at least one employee to own it).
   const keeper = admin || (org.employees.length ? sim.people[org.employees[0]] : null);
-  if ((org.ledger || org.grades || org.customers) && keeper) {
-    const srv = workstation(sim, r, net, lanN++, keeper, keeper.workPw, 'server', ['ssh', 'sql', 'http']);
+  if (template.devices.recordServer && keeper) {
+    const srv = workstation(sim, r, net, lanN++, keeper, keeper.workPw, 'server', template.devices.recordServices);
     srv.host = `${net.slug}-db`;
     serverDB(sim, r, srv, org);
     net.machines.push(srv);
