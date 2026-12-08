@@ -40,7 +40,7 @@ for(let attempts=0;attempts<5&&!g.linkKnown(neighbor.id);attempts++){
 }
 assert(g.linkKnown(neighbor.id));waitSignal(neighbor.id,n=>n>0);assert(g.livingConnect(neighbor.id).ok);
 const net=g.world.nets[neighbor.id],machine=net.machines.find(m=>!m.isRouter);
-sh.connect(net,machine,'root','shell','fictional fixture');assert.equal(resolveCommand(g,sh.sess,'mail'),null);assert.equal(resolveCommand(g,sh.sess,'passwd'),null);sh.disconnectAll();
+sh.connect(net,machine,'root','shell','fictional fixture');assert.equal(resolveCommand(g,sh.sess,'mail'),null);assert(resolveCommand(g,sh.sess,'passwd'));sh.disconnectAll();
 g.livingGuest();
 // Move this supported neighbor to the edge of the fixture's coverage list.
 const ids=g.s.living.garageNeighborIds;ids.splice(ids.indexOf(neighbor.id),1);ids.push(neighbor.id);
