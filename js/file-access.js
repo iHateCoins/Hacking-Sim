@@ -3,7 +3,7 @@
 import { getNode, canRead, canWrite, mkdirp, put, file, parentOf, dir, clone, markModified, stampTree, updateContent, nodeMetadata } from './fs.js';
 export function sessionLive(g,s){
   if(!g||!s||g.s.busted)return false;
-  if(s.local)return s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&s.user===g.p.user&&s.kind==='shell';
+  if(s.local)return s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&[...g.shells].some(sh=>sh.sessions.includes(s)))&&s.kind==='shell';
   return g.world.nets[s.net.ip]===s.net&&s.net.machines.includes(s.m)&&
     [...g.shells].some(sh=>sh.sessions.includes(s));
 }

@@ -17,6 +17,7 @@ const FILES=[
   "js/business-public.js",
   "js/clock.js",
   "js/commands.js",
+  "js/credentials.js",
   "js/commerce.js",
   "js/compute.js",
   "js/contracts.js",

@@ -4,7 +4,7 @@ export function describeExecutionSession(s){
  return {host:s.m.host,user:s.user,kind:s.kind,folder:s.cwd,local:!!s.local};
 }
 export function createExecutionContext(g,origin=null){
- const session=origin?.local?localFileSession(g):origin||localFileSession(g);
+ const session=origin?.local&&origin.user!=='root'?localFileSession(g):origin||localFileSession(g);
  let cwd=origin?.cwd||session.cwd;
  const epoch=g.connectionEpoch||0;
  const available=()=>!g.saveDisabled&&session.kind==='shell'&&!session.m.isRouter&&sessionLive(g,session)&&g.devicePowered(session.net,session.m)&&

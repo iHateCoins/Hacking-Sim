@@ -2,6 +2,7 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
+import {registerDeviceCredentials,validGamePassword,deviceCredentials} from './credentials.js';
 import { getNode, put, file, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
@@ -111,7 +112,7 @@ export class Game {
     socialShareStep(this);
   }
 
-  static newGame(user = 'ghost', seed = String(Date.now() % 1e9)) {
+  static newGame(user = 'ghost', seed = String(Date.now() % 1e9), rootPassword=null) {
     const world = W.generateWorld(seed);
     const home = W.setupPlayer(world, user);
     for(const net of Object.values(world.nets))for(const m of net.machines)stampTree(m.fs,C.START_MIN);
@@ -126,8 +127,9 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
+    if(rootPassword!==null){if(!validGamePassword(rootPassword)||user==='root')throw Error('Invalid fictional credentials');home.machine.pw=deviceCredentials(g,'laptop',rootPassword);registerDeviceCredentials(g,home.machine);}
     g.initBenefactor();
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Connect to coffee shop Wi-Fi from the wireless tray, then visit rentals.prestige to rent a garage. Read Mail for instructions.',user,false),g.clock.min);
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Connect to coffee shop Wi-Fi from the wireless tray, then visit rentals.prestige to rent a garage. Read Mail for instructions. Your root game password is available in Security; use su root <password> and exit to return to your account.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }

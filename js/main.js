@@ -103,7 +103,7 @@ const os = {
   openExecutable(path,s){if(!s?.local||!sessionLive(g,s)||!readSessionNode(g,s,path)?.x||!path.endsWith('.pex'))return;const result=openApplicationWindow(os,path,GLYPHS.resources);if(result.ok)return;const win=wm.open('programs');win.app.openPath(path);},
   openExplorer(s){
     if(explorerError(g,s))return;
-    if(s.local){wm.open('files');return;}
+    if(s.local&&s.user===g.p.user){wm.open('files');return;}
     const existing=Object.values(wm.wins).find(w=>w.open&&w.app.resourceKind==='files'&&w.app.session===s);
     if(existing){wm.open(existing.app.id);return;}
     const id='explorer'+(++seq);wm.define(makeExplorer(os,id,s));wm.open(id);
@@ -517,7 +517,9 @@ $('new-profile').addEventListener('submit', async e => {
   if(mode!=='login')return;
   mode='creating';
   try {
-    const game = Game.newGame(h);
+    const pw=$('profile-root-password').value;
+    if(!/^[^\s\x00-\x1f\x7f]{4,48}$/.test(pw)||h==='root'){mode='login';return loginError('Choose a non-root handle and a fictional password of 4–48 non-space characters.');}
+    const game = Game.newGame(h,undefined,pw);$('profile-root-password').value='';
     // Only new cities get initial digital history. Loaded/imported profiles are never backfilled.
     seedDigitalHistory(game,writingFS);
     game.saveKey = Game.newSlotKey();

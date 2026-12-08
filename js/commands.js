@@ -18,6 +18,7 @@ import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 import {isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
+import {validGamePassword,registerDeviceCredentials} from './credentials.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -219,15 +220,24 @@ export const COMMANDS = {
   echo: {group:'system',usage:'echo [text...]',file:true,help:'Prints literal text.',run(ctx,args){ctx.out(args.join(' '));}},
   ps: {group:'system',usage:'ps',help:'Lists current simulated process activity.',run(ctx){COMMANDS.processes.run(ctx,[]);}},
   su: {
-    group:'system',usage:'su <user> <password>',help:'Changes account on the current remote computer using its known password.',
+    group:'system',usage:'su <user> <password>',help:'Changes account on the current virtual computer using its game password.',
     async run(ctx,[user,password]){
       if(!needShell(ctx))return;
       const s=ctx.sh.sess;
       if(!user||!password)return ctx.out('usage: su <user> <password>','err');
-      if(s.local)return ctx.out('Account switching is available on remote computers.','err');
       if(!await ctx.wait(350))return;
       const result=ctx.sh.switchUser(user,password);
       ctx.out(result.err||'Now operating as '+user+' on '+s.m.host+'.',result.err?'err':'ok');
+    }
+  },
+
+  passwd: {
+    group:'system',usage:'passwd <current-game-password> <new-game-password>',help:'Changes your current account password on your own virtual computer. Never enter a real password.',
+    run(ctx,[old,next]){
+      const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||!s.local)return ctx.out('Local workstation required.','err');
+      if(!validGamePassword(next))return ctx.out('Choose a fictional password of 4–48 non-space characters.','err');
+      if(s.m.pw[s.user]!==old)return ctx.out('Current game password incorrect.','err');
+      s.m.pw[s.user]=next;registerDeviceCredentials(g,s.m);g.defenseRecheck?.();ctx.out('Game password changed.','ok');
     }
   },
 
@@ -737,9 +747,10 @@ export const COMMANDS = {
   },
 
   exit: {
-    group: 'net', usage: 'exit', file: true, help: 'Closes the current remote session.',
+    group: 'net', usage: 'exit', file: true, help: 'Closes the current remote session or returns from local root to your normal account.',
     run(ctx) {
       const { g } = ctx;
+      if(ctx.sh.exitLocalRoot?.())return ctx.out('Returned to '+g.p.user+'.','dim');
       const s = ctx.sh.disconnect();
       if (!s) return ctx.out('You are home. Nothing to exit.', 'dim');
       ctx.out(`Connection to ${s.m.host} closed.`, 'dim');
@@ -862,8 +873,8 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
-const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&s.user===g.p.user;
+export const LOCAL_COMMANDS=Object.freeze(['passwd','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
  return !!cmd&&(!LOCAL_COMMANDS.includes(name)||localCommandContext(g,s));

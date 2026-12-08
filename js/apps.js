@@ -675,7 +675,8 @@ export function makeApps(os) {
         }
         sel.value=this.selection?.[slot]||r.installed[slot]||'';selects[slot]=sel;build.append(row('defense-setting',el('span','card-title',slot.toUpperCase()),sel));
       }
-      const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))));
+      const rootPassword=el('input');rootPassword.type='password';rootPassword.maxLength=48;rootPassword.autocomplete='new-password';rootPassword.placeholder='Optional new desktop game password';rootPassword.setAttribute('aria-label','New desktop root game password');build.append(el('div','desc','New desktop only: invent a game password or leave blank for a generated one. View credentials in Security.'),rootPassword);
+       const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])),rootPassword.value||null)));
       const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()&&!(g.s.living.housing==='garage'&&g.livingFullInternet())||g.s.living.housing==='street'||g.rigBusy();};
       for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble,btn('Assemble additional desktop',()=>say(()=>g.rigExtraBuild(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))),'btn ghost')));this.list.append(build);
       this.list.append(el('div','section','Component inventory'));

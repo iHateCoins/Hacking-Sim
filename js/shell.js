@@ -3,6 +3,7 @@
 // window, all sharing the same Game (money, heat, jobs, hardware, world).
 
 import { getNode } from './fs.js';
+import {sessionLive} from './file-access.js';
 import * as W from './world.js';
 import {recordConnection,recordUser} from './network-discovery.js';
 
@@ -78,18 +79,20 @@ export class Shell {
   // account. Preserve the physical connection depth and monitor state.
   switchUser(user,password){
     const s=this.sess,m=s.m;
-    if(s.local||s.kind!=='shell'||!this.remote||this.g.s.busted)return {err:'A live remote shell is required.'};
+    if(s.kind!=='shell'||!sessionLive(this.g,s))return {err:'A live shell is required.'};
     if(this.g.world.nets[s.net.ip]!==s.net||!s.net.machines.includes(m)||!this.g.devicePowered(s.net,m))return {err:'Computer unavailable.'};
     if(!m.users.includes(user)||!Object.hasOwn(m.pw,user)||m.pw[user]!==password){
-      this.g.auditEvent(s,'failed');return {err:'Access denied.'};
+      if(!s.local)this.g.auditEvent(s,'failed');return {err:'Access denied.'};
     }
     if(user===s.user)return {ok:true};
     const cwd=user==='root'?'/root':'/home/'+user;
     const next={...s,user,cwd:getNode(m.fs,cwd)?cwd:'/'};
-    this.sessions[this.sessions.length-1]=next;recordUser(this.g,next);
-    this.g.auditEvent(next,'connection');
+    this.sessions[this.sessions.length-1]=next;
+    if(!next.local){recordUser(this.g,next);this.g.auditEvent(next,'connection');}
     this.onPromptChange();return {ok:true};
   }
+
+  exitLocalRoot(){const s=this.sess;if(!s.local||s.user!=='root')return false;this.sessions[0]={...s,user:this.g.p.user,cwd:'/home/'+this.g.p.user};this.onPromptChange();return true;}
 
   disconnect() {
     if (!this.remote) return false;
