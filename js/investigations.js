@@ -4,6 +4,7 @@ import {offerJob,removeJob} from './job-state.js';
 // Capture observations at the event boundary, never on demand for a contract.
 import {DAY,fmt} from './clock.js';
 import {publicEvent} from './world-events.js';
+import {civicReport,civicResponse} from './civic-records.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {playerImpression,recordInvestigationImpression} from './relationships.js';
@@ -92,13 +93,13 @@ export function recordIncidentObservation(g,event,net,m,line){
  if(lookup(g,event.id))return false;
  state(g).incidents.unshift({id:event.id,minute:event.m,org:net.orgId,ip:net.ip,lan:m.lan,report:event.text,truth:{kind:'security',responseRecorded:false},
   observation:{eventId:event.id,minute:event.m,path:'/var/system.log',line,kind:'observation'},response:null,offered:false,status:'observed'});
- trim(g);return !!lookup(g,event.id);
+ trim(g);const retained=lookup(g,event.id);if(retained)civicReport(g,event,retained);return !!retained;
 }
 export function recordIncidentResponse(g,id,event,net,m,line){
  const c=lookup(g,id);
  if(!c||c.family||c.response||event?.kind!=='admin'||event.cause!==id||c.ip!==net.ip||c.lan!==m.lan||!lineExists(m,line))return false;
  c.response={eventId:event.id,minute:event.m,path:'/var/system.log',line,kind:'response'};
- c.truth={kind:'security',responseRecorded:true};c.status='response recorded';return true;
+ c.truth={kind:'security',responseRecorded:true};c.status='response recorded';civicResponse(g,id,event,c);return true;
 }
 // Financial records are generated from real balance changes at the source.
 // No customer details, account numbers or private transaction history enter public news.
