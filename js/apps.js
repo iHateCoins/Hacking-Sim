@@ -1056,6 +1056,11 @@ export function makeApps(os) {
         c.append(actions);
         if(this.reveal===m.lan)for(const u of m.users)c.append(el('div','desc mono',u+': '+m.pw[u]));
         if(!m.isRouter){
+          const policy=d.policies?.[m.lan]||'inherit';
+          c.append(el('div','desc','Response policy: '+({inherit:'Use global setting',observe:'Observe only',contain:'Automatically contain'})[policy]));
+          const policyRow=el('div','actions');
+          for(const [value,label] of [['inherit','Global'],['observe','Observe'],['contain','Contain']]){const b=btn(label,()=>say(()=>g.defensePolicy(m.lan,value)),policy===value?'btn':'btn ghost');b.disabled=policy===value;policyRow.append(b);}
+          c.append(policyRow);
           for(const name of ['ssh','ftp','http']){
             const svc=m.services.find(x=>x.name===name),port=D.SERVICES[name].port,publicRule=d.rules[port]===m.lan,quarantine=d.quarantine[m.lan+':'+port];
             const sr=row('defense-service',el('span','mono',name.toUpperCase()+' :'+port),el('span','desc',svc?(g.homeNet.fwd[port]===m.lan?'Public':'LAN only')+' · '+svc.ver:quarantine?'Quarantined · '+(quarantine.method==='credentials'?'rotate credentials':'patch libraries'):'Stopped'));
@@ -1076,6 +1081,11 @@ export function makeApps(os) {
       const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
       const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
       backup.append(row('actions',btn('Create backup',()=>say(()=>g.defenseBackup())),restore));this.list.append(backup);
+      const incidentHistory=el('div','card');incidentHistory.append(el('div','card-title','Observed incident history'),el('div','desc','Only detected activity and discovered damage appear here.'));
+      const observed=g.defenseIncidentView();
+      if(!observed.length)incidentHistory.append(el('div','desc dim','No recorded incidents.'));
+      for(const e of observed.slice(0,20))incidentHistory.append(row('defense-event',el('span',e.outcome==='compromised'?'warn':'dim',e.outcome||e.stage),el('span','desc',e.host+' · '+e.lan+':'+e.port+' · game minute '+Math.floor(e.minute))));
+      this.list.append(incidentHistory);
       const logs=el('div','card');logs.append(row('card-head',el('span','card-title','Security activity'),btn('Mark read',()=>{g.defenseRead();g.save();os.refresh();},'btn ghost')));
       for(const event of d.events.slice(0,15))logs.append(row('defense-event',el('span',event.read?'dim':'warn',event.level.toUpperCase()),el('span','desc',event.message)));
       this.list.append(logs);this.list.scrollTop=scroll;
