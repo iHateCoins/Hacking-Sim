@@ -15,7 +15,7 @@ import { localFileSession, explorerError, readSessionNode, writeSessionFile, can
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { DiscoveredMapView } from './map.js';
-import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin } from './network-discovery.js';
+import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan } from './network-discovery.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
@@ -636,7 +636,7 @@ export function makeApps(os) {
     onOpen(){
       if(!os.g)return;
       if(!this.view){
-        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id)});
+        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id),scan:()=>{const sh=os.shell()||os.openTerminal()?.shell;const result=scanCurrentLan(os.g,sh);if(result.ok){os.g.save();this.refresh(true);}return result;}});
         this.view.onRefresh=()=>this.refresh(true);
       }
       this.refresh(true);
