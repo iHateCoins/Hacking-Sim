@@ -501,6 +501,20 @@ try{
  check(adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('root'),'M25.2 Explorer uses elevated session');
  COMMANDS.exit.run(adminCtx,[]);adminApp.refresh();
  check(!adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('live filesystem session'),'M25.2 exiting root revokes elevated Explorer');
+ // M25.3: drive the actual map UI from a live remote virtual terminal.
+ const mapOS={...boardOS,shell:()=>remoteShell},mapApp=makeApps(mapOS).find(a=>a.id==='map'),mapBody=mount(mapApp);
+ const expectedRows=remoteShell.networkView().rows;
+ button(mapBody,'ScanLAN').click();
+ const scanNode=mapApp.view.g.nodes.find(n=>n.ip===targetNet.ip&&n.lan===targetMachine.lan);
+ check(scanNode?.reachable&&scanNode.servicesSeen!=null,'M25.3 ScanLAN observes current virtual computer and services');
+ check(expectedRows.every(row=>mapApp.view.g.nodes.some(n=>n.ip===row.net.ip&&n.lan===row.lan)),'M25.3 visual map covers reachable LAN rows');
+ const otherNet=Object.values(play.world.nets).find(n=>!n.player&&n!==targetNet);
+ check(!mapApp.view.g.nodes.some(n=>n.ip===otherNet.ip),'M25.3 map does not reveal unrelated virtual networks');
+ mapApp.view.select(mapApp.view.g.nodes.indexOf(scanNode));
+ check(mapBody.querySelector('.map-card h3').textContent===scanNode.host&&mapBody.textContent.includes('Service observation'),'M25.3 selectable device shows observed services');
+ remoteShell.disconnectAll();mapApp.refresh(true);
+ check(!mapApp.view.g.nodes.find(n=>n.id===scanNode.id).reachable,'M25.3 disconnected observations remain historical');
+ mapApp.view.ro.disconnect();mapBody.remove();
  await g.saveQueue;
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();
