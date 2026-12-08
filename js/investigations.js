@@ -76,7 +76,7 @@ export function recordPersonalRecovery(g,event,loan,borrower,notice,transaction,
 const lineExists=(m,line,path='/var/system.log')=>{
  const n=m?.fs&&getNode(m.fs,path);return typeof line==='string'&&!!line&&n?.t==='f'&&typeof n.c==='string'&&n.c.split('\n').includes(line);
 };
-const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>isWorldReview(j)&&j.eventId===id)||(g.s.structuredMail?.pending||[]).some(q=>q.eventId===id||q.data?.event===id);
+const pinned=(g,id)=>[...g.s.jobs.open,...g.s.jobs.active].some(j=>(isWorldReview(j)||j.source==='incident-defense')&&j.eventId===id)||(g.s.structuredMail?.pending||[]).some(q=>q.eventId===id||q.data?.event===id);
 function trim(g){
  const s=state(g);
  for(const key of ['incidents','financials','personal']){
@@ -182,7 +182,7 @@ export function refreshIncidentReviews(g){
   if(jobs.some(j=>j.type===type)||c.offered||c.settlement||!c.response||g.clock.min-c.minute>AGE||g.clock.min<c.response.minute)continue;
   const net=g.world.nets[c.ip],m=machine(g,c),{org,client,payer,fundingOrg,sponsor}=reviewClient(g,c);
   if(!net||!m||!client?.accChk||!payer||!lineExists(m,c.observation.line,c.observation.path)||(!c.family&&!lineExists(m,c.response.line,c.response.path)))continue;
-  if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan))continue;
+  if(jobs.some(j=>j.ip===net.ip&&(j.lan===m.lan||j.source==='incident-defense')))continue;
   const balance=g.acctBalance(payer),reward=Math.min(rewardCap(c),Math.floor(balance*.1/50)*50);
   if(!Number.isFinite(reward)||reward<rewardMin(c))continue;
   const j={id:g.s.nextId++,type,source:c.borrower?'world-personal':c.family?'world-finance':'world-incident',eventId:c.id,
