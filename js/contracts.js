@@ -354,7 +354,7 @@ export const contractsMethods = {
     this.reconcileReleasedDesks();
     if(job.outcome!=='partial')this.factionContractComplete(job);
     if (job.currency === 'crypto') this.cryptoPayContract(job); // paid in HUSH to your exchange wallet
-    else this.payContract(job); // paid from the client's escrow (topped up from outside if short)
+    else {const before=this.p.money;this.payContract(job);this.repayBenefactor(Math.max(0,this.p.money-before));} // actual fiat contract payout
     const paid = this.rewardText(job);
     this.operationHistory(job,'completed');
     this.mail(job.client, `re: ${job.title}`, job.outcome==='partial'?`Limited findings accepted. Paid you ${paid}; the review is closed.`:`Done. Paid you ${paid}. Pleasure doing business.`);

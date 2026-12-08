@@ -114,8 +114,30 @@ export const financeMethods = {
   acctAdjust(id, delta) { const a = this.s.fin.accounts[id]; if (a) this._setBalance(a, this.acctBalance(id) + delta); },
   acctByNo(no) { for (const id in this.s.fin.accounts) if (this.s.fin.accounts[id].no === no) return id; return null; },
   playerAccounts() { return [this.s.player.accChk, this.s.player.accSav].filter(id => id && this.s.fin.accounts[id]); },
-  accountsOfPerson(pid) { const p = this.world.sim.people[pid]; return p ? [p.accChk, p.accSav].filter(id => id && this.s.fin.accounts[id]) : []; },
+  accountsOfPerson(pid) { const p = this.world.sim.people[pid]; return p ? [p.accChk, p.accSav, p.accPhilanthropy].filter(id => id && this.s.fin.accounts[id]) : []; },
 
+  initBenefactor(){
+    if(this.s.benefactor)return;
+    const actor=this.mentorActor(),person=this.world.sim.people[actor?.personId];
+    if(!person?.accChk)throw Error('Benefactor has no ledger account');
+    const r=new RNG('benefactor:'+this.s.seed),amount=120;
+    person.philanthropy=0;
+    const account=person.accPhilanthropy=this._openAccount({type:'checking',owner:{type:'person',id:person.id},field:'philanthropy',no:this._genNo(r),cap:30});
+    this.acct(account).label='Philanthropy';
+    this.s.benefactor={account,personId:person.id,owed:0,advances:0};
+    const local=Math.min(Math.max(0,this.acctBalance(person.accChk)),amount);
+    if(local)this.tx(person.accChk,account,local,'Reserve allocation');
+    if(local<amount)this.tx(this.s.fin.extWorld,account,amount-local,'Opening reserve funding');
+    if(!this.tx(account,this.p.accChk,amount,'Personal assistance'))throw Error('Benefactor funding failed');
+    this.s.benefactor.owed=amount;this.s.benefactor.advances=1;
+    this.mentorMail('A little help','I transferred $120 to your checking account. Pay me back from your first completed job. — Unknown');
+  },
+  repayBenefactor(payout){
+    const b=this.s.benefactor;if(!b||!b.owed||!Number.isSafeInteger(payout)||payout<=0)return 0;
+    const amount=Math.min(b.owed,payout,Math.max(0,this.p.money));
+    if(!amount||!this.tx(this.p.accChk,b.account,amount,'Advance repayment'))return 0;
+    b.owed-=amount;if(!b.owed)this.mentorMail('Square','We are even. Keep working. — Unknown');return amount;
+  },
   // ---- the one transaction primitive ----
   tx(srcId, dstId, amount, desc) {
     amount = Math.round(amount);
@@ -253,7 +275,7 @@ export const financeMethods = {
     return customers;
   },
   _reserveTarget(bank) {
-    const deposits = this._bankCustomers(bank.id).reduce((s, p) => s + (p.balance ?? p.money ?? 0) + (p.savings || 0), 0);
+    const deposits = this._bankCustomers(bank.id).reduce((s, p) => s + (p.balance ?? p.money ?? 0) + (p.savings || 0) + (p.philanthropy || 0), 0);
     return BANKING.reserveBase + Math.round(deposits * BANKING.reserveFraction);
   },
   _performingLoans(bankId) {

@@ -111,7 +111,7 @@ export class Game {
     for(const net of Object.values(world.nets))for(const m of net.machines)stampTree(m.fs,C.START_MIN);
     const state = {
       v: SAVE_VER, seed, world,
-      player: { user, ip: home.ip, money: 120, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
+      player: { user, ip: home.ip, money: 0, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
       living: streetStart(),
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: C.START_MIN, busted: false,
@@ -120,6 +120,7 @@ export class Game {
       econ: { day: Math.floor(C.START_MIN / C.DAY), paperIdx: C.paperIndex(C.START_MIN), avgBalance: 0 },
     };
     const g = new Game(state);
+    g.initBenefactor();
     put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Click the wireless icon in the taskbar to find a nearby access point. Use LinkLab to analyze a nearby network and process a local link pass before connecting.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;

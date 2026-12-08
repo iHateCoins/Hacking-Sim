@@ -274,7 +274,7 @@ function sessAccounts(game, sess) {
   return [];
 }
 function money(n) { return '$' + Math.round(n).toLocaleString(); }
-function acctLabel(game, id) { const a = game.acct(id); return a ? `${a.type === 'savings' ? 'Savings' : 'Checking'} ${a.no}` : '—'; }
+function acctLabel(game, id) { const a = game.acct(id); return a ? `${a.label || (a.type === 'savings' ? 'Savings' : 'Checking')} ${a.no}` : '—'; }
 function bankLogin(req, brand, err) {
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
   return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">${esc(brand)}</div><p class="wdim">Online banking. Sign in to your account.</p>${msg}<form data-action="login" class="wform"><label>Account no. or login<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
@@ -301,7 +301,7 @@ registerSite({
       const a = game.acct(am[1]);
       const hist = a.history.slice().reverse();
       const rows = hist.length ? hist.map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wdim">${esc(h.other)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}${money(Math.abs(h.amt))}</td></tr>`; }).join('') : `<tr><td colspan="4" class="wdim">No transactions yet.</td></tr>`;
-      return page(req, `${brand} — ${a.no}`, chrome(brand, `<h1>${a.type === 'savings' ? 'Savings' : 'Checking'} · ${esc(a.no)}</h1><p class="wbal">Balance ${money(game.acctBalance(a.id))}</p><table class="wtable"><tr><th>Date</th><th>Description</th><th>Counterparty</th><th>Amount</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+      return page(req, `${brand} — ${a.no}`, chrome(brand, `<h1>${esc(a.label || (a.type === 'savings' ? 'Savings' : 'Checking'))} · ${esc(a.no)}</h1><p class="wbal">Balance ${money(game.acctBalance(a.id))}</p><table class="wtable"><tr><th>Date</th><th>Description</th><th>Counterparty</th><th>Amount</th></tr>${rows}</table>`, nav), { bookmarkable: false });
     }
     // Transfer
     if (req.path === '/transfer') {
@@ -318,7 +318,7 @@ registerSite({
       return page(req, brand + ' — Loans', chrome(brand, `<h1>Loans</h1>${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${rows}`, nav), { bookmarkable: false });
     }
     // Dashboard
-    const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.type === 'savings' ? 'Savings' : 'Checking') + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
+    const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.label || (a.type === 'savings' ? 'Savings' : 'Checking')) + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
     const bills=sess.player?game.livingBills():null;
     const budget=bills?`<div class="wacct"><b>Daily housing &amp; internet</b><div>${money(bills.rate)} per game day · outstanding ${money(bills.arrears)}</div><div class="wdim">${bills.runway==null?'No active recurring housing or internet charges':bills.runway.toFixed(1)+' game days of checking reserves, excluding compute expenses'}</div></div>`:'';
     return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div>${budget}<p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
