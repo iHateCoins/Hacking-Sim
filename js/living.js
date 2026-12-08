@@ -411,7 +411,7 @@ export const livingMethods={
   },
   livingRefreshDevices(){
     const l=this.s.living,cap=HOUSING[l.housing].servers;
-    if(this.s.compute)for(const [i,m] of this.homeNet.machines.slice(2).entries()){m.active=this.livingWired()&&!m.manualOff&&!l.utility?.suspended&&i<cap;if(!m.active&&this.s.compute.devices[m.lan]?.run)this.computeStop(m.lan,true);}
+    if(this.s.compute)for(const [i,m] of this.homeNet.machines.slice(2).entries()){const wasPowered=m.active!==false;m.active=this.livingWired()&&!m.manualOff&&!l.utility?.suspended&&i<cap;if(wasPowered!==m.active)this.log?.(m,'[system] Device '+(m.active?'powered on':'powered off')+' · property infrastructure');if(!m.active&&this.s.compute.devices[m.lan]?.run)this.computeStop(m.lan,true);}
     if(l.housing==='street'&&this.s.rig)this.rigUseLaptop(true);
   },
   livingTick(){
