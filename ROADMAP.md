@@ -24,8 +24,8 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
 | M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H, M25.1 and M25.2 verified |
-| M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | A–E implemented; F browser and new native fixtures passed, full regression correction pending |
-| M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | Owner approved; Block A identity and employment facts implemented, combined regression pending |
+| M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Full native/browser regression passed at `57b3081`; production not separately verified |
+| M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | A verified; B–D and E education slice implemented, checkpoint pending; E civic/credit and F open |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -259,3 +259,5 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 ## Next handoff
 
 M25.2 verified at 42f1b10; regression 48085671299 and production 48085671545 passed. Read AGENTS.md and M25.3-ROADMAP.md; owner paused manual playtesting, M25.3 A–E implemented; F browser and new native fixtures passed; older M17 fixture corrected, combined regression pending. M25.4 approved; Block A identity and private employment facts implemented, then B–F before M26. Actual 12-hour economic progression and optional credit challenge manual validation remain pending. No M24.7. Historical milestone instructions do not supersede active plan.
+
+Current M25.4 handoff: Verified combined M25.3/M25.4 A baseline 57b3081b35d821733c1f3a5e3afc96e0c144a341: regression 48146548752 completed successfully; owner confirmed. No separate production result available from the queried push. B–D and first E education consumer implemented; see M25.3-ROADMAP.md for exact scope, tests and remaining work. No M26 until E/F closeout.
