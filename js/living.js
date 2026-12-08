@@ -270,6 +270,7 @@ export const livingMethods={
     return {revision,signal,engine,engines:Object.entries(LINK_ENGINES).map(([id,s])=>({id,label:s.label,version:s.version})),estimated:linkClamp(Math.ceil((8+n.sec*4)/Math.max(.2,this.cpuMult())),4,60)};
   },
   linkStart(id){
+    if(this.s.living.utility?.suspended)return {err:'Restore electricity or use essential coffee shop access.'};
     if(!this.linkTarget(id))return {err:this.linkUnavailableReason(id)};
     if(this.linkKnown(id))return {ok:true,message:'Saved link pass available. Connect from the tray.'};
     const l=this.s.living,lab=l.linkLab;

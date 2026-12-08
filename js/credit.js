@@ -27,7 +27,7 @@ export const creditMethods={
    this.s.credit={ip,lan:vault.lan,path:scorePath,base:482,declined:false,lastReviewDay:Math.floor(this.clock.min/DAY),lastJobs:this.s.jobs.done};
    this.creditRefreshResidents();
  },
- creditRefreshResidents(){const c=this.s.credit,m=this.world.nets[c?.ip]?.machines.find(x=>x.lan===c.lan);if(!m)return;const path='/srv/credit/residents.db',text=this.world.sim.order.map(id=>id+' '+this.npcCreditScore(id)).join('\n'),n=getNode(m.fs,path);if(n?.t==='f')updateContent(n,text,this.clock.min);else put(m.fs,path,file(text,'root',false),this.clock.min);},
+ creditRefreshResidents(){const c=this.s.credit,m=this.world.nets[c?.ip]?.machines.find(x=>x.lan===c.lan);if(!m)return;const path='/srv/credit/residents.db',text=this.world.sim.order.map(id=>id+' '+this.npcCreditScore(id)).join('\n'),n=getNode(m.fs,path);if(n?.t==='f'){if(n.c!==text)updateContent(n,text,this.clock.min);}else put(m.fs,path,file(text,'root',false),this.clock.min);},
  creditNode(){const c=this.s.credit;return c?getNode(this.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan)?.fs,c.path):null;},
  creditScore(){this.initCredit();const n=this.creditNode(),match=n?.t==='f'&&String(n.c).match(/^member=([^\n]+)\nscore=(\d{3})\s*$/);return match&&match[1]===this.p.user?clamp(Number(match[2])):300;},
  creditDeclined(){this.initCredit();const c=this.s.credit;if(!c||c.declined)return;c.declined=true;this.mentorMail('A door that stays closed','The lender uses Civic Credit Registry ('+CREDIT_HOST+'). Its public intake and internal records systems are separate. Your application reads the protected member record. You can also build a legitimate payment and work history, or buy outright. Your choice. — Unknown');},
@@ -37,7 +37,7 @@ export const creditMethods={
    const elapsed=day-c.lastReviewDay;c.lastReviewDay=day;
    const jobs=Math.max(0,this.s.jobs.done-c.lastJobs);c.lastJobs=this.s.jobs.done;
    const n=this.creditNode();if(!n||n.t!=='f')return;
-   const l=this.s.living,onTime=l.housing!=='street'&&!l.rentArrears&&!l.netArrears&&!this.mortgage()?.missed;
+   const l=this.s.living,onTime=l.housing!=='street'&&!l.rentArrears&&!l.netArrears&&!l.utility?.arrears&&!this.mortgage()?.missed;
    const increase=Math.min(8,jobs*2)+(onTime?Math.min(7,elapsed):0);
    this.creditRefreshResidents();
    if(increase)updateContent(n,'member='+this.p.user+'\nscore='+clamp(this.creditScore()+increase),this.clock.min);
