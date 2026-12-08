@@ -93,6 +93,7 @@ export const defenseMethods = {
       if(this.s.defense.rules[spec.port]===lan)delete this.s.defense.rules[spec.port];
     }
     this.syncHomeFirewall();
+    if(enabled!==!!existing)this.log?.(m,'[system] Service '+name+(enabled?' started':' stopped'));
     this.defenseLog('info',m.host+': '+name+(enabled?' started.':' stopped.'));
     this.defenseRecheck();
     return {ok:true};
@@ -102,6 +103,7 @@ export const defenseMethods = {
     if(this.s.busted||!m||m.isRouter||!svc||!['ready','maintenance'].includes(mode))return {err:'Choose an installed service on owned infrastructure.'};
     if(mode==='ready'&&this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
     if(!setServiceMode(m,name,mode,this.clock.min))return {err:'Settings file could not be saved.'};
+    this.log?.(m,'[system] Service '+name+' configured · '+mode);
     this.defenseLog('info',m.host+': '+name+' settings updated.');
     this.defenseRecheck();
     return {ok:true,message:mode==='maintenance'?'Maintenance mode enabled.':'Normal operation selected.'};
@@ -112,12 +114,14 @@ export const defenseMethods = {
     if(m.services.some(s=>s.name===r.name))return {err:'Stop the installed service before replacing its package.'};
     if(this.s.defense.quarantine[lan+':'+r.spec.port])return {err:'Resolve the security quarantine first.'};
     if(!installServicePackage(m,r.spec,this.clock.min))return {err:'Package installation blocked by a filesystem conflict.'};
+    this.log?.(m,'[system] Package installed · '+r.name+' '+r.version+' (stopped)');
     this.defenseLog('info',m.host+': '+r.name+' '+r.version+' installed (stopped).');
     return {ok:true,message:'Installed '+r.name+' '+r.version+'; service remains stopped.'};
   },
   defenseRemoveArchive(lan,name){
     const m=this.homeDevice(lan);
     if(this.s.busted||!m||m.isRouter||!removeStagedService(m,name))return {err:'Stop the service and select a valid installed package.'};
+    this.log?.(m,'[system] Package removed · '+name);
     this.defenseLog('info',m.host+': '+name+' package removed.');
     return {ok:true,message:'Stopped package removed.'};
   },
@@ -126,6 +130,7 @@ export const defenseMethods = {
     if(this.s.busted||!m||m.isRouter||!svc)return {err:'Choose an installed service on owned infrastructure.'};
     if(this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
     if(!installServicePackage(m,svc,this.clock.min))return {err:'Repair blocked by a conflicting virtual filesystem entry.'};
+    this.log?.(m,'[system] Package repaired · '+name);
     this.defenseLog('info',m.host+': '+name+' package repaired.');
     this.defenseRecheck();
     return {ok:true,message:'Package repaired. Public network rules unchanged.'};
@@ -209,7 +214,9 @@ export const defenseMethods = {
   },
   infrastructurePower(lan,on){
     const m=this.homeDevice(lan);if(!m||this.homeNet.machines.indexOf(m)<2||typeof on!=='boolean')return {err:'Choose an additional computer.'};
+    const wasPowered=m.active!==false;
     m.manualOff=!on;m.active=on&&this.livingWired()&&!this.s.living.utility?.suspended;
+    if(wasPowered!==m.active)this.log?.(m,'[system] Device '+(m.active?'powered on':'powered off'));
     if(!m.active){this.computeStop(lan,true);for(const sh of this.shells||[])if(sh.sessions.some(s=>s.m===m)){sh.disconnectAll();sh.onPromptChange?.();}}
     this.syncHomeFirewall();this.defenseRecheck();this.s.living.revision++;return {ok:true,message:m.active?'Device powered on.':on?'Device will start when services return.':'Device powered off.'};
   },
