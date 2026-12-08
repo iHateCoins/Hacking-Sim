@@ -1,6 +1,7 @@
 // Personal infrastructure and defensive controls for the fictional Prestige OS LAN.
 // All devices, services, passwords and observations are simulated game state.
-import { RNG, fakeHash } from './rng.js';
+import { RNG } from './rng.js';
+import {replaceVirtualPasswords} from './credentials.js';
 import * as D from './data.js';
 import { baseFS } from './netgen.js';
 import { installServicePackage,serviceHealth,stagedService,removeStagedService,serviceMode,setServiceMode } from './software-state.js';
@@ -102,8 +103,9 @@ export const defenseMethods = {
     const m=this.homeDevice(lan),svc=m?.services.find(s=>s.name===name)|| (m?stagedService(m,name):null);
     if(this.s.busted||!m||m.isRouter||!svc||!['ready','maintenance'].includes(mode))return {err:'Choose an installed service on owned infrastructure.'};
     if(mode==='ready'&&this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
+    const oldMode=serviceMode(m,name);
     if(!setServiceMode(m,name,mode,this.clock.min))return {err:'Settings file could not be saved.'};
-    this.log?.(m,'[system] Service '+name+' configured · '+mode);
+    if(oldMode!==mode)this.log?.(m,'[system] Service '+name+' configured · '+mode);
     this.defenseLog('info',m.host+': '+name+' settings updated.');
     this.defenseRecheck();
     return {ok:true,message:mode==='maintenance'?'Maintenance mode enabled.':'Normal operation selected.'};
@@ -178,11 +180,9 @@ export const defenseMethods = {
     const m=this.homeDevice(lan),d=this.s.defense;
     if(!m)return {err:'Unknown device.'};
     const r=new RNG('defense-credential:'+this.s.seed+':'+lan+':'+(++d.credentialSeq));
-    for(const user of m.users){
-      const pw='grey-'+r.hex(16);
-      m.pw[user]=pw;this.world.sim.pw[fakeHash(pw)]={pw,s:8};
-    }
-    const n=getNode(m.fs,'/etc/passwd');if(n)updateContent(n,m.users.map(u=>u+':'+fakeHash(m.pw[u])).join('\n'),this.clock.min);
+    const next=Object.fromEntries(m.users.map(user=>[user,'grey-'+r.hex(16)]));
+    if(!replaceVirtualPasswords(this,m,next))return {err:'Virtual authentication record unavailable or invalid.'};
+    this.log?.(m,'[system] Device credentials rotated');
     d.devices[lan].weak=false;
     for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan&&q.method==='credentials')delete d.quarantine[key];
     this.defenseLog('info','Local credentials rotated for '+m.host+'.');
