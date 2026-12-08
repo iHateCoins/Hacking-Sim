@@ -39,6 +39,7 @@ const FILES=[
   "js/gls-library.js",
   "js/hosting-status.js",
   "js/investigations.js",
+  "js/institution-records.js",
   "js/input-focus.js",
   "js/justice.js",
   "js/lifecycle.js",
