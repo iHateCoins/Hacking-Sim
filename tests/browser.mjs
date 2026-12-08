@@ -493,6 +493,14 @@ try{
  check(boardApp.history.length===unchangedHistory&&boardApp.cur()===unchangedURL,'M25.1 board updates without navigating');
  check(play.p.money===beforePay+boardJob.reward-Math.min(owed,boardJob.reward),'M25.1 net payment matches ledger');
  const boardPaid=play.p.money;play.checkJobs();boardApp.liveUpdate();check(play.p.money===boardPaid,'M25.1 repeated refresh cannot pay twice');
+ const adminShell=play.makeShell('local-admin-browser'),adminCtx={g:play,sh:adminShell,out(){},wait:async()=>true};
+ await COMMANDS.su.run(adminCtx,['root',play.homeNet.machines[1].pw.root]);
+ check(adminShell.sess.local&&adminShell.sess.user==='root','M25.2 authenticated local root');
+ put(adminShell.sess.m.fs,'/root/admin-fixture.txt',file('root-only','root',false),play.clock.min);
+ const adminApp=makeExplorer(boardOS,'root-explorer-fixture',adminShell.sess),adminBody=mount(adminApp);
+ check(adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('root'),'M25.2 Explorer uses elevated session');
+ COMMANDS.exit.run(adminCtx,[]);adminApp.refresh();
+ check(!adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('live filesystem session'),'M25.2 exiting root revokes elevated Explorer');
  await g.saveQueue;
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();
