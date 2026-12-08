@@ -155,11 +155,21 @@ export function makeProgramSystem(g,{timed=false,context=createExecutionContext(
    if(!position(args[0]))return err('First item must be a positive integer.');
    return ok(page(g.defenseAudit().exposed.map(x=>({address:x.lan,host:x.host,service:x.name,port:x.port,version:x.version,knownIssues:x.vulns,weak:!!x.weak})),args[0],24));
   }
-  if(id==='backupCreate'){
+  if(id==='backupVersions'){
+   if(!position(args[0]))return err('First item must be a positive integer.');
+   return ok(page(g.defenseBackupList(),args[0],12));
+  }
+  if(id==='backupCreate'||id==='backupDevice'){
+   const address=id==='backupDevice'?args[0]:'';
+   if(typeof address!=='string'||address.length>64)return err('Expected an owned device address.');
+   const m=address===''?g.homeNet.machines[1]:g.homeDevice(address);
+   if(!m||m.isRouter||!g.devicePowered(g.homeNet,m)||m!==s.m&&g.livingAttachment()?.net!==g.homeNet)return err('Powered owned computer on your private network required.');
+   const epoch=g.connectionEpoch||0;
    const complete=()=>{
     if(g.saveDisabled||!sessionLive(g,s)||!g.devicePowered(s.net,s.m))return err('Local computer unavailable.');
-    const r=g.defenseBackup();if(!r.ok)return err(r.err||'Backup unavailable.');
-    const b=g.s.defense.backup;return ok({minute:b.t,size:b.size});
+    if(g.homeDevice(m.lan)!==m||!g.devicePowered(g.homeNet,m)||(m!==s.m&&(g.livingAttachment()?.net!==g.homeNet||(g.connectionEpoch||0)!==epoch)))return err('Backup device or connection changed.');
+    const r=g.defenseBackup(m.lan);if(!r.ok)return err(r.err||'Backup unavailable.');
+    return ok(id==='backupCreate'?{minute:r.minute,size:r.size}:{id:r.id,minute:r.minute,size:r.size,unchanged:r.unchanged});
    };
    return timed?{pending:true,workKind:'cpu',workSeconds:1,complete}:complete();
   }
