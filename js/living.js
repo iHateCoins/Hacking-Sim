@@ -5,6 +5,7 @@ import { UNDERGROUND } from './underground.js';
 import { clone, getNode, put, dir, markModified } from './fs.js';
 export const DISTRICTS=['Old Quarter','Market District','Northside','Riverside','Industrial Park','Downtown'];
 export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},garage:{name:'Rented garage',rent:300,servers:0},studio:{name:'Studio',rent:450,servers:0},apartment:{name:'Apartment',rent:750,servers:2},house:{name:'Small house',rent:1200,servers:4},ownedHouse:{name:'Owned starter house',rent:0,servers:6},ownedLarge:{name:'Owned large house',rent:0,servers:16},ownedWorkshop:{name:'Owned workshop',rent:0,servers:32},ownedWarehouse:{name:'Owned warehouse',rent:0,servers:64},ownedFacility:{name:'Owned computing facility',rent:0,servers:128},legacy:{name:'Established home',rent:0,servers:4}};
+export const OWNER_INTERNET=[{name:'Basic broadband',speed:25,daily:2,units:4,mult:1},{name:'Standard broadband',speed:100,daily:5,units:8,mult:1.8},{name:'Gigabit fiber',speed:1000,daily:15,units:32,mult:3},{name:'Advanced fiber',speed:10000,daily:50,units:128,mult:5},{name:'Commercial fiber',speed:100000,daily:200,units:768,mult:8}];
 export const INTERNET=[{name:'DSL',monthly:30},{name:'Cable',monthly:60},{name:'Fiber',monthly:100},{name:'Dedicated',monthly:250}];
 // M25 A: daily billing, with provisional conversion of existing rental tiers.
 // The listing market replaces these baseline rates in Block C.
@@ -12,7 +13,7 @@ export const ECONOMIC_PROGRESSION=Object.freeze({dayMinutes:DAY,leaseDays:7,rent
 const GRACE=ECONOMIC_PROGRESSION.rentGraceDays*DAY;
 const nextBill=now=>(Math.floor(now/DAY)+1)*DAY;
 export const dailyRent=h=>Math.ceil(h.rent/30);
-export const dailyInternet=p=>Math.ceil(p.monthly/30);
+export const dailyInternet=p=>p.daily??Math.ceil(p.monthly/30);
 // Count each elapsed boundary once, including consecutive unpaid days.
 export function accrueDailyBill(now,due,arrears,rate){
   if(!Number.isSafeInteger(due)||now<due)return {due,arrears,days:0};
@@ -55,7 +56,7 @@ export const livingMethods={
   initLiving(){this.s.living??={...streetStart(),housing:'legacy',link:'wired',wiredTier:this.p.hw.net,firstConnected:true};if(this.s.living.firstConnected)this.s.living.mentor=this.mentorActor()?.id||null;this.s.living.linkLab??={work:null,passes:[]};const l=this.s.living;if(!Number.isInteger(l.location)||!LOCATIONS[l.location]){const n=this.world.nets[l.wifi||l.linkLab.work?.id];l.location=wireless(n)&&districtOf(n)===DISTRICTS[l.district]?accessPointPosition(n).location:defaultLocation(this,l.district);}},
   livingRestricted(){return this.s.living?.link==='coffee';},
   livingFullInternet(){return this.livingOnline()&&!this.livingRestricted()&&!this.s.living.utility?.suspended;},
-  livingCoffee(){const l=this.s.living;if(this.s.busted||l.housing!=='street'&&!l.utility?.suspended)return {err:'Coffee shop access is available while homeless or disconnected.'};if(l.link==='coffee')return {ok:true};this.livingDisconnect();l.link='coffee';l.revision++;if(l.cloud?.snapshots?.desktop&&l.cloud.restoredAt!==l.cloud.snapshots.desktop.at&&l.collapses)this.cloudRestore();this.recoveryAdvance?.();return {ok:true,message:'Coffee shop Wi-Fi connected. Rentals, personal banking and mail only.'};},
+  livingCoffee(){const l=this.s.living;if(this.s.busted||l.housing!=='street'&&!l.utility?.suspended&&!(l.owned&&l.netUntil==null))return {err:'Coffee shop access is available while homeless or disconnected.'};if(l.link==='coffee')return {ok:true};this.livingDisconnect();l.link='coffee';l.revision++;if(l.cloud?.snapshots?.desktop&&l.cloud.restoredAt!==l.cloud.snapshots.desktop.at&&l.collapses)this.cloudRestore();this.recoveryAdvance?.();return {ok:true,message:'Coffee shop Wi-Fi connected. Rentals, personal banking and mail only.'};},
   garageListings(){const r=new RNG('garage-market:'+this.s.seed),sim=this.world.sim;return r.shuffle(Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n.machines.some(m=>m.personId!=null&&sim.people[m.personId]?.accChk))).slice(0,8).map(n=>{const pos=accessPointPosition(n),owner=n.machines.find(m=>m.personId!=null&&sim.people[m.personId]?.accChk).personId;return {id:n.ip,owner,district:pos.district,location:pos.location,price:ECONOMIC_PROGRESSION.garageMoveIn,daily:ECONOMIC_PROGRESSION.garageDaily,speed:15};});},
   garageNeighbors(){const l=this.s.living,home=this.world.nets[l.garageId];if(!home)return [];
     // Fixed geography per rental; recompute only on a move, not on each UI refresh.
@@ -90,11 +91,18 @@ export const livingMethods={
   },
   // Electricity is metered in simulated kWh, using provisioned hardware draw
   // and workload activity. No host hardware or real utility access.
+  utilityProviders(){const local=Object.values(this.world.sim.orgs).filter(o=>o.kind==='utility'&&o.accOp).slice(0,3).map((o,i)=>({id:o.id,name:o.name,rate:[.35,.29,.42][i]}));return [...local,{id:'regional',name:'Regional Electric',rate:.45},{id:'cooperative',name:'Metro Power Cooperative',rate:.38}];},
+  utilitySelect(id){const l=this.s.living,u=l.utility,q=this.utilityProviders().find(x=>x.id===id);if(!l.owned||!u||!q||!this.livingOnline()||u.suspended||u.arrears)return {err:'Ownership and a current utility account are required.'};this.utilityTick();if(u.arrears||u.suspended)return {err:'Settle the current utility account first.'};if(!this.spend(50,'Electricity provider connection fee'))return {err:'Insufficient funds.'};u.provider=q.id;u.rate=q.rate;l.revision++;return {ok:true,message:q.name+' selected.'};},
+  utilityUpgrade(){const l=this.s.living,o=l.owned;if(!o||!this.livingOnline()||l.utility?.suspended)return {err:'Connected property ownership required.'};const max={ownedHouse:15000,ownedLarge:30000,ownedWorkshop:60000,ownedWarehouse:200000,ownedFacility:1000000}[o.kind],next=Math.min(max,o.power+Math.max(5000,Math.round(o.power/2))),cost=Math.ceil((next-o.power)*.8);if(!Number.isFinite(cost)||next<=o.power)return {err:'Electrical upgrade limit reached.'};if(!this.spend(cost,'Electrical infrastructure upgrade'))return {err:'Insufficient funds.'};o.power=next;l.revision++;return {ok:true,message:'Electrical capacity upgraded to '+next+' W.'};},
+  internetProviders(){const local=Object.values(this.world.sim.orgs).filter(o=>o.kind==='tech'&&o.accOp).slice(0,2).map((o,i)=>({id:o.id,name:o.name,factor:i===0?1:1.2}));return [...local,{id:'regional',name:'Regional Broadband',factor:1},{id:'metro',name:'Metro Fiber',factor:.9}];},
+  internetPlans(){return this.s.living.owned?OWNER_INTERNET:INTERNET;},
+  internetPlan(tier=this.s.living.wiredTier,provider=this.s.living.isp){const q=this.internetPlans()[tier];if(!q)return null;if(!this.s.living.owned)return q;const isp=this.internetProviders().find(x=>x.id===provider)||this.internetProviders().at(-2);return {...q,provider:isp.id,daily:Math.max(1,Math.ceil(q.daily*isp.factor))};},
+  internetPay(amount,desc,provider=this.s.living.isp){const o=this.world.sim.orgs[provider];return o?.accOp?this.tx(this.p.accChk,o.accOp,amount,desc):this.spend(amount,desc);},
   utilityRate(){const l=this.s.living;return l.utility?.rate??(l.owned ? .45 : .35);},
   utilityStart(){
     const l=this.s.living;if(!l.m25Start||l.housing==='street'||l.housing==='legacy')return;
     const u=l.utility??={at:this.s.clock.min,due:nextBill(this.s.clock.min),carry:0,kwh:0,arrears:0,grace:null,suspended:false,rate:l.owned ? .45 : .35,provider:null};
-    if(!u.provider||!this.world.sim.orgs[u.provider]?.accOp)u.provider=Object.values(this.world.sim.orgs).find(o=>o.kind==='utility'&&o.accOp)?.id||null;
+    if(!u.provider||!['regional','cooperative'].includes(u.provider)&&!this.world.sim.orgs[u.provider]?.accOp)u.provider=Object.values(this.world.sim.orgs).find(o=>o.kind==='utility'&&o.accOp)?.id||null;
     return u;
   },
   utilityWatts(){
@@ -125,7 +133,7 @@ export const livingMethods={
     const amount=u.arrears,org=this.world.sim.orgs[u.provider],dst=org?.accOp||this.s.fin.extWorld;
     if(amount&&(this.p.money<amount||!this.tx(this.p.accChk,dst,amount,'Daily electricity bill')))return {err:'Insufficient checking funds for electricity.'};
     const suspended=u.suspended;u.arrears=0;u.grace=null;u.suspended=false;
-    if(suspended){l.link=l.owned?'shared':l.housing==='garage'?'shared':'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
+    if(suspended){l.link=l.owned?(l.netUntil!=null?'wired':'coffee'):l.housing==='garage'?'shared':'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
     return {ok:true,amount,message:suspended?'Electricity reconnected.':'Electricity account current.'};
   },
   livingRentRate(){const l=this.s.living;return Number.isSafeInteger(l.rentRate)?l.rentRate:dailyRent(HOUSING[l.housing]);},
@@ -203,7 +211,7 @@ export const livingMethods={
     if(l.m25Start){l.linkLab.work=null;l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
     else this.mail('Rental office','Rental ended',reason+' Reconnect and rent again.');
   },
-  livingGuest(){const l=this.s.living;if(this.s.busted||l.housing!=='garage')return {err:'No garage rental.'};if(l.link==='shared')return {ok:true};this.livingDisconnect();l.link='shared';l.revision++;this.livingInvite();return {ok:true,message:'Rental guest Wi-Fi connected.'};},
+  livingGuest(){const l=this.s.living;if(this.s.busted||l.utility?.suspended||l.housing!=='garage')return {err:'No garage rental.'};if(l.link==='shared')return {ok:true};this.livingDisconnect();l.link='shared';l.revision++;this.livingInvite();return {ok:true,message:'Rental guest Wi-Fi connected.'};},
   livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray. — Unknown');}},
   livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.livingSignal(l.wifi)&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
   livingAttachment(){
@@ -218,10 +226,10 @@ export const livingMethods={
   livingConnectionChanged(){this.connectionEpoch=(this.connectionEpoch||0)+1;},
   livingWired(){return !this.s.living||this.s.living.link==='wired'&&!this.s.living.utility?.suspended;},
   livingWorkReady(){return this.livingFullInternet()&&(this.s.living.housing==='legacy'||this.s.underground.player.joined);},
-  livingDailyCost(){const l=this.s.living;return (this.livingRentRate?.()??dailyRent(HOUSING[l.housing]))+(l.netUntil!=null?dailyInternet(INTERNET[l.wiredTier]):0)+(this.mortgage?.()?.payment||0)+Math.ceil(this.s.living.utility?this.utilityProjected():0);},
+  livingDailyCost(){const l=this.s.living;return (this.livingRentRate?.()??dailyRent(HOUSING[l.housing]))+(l.netUntil!=null?dailyInternet(this.internetPlan?.()||INTERNET[l.wiredTier]):0)+(this.mortgage?.()?.payment||0)+Math.ceil(this.s.living.utility?this.utilityProjected():0);},
   livingMonthlyCost(){return this.livingDailyCost()*30;},
   livingBills(){const l=this.s.living,rate=this.livingDailyCost(),arrears=(l.rentArrears||0)+(l.netArrears||0)+(this.mortgageView?.()?.arrears||0)+(l.utility?.arrears||0);return {rate,arrears,runway:rate?Math.max(0,this.p.money-arrears)/rate:null,rentDue:l.paidUntil,netDue:l.netUntil};},
-  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?INTERNET[l.wiredTier].name:l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
+  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
   livingSignal(id){const l=this.s.living;if(l.housing==='garage')return this.garageNeighbors().find(a=>a.id===id)?.signal||0;return accessPointSignal(this.world.nets[id],l.district,l.location);},
   livingAccessPoints(){const l=this.s.living;if(l.housing==='garage')return this.garageNeighbors();if(l.housing==='street'&&l.m25Start)return [];return Object.values(this.world.nets).map(n=>({n,signal:accessPointSignal(n,l.district,l.location)})).filter(a=>a.signal>0).sort((a,b)=>a.n.sec-b.n.sec||b.signal-a.signal||a.n.ip.localeCompare(b.n.ip)).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal}));},
   livingMove(i,location=null){
@@ -338,14 +346,15 @@ export const livingMethods={
     this.livingDisconnect();l.linkLab.work=null;Object.assign(l,{housing:kind,rentalLimits:listing?this.livingRentalLimits(kind,listing):null,propertyId:listing?.id||null,rentOwner:listing?.owner||null,rentRate:rate,rentBase:rate,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:nextBill(this.s.clock.min),graceUntil:null,rentArrears:0,netArrears:0,netGraceUntil:null,link:'shared',netUntil:null});
     if(listing){l.district=listing.district;l.location=listing.location;l.link='wired';l.wiredTier=listing.speed>=100?1:0;}this.p.hw.net=l.link==='wired'?l.wiredTier:0;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();return {ok:true,message:'Moved into '+(listing?.name||h.name)+'. Shared Wi-Fi included.'};
   },
-  livingSubscribe(tier){
-    const l=this.s.living,p=INTERNET[tier];if(l.utility?.suspended)return {err:'Restore electricity before activating internet.'};if(l.m25Start&&l.rentalLimits)return {err:'Your rental includes its listed connection. Provider choice requires ownership.'};if(this.s.busted||!Number.isInteger(tier)||!p||['street','garage'].includes(l.housing)||!this.livingOnline())return {err:'A home and internet connection are required.'};
-    if(l.link==='wired'&&l.wiredTier===tier)return {err:'Already subscribed.'};
-    const cost=dailyInternet(p)+(l.netArrears||0);if(this.p.money<cost||!this.spend(cost,'Internet: '+p.name))return {err:'Insufficient checking funds.'};
+  livingSubscribe(tier,provider=this.s.living.isp){
+    const l=this.s.living,p=this.internetPlan(tier,provider);if(l.utility?.suspended)return {err:'Restore electricity before activating internet.'};if(l.m25Start&&l.rentalLimits)return {err:'Your rental includes its listed connection. Provider choice requires ownership.'};if(this.s.busted||!Number.isInteger(tier)||!p||['street','garage'].includes(l.housing)||!this.livingOnline())return {err:'A home and internet connection are required.'};
+    if(l.owned&&tier===4&&!['ownedWarehouse','ownedFacility'].includes(l.housing))return {err:'Commercial fiber requires a warehouse or computing facility.'};
+    if(l.link==='wired'&&l.wiredTier===tier&&(!l.owned||l.isp===p.provider))return {err:'Already subscribed.'};
+    const cost=dailyInternet(p)+(l.netArrears||0);if(this.p.money<cost||!this.internetPay(cost,'Internet: '+p.name,p.provider))return {err:'Insufficient checking funds.'};
     // Do not let a downgrade retain workloads above its bandwidth.
     if(this.s.compute)for(const [lan,d] of Object.entries(this.s.compute.devices))if(d.run)this.computeStop(lan,true);
     this.livingDisconnect();
-    l.link='wired';l.wiredTier=tier;l.netUntil=nextBill(this.s.clock.min);l.netArrears=0;l.netGraceUntil=null;this.p.hw.net=tier;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:p.name+' activated.'};
+    l.link='wired';l.wiredTier=tier;l.isp=p.provider||null;l.netUntil=nextBill(this.s.clock.min);l.netArrears=0;l.netGraceUntil=null;this.p.hw.net=Math.min(3,tier);l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:p.name+' activated.'};
   },
   livingRefreshDevices(){
     const l=this.s.living,cap=HOUSING[l.housing].servers;
@@ -369,13 +378,13 @@ export const livingMethods={
         else if(now>=l.graceUntil)this.livingEvict('Rent remained unpaid beyond the grace period.');
       }
     }
-    if(l.link==='wired'&&l.netUntil!=null){
-      const p=INTERNET[l.wiredTier],b=accrueDailyBill(now,l.netUntil,l.netArrears||0,dailyInternet(p));
+    if((l.link==='wired'||l.owned)&&l.netUntil!=null){
+      const p=this.internetPlan?.()||INTERNET[l.wiredTier],b=accrueDailyBill(now,l.netUntil,l.netArrears||0,dailyInternet(p));
       if(b.days){l.netUntil=b.due;l.netArrears=b.arrears;l.revision++;}
       if(l.netArrears>0){
-        if(this.p.money>=l.netArrears&&this.spend(l.netArrears,'Daily internet: '+p.name)){l.netArrears=0;l.netGraceUntil=null;l.revision++;}
+        if(this.p.money>=l.netArrears&&(this.internetPay?.(l.netArrears,'Daily internet: '+p.name)||!this.internetPay&&this.spend(l.netArrears,'Daily internet: '+p.name))){l.netArrears=0;l.netGraceUntil=null;l.revision++;}
         else if(l.netGraceUntil==null){l.netGraceUntil=now+ECONOMIC_PROGRESSION.serviceGraceDays*DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One game day to cover outstanding internet charges.');}
-        else if(now>=l.netGraceUntil){this.livingDisconnect();l.link='shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended','Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
+        else if(now>=l.netGraceUntil){this.livingDisconnect();l.link=l.owned?'coffee':'shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended',l.owned?'Restricted coffee shop access remains available. Pay arrears to resubscribe.':'Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
       }
     }
     this.cloudSync?.();

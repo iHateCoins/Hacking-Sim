@@ -36,7 +36,7 @@ export const computeMethods={
     if(kind==='custom'){const h=this.resourceHardware(lan);return h?({1:.5,2.5:1,5:2,9:4}[h.gpu]||.5):0;}
     return kind==='desktop'?(COMPUTE.desktopCapacity[this.p.hw.gpu]||0.5):(DEFENSE.serverTypes[kind]?.capacity||0);
   },
-  computeBandwidth(){const l=this.s.living;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
+  computeBandwidth(){const l=this.s.living;if(l?.owned)return this.livingWired()?(this.internetPlan()?.units||4):0;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
   computeUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.capacity||0),0);},
   computeMiningUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.mode==='mining'?d.run.capacity:0),0);},
   computeQuarantined(lan){return Object.values(this.s.defense.quarantine).some(q=>q.lan===lan);},
@@ -47,7 +47,9 @@ export const computeMethods={
     const efficiency=Math.max(.2,d.condition/COMPUTE.maxCondition);
     const miningUnits=Math.max(0,this.computeMiningUsed()-(d.run?.mode==='mining'?d.run.capacity:0)+(mode==='mining'?capacity:0));
     const difficulty=clamp(this.s.compute.regional*(1+miningUnits*.025),.65,2);
-    return {capacity,power,cost,difficulty,efficiency,nul:COMPUTE.miningPerUnit*capacity*efficiency/difficulty,
+    const kind=this.s.defense.devices[lan]?.kind,watts=kind==='custom'?this.rigCheck(this.rigExtra(lan)?.parts).watts:kind==='rack'?1000:kind==='workstation'?650:kind==='mini'?250:(this.rigCheck?.(this.s.rig?.installed)?.watts||40);
+    const estimatedCost=metered?watts*6/1000*this.utilityRate():cost;
+    return {capacity,power,cost,estimatedCost,difficulty,efficiency,nul:COMPUTE.miningPerUnit*capacity*efficiency/difficulty,
       fiat:Math.round(COMPUTE.distributedPerUnit*capacity*efficiency*.85),research:capacity*COMPUTE.researchPerUnit*efficiency};
   },
   computeLog(lan,text,kind='info'){
@@ -164,7 +166,7 @@ export const computeMethods={
         const q=this.computeQuote(lan,'mining');
         // Estimate realized fiat proceeds after existing exchange fee/slippage.
         // Maintenance is an additional expense, not part of this simple guard.
-        if(this.quoteSell(this._nits(q.nul)).net<=q.cost){pause('Estimated mining proceeds no longer cover power and connectivity.');return;}
+        if(this.quoteSell(this._nits(q.nul)).net<=(q.estimatedCost??q.cost)){pause('Estimated mining proceeds no longer cover power and connectivity.');return;}
       }
       const result=this.computeStart(lan,run.mode,at);
       if(result.err)pause(result.err);

@@ -45,6 +45,7 @@ export const resourceMethods={
   resourceNetworkCapacity(){
     const l=this.s.living;if(!this.livingOnline()||this.livingRestricted?.())return 0;
     if(l.rentalLimits&&['wired','shared'].includes(l.link))return l.rentalLimits.speed;
+    if(l.owned&&this.livingWired())return this.internetPlan()?.speed||25;
     return this.livingWired()?(NET[l.wiredTier]||25):l.link==='shared'?15:8;
   },
   resourceRows(lan){
