@@ -2,7 +2,7 @@
 
 ## M24.6 active handoff — December 7, 2026
 
-Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) first. M24.5 passed regression and deployed at 6128f2d, but independent review found P0 offline saving and two P1 issues. Owner approved narrow closeout; .01 hotfix in this commit, .02–.05 follow. Do not expand scope or begin M25. Prior M24.5 notes below are historical.
+Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) first. M24.5 passed regression and deployed at 6128f2d, but independent review found P0 offline saving and two P1 issues. Owner approved narrow closeout; .01 hotfix at 6bb4916: browser regression and production build passed; deployment and full native regression pending confirmation. .02–.04 implemented at fbd1401 and final integration commit; run .05 final regression and deployment before M25 scope review. Do not expand scope or begin M25. Prior M24.5 notes below are historical.
 
 ## Current handoff — December 7, 2026 (historical)
 

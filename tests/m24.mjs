@@ -348,6 +348,10 @@ const rejectBefore=g.acctBalance(g.p.accChk);
 put(fs,mailPath,file(rc.observation.line,g.p.user,false));
 const terminalLines=[];
 COMMANDS.mailreport.run({g,out:(message,color)=>terminalLines.push({message,color})},[re.id,client.email,'fraud confirmed',re.id,mailPath]);
+assert.equal(terminalLines.at(-1).color,'err');
+assert.equal(g.s.structuredMail.pending.length,0);
+// A supported option in the wrong case still reaches the delayed evaluator.
+COMMANDS.mailreport.run({g,out:(message,color)=>terminalLines.push({message,color})},[re.id,client.email,'cash recovery',re.id,mailPath]);
 assert.equal(terminalLines.at(-1).color,'ok');
 assert.equal(g.s.structuredMail.pending.length,1);
 const rejection=g.s.structuredMail.pending[0];

@@ -646,7 +646,7 @@ export const COMMANDS = {
       if (failed.length) {
         ctx.out('Exploit failed: target conditions not met.', 'err');
         if (g.hasItem('scanpro')) failed.forEach(q => ctx.out('  ' + W.reqText(q), 'dim'));
-        else ctx.out('  This route is unavailable under the current conditions. Try a different discovered option; ScanPro can explain requirements. For contract help, type "tutorial".', 'dim');
+        else {const classes={users:'account configuration',active:'user activity',fwd:'network configuration'};ctx.out('  Unmet condition: '+[...new Set(failed.map(q=>classes[q.k]||'target configuration'))].join(', ')+'. Try a different discovered option; ScanPro can explain exact requirements. For contract help, type "tutorial".', 'dim');}
         return;
       }
       const user = W.landUser(t.m, v.level);
