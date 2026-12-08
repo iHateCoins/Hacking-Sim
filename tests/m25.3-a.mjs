@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {COMMANDS} from '../js/commands.js';
 import {getNode} from '../js/fs.js';
-import {fakeHash} from '../js/rng.js';
+import {fakeHash,RNG} from '../js/rng.js';
+import {makePassword} from '../js/sim.js';
+import {passwordStrength,passwordStars,PASSWORD_WORK} from '../js/credentials.js';
 const g=Game.newGame('systemcheck','m253-a','Local-game-11');g.saveDisabled=true;
 const sh=g.makeShell('systemcheck'),ctx={g,sh,out(){},wait:async()=>true};
 const local=g.homeNet.machines[1],log=m=>getNode(m.fs,'/var/system.log').c;
@@ -29,6 +31,16 @@ const weak='password',strong='Ab3!Cd4@Ef5#Gh6$Ij7%Kl8&';
 g.world.sim.pw[fakeHash(weak)]={pw:weak,s:0};g.world.sim.pw[fakeHash(strong)]={pw:strong,s:8};
 assert(g.crackSeconds(fakeHash(strong)).work>=30*g.crackSeconds(fakeHash(weak)).work);
 assert(g.crackSeconds(fakeHash(strong)).t>g.crackSeconds(fakeHash(weak)).t);
+for(let tier=0;tier<=8;tier++)for(let i=0;i<50;i++){
+ const password=makePassword(new RNG('m253-password:'+tier+':'+i),tier);
+ assert.equal(password.s,tier);assert.equal(passwordStrength(password.pw),tier);
+ assert.equal(passwordStars(tier),Math.min(5,1+Math.floor(tier/2)));
+ const h=fakeHash(password.pw);g.world.sim.pw[h]={pw:password.pw,s:8-tier};
+ assert.equal(g.crackSeconds(h).work,PASSWORD_WORK[tier]);
+}
+assert(passwordStrength('password123!')<3);
+assert(passwordStrength('abAB123!')<passwordStrength('abAB123!xyXY456@'));
+assert(passwordStrength('abAB1234')<passwordStrength('abAB123!'));
 const ownedLog=()=>log(g.homeNet.machines[1]);
 assert(g.defenseService(g.homeNet.machines[1].lan,'ssh',true).ok);
 assert(ownedLog().includes('Service ssh started'));
