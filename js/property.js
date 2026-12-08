@@ -28,9 +28,10 @@ export const propertyMethods={
    const seller=this.world.sim.people[q.owner],bank=this.world.sim.orgs[this.p.bank],quote=mortgageQuote(q.price,finance?Math.round(q.price*.2):q.price);
    const arrears=(l.rentArrears||0)+(l.netArrears||0),cash=quote.down+arrears+(this.utilityMoveCost?.()||0),equity=previous?previous.price-(oldLoan?.balance||0):0,oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
    if(!seller?.accChk||!this.acct(seller.accChk)||equity<0||this.p.money+equity<cash||oldLoan&&!this.acct(oldBank?.accOp))return {err:'Insufficient funds, equity or seller/lender unavailable.'};
+   let lendingScore=null;
    if(finance){
-     const score=this.creditScore?.()??480;
-     if(score<620){this.creditDeclined?.();return {err:'Mortgage declined: credit score '+score+'; minimum 620. Check your mail.'};}
+     const score=lendingScore=this.creditScore?.()??480;
+     if(score<620){this.creditLendingDecision?.(bank?.id,q.id,score,false);this.creditDeclined?.();return {err:'Mortgage declined: credit score '+score+'; minimum 620. Check your mail.'};}
      if(!bank?.accOp||!this.acct(bank.accOp))return {err:'Mortgage lender unavailable.'};
      this._bankLiquidity(bank,quote.principal+this._reserveTarget(bank));
      if(this.acctBalance(bank.accOp)<quote.principal+this._reserveTarget(bank))return {err:'The lender cannot fund this mortgage. Choose a less expensive property or pay cash.'};
@@ -50,6 +51,7 @@ export const propertyMethods={
    l.linkLab.work=null;this.p.hw.net=0;
    if(finance)this.s.fin.mortgage={id:'mortgage-'+this.s.fin.loanSeq++,bank:bank.id,property:q.id,principal:quote.principal,balance:quote.principal,apr:quote.apr,payment:quote.payment,days:quote.days,nextDue:nextDay(this.s.clock.min),missed:0,graceUntil:null,interestCarry:0,status:'active',paid:0};
    else delete this.s.fin.mortgage;
+   if(finance)this.creditLendingDecision?.(bank.id,q.id,lendingScore,true,this.s.fin.mortgage.id);
    l.revision++;this.utilityStart?.();this.livingRefreshDevices();this.syncHomeFirewall();
    this.mail('Prestige Property','Purchase completed',q.name+' is yours. '+(finance?'Your daily mortgage payment is $'+quote.payment+'.':'No mortgage is outstanding.'));
    return {ok:true,message:'Purchased '+q.name+'. Select an internet subscription to activate infrastructure.'};
