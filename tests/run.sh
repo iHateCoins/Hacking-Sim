@@ -20,6 +20,7 @@ node tests/m25-h.mjs
 node tests/m25.1.mjs
 node tests/m25.2.mjs
 node tests/m25.3-a.mjs
+node tests/m25.4-a.mjs
 node tests/m24.mjs
 node tests/m17.mjs
 node tests/balance.mjs
