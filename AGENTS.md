@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M25 design review next
+## Active handoff — M25 approved, Block A next
 
-M24.6 is closed. Tested gameplay release `9e8ec6800b84cbb410def6fd7190cae26580faaa`; native/browser regression 47952177831 and production 47952177736 passed, plus owner live save/reload check. Owner enjoyed a one-hour playtest. No M24.7. Read [M25-ROADMAP.md](M25-ROADMAP.md) first, then [ROADMAP.md](ROADMAP.md) and [M24.6-ROADMAP.md](M24.6-ROADMAP.md). Verify current main and review the proposed M25 income/cost and infrastructure scope with the owner **before implementation**. The owner expects autonomous coherent development after approval, large regression checkpoints, and no unnecessary stops. Historical instructions below are not active milestone status.
+M24.6 closed; tested release `9e8ec68`, regression 47952177831 and production 47952177736 passed, owner live save/reload passed. Owner approved M25 on December 7, 2026. [M25-ROADMAP.md](M25-ROADMAP.md) is canonical: 32 packages in A–H; full regression after D and H. Begin A.01–.04 and continue coherent blocks without intermediate approval. Verify head, record exact test status and next package. No legacy migration priority, no whole-world rewrite, all actions virtual. Preserve hidden philanthropy mechanic in developer documentation only. Historical instructions below do not supersede active scope.
 
 ## Current handoff — December 7, 2026 (historical)
 
@@ -19,7 +19,7 @@ M24.5 is underway. A verified by focused run 47906194159; B compact incremental 
 
 **Standing owner policy — early alpha (December 7, 2026):** Do not prioritize backward save compatibility, build legacy migrations, or maintain parallel persistence formats for old profiles. Fresh profiles must work, current-schema saves must round-trip correctly, and existing records should not be intentionally erased. A local clone is not required; work directly on main with coherent commits, source checks and GitHub Actions. Do not stop solely for an unverified intermediate package, old-save incompatibility or lack of local checkout. This policy supersedes conflicting historical instructions until the owner explicitly revises it.
 
-Historical handoffs preserve prior decisions and evidence; the active M25 design review handoff supersedes stale milestone status and conflicting historical next steps. Existing applicable architecture, invariants and workflow constraints still apply. Documentation consolidation itself is package E.16.
+Historical handoffs preserve prior decisions and evidence; the active M25 approved handoff supersedes stale milestone status and conflicting historical next steps. Existing applicable architecture, invariants and workflow constraints still apply. Documentation consolidation itself is package E.16.
 
 
 ## Historical decisions

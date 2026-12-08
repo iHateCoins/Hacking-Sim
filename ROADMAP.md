@@ -23,7 +23,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | [Property & Infrastructure](M25-ROADMAP.md) | Design review next; implementation not authorized |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | Approved; Block A next |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -171,28 +171,9 @@ See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability,
 
 M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval.
 
-## M25 — Property & Infrastructure
+## M25 — Property, Infrastructure & Economic Progression
 
-See [M25 design review handoff](M25-ROADMAP.md) for the kickoff sequence, inherited deferrals and execution expectations. The package list below is provisional.
-
-**Goal:** Give accumulated wealth long-term usefulness through capability, capacity and infrastructure progression rather than artificial character levels.
-
-| Package | Proposed scope |
-|---|---|
-| M25.01 | Expanded housing market |
-| M25.02 | Property ownership |
-| M25.03 | Equipment and infrastructure capacity |
-| M25.04 | Multi-computer environments |
-| M25.05 | Server racks and dedicated servers |
-| M25.06 | Expanded private network management |
-| M25.07 | Internet connection tiers |
-| M25.08 | Electricity and operating costs |
-| M25.09 | Hardware maintenance |
-| M25.10 | Infrastructure resource balancing |
-| M25.11 | Long-term economic progression |
-| M25.12 | Integration and regression |
-
-Before implementing M25, review the income/cost curve and consolidate M25.04–.06 into capacity extensions of existing compute/defense systems; review internet tiers against existing wired subscriptions. This is proposed scope, not implementation authorization. Extend existing homelessness, rental housing, wired internet, component assembly and dedicated computing systems. Proposed progression: worn laptop and nearby Wi-Fi -> rented studio and desktop -> larger residence and multiple devices -> server racks and dedicated workloads -> advanced personal infrastructure. Reuse existing ledger, hardware condition floor, resource accounting and recurring expenses. Property ownership and expanded capacity rules require design review; no player-owned businesses.
+**Owner approved December 7, 2026.** See [M25-ROADMAP.md](M25-ROADMAP.md) for the canonical 32-package plan, economic targets and design constraints. A economic architecture; B coffee shop/garage/benefactor; C property market/leases; D permanent laptop/cloud/recovery; E ownership/mortgages/credit; F independent computers; G utilities/passive income; H integration. Full regression after D and H. Daily bills, weekly lease notices, permanent equipment loss on eviction/foreclosure, recovery via laptop and simulated cloud, actual benefactor ledger, ownership customization, mortgage equity and early payoff. First house target ~12 active hours; starter $100k reference. All values provisional. No player businesses. Next A.01–.04.
 
 ## M26 — Advanced Defense & Adversaries
 
@@ -271,4 +252,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24.6 complete, tested release 9e8ec68; native/browser regression, production build/deploy and owner live save/reload passed. Read AGENTS.md and M25-ROADMAP.md, verify main, and review the income/cost curve and infrastructure design with the owner. No implementation until approval. No M24.7; remaining work is explicitly scheduled in M25–M28.
+M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, verify main and begin Block A. No M24.7. Historical milestone instructions do not supersede active plan.
