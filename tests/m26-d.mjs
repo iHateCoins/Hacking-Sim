@@ -1,0 +1,75 @@
+// M26 D: real NPC incident -> funded authorized maintenance -> settlement.
+// All services and network activity are fictional in-memory game state.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {RNG} from '../js/rng.js';
+import {DAY} from '../js/clock.js';
+import {COMMANDS} from '../js/commands.js';
+import {latestServiceVersion,availableServiceVersions} from '../js/technology.js';
+import {serviceOperational,installServicePackage} from '../js/software-state.js';
+import {incidentDefenseOffer,incidentDefenseDoable} from '../js/incident-defense.js';
+import {recordIncidentResponse} from '../js/investigations.js';
+import {splitSnapshot,joinSnapshot} from '../js/save-codec.js';
+const g=Game.newGame('defensivecheck','m26-d');g.saveDisabled=true;
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);assert(g.undergroundJoin('defensivecheck').ok);
+g.s.jobs.done=4;
+for(const j of g.s.jobs.open.slice())g.refundJob(j);g.s.jobs.open=[];
+g.genJob=()=>null;g.refreshOperations=()=>{};
+g.repayBenefactor(100000);
+const choices=Object.values(g.world.nets).flatMap(net=>{
+ if(!net.orgId||net.player||net.sec>3)return [];
+ const org=g.world.sim.orgs[net.orgId];if(!org?.accOp||!g.world.sim.people[org.adminId]?.email)return [];
+ return net.machines.filter(m=>!m.isRouter&&g.feasible(net,m)).flatMap(m=>m.services.filter(s=>net.fwd[s.port]===m.lan&&serviceOperational(m,s)&&s.ver!==latestServiceVersion(g,s.name)&&availableServiceVersions(g,s.name).includes(s.ver)&&g.vulns(s.lib,s.ver).length).map(s=>({net,org,m,s})));
+});
+assert(choices.length>=2,'Need two genuine eligible public services');
+const distinct=[choices[0],choices.find(q=>q.net!==choices[0].net)];assert(distinct[1]);
+const actor=Object.values(g.s.underground.actors)[0];
+function incident(q,label){
+ const oldTarget=g.undergroundTarget;g.undergroundTarget=()=>({net:q.net,alias:null});
+ const r=new RNG(label);r.chance=()=>true;r.pick=items=>items.includes(q.m)?q.m:items[0];
+ actor.nextOperationDay=0;const previous=actor.attempts;
+ g.undergroundOperation(actor,Math.floor(g.clock.min/DAY),r);g.undergroundTarget=oldTarget;
+ assert.equal(actor.attempts,previous+1);
+ const c=g.s.investigations.incidents.find(c=>c.ip===q.net.ip&&c.lan===q.m.lan);
+ assert(c&&!c.response);
+ assert(!incidentDefenseOffer(g,2,g.s.jobs.open));
+ // The actual response-record boundary verifies a retained administrator log.
+ g.clock.min+=60;
+ const event=g.recordEvent('admin',0,'Documented maintenance response',false,{org:q.org.id},c.id);
+ const line=g.log(q.m,'[security] ['+c.id+'] Administrator response · fixture review');
+ assert(recordIncidentResponse(g,c.id,event,q.net,q.m,line));
+ return c;
+}
+const q=distinct[0],c=incident(q,'incident-a');
+if(g.acctBalance(q.org.accOp)<10000)assert(g.tx(g.s.fin.extWorld,q.org.accOp,10000,'Fixture funding'));
+const funds=g.acctBalance(q.org.accOp),escrow=g.acctBalance(g.s.fin.escrow);
+const j=incidentDefenseOffer(g,2,g.s.jobs.open);assert(j&&j.source==='incident-defense'&&j.eventId===c.id);
+assert.equal(j.escrow,j.reward);assert.equal(g.acctBalance(q.org.accOp),funds-j.reward);assert.equal(g.acctBalance(g.s.fin.escrow),escrow+j.reward);
+assert(!incidentDefenseOffer(g,2,g.s.jobs.open));
+const sh=g.makeShell('defensive-audit'),ctx={g,sh,out(){},progress:async()=>true};
+const survey=async()=>{g.saveDisabled=false;try{await COMMANDS.nmap.run(ctx,[j.ip]);}finally{g.saveDisabled=true;}};
+await survey();
+assert(g.contractBoardAction('accept',j.id).ok);assert(!g.contractBoardAction('submit',j.id,j.version).ok);
+assert(!g.operationRemediate(j.id).ok);
+await survey();assert(g.contractBoardAction('submit',j.id,j.version).ok);
+assert(j.observationId>j.observationFloor);
+const reloaded=new Game(joinSnapshot(splitSnapshot(g.s)));reloaded.saveDisabled=true;
+assert(incidentDefenseDoable(reloaded,reloaded.s.jobs.active.find(x=>x.id===j.id)));
+const cash=g.p.money,done=g.s.jobs.done,owed=g.s.benefactor.owed;
+const actual=q.m.services.find(s=>s.port===j.port);
+assert(g.operationRemediate(j.id).ok);assert.equal(actual.ver,latestServiceVersion(g,actual.name));
+assert.equal(g.s.jobs.done,done+1);assert.equal(g.p.money,cash+j.reward-Math.min(owed,j.reward));
+assert.equal(g.acctBalance(g.s.fin.escrow),escrow);assert.equal(g.acctBalance(q.org.accOp),funds-j.reward);
+assert.equal(c.defensiveOffer.status,'completed');assert.equal(c.defensiveOffer.observation,j.observationId);
+assert(!g.operationRemediate(j.id).ok);assert(!incidentDefenseOffer(g,2,g.s.jobs.open));
+const q2=distinct[1],c2=incident(q2,'incident-b');
+if(g.acctBalance(q2.org.accOp)<10000)assert(g.tx(g.s.fin.extWorld,q2.org.accOp,10000,'Fixture funding'));
+const funds2=g.acctBalance(q2.org.accOp),escrow2=g.acctBalance(g.s.fin.escrow);
+const j2=incidentDefenseOffer(g,2,g.s.jobs.open);assert(j2&&j2.eventId===c2.id);
+assert(g.contractBoardAction('accept',j2.id).ok);
+const service=q2.m.services.find(s=>s.port===j2.port);
+const version=latestServiceVersion(g,service.name);assert(installServicePackage(q2.m,{...service,ver:version},g.clock.min));service.ver=version;
+assert(!incidentDefenseDoable(g,j2));g.revalidateJobs();
+assert(!g.s.jobs.active.includes(j2));assert.equal(g.acctBalance(q2.org.accOp),funds2);assert.equal(g.acctBalance(g.s.fin.escrow),escrow2);
+assert.equal(c2.defensiveOffer.status,'cancelled');assert(!incidentDefenseOffer(g,2,g.s.jobs.open));
+console.log('M26 D: genuine incident, client escrow, actual fresh survey, authorized update, single payout, reload and changed-service cancellation passed');
