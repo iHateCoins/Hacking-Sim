@@ -40,7 +40,7 @@ for(let tier=0;tier<=8;tier++)for(let i=0;i<50;i++){
 }
 assert(passwordStrength('password123!')<3);
 assert(passwordStrength('abAB123!')<passwordStrength('abAB123!xyXY456@'));
-assert(passwordStrength('abAB1234')<passwordStrength('abAB123!'));
+assert(passwordStrength('abAB12345')<passwordStrength('abAB1234!'));
 const ownedLog=()=>log(g.homeNet.machines[1]);
 assert(g.defenseService(g.homeNet.machines[1].lan,'ssh',true).ok);
 assert(ownedLog().includes('Service ssh started'));
