@@ -237,7 +237,7 @@ export const COMMANDS = {
       const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||!s.local)return ctx.out('Local workstation required.','err');
       if(!validGamePassword(next))return ctx.out('Choose a fictional password of 4–48 non-space characters.','err');
       if(s.m.pw[s.user]!==old)return ctx.out('Current game password incorrect.','err');
-      s.m.pw[s.user]=next;registerDeviceCredentials(g,s.m);g.defenseRecheck?.();ctx.out('Game password changed.','ok');
+      s.m.pw[s.user]=next;registerDeviceCredentials(g,s.m);g.auditEvent?.(s,'password');g.defenseRecheck?.();ctx.out('Game password changed.','ok');
     }
   },
 

@@ -21,8 +21,17 @@ export const auditMethods={
     return net.sec>=4||net.alertUntil>this.clock.min||new RNG('audit-monitor:'+this.s.seed+':'+net.ip+':'+Math.floor(this.clock.min)).chance(.55);
   },
   auditEvent(s,kind,path=''){
-    if(!s||s.local||s.net.player||this.s.busted)return;
+    if(!s?.net||!s?.m||this.s.busted)return;
     const {net,m}=s,sec=net.sec,policy=POLICY[sec]||POLICY[1];
+    // Operational history is distinct from incident attribution. Record real
+    // actions on ordinary machines without creating a security review merely
+    // because the event was logged. Keep the historical low-tier wipe policy.
+    const ordinary=s.local||net.player||kind==='disconnect'||kind==='password'||kind==='account'||kind==='connection'&&sec<3||kind==='transfer'&&sec<2||kind==='failed'&&sec<3;
+    if(ordinary&&!(kind==='mutation'&&path==='/var/system.log')){
+      const label={connection:'Session opened',disconnect:'Session closed',failed:'Authentication failed',account:'Account switched',password:'Password changed',mutation:'Filesystem change',transfer:'File transfer'}[kind];
+      if(label){const source=s.local?'local':s.route?.at(-1)?.ip||this.livingAttachment?.()?.publicIp||this.p?.ip||'unknown';this.log(m,'[system] '+label+' · account '+s.user+' · source '+source+(path&&['mutation','transfer'].includes(kind)?' · '+path:''));}
+    }
+    if(s.local||net.player||['disconnect','password','account'].includes(kind))return;
     if(kind==='mutation'&&m.role==='home'){
       const p=this.world.sim.people[m.personId],prefix=p&&'/home/'+p.login+'/Desktop/';
       if(prefix&&path.startsWith(prefix)&&!path.slice(prefix.length).includes('/')){
@@ -44,7 +53,7 @@ export const auditMethods={
     const tag='[incident '+review.auditId+']';
     const desc={connection:'Unusual session',transfer:'File transfer',mutation:'Filesystem change',failed:'Unusual access attempt'}[kind]||'Unusual activity';
     if(kind!=='failed')review.proven=true;
-    this.log(m,tag+' '+desc+' · account '+s.user+' · source '+(route.at(-1)?.ip||this.p.ip));
+    this.log(m,tag+' '+desc+' · account '+s.user+' · source '+(route.at(-1)?.ip||this.p.ip)+(path&&['mutation','transfer'].includes(kind)?' · '+path:''));
     // Advanced monitors retain a simulated incident independent of the text file.
     if(sec>=4){
       review.retained=true;

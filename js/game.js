@@ -382,7 +382,10 @@ export class Game {
   crackSeconds(hash) {
     const reg = this.world.sim.pw[hash] || EXTRA_PW[hash];
     if (!reg) return null;
-    let work = 1.5 + reg.s * 1.15;
+    // Fictional difficulty tiers, not real password-cracking estimates.
+    // Easy starter hashes stay quick; strong ones give hardware upgrades value.
+    const tier=Math.max(0,Math.min(8,Math.round(Number(reg.s)||0)));
+    let work = [1.5,2.8,4.5,7,12,21,36,60,90][tier];
     if (this.hasItem('decipher2')) work /= 4; // legacy tool from older saves
     if (this.hasItem('crackrig')) work /= 3;
     return { pw: reg.pw, t: Math.max(0.4, work / this.gpuMult()), work };

@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-Last reviewed December 7, 2026. Tested gameplay baseline `9e8ec68` (M24.6).
+Last reviewed December 8, 2026. Tested gameplay baseline `42f1b10` (M25.2).
 
 The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
@@ -23,7 +23,9 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H and M25.1 verified; M25.2 A–D implemented, final regression pending |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H, M25.1 and M25.2 verified |
+| M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Approved direction; initial A/B underway |
+| M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-proposed-detailed-scope) | Proposed detailed scope; after M25.3 |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -175,6 +177,10 @@ M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190c
 
 **Owner approved December 7, 2026.** See [M25-ROADMAP.md](M25-ROADMAP.md) for the canonical 32-package plan, economic targets and design constraints. A economic architecture; B coffee shop/garage/benefactor; C property market/leases; D permanent laptop/cloud/recovery; E ownership/mortgages/credit; F independent computers; G utilities/passive income; H integration. Full regression after D and H. Daily bills, weekly lease notices, permanent equipment loss on eviction/foreclosure, recovery via laptop and simulated cloud, actual benefactor ledger, ownership customization, mortgage equity and early payoff. First house target ~12 active hours; starter $100k reference. All values provisional. No player businesses. A foundations implemented: daily rent/internet billing, arrears, cash runway, bank dashboard, ledger diagnostics. B initial coffee shop/garage/benefactor implementation; focused native fixture pending. C initial seeded listings, daily rent, weekly leases/nonrenewal notices and relocation implemented; 34 isolated B/C assertions passed. C/D rental capacity, equipment resale, permanent loss, original laptop, cloud and benefactor recovery implemented. Midpoint native/browser regression 47977362593 passed; E property ownership and credit/mortgage implemented. F independent additional desktops, racks, power controls and owned-property trade-in implemented. G daily metered electricity, provider choices, internet plans, service suspension and electrical upgrades implemented; provisional passive income increased. E/F/G isolated model checks passed 26/24/21 assertions respectively; final native/browser tests and measured progression balance remain H.
 
+## M25.3 / M25.4 — Foundations before expansion
+
+Owner paused manual playtesting on December 8, 2026. Complete logging, Decipher, virtual account management and NPC login behavior, then a visual ScanLAN integrated with the observed topology. Next establish reusable identities, organization/record templates, provenance, and functional nested virtual subnets before adding major new gameplay content. See [M25.3-ROADMAP.md](M25.3-ROADMAP.md) for the active plan and proposed connected-world phase. Test through real vertical slices, not speculative abstractions.
+
 ## M26 — Advanced Defense & Adversaries
 
 **Goal:** Make protecting accumulated assets meaningful gameplay that rewards preparation rather than constant attention.
@@ -252,4 +258,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, final A–H regression 47985241640 and production 47985241605 passed at de61e40; owner playtest next. Actual 12-hour economic progression and optional credit challenge manual validation remain pending. No M24.7. Historical milestone instructions do not supersede active plan.
+M25.2 verified at 42f1b10; regression 48085671299 and production 48085671545 passed. Read AGENTS.md and M25.3-ROADMAP.md; owner paused manual playtesting, M25.3 initial A/B underway, then M25.4 shared foundations before M26. Actual 12-hour economic progression and optional credit challenge manual validation remain pending. No M24.7. Historical milestone instructions do not supersede active plan.

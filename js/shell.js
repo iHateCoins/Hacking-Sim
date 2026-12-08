@@ -82,21 +82,22 @@ export class Shell {
     if(s.kind!=='shell'||!sessionLive(this.g,s))return {err:'A live shell is required.'};
     if(this.g.world.nets[s.net.ip]!==s.net||!s.net.machines.includes(m)||!this.g.devicePowered(s.net,m))return {err:'Computer unavailable.'};
     if(!m.users.includes(user)||!Object.hasOwn(m.pw,user)||m.pw[user]!==password){
-      if(!s.local)this.g.auditEvent(s,'failed');return {err:'Access denied.'};
+      this.g.auditEvent({...s,user},'failed');return {err:'Access denied.'};
     }
     if(user===s.user)return {ok:true};
     const cwd=user==='root'?'/root':'/home/'+user;
     const next={...s,user,cwd:getNode(m.fs,cwd)?cwd:'/'};
     this.sessions[this.sessions.length-1]=next;
-    if(!next.local){recordUser(this.g,next);this.g.auditEvent(next,'connection');}
+    if(!next.local){recordUser(this.g,next);this.g.auditEvent(next,'connection');}else this.g.auditEvent(next,'account');
     this.onPromptChange();return {ok:true};
   }
 
-  exitLocalRoot(){const s=this.sess;if(!s.local||s.user!=='root')return false;this.sessions[0]={...s,user:this.g.p.user,cwd:'/home/'+this.g.p.user};this.onPromptChange();return true;}
+  exitLocalRoot(){const s=this.sess;if(!s.local||s.user!=='root')return false;this.sessions[0]={...s,user:this.g.p.user,cwd:'/home/'+this.g.p.user};this.g.auditEvent(this.sess,'account');this.onPromptChange();return true;}
 
   disconnect() {
     if (!this.remote) return false;
     const s = this.sessions.pop();
+    this.g.auditEvent?.(s,'disconnect');
     this.g.trafficSession?.(s,'Session closed');
     // Reviews are persisted when evidence occurs, rather than on disconnect.
     if (!this.remote) this.trace = 0;
