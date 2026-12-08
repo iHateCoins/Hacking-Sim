@@ -1,8 +1,10 @@
 # AGENTS.md — Bad Connection development guide
 
-## M24.6 active handoff — December 7, 2026
+## Active handoff — M24.6 closed
 
-Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) first. M24.5 passed regression and deployed at 6128f2d, but independent review found P0 offline saving and two P1 issues. Owner approved narrow closeout; .01 hotfix at 6bb4916: browser regression and production build passed; deployment and full native regression pending confirmation. .02–.04 implemented at fbd1401 and final integration commit; run .05 final regression and deployment before M25 scope review. Do not expand scope or begin M25. Prior M24.5 notes below are historical.
+M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval.
+
+Read [M24.6-ROADMAP.md](M24.6-ROADMAP.md) and [ROADMAP.md](ROADMAP.md). Historical instructions below do not supersede this handoff.
 
 ## Current handoff — December 7, 2026 (historical)
 

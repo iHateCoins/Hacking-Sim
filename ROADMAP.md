@@ -22,7 +22,7 @@ The completed sequence is M23, M23.5 and M24. Owner agreed to M24.5 before M25 o
 | M23.5 | Rebranding & Internet Consolidation | Completed; regression and publication passed |
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Regression and production passed at 6128f2d; independent follow-up identified blockers |
-| M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Approved; P0 hotfix committed, verification pending |
+| M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
 | M25 | Property & Infrastructure | Planned |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
@@ -166,6 +166,10 @@ Derive cases from actual persistent events, NPC needs, relationships and organiz
 ## M24.5 — Technical Remediation & Gameplay Refinement
 
 See the [dedicated 19-package plan](M24.5-ROADMAP.md) for findings traceability, scope, implementation blocks, acceptance criteria and deferrals. Independent review of e84ce53 found no P0, seven P1, seven P2 and five P3 findings; proceed after targeted correction, no rewrite. Six blocks A–F cover reliability, persistence, narrow state ownership and scheduling, investigation depth, usability and housekeeping, and end-to-end/long-run verification. Full regression at F.19 only, before independent comparative review; formal benchmarks delegated to the consulting team. Current status: Block A verified (47906194159); Block B core implementation at 57ad8ed, pending final verification; continue C.09. Standing early-alpha policy: no backward save compatibility or legacy migration requirement; current-schema round trips and fresh profiles required. M25 gated on M24.5 acceptance and owner design review.
+
+## M24.6 — Closeout accepted
+
+M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval.
 
 ## M25 — Property & Infrastructure
 

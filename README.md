@@ -6,7 +6,7 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 ## Current development roadmap
 
-**Active: [M24.6 closeout](M24.6-ROADMAP.md).** M24.5 passed regression and deployed at 6128f2d; independent review identified a P0 offline save defect and two P1 issues. Narrow corrective pass approved; M25 gated on closure. Historical status below is retained for reference.
+**Current baseline: M24.6 complete.** M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190cae26580faaa`: [native and browser regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177831) and [production build/deploy](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47952177736) all passed. Owner confirmed live Wi-Fi progression and edited text document persisted across save/reload. Remaining measured hourly-tick target and natural shortfall case frequency were not independently rebenchmarked; broader optimization and polish remain deferred. No M24.7. Next: review M25 Property & Infrastructure scope, beginning with income/cost curve; no implementation before owner approval. See [M24.6 closeout](M24.6-ROADMAP.md) for details. Earlier milestone summaries below are historical.
 
 **Current baseline: M24 complete.** Full regression [47873614894](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47873614894) and production [47873615098](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47873615098) passed at gameplay commit `3687aeb`. Independent review of `e84ce53` recommended targeted remediation (19 findings, no P0) before M25.
 
