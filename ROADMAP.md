@@ -26,7 +26,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M25 | [Property & Infrastructure](M25-ROADMAP.md) | A–H, M25.1 and M25.2 verified |
 | M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Full native/browser regression passed at `57b3081`; production not separately verified |
 | M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | Development complete; all 8 regression jobs passed at `15f8198`; production pending |
-| M26 | [Advanced Defense & Adversaries](M26-ROADMAP.md) | Owner authorized; active |
+| M26 | [Advanced Defense & Adversaries](M26-ROADMAP.md) | A/B implemented; standard integration checkpoint pending |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
 
@@ -266,3 +266,5 @@ M25.4 E/F checkpoint: Verified M25.4 B–D and initial E baseline `3976d23f0f873
 
 ## Current handoff
 M25.4 development accepted December 8, 2026. Tested baseline `15f819872356e5b6bd7819bb9bf2b09e1a5c9338`, regression 48160312701: all eight jobs passed (36 standard native suites, browser, full scenarios and five 120-day seeds). Standard job ~1m56s, full parallel elapsed ~5m14s versus previous sequential native tests ~25m15s. Production publication requested separately; do not claim verified until observed. Separate police staffing, named NPC adjudication, player-facing dispute UI and old random grade migration remain deferred. Owner authorized M26 immediately; no manual gate.
+
+M26 checkpoint: M26 A/B initial implementation: single persistent rival objective, seeded existing target-selection bias, motivation label, expiry/reconsideration/actual outcome, 12-entry history, no increase to six-rival population, activity chances, cooldowns or active-play windows. Defense audit excludes powered-off or non-operational exposed services and unavailable gateway. Per-device LAN-slot policy inherit/observe/contain uses existing monitoring and containment. Observed-only timeline (120 entries) captures detected recon/intrusion, resolved outcomes and discovered compromise; no actor identity or unseen stages. Network & Security UI exposes policy and incident history. Focused retrieved-source fixture 23 assertions passed; six files parsed and new module included in offline manifest. Real Game A/B fixture added; standard native/browser integration pending. No full endurance at this checkpoint. Next C backup/recovery/automation, D incident-driven contracts and balance, E full release.
