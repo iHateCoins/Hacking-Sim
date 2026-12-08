@@ -25,6 +25,10 @@ function check(name, cond, info = '') {
   if (cond) { pass++; } else { fail++; fails.push(`${name}${info ? ' — ' + info : ''}`); }
 }
 const DAY = 1440;
+const seeds=['cascade','alpha','bravo','delta','echo'];
+const mode=process.argv[2]||'full',shard=process.argv[3];
+if(!['full','standard','scenarios','seed'].includes(mode)||mode==='seed'&&!seeds.includes(shard))throw Error('Invalid regression mode or seed');
+const standard=mode==='standard';
 // Advance the clock by whole in-game days (timeScale 1 => dt=1 is one minute).
 function runDays(g, days) { for (let i = 0; i < days * DAY; i++) g.tick(1); }
 
@@ -85,6 +89,7 @@ function invariants(g, label) {
 }
 
 // ---- issue-specific unit checks ----
+if(mode!=='seed'){
 
 // 9: ping has no ctx.ctx typo (source scan)
 {
@@ -92,6 +97,7 @@ function invariants(g, label) {
   check('9: no ctx.ctx typo', !src.includes('ctx.ctx'));
 }
 
+if(!standard){
 // 6: org ids are monotonic and never reused after bankruptcy
 {
   const g = Game.newGame('idtest', 'cascade');
@@ -109,6 +115,7 @@ function invariants(g, label) {
   check('6: orgSeq ahead of all ids', ids.every(id => +id.slice(1) < sim.orgSeq));
 }
 
+}
 // 7: average wealth reflects owner draws (computed after distributions)
 {
   const g = Game.newGame('avgtest', 'alpha');
@@ -125,6 +132,7 @@ function invariants(g, label) {
   check('7: avg matches post-draw mean', Math.abs(g.s.econ.avgBalance - Math.round(total / n)) <= 1, `${g.s.econ.avgBalance} vs ${Math.round(total / n)}`);
 }
 
+if(!standard){
 // 5: ownership distinct from admin; owner stable when admin reassigned
 {
   const g = Game.newGame('owntest', 'bravo');
@@ -140,17 +148,19 @@ function invariants(g, label) {
   if (sim.orgs[org.id]) check('5: owner stable across churn', sim.orgs[org.id].ownerId === owner0 || sim.orgs[org.id].ownerId != null);
 }
 
+}
 // 4: consumer spend never exceeds funds (balances stay >= 0 even when broke)
 {
   const g = Game.newGame('spendtest', 'cascade');
   const sim = g.world.sim;
   // zero everyone out; unemployed will try to spend but can't go negative
   for (const id of sim.order) { sim.people[id].balance = 0; sim.people[id].employer = null; sim.people[id].salary = 0; }
-  runDays(g, 10);
+  runDays(g, standard?3:10);
   const anyNeg = sim.order.some(id => (sim.people[id].balance || 0) < 0);
   check('4: no negative balances after spending', !anyNeg);
 }
 
+if(!standard){
 // 2/3: admin response + bankruptcy keep the board valid and full
 {
   const g = Game.newGame('boardtest', 'cascade');
@@ -162,6 +172,7 @@ function invariants(g, label) {
   for (const j of g.s.jobs.open.concat(g.s.jobs.active)) check('2: every board contract doable', g.jobDoable(j), `#${j.id}`);
 }
 
+}
 // 8: dev timeScale accelerates in-game time but a plain dt=1 is one in-game minute
 {
   const g = Game.newGame('timetest', 'alpha');
@@ -245,13 +256,14 @@ function invariants(g, label) {
   }
 }
 
+}
 // ---- long multi-seed consistency sweep ----
-for (const seed of ['cascade', 'alpha', 'bravo', 'delta', 'echo']) {
+for (const seed of mode==='scenarios'?[]:mode==='seed'?[shard]:standard?['cascade','alpha']:seeds) {
   const g = Game.newGame('sweep', seed);
   g.s.jobs.done = 5;
   while (g.s.jobs.open.length < 4) if (!g.genJob()) break;
   // play contracts occasionally while a long time passes, to exercise interactions
-  for (let d = 0; d < 120; d++) {
+  for (let d = 0; d < (standard?10:120); d++) {
     runDays(g, 1);
     if (d % 10 === 0) invariants(g, `${seed}@d${d}`);
   }
