@@ -1,6 +1,11 @@
 name: Greyline regression
 on:
   workflow_dispatch:
+    inputs:
+      endurance:
+        description: Run all full-duration regression shards
+        type: boolean
+        default: true
   push:
     branches: [main, 'development/m20.5', 'development/m21.7']
     paths: ['js/**', 'tests/**', '.github/workflows/regression.yml']
@@ -16,11 +21,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Native JavaScript syntax and full regression
+      - name: Native JavaScript syntax and standard regression
         run: |
           set -e
           for f in js/*.js; do node --check "$f"; done
-          bash tests/run.sh
+          REGRESSION_MODE=standard bash tests/run.sh
+  endurance:
+    if: (github.event_name == 'workflow_dispatch' && inputs.endurance) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[endurance]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [scenarios, cascade, alpha, bravo, delta, echo]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full-duration regression shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$SHARD" == scenarios ]]; then
+            node tests/regression.mjs scenarios
+          else
+            node tests/regression.mjs seed "$SHARD"
+          fi
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
