@@ -17,12 +17,66 @@ import { npcPlannerActivity } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
 import { publishNpcUtility } from './software-public.js';
+import {authenticateVirtualAccount,replaceVirtualPasswords,passwordStrength} from './credentials.js';
 const STEP=15, MAX_STEPS=96;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const make=npcProcessRow;
 const gateway=net=>net.machines.find(m=>m.isRouter);
 const owns=(m,p)=>!!p&&m.personId===p.id&&m.users.includes(p.login);
-export function npcDeviceSnapshot(seed,net,m,sim,minute){
+// Resident memory is distinct from the current device account. A player
+// change does not teach the NPC the new password or end an existing login.
+const rememberedPassword=(m,p)=>m.role==='staff'?p?.workPw:p?.homePw;
+function residentLoginAvailable(m,p){
+ if(!p||!owns(m,p))return false;
+ const a=m.environment?.auth;
+ if(a?.owner===p.id&&a.user===p.login&&a.loggedIn)return true;
+ return authenticateVirtualAccount(m,p.login,rememberedPassword(m,p));
+}
+function recoveryActor(g,net,m,p){
+ if(m.role==='home')return net.householdId===p.household?p:null;
+ const org=g.world.sim.orgs[net.orgId],admin=g.world.sim.people[org?.adminId];
+ if(!org||!admin||p.employer!==org.id||admin.employer!==org.id||!org.employees.includes(p.id)||!org.employees.includes(admin.id))return null;
+ if(admin.id===p.id)return admin; // verified organization administrator on site
+ const desk=net.machines.find(x=>x.role==='staff'&&owns(x,admin)&&x.powered!==false&&x.environment?.auth?.loggedIn&&x.environment.auth.owner===admin.id&&x.environment.auth.user===admin.login);
+ return desk?admin:null;
+}
+// Called only at existing simulated activity boundaries. No per-frame scans.
+export function npcAuthenticationStep(g,net,m,planned,minute){
+ if(!['home','staff'].includes(m.role))return true;
+ const p=g.world.sim.people[m.personId],env=m.environment;
+ if(!env)return false;
+ const want=!!(planned.active||planned.scheduled),prior=env.auth;
+ const same=prior&&p&&prior.owner===p.id&&prior.user===p.login;
+ const event=(label)=>g.npcRoutineRecord(net,m,label,g.npcEventId(minute,net.ip+':'+m.lan+':auth:'+label),minute);
+ if(!p||!owns(m,p)||m.powered===false||!want){
+  if(prior?.loggedIn){prior.loggedIn=false;event('Account session closed · '+prior.user);}
+  if(prior&&!same)delete env.auth;
+  return false;
+ }
+ const a=same?prior:(env.auth={owner:p.id,user:p.login,loggedIn:false,retryAt:minute,failedSince:null});
+ if(a.loggedIn)return true;
+ if(minute<a.retryAt)return false;
+ const remembered=rememberedPassword(m,p);
+ if(authenticateVirtualAccount(m,p.login,remembered)){
+  a.loggedIn=true;a.failedSince=null;a.retryAt=minute;event('Account authenticated · '+p.login);return true;
+ }
+ a.retryAt=minute+60;
+ if(a.failedSince==null){
+  a.failedSince=minute;event('Authentication failed · '+p.login);event('Account recovery requested · '+p.login);return false;
+ }
+ const delay=m.role==='home'?120:240;
+ if(minute-a.failedSince<delay||Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
+ const actor=recoveryActor(g,net,m,p);if(!actor)return false;
+ const rng=new RNG('npc-account-recovery:'+g.s.seed+':'+net.ip+':'+m.lan+':'+p.id+':'+minute);
+ const password='npc-'+rng.hex(12);
+ if(!replaceVirtualPasswords(g,m,{...m.pw,[p.login]:password}))return false;
+ if(m.role==='home'){p.homePw=password;p.homePwS=passwordStrength(password);}
+ else{p.workPw=password;p.workPwS=passwordStrength(password);}
+ a.failedSince=null;a.loggedIn=true;a.retryAt=minute;
+ event('Account recovered · '+p.login+' · authorized by '+actor.login);
+ event('Account authenticated · '+p.login);return true;
+}
+export function npcDeviceSnapshot(seed,net,m,sim,minute,planned=false){
   if(m.powered===false)return {active:false,app:null,rows:[],ram:0,cpu:0,gpu:0,hardware:m.environment?.hardware||{cores:2,ram:4,gpu:'Integrated',condition:100}};
   const p=sim.people[m.personId],day=Math.floor(minute/DAY);
   const hour=Math.floor((minute-day*DAY)/60),weekend=[0,6].includes((day+2)%7);
@@ -33,7 +87,8 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   const workHours=!!p?.employer&&!weekend&&hour>=start&&hour<end;
   const homeHours=home&&!workHours&&(hour>=6&&hour<8||hour>=17&&hour<23||(!p?.employer||weekend)&&hour>=9&&hour<17);
   const r=new RNG('npc-slot:'+seed+':'+day+':'+net.ip+':'+m.lan+':'+hour);
-  const active=!!(staff&&workHours&&r.chance(.88)||homeHours&&r.chance(.72));
+  const loginAllowed=planned||!['home','staff'].includes(m.role)||residentLoginAvailable(m,p);
+  const active=!!(staff&&workHours&&r.chance(.88)||homeHours&&r.chance(.72))&&loginAllowed;
   const server=m.role==='server',router=m.isRouter;
   const packages=installedNpcPackages(net,m);
   const rows=[make(router?'Prestige Router':server?'Prestige OS Server':'Prestige OS Desktop','system')];
@@ -53,7 +108,7 @@ export function npcDeviceSnapshot(seed,net,m,sim,minute){
   if(app&&total()>hardware.ram){rows.pop();app=null;}
   let scheduled=null;
   const scheduledName=financeSlot(seed,net,m,p,minute)||(home&&m.environment?.packages?.includes('Personal Budget')?purposeFinanceApp(p,minute,app):null);
-  if(scheduledName&&applicationAvailable(m,scheduledName)){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
+  if(loginAllowed&&scheduledName&&applicationAvailable(m,scheduledName)){const row=make(scheduledName,'scheduled');if(total()+row.ram<=hardware.ram){rows.push(row);scheduled=scheduledName;}}
   const cpu=clamp(rows.reduce((n,x)=>n+x.cpu,0)*4/hardware.cores/Math.max(.2,hardware.condition/100),0,1);
   const gpu=hardware.gpu==='Dedicated'?clamp(rows.reduce((n,x)=>n+x.gpu,0),0,1):0;
   return {active,app,scheduled,rows,ram:total(),cpu:Math.round(cpu*100),gpu:Math.round(gpu*100),hardware};
@@ -72,7 +127,7 @@ export const npcActivityMethods={
     this.npcRoutineCache??=new WeakMap();
     const old=this.npcRoutineCache.get(m);
     if(old&&old.inputs.length===inputs.length&&inputs.every((v,i)=>v===old.inputs[i]))return old.snapshot;
-    const {active,app,scheduled}=this.npcSnapshot(net,m,minute),snapshot={active,app,scheduled};
+    const {active,app,scheduled}=npcDeviceSnapshot(this.s.seed,net,m,this.world.sim,minute,true),snapshot={active,app,scheduled};
     this.npcRoutineCache.set(m,{inputs,snapshot});return snapshot;
   },
   npcEventId(minute,scope){
@@ -224,7 +279,9 @@ export const npcActivityMethods={
         if(net.player)continue;
         for(const m of net.machines){
           if(!m.environment)continue;
-          const snap=this.npcRoutineSnapshot(net,m,minute),before=m.environment.activity;
+          const planned=this.npcRoutineSnapshot(net,m,minute),before=m.environment.activity;
+          const allowed=npcAuthenticationStep(this,net,m,planned,minute);
+          const snap=allowed?planned:{active:false,app:null,scheduled:null};
           const owner=m.personId??null;
           if(!before||before.owner!==owner||before.active!==snap.active||before.app!==snap.app){
             const id=this.npcEventId(minute,net.ip+':'+m.lan+':activity');
