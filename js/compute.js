@@ -33,6 +33,7 @@ export const computeMethods={
   },
   computeCapacity(lan){
     const kind=this.s.defense.devices[lan]?.kind;
+    if(kind==='custom'){const h=this.resourceHardware(lan);return h?({1:.5,2.5:1,5:2,9:4}[h.gpu]||.5):0;}
     return kind==='desktop'?(COMPUTE.desktopCapacity[this.p.hw.gpu]||0.5):(DEFENSE.serverTypes[kind]?.capacity||0);
   },
   computeBandwidth(){const l=this.s.living;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
@@ -93,6 +94,7 @@ export const computeMethods={
     const d=this.s.compute.devices[lan],kind=this.s.defense.devices[lan]?.kind;
     if(!d)return 0;
     if(kind==='desktop'&&this.s.rig)return this.rigServiceQuote();
+    if(kind==='custom')return this.rigExtraServiceQuote(lan);
     const value=kind==='desktop'?1000+(this.p.hw.gpu||0)*1500:(DEFENSE.serverTypes[kind]?.price||1200);
     return d.condition>=COMPUTE.maxCondition?0:Math.ceil(value*COMPUTE.repairFraction*(1-d.condition/COMPUTE.maxCondition));
   },
@@ -100,6 +102,7 @@ export const computeMethods={
     const d=this.s.compute.devices[lan],cost=this.computeRepairQuote(lan);
     if(!d||d.run||!cost)return {err:'Stop the workload before servicing worn hardware.'};
     if(lan===this.homeNet.machines[1].lan&&this.s.rig){const result=this.rigService();if(result.ok){this.s.compute.totals.maintenance+=result.cost;this.computeLog(lan,'Workstation serviced for $'+result.cost+'.');}return result;}
+    if(this.rigExtra?.(lan)){const result=this.rigExtraService(lan);if(result.ok)this.s.compute.totals.maintenance+=result.cost;return result;}
     if(this.p.money<cost)return {err:'Insufficient checking funds.'};
     const shop=Object.values(this.world.sim.orgs).find(o=>o.kind==='tech'&&o.accOp&&this.acct(o.accOp));
     this.tx(this.p.accChk,shop?shop.accOp:this.s.fin.extWorld,cost,'Compute hardware service');
@@ -130,6 +133,7 @@ export const computeMethods={
       this.computeLog(lan,'Cycle interrupted; no payout.','warn');return;
     }
     if(lan===this.homeNet.machines[1].lan&&this.s.rig)this.rigWear(COMPUTE.wear);
+    else if(this.rigExtra?.(lan))this.rigExtraWear(lan,COMPUTE.wear);
     else d.condition=Math.max(COMPUTE.minCondition,d.condition-COMPUTE.wear);
     d.cycles++;c.totals.cycles++;
     if(run.mode==='mining'){

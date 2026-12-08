@@ -16,7 +16,8 @@ export const DEFENSE = {
   reconSeconds: 120, intrusionSeconds: 120, incidentCap: 30, exposedTargetWeight: 6,
   serverTypes: {
     mini: { name:'Home server', price:1200, capacity:1 },
-    workstation: { name:'Compute server', price:3800, capacity:3 }
+    workstation: { name:'Compute server', price:3800, capacity:3 },
+    rack: { name:'Rack compute node',price:7200,capacity:6,watts:1000 }
   }
 };
 const latest = () => D.LIB_VERSIONS.at(-1);
@@ -183,35 +184,44 @@ export const defenseMethods = {
     this.defenseRecheck();
     return {ok:true};
   },
-  defenseBuyServer(kind){
-    const spec=Object.prototype.hasOwnProperty.call(DEFENSE.serverTypes,kind)?DEFENSE.serverTypes[kind]:null,d=this.s.defense,net=this.homeNet;
-    if(!spec)return {err:'Unknown server.'};
-    if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,garage:0,studio:0,apartment:2,house:4,ownedHouse:6,ownedLarge:16,ownedWorkshop:32,ownedWarehouse:64,ownedFacility:128,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
-    const limits=this.livingRentalLimits?.()||this.s.living.owned;if(limits&&((kind==='workstation'&&limits.largeServers===false)||this.livingEquipmentWatts()+(kind==='workstation'?650:250)>limits.power))return {err:'This rental does not permit that server or power load.'};
-    if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
-    let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
-    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
-    m.fs=stampTree(baseFS(m),this.clock.min);
-    this.spend(spec.price,'Personal infrastructure: '+spec.name);
-    net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};
-    this.defenseRotate(lan);this.syncHomeFirewall();
-    if(this.s.compute)this.computeReconcile();
-    this.defenseLog('info',spec.name+' installed at '+lan+' (private LAN only).');
-    return {ok:true,lan};
+  infrastructureSlots(){const l=this.s.living;return l.owned?.servers??Math.min(DEFENSE.maxServers,({street:0,garage:0,studio:0,apartment:2,house:4,legacy:4})[l.housing]??0);},
+  infrastructureRackSlots(){return (this.s.living.owned?.racks||0)*8;},
+  infrastructureRackUsed(){return Object.values(this.s.defense.devices).filter(x=>x.kind==='rack').length;},
+  infrastructureBuyRack(){const o=this.s.living.owned;if(!o||!this.livingFullInternet()||this.s.busted)return {err:'Property ownership and connectivity required.'};if(this.infrastructureRackSlots()>=o.servers)return {err:'No rack floor space available.'};if(!this.spend(1800,'Server rack installation'))return {err:'Insufficient funds.'};o.racks=(o.racks||0)+1;this.s.living.revision++;return {ok:true,message:'Eight-slot server rack installed.'};},
+  infrastructureCanAdd(kind,watts){const l=this.s.living,limits=this.livingRentalLimits?.()||l.owned;
+    if(!this.livingWired()||this.homeNet.machines.length-2>=this.infrastructureSlots())return false;
+    if(kind==='rack'&&(!l.owned||this.infrastructureRackUsed()>=this.infrastructureRackSlots()))return false;
+    if(kind==='workstation'&&limits?.largeServers===false)return false;
+    return !limits||this.livingEquipmentWatts()+watts<=limits.power;
   },
-  defenseRemoveServer(lan,sell=true){
-    const m=this.homeDevice(lan),d=this.s.defense,net=this.homeNet,spec=DEFENSE.serverTypes[d.devices[lan]?.kind];
-    if(!m||!spec||net.machines.indexOf(m)<2)return {err:'Choose an owned server.'};
-    if(sell&&(this.s.busted||!this.livingOnline()))return {err:'Connect to sell equipment.'};
-    const condition=this.s.compute?.devices[lan]?.condition??10000,amount=sell?Math.floor(spec.price*.45*condition/10000):0;
-    if(amount&&!this.earn(amount,'Used server buyback'))return {err:'Buyback unavailable.'};
+  infrastructureMachine(kind){
+    const d=this.s.defense,net=this.homeNet;let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
+    const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:(kind==='custom'?'grey-desktop-':'grey-server-')+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:kind==='custom'?'personal-desktop':'personal-server'};
+    m.fs=stampTree(baseFS(m),this.clock.min);net.machines.push(m);d.devices[lan]={kind,added:this.s.clock.min,weak:true};this.defenseRotate(lan);this.syncHomeFirewall();if(this.s.compute)this.computeReconcile();return m;
+  },
+  defenseBuyServer(kind){
+    const spec=Object.hasOwn(DEFENSE.serverTypes,kind)?DEFENSE.serverTypes[kind]:null;
+    if(!spec||this.s.busted)return {err:'Unknown or unavailable server.'};
+    if(!this.infrastructureCanAdd(kind,spec.watts??(kind==='workstation'?650:250)))return {err:'Insufficient property space, power, rack capacity or wired connectivity.'};
+    if(!this.spend(spec.price,'Personal infrastructure: '+spec.name))return {err:'Insufficient checking funds.'};
+    const m=this.infrastructureMachine(kind);this.defenseLog('info',spec.name+' installed at '+m.lan+' (private LAN only).');return {ok:true,lan:m.lan};
+  },
+  infrastructureRemove(lan){
+    const m=this.homeDevice(lan),d=this.s.defense,net=this.homeNet;if(!m||net.machines.indexOf(m)<2)return {err:'Choose an additional device.'};
     for(const sh of this.shells||[])if(sh.sessions.some(s=>s.m===m)){sh.disconnectAll();sh.onPromptChange?.();}
     if(this.s.compute?.devices[lan]?.run)this.computeStop(lan,true);
     if(this.s.compute){delete this.s.compute.devices[lan];this.s.compute.revision++;}
     delete d.devices[lan];for(const [port,addr] of Object.entries(d.rules))if(addr===lan)delete d.rules[port];
     for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan)delete d.quarantine[key];
-    net.machines.splice(net.machines.indexOf(m),1);this.syncHomeFirewall();this.defenseRecheck();
-    this.defenseLog('info',sell?'Server sold for $'+amount+'.':'Server removed.');return {ok:true,amount};
+    net.machines.splice(net.machines.indexOf(m),1);this.syncHomeFirewall();this.defenseRecheck();return {ok:true};
+  },
+  defenseRemoveServer(lan,sell=true){
+    const kind=this.s.defense.devices[lan]?.kind;if(kind==='custom')return this.rigExtraRemove(lan,sell);
+    const spec=DEFENSE.serverTypes[kind];if(!spec||!this.homeDevice(lan))return {err:'Choose an owned server.'};
+    if(sell&&(this.s.busted||!this.livingOnline()))return {err:'Connect to sell equipment.'};
+    const condition=this.s.compute?.devices[lan]?.condition??10000,amount=sell?Math.floor(spec.price*.45*condition/10000):0;
+    if(amount&&!this.earn(amount,'Used server buyback'))return {err:'Buyback unavailable.'};
+    const result=this.infrastructureRemove(lan);if(result.ok)this.defenseLog('info',sell?'Server sold for $'+amount+'.':'Server removed.');return {...result,amount};
   },
   defenseAudit(){
     const d=this.s.defense,net=this.homeNet;

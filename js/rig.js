@@ -49,6 +49,23 @@ export const rigMethods={
     this.livingConnectionChanged?.();
     if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
   },
+  rigAssigned(id){const r=this.s.rig;return Object.values(r.installed).includes(id)||Object.values(r.extra||{}).some(x=>Object.values(x.parts).includes(id));},
+  rigExtra(lan){return this.s.rig.extra?.[lan]||null;},
+  rigExtraFactor(lan){const x=this.rigExtra(lan);return x?Math.min(...Object.values(x.parts).map(id=>condition(this.rigPart(id)?.condition)/RIG.full)):1;},
+  rigExtraBuild(selection){
+    const q=this.rigCheck(selection),r=this.s.rig,l=this.s.living;
+    if(!l.m25Start||this.s.busted||!this.livingWired()||!q.ok)return {err:'A compatible component set and wired workspace are required.'};
+    if(Object.values(selection).some(id=>this.rigAssigned(id)))return {err:'Choose loose components, not parts assigned to another computer.'};
+    const limits=this.livingRentalLimits()||l.owned;
+    if(!limits||!this.infrastructureCanAdd('custom',q.watts))return {err:'No available device space or power capacity.'};
+    const m=this.infrastructureMachine('custom');r.extra??={};r.extra[m.lan]={parts:Object.fromEntries(SLOTS.map(slot=>[slot,selection[slot]]))};
+    this.computeReconcile();this.s.compute.devices[m.lan].condition=Math.round(this.rigExtraFactor(m.lan)*RIG.full);
+    r.revision++;return {ok:true,lan:m.lan,message:'Additional desktop assembled. Connect through the private network.'};
+  },
+  rigExtraWear(lan,amount){const x=this.rigExtra(lan);if(!x)return;for(const id of Object.values(x.parts)){const p=this.rigPart(id);if(p)p.condition=condition(p.condition-amount);}this.s.compute.devices[lan].condition=Math.round(this.rigExtraFactor(lan)*RIG.full);this.s.rig.revision++;},
+  rigExtraService(lan){const x=this.rigExtra(lan),d=this.s.compute.devices[lan];if(!x||d?.run)return {err:'Stop the workload first.'};const cost=this.rigExtraServiceQuote(lan);if(!cost||!this.spend(cost,'Desktop component servicing'))return {err:'No service needed or insufficient funds.'};for(const id of Object.values(x.parts))this.rigPart(id).condition=RIG.full;d.condition=RIG.full;this.s.rig.revision++;return {ok:true,cost};},
+  rigExtraServiceQuote(lan){return Object.values(this.rigExtra(lan)?.parts||{}).reduce((sum,id)=>{const p=this.rigPart(id);return sum+Math.ceil(PARTS[p.model].price*.30*(1-p.condition/RIG.full));},0);},
+  rigExtraRemove(lan,sell=true){const x=this.rigExtra(lan);if(!x)return {err:'Select an additional desktop.'};if(sell&&!this.livingFullInternet())return {err:'Connect before disassembling.'};const result=this.infrastructureRemove(lan);if(!result.ok)return result;delete this.s.rig.extra[lan];this.s.rig.revision++;return {ok:true,message:'Desktop removed; components returned to inventory.'};},
   rigAdd(model,c){const r=this.s.rig,id='part'+r.seq++,p={id,model,condition:condition(c)};r.parts[id]=p;return p;},
   rigPart(id){return Object.hasOwn(this.s.rig.parts,id)?this.s.rig.parts[id]:null;},
   rigInstalled(slot){return this.rigPart(this.s.rig.installed[slot]);},
@@ -65,6 +82,7 @@ export const rigMethods={
     if(this.s.busted||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
+    if(Object.values(this.s.rig.extra||{}).some(x=>Object.values(x.parts).some(id=>Object.values(selection).includes(id))))return {err:'Components are assigned to another computer.'};
     const limits=this.livingRentalLimits?.()||this.s.living.owned;if(limits&&this.livingEquipmentWatts(q.watts)>limits.power)return {err:'This rental cannot supply the equipment power required.'};
     const r=this.s.rig;this.rigSwitchDevice('desktop');r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
   },
@@ -99,7 +117,7 @@ export const rigMethods={
   },
   rigBuy(used,id){
     if(this.s.busted||!this.livingFullInternet())return {err:'Connect first.'};
-    if(Object.keys(this.s.rig.parts).length>=RIG.inventoryCap)return {err:'Inventory full. Resell unused parts.'};
+    if(Object.values(this.s.rig.parts).filter(p=>!this.rigAssigned(p.id)).length>=RIG.inventoryCap)return {err:'Inventory full. Resell unused parts.'};
     const listing=this.rigListings(used).find(x=>x.id===id);if(!listing||this.p.money<listing.price)return {err:'Unavailable or insufficient funds.'};
     const p=listing.seller&&this.world.sim.people[listing.seller],retailer=Object.values(this.world.sim.orgs).find(o=>o.kind==='tech'&&o.accOp),dst=used?p?.accChk:retailer?.accOp||this.s.fin.extWorld;
     if(!dst||!this.tx(this.p.accChk,dst,listing.price,'Hardware: '+PARTS[listing.model].name))return {err:'Seller unavailable.'};
@@ -107,7 +125,7 @@ export const rigMethods={
   },
   rigResale(id){const p=this.rigPart(id);return p?Math.max(0,Math.floor(PARTS[p.model].price*.45*p.condition/RIG.full)):0;},
   rigSell(id){
-    const r=this.s.rig,p=this.rigPart(id);if(this.s.busted||!this.livingOnline()||!p||Object.values(r.installed).includes(id))return {err:'Only uninstalled components may be sold while online.'};
+    const r=this.s.rig,p=this.rigPart(id);if(this.s.busted||!this.livingOnline()||!p||this.rigAssigned(id))return {err:'Only uninstalled components may be sold while online.'};
     const amount=this.rigResale(id);if(amount&&!this.earn(amount,'ReByte refurbished component buyback'))return {err:'Buyback unavailable.'};
     delete r.parts[id];r.revision++;return {ok:true,message:'Sold for $'+amount+'.'};
   }

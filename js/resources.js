@@ -1,5 +1,7 @@
 // Prestige OS simulated hardware and runtime accounting. No host resource access.
 import {sessionLive} from './file-access.js';
+import {PARTS} from './rig.js';
+import * as D from './data.js';
 const RAM=[4,8,16,32,64], CPU=[2,4,8,32], GPU=[1,2.5,5,9];
 const NET=[25,100,500,1000], DISK={storage0:256,storage1:512};
 const APP_RAM={terminal:1.25,browser:.35,files:.08,notepad:.08,notebook:.08,map:.25,resources:.06,netscope:.12,software:.10,developer:.30,programs:.10,playerApp:.10};
@@ -35,9 +37,10 @@ export const resourceMethods={
         storage,storageType:laptop?'Laptop drive':this.rigInstalled('storage')?.model==='storage1'?'SSD':'Hard drive',
         condition:this.rigFactor(),primary:true};
     }
-    const large=kind==='workstation',condition=Math.max(.2,(this.s.compute.devices[lan]?.condition||10000)/10000);
-    return {lan,host:m.host,active:m.active!==false,cpu:large?8:4,cpuSpeed:(large?2.6:1.7)*condition,
-      gpu:large?5:1,gpuSpeed:(large?5:1)*condition,ram:large?16:8,storage:large?512:256,storageType:'SSD',condition,primary:false};
+    const extra=this.rigExtra?.(lan);if(extra){const get=slot=>PARTS[this.rigPart(extra.parts[slot])?.model],cpu=get('cpu')?.tier||0,gpu=get('gpu')?.tier||0,ram=get('ram')?.tier||0,condition=this.rigExtraFactor(lan);return {lan,host:m.host,active:m.active!==false,cpu:CPU[cpu]||2,cpuSpeed:D.HARDWARE.cpu.tiers[cpu].mult*condition,gpu:GPU[gpu]||1,gpuSpeed:D.HARDWARE.gpu.tiers[gpu].mult*condition,ram:RAM[ram]||4,storage:DISK[get('storage')?.id]||256,storageType:get('storage')?.id==='storage1'?'SSD':'Hard drive',condition,primary:false};}
+    const large=kind==='workstation'||kind==='rack',condition=Math.max(.2,(this.s.compute.devices[lan]?.condition||10000)/10000);
+    return {lan,host:m.host,active:m.active!==false,cpu:kind==='rack'?16:large?8:4,cpuSpeed:(kind==='rack'?5:large?2.6:1.7)*condition,
+      gpu:kind==='rack'?9:large?5:1,gpuSpeed:(kind==='rack'?9:large?5:1)*condition,ram:kind==='rack'?32:large?16:8,storage:kind==='rack'?1024:large?512:256,storageType:'SSD',condition,primary:false};
   },
   resourceNetworkCapacity(){
     const l=this.s.living;if(!this.livingOnline()||this.livingRestricted?.())return 0;

@@ -81,12 +81,12 @@ export const livingMethods={
   },
   livingEquipmentWatts(desktopWatts=null){
     const r=this.s.rig,desktop=desktopWatts??(r&&Object.keys(r.installed).length?this.rigCheck(r.installed).watts||0:0);
-    return 40+desktop+(this.homeNet?.machines?.slice(2)||[]).reduce((sum,m)=>sum+(this.s.defense?.devices[m.lan]?.kind==='workstation'?650:250),0);
+    return 40+desktop+(this.homeNet?.machines?.slice(2)||[]).reduce((sum,m)=>sum+(this.s.defense?.devices[m.lan]?.kind==='custom'?(this.rigCheck(this.rigExtra(m.lan)?.parts).watts||0):this.s.defense?.devices[m.lan]?.kind==='rack'?1000:this.s.defense?.devices[m.lan]?.kind==='workstation'?650:250),0);
   },
   livingCanMove(kind,listing=null){
     const cap=HOUSING[kind]?.servers;if(cap==null)return false;
     const servers=this.homeNet?.machines?.slice(2)||[],limits=this.livingRentalLimits(kind,listing);
-    return servers.length<=cap&&(!limits||((limits.largeServers||!servers.some(m=>this.s.defense?.devices[m.lan]?.kind==='workstation'))&&this.livingEquipmentWatts()<=limits.power));
+    return servers.length<=cap&&(!limits||((limits.largeServers||!servers.some(m=>this.s.defense?.devices[m.lan]?.kind==='workstation'||this.s.defense?.devices[m.lan]?.kind==='rack'))&&this.livingEquipmentWatts()<=limits.power));
   },
   livingRentRate(){const l=this.s.living;return Number.isSafeInteger(l.rentRate)?l.rentRate:dailyRent(HOUSING[l.housing]);},
   livingLeaseMove(){
@@ -152,7 +152,7 @@ export const livingMethods={
     this.programs?.stopAll('Housing lost.');
     if(this.s.programSchedules)for(const row of this.s.programSchedules.rows)row.enabled=false;
     for(const m of this.homeNet.machines.slice(2))this.defenseRemoveServer?.(m.lan,false);
-    this.rigUseLaptop(true);r.parts={};r.installed={};if(r.inactive)delete r.inactive.desktop;r.revision++;
+    this.rigUseLaptop(true);r.parts={};r.installed={};r.extra={};if(r.inactive)delete r.inactive.desktop;r.revision++;
     if(this.s.defense){const d=this.s.defense;d.backup=null;d.rules={};d.quarantine={};d.operation=null;d.firewall=true;d.isolated=false;this.syncHomeFirewall();}
     if(this.s.compute){const device=this.s.compute.devices[this.homeNet.machines[1].lan];if(device){device.run=null;device.repeat=false;}this.s.compute.revision++;}
     this.rigApply();

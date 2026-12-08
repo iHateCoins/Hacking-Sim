@@ -674,10 +674,10 @@ export function makeApps(os) {
       }
       const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))));
       const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()&&!(g.s.living.housing==='garage'&&g.livingFullInternet())||g.s.living.housing==='street'||g.rigBusy();};
-      for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble));this.list.append(build);
+      for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble,btn('Assemble additional desktop',()=>say(()=>g.rigExtraBuild(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))),'btn ghost')));this.list.append(build);
       this.list.append(el('div','section','Component inventory'));
       for(const p of Object.values(r.parts)){
-        const m=PARTS[p.model],installed=Object.values(r.installed).includes(p.id),item=el('div','card');
+        const m=PARTS[p.model],installed=g.rigAssigned(p.id),item=el('div','card');
         item.append(el('div','card-title',m.name+' · '+(p.condition/100).toFixed(1)+'%'));
         item.append(el('div','desc',installed?'Installed / stored desktop':'Loose inventory'));
         const sell=btn('Sell · $'+g.rigResale(p.id),()=>{if(confirm('Sell this component permanently?'))say(()=>g.rigSell(p.id));},'btn ghost');sell.disabled=installed||!g.livingOnline();item.append(row('actions',sell));this.list.append(item);
@@ -1022,9 +1022,9 @@ export function makeApps(os) {
       settings.append(row('actions',btn('Patch all devices',()=>say(()=>g.defensePatch()))));this.list.append(settings);
       this.list.append(el('div','section','Private LAN'));
       for(const m of g.homeNet.machines){
-        const spec=DEFENSE.serverTypes[d.devices[m.lan]?.kind],c=el('div','card');
+        const kind=d.devices[m.lan]?.kind,spec=DEFENSE.serverTypes[kind],c=el('div','card');
         c.append(row('card-head',el('span','card-title',m.host),el('span','meta mono',m.lan)));
-        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:'Primary workstation'));
+        c.append(el('div','desc',m.isRouter?'Gateway':spec?spec.name+' · compute capacity '+spec.capacity:kind==='custom'?'Additional desktop · independent hardware':'Primary workstation'));
         const actions=el('div','actions');
         actions.append(btn('Rotate credentials',()=>say(()=>g.defenseRotate(m.lan)),'btn ghost'),btn(this.reveal===m.lan?'Hide credentials':'View credentials',()=>{this.reveal=this.reveal===m.lan?null:m.lan;this.refresh();},'btn ghost'));
         c.append(actions);
@@ -1037,14 +1037,15 @@ export function makeApps(os) {
             if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
             c.append(sr);
           }
-          if(spec){c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));c.append(btn('Sell server',()=>{if(confirm('Sell this server and permanently remove its files?'))say(()=>g.defenseRemoveServer(m.lan));},'btn ghost'));}
+          if(spec||kind==='custom'){c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));c.append(btn(kind==='custom'?'Disassemble desktop':'Sell server',()=>{if(confirm('Remove this device and permanently delete its local files?'))say(()=>g.defenseRemoveServer(m.lan));},'btn ghost'));}
         }
         this.list.append(c);
       }
       const buy=el('div','card');buy.append(el('div','card-title','Expand personal infrastructure'),el('div','desc','Additional private machines have their own filesystems. Open Compute Manager to assign workloads.'));
       for(const [id,spec] of Object.entries(DEFENSE.serverTypes)){
-        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||g.homeNet.machines.length-2>=DEFENSE.maxServers;buy.append(row('actions',b));
+        const b=btn(spec.name+' · $'+spec.price.toLocaleString(),()=>say(()=>g.defenseBuyServer(id)));b.disabled=g.p.money<spec.price||!g.infrastructureCanAdd(id,spec.watts??(id==='workstation'?650:250));buy.append(row('actions',b));
       }
+      if(g.s.living.owned){buy.append(el('div','desc','Rack slots '+g.infrastructureRackUsed()+'/'+g.infrastructureRackSlots()+' · device spaces '+(g.homeNet.machines.length-2)+'/'+g.infrastructureSlots()),btn('Install 8-slot rack · $1,800',()=>say(()=>g.infrastructureBuyRack())));}
       this.list.append(buy);
       const backup=el('div','card');backup.append(el('div','card-title','Local backup'),el('div','desc',d.backup?'Snapshot saved: '+Math.round(d.backup.size/1024*10)/10+' KB':'No backup yet.'),el('div','desc','Restores missing files in your workstation home folder only. Does not replace current files or restore currency.'));
       const restore=btn('Restore missing files',()=>say(()=>g.defenseRestore()),'btn ghost');restore.disabled=!d.backup;
