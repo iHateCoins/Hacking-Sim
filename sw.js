@@ -74,6 +74,7 @@ const FILES=[
   "js/mail-composer.js",
   "js/operations.js",
   "js/organizations.js",
+  "js/owned-backups.js",
   "js/profile-backup.js",
   "js/program-app-settings.js",
   "js/program-context.js",
