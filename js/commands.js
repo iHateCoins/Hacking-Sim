@@ -18,7 +18,7 @@ import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 import {isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
-import {validGamePassword,registerDeviceCredentials} from './credentials.js';
+import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 // Explicit display metadata only. Never derive actions from arbitrary file text.
@@ -232,13 +232,19 @@ export const COMMANDS = {
   },
 
   passwd: {
-    group:'system',usage:'passwd <current-game-password> <new-game-password>',help:'Changes your current account password on your own virtual computer. Never enter a real password.',
+    group:'system',usage:'passwd <current-game-password> <new-game-password>',help:'Changes your current account password on the connected virtual computer. Never enter a real password.',
     run(ctx,[old,next]){
-      const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||!s.local)return ctx.out('Local workstation required.','err');
+      const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||s.kind!=='shell'||!g.devicePowered(s.net,s.m))return ctx.out('Live virtual shell required.','err');
       if(!validGamePassword(next))return ctx.out('Choose a fictional password of 4–48 non-space characters.','err');
-      if(s.m.pw[s.user]!==old)return ctx.out('Current game password incorrect.','err');
-      s.m.pw[s.user]=next;registerDeviceCredentials(g,s.m);g.auditEvent?.(s,'password');g.defenseRecheck?.();ctx.out('Game password changed.','ok');
+      if(!authenticateVirtualAccount(s.m,s.user,old)){g.auditEvent?.(s,'failed');return ctx.out('Current game password incorrect.','err');}
+      if(!changeVirtualPassword(g,s.m,s.user,old,next))return ctx.out('Virtual authentication record unavailable or invalid.','err');
+      if(old!==next){g.auditEvent?.(s,'password');if(s.net.player)g.defenseRecheck?.();}ctx.out('Game password changed.','ok');
     }
+  },
+
+  cypher: {
+    group:'system',usage:'cypher <fictional-password>',help:'Creates a Bad Connection game hash. Never enter a real password.',
+    run(ctx,[password]){if(!needShell(ctx))return;const hash=cypherVirtualPassword(ctx.g,password);ctx.out(hash||'Choose a fictional password of 4–48 non-space characters.',hash?'ok':'err');}
   },
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
@@ -589,7 +595,9 @@ export const COMMANDS = {
       if(ctx.expectedMapTarget&&deviceKey(g,loc.net,m)!==ctx.expectedMapTarget)return ctx.out('Saved route no longer identifies the selected computer.','err');
       ctx.out(`Connecting to ${host}:${port} ...`, 'dim');
       if (!await ctx.wait(900)) return;
-      if (!m.pw[user] || m.pw[user] !== pw) {
+      const current=ctx.sh.locate(host);
+      if(!current||current.net!==loc.net||g.machineForPort(current.net,port,current.m)!==m||!sessionLive(g,ctx.sh.sess))return ctx.out('Connection changed.','err');
+      if (!authenticateVirtualAccount(m,user,pw)) {
         g.auditEvent({net:loc.net,m,user,route:ctx.sh.auditRoute(loc.net,m)},'failed');
         return ctx.out('Access denied.', 'err');
       }
@@ -873,7 +881,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['passwd','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
