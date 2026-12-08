@@ -39,6 +39,8 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
    m.services.push(pkg);
   }
  }else return {err:'Unknown maintenance action.'};
+ // Service operations are recorded independently of incident attribution.
+ if(!((action==='start'&&running)||(action==='stop'&&!running)))g.log?.(m,'[system] Service '+name+' · '+action);
  // The existing virtual audit and job systems remain authoritative.
  g.auditEvent?.(s,'mutation','/opt/prestigeos/services/'+name+'.gsp');
  g.revalidateJobs?.();
