@@ -391,7 +391,7 @@ function welcome(entry, fresh) {
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
   t.out(g.livingOnline()?`Public IP ${g.livingAttachment()?.publicIp||'OFFLINE'}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
-  t.out(!g.livingOnline()?'Open the taskbar wireless icon, choose a Basic or Standard network, analyze it in LinkLab, run the analyzer, then connect. Read Mail after connecting. Type "tutorial" for help.':!g.livingWorkReady()?'Read your invitation in Mail, then visit its address in Browser and choose an alias. Type "tutorial" for help.':'Open Contracts for work, or type "jobs" or "help". The Terminal icon opens another window.', 'dim');
+  t.out(!g.livingOnline()?'Connect to coffee shop Wi-Fi using the taskbar icon, then browse rental listings and rent a garage. Read Mail for instructions. Type "tutorial" for help.':g.livingRestricted()?'Browse rentals.prestige and rent a garage.':!g.livingWorkReady()?'Read your invitation in Mail, then visit its address in Browser and choose an alias. Type "tutorial" for help.':'Open Contracts for work, or type "jobs" or "help". The Terminal icon opens another window.', 'dim');
   refresh();
 }
 
@@ -541,10 +541,10 @@ function networkAction(fn){
 function refreshNetworkTray(){
   if(!g||mode!=='play')return;
   const l=g.s.living,tray=$('network-tray'),wired=g.livingWired(),ap=l.wifi&&g.world.nets[l.wifi];
-  const strength=l.link==='borrowed'?(ap?g.livingSignal(ap.ip):0):l.link==='shared'?3:0;
+  const strength=l.link==='borrowed'?g.livingSignal(l.wifi):['shared','coffee'].includes(l.link)?3:0;
   const iconKey=wired?'wired':String(strength);
   if(tray.dataset.icon!==iconKey){tray.dataset.icon=iconKey;tray.innerHTML=networkSvg(wired,strength);}
-  const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Apartment Wi-Fi · Connected':'Wi-Fi · Not connected';
+  const label=wired?INTERNET[l.wiredTier].name+' · Ethernet':l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · Connected':l.link==='shared'?'Rental Wi-Fi · Connected':l.link==='coffee'?'Coffee shop Wi-Fi · Restricted':'Wi-Fi · Not connected';
   tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
   if($('network-flyout').hidden)return;
   const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[l.revision,l.link,l.wifi,l.district,l.location,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security+':'+a.signal)].join('|');
@@ -553,7 +553,11 @@ function refreshNetworkTray(){
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
   const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
   current.append(symbol,details);cur.append(current);
-  if(l.housing==='street'){
+  if(l.housing==='street'&&l.m25Start){
+    const coffee=netEl('button','btn',l.link==='coffee'?'Browse rentals':'Connect to coffee shop Wi-Fi');coffee.onclick=()=>l.link==='coffee'?os.browse('rentals.prestige'):networkAction(()=>g.livingCoffee());list.append(coffee);
+  }
+  if(l.housing==='garage'&&l.link!=='shared'){const guest=netEl('button','btn','Reconnect to rental Wi-Fi');guest.onclick=()=>networkAction(()=>g.livingGuest());list.append(guest);}
+  if(l.housing==='street'&&!l.m25Start){
     const area=netEl('label','net-area','Neighborhood'),sel=netEl('select','field');
     for(const [i,name] of DISTRICTS.entries()){const opt=netEl('option','',name);opt.value=i;sel.append(opt);}
     sel.value=l.district;sel.addEventListener('change',()=>networkAction(()=>g.livingMove(Number(sel.value))));area.append(sel);list.append(area);
@@ -572,7 +576,7 @@ function refreshNetworkTray(){
     const row=netEl('div','net-access'),button=netEl('button','net-row'),sym=netEl('span','net-symbol');sym.innerHTML=networkSvg(false,a.signal);
     const desc=netEl('div','net-details');desc.append(netEl('strong','',a.name),netEl('small','',l.wifi===a.id?'Connected':linkDifficulty(a.security)+' · '+a.signal+'/4 signal'+(a.security>2?'':l.housing!=='street'?' · not needed':g.linkKnown(a.id)?' · saved pass':'')));
     button.append(sym,desc,netEl('span','net-lock','🔒'));
-    button.disabled=l.housing!=='street'||a.security>2||l.wifi===a.id;
+    button.disabled=!['street','garage'].includes(l.housing)||a.security>2||l.wifi===a.id;
     button.setAttribute('aria-expanded',String(selectedAP===a.id));button.onclick=()=>{selectedAP=selectedAP===a.id?null:a.id;networkKey='';refreshNetworkTray();};
     row.append(button);
     if(selectedAP===a.id&&!button.disabled){
@@ -604,7 +608,7 @@ function refreshNetworkTray(){
     }
     list.append(row);
   }
-  if(!aps.length)list.append(netEl('p','dim','No nearby networks found. Try another street or neighborhood.'));
+  if(!aps.length&&!(l.housing==='street'&&l.m25Start))list.append(netEl('p','dim','No nearby networks found. Try another street or neighborhood.'));
 }
 $('network-tray').addEventListener('click',()=>showNetwork($('network-flyout').hidden));
 $('network-close').addEventListener('click',()=>{showNetwork(false);$('network-tray').focus();});

@@ -697,7 +697,9 @@ export function makeApps(os) {
       if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
       if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
       this.list.append(c);
-      if(l.housing==='street'){
+      if(l.housing==='street'&&l.m25Start){const card=el('div','card');card.append(el('div','card-title','Coffee shop'),btn('Connect to coffee shop Wi-Fi',()=>say(()=>g.livingCoffee())),btn('Browse rental listings',()=>os.browse('rentals.prestige')));this.list.append(card);}
+      if(l.housing==='garage'&&l.link!=='shared')this.list.append(btn('Reconnect to rental Wi-Fi',()=>say(()=>g.livingGuest())));
+      if(l.housing==='street'&&!l.m25Start){
         const districts=el('div','card');districts.append(el('div','card-title','Neighborhoods'),el('div','desc','Use the taskbar wireless icon to view nearby networks and connect.'));
         for(const [i,name] of DISTRICTS.entries()){const b=btn(name,()=>say(()=>g.livingMove(i)),'btn ghost');b.disabled=l.district===i;districts.append(row('actions',b));}
         const street=el('div','card');street.append(el('div','card-title','Street locations'),el('div','desc','Move within this neighborhood. Nearby Wi-Fi availability and signal strength change with location.'));
@@ -705,12 +707,12 @@ export function makeApps(os) {
         this.list.append(districts,street);
       }
       const rent=el('div','card');rent.append(el('div','card-title','Rent a home'),el('div','desc','Daily rent, shared Wi-Fi included. Three-day grace period; permanent equipment loss arrives in a later M25 block.'));
-      for(const [id,h] of Object.entries(HOUSING))if(h.rent){
+      for(const [id,h] of Object.entries(HOUSING))if(h.rent&&id!=='garage'&&!(l.housing==='street'&&l.m25Start)){
         const b=btn(h.name+' · $'+dailyRent(h)+'/day',()=>{if(confirm('Pay first day and outstanding bills, then move? Active workloads stop.'))say(()=>g.livingRent(id));});
         b.disabled=!g.livingOnline()||l.housing===id||g.p.money<dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
       }
       this.list.append(rent);
-      if(l.housing!=='street'){
+      if(!['street','garage'].includes(l.housing)){
         const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','Daily billing. Enables desktop assembly, public forwarding and sustained compute.'));
         for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+dailyInternet(p)+'/day',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<dailyInternet(p)+(l.netArrears||0);net.append(row('actions',b));}
         this.list.append(net);

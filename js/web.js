@@ -34,6 +34,7 @@ import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.j
 import { publicUtilities,downloadUtility,downloadUtilitySource } from './software-public.js';
 import { packageVersions } from './software-state.js';
 
+import { RENTAL_HOST, DISTRICTS } from './living.js';
 export const SEARCH_HOST = 'webseek.net';
 export const DIR_HOST = 'citydirectory.net';
 export function newsHost(game) { return slug(game.world.sim.town) + '.news'; }
@@ -74,11 +75,22 @@ function orgForHost(game, host) {
   return game.world.sim.orgs[net.orgId] || null;
 }
 
+// Coffee shop is an application-only guest connection, never a general LAN.
+function coffeeAllowed(game,host){return host===RENTAL_HOST||host===game.world.sim.orgs[game.p.bank]?.domain||host===game.p.email?.split('@')[1];}
+function coffeeSessions(game,host,sessions){return game.livingRestricted?.()&&!sessions[host]?.player?{}:sessions;}
+registerSite({
+  id:'rentals',match:(game,host)=>host===RENTAL_HOST?{}:null,
+  index:()=>[{url:RENTAL_HOST,title:'Prestige Rentals',snippet:'Garage and housing rentals',text:'garage housing rent property'}],
+  render(game,req){const rows=game.garageListings().map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · ${q.speed} Mbps shared guest Wi-Fi</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
+    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available garages</h1><p class="wdim">Private workspace, electricity allowance and shared internet included. No servers.</p>${req.query.message?'<p>'+esc(req.query.message)+'</p>':''}${rows}`));},
+  submit(game,req,action,f){if(action!=='rentgarage')return {goto:RENTAL_HOST};const r=game.livingGarage(f.id);return {goto:RENTAL_HOST+'?message='+encodeURIComponent(r.err||r.message)};}
+});
 // ---- public router API ----
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
-  req.sessions = sessions;
+  req.sessions = coffeeSessions(game,req.host,sessions);
   if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
+  if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')),{bookmarkable:false,ok:false});
   if (!req.host) return page(req, 'Bad Connection', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   const status=hostingStatus(game,req.host);
   if(!status.ok)return offline(req);
@@ -91,7 +103,8 @@ export function resolve(game, url, sessions = {}) {
 }
 
 export function submit(game, host, action, fields, sessions = {}) {
-  if(!game.livingOnline())return {goto:host};
+  if(!game.livingOnline()||game.livingRestricted?.()&&!coffeeAllowed(game,host))return {goto:host};
+  sessions=coffeeSessions(game,host,sessions);
   const status=hostingStatus(game,host);if(!status.ok)return {goto:host};
   if(status.managed)host=status.host;
   for (const h of handlers) {
@@ -332,6 +345,7 @@ registerSite({
       if (bank.id === game.p.bank && user.toLowerCase() === (game.p.user || '').toLowerCase() && pass === game.p.bankPw) {
         return { setSession: { host, data: { player: true } }, goto: host };
       }
+      if(game.livingRestricted?.())return {goto:host+'/?err=1'};
       // A resident who banks here, by account number, login or email.
       const sim = game.world.sim;
       const ul = user.toLowerCase();
@@ -489,6 +503,7 @@ registerSite({
       const email = user.includes('@') ? user : `${user}@${host}`;
       // The player's own webmail, then any resident's.
       if (game.p.email && game.p.email.toLowerCase() === email && game.p.emailPw === pass) return { setSession: { host, data: { player: true } }, goto: host + '/inbox' };
+      if(game.livingRestricted?.())return {goto:host+'/?err=1'};
       const sim = game.world.sim;
       const person = sim.order.map(id => sim.people[id]).find(p => p.email === email && p.emailPw === pass);
       if (person) return { setSession: { host, data: { personId: person.id } }, goto: host + '/inbox' };

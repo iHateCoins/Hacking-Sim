@@ -134,8 +134,9 @@ export const COMMANDS = {
     help:'Contextual help for the current assignment and session.',
     run(ctx,[id]){
       const {g,sh}=ctx;
-      if(!g.livingOnline()){ctx.out('Click the wireless icon in the taskbar, select a nearby low-security Wi-Fi network, and run its LinkLab survey. Run the recommended analyzer, wait for the link pass, then connect. Alternatively, type linklab. Read the anonymous invitation in Mail after connecting.','accent');return;}
-      if(!g.livingWorkReady()){ctx.out('Open the address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
+      if(!g.livingOnline()){ctx.out('Connect to coffee shop Wi-Fi from the taskbar, browse rentals.prestige and rent a garage. Read Mail for instructions.','accent');return;}
+      if(g.livingRestricted()){ctx.out('Browse rentals.prestige and rent a garage before joining Accomplice.','accent');return;}
+       if(!g.livingWorkReady()){ctx.out('Open the address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
       g.prepareStarterBoard();
       const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
       ctx.out('CONTRACT HELP','accent');

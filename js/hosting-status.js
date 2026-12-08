@@ -4,7 +4,7 @@ import { serviceOperational } from './software-state.js';
 export function hostingStatus(g,host){
  const sites=g.s.webHosting?.sites;
  if(!sites)return {managed:false,ok:true}; // isolated application fixtures
- if(host==='accomplice.hidden'||host==='198.51.100.73')return {managed:false,ok:true};
+ if(host==='rentals.prestige'||host==='accomplice.hidden'||host==='198.51.100.73')return {managed:false,ok:true};
  const world=g.world;
  const canonical=Object.hasOwn(sites,host)?host:world.nets[host]?.domain;
  if(!canonical||!Object.hasOwn(sites,canonical))return {managed:false,ok:false};
