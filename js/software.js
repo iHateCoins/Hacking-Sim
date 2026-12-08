@@ -96,6 +96,7 @@ export const softwareMethods={
   if(this.p.money<p.price)return {err:'Not enough money. Need $'+p.price+'.'};
   if(!this.spend(p.price,'Tool: '+p.name))return {err:'Purchase could not be completed.'};
   this.p.items.push(id);
+  this.log?.(this.homeNet?.machines[1],'[system] Software entitlement installed · '+p.name);
   return {ok:true,message:'Installed '+p.name+'. Balance $'+this.p.money+'.'};
  },
  softwareVersions(){return packageVersions(this);},
