@@ -31,17 +31,20 @@ export function educationStep(g){
   const p=sim.people[id];if(!p||p.age<19||p.age>24||p.education?.score!=null)continue;
   const r=new RNG('education:'+g.s.seed+':'+id+':'+day);
   let e=p.education,school=byId.get(e?.school);
+  const eligible=active.filter(s=>s.teachers.some(t=>t.id!==p.id));
+  if(!eligible.length)continue;
+  if(school&&!school.teachers.some(t=>t.id!==p.id))school=null;
   if(!school){
    // An unavailable or closed school cannot create a class. Transfer is a
    // fresh enrollment and retains the monotonic subject event revision.
-   school=active[hashStr(g.s.seed+':student:'+id)%active.length];
-   const teacher=r.pick(school.teachers);
+   school=eligible[hashStr(g.s.seed+':student:'+id)%eligible.length];
+   const teacher=r.pick(school.teachers.filter(t=>t.id!==p.id));
    e=p.education={school:school.org.id,teacher:teacher.id,startedDay:day,lastDay:day,attended:0,score:null,revision:e?.revision||0};
    publish(g,p,school,'enrolled');continue;
   }
   if(e.lastDay>=day)continue;
   e.lastDay=day;
-  const teacher=school.teachers.find(t=>t.id===e.teacher)||r.pick(school.teachers);
+  const teacher=school.teachers.find(t=>t.id===e.teacher&&t.id!==p.id)||r.pick(school.teachers.filter(t=>t.id!==p.id));
   e.teacher=teacher.id;
   // Part-time attendance is actual simulated activity, not an assumed grade.
   const effort=p.persona?.ambition??.5;
