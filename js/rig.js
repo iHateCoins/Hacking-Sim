@@ -65,7 +65,7 @@ export const rigMethods={
     if(this.s.busted||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
-    const limits=this.livingRentalLimits?.();if(limits&&this.livingEquipmentWatts(q.watts)>limits.power)return {err:'This rental cannot supply the equipment power required.'};
+    const limits=this.livingRentalLimits?.()||this.s.living.owned;if(limits&&this.livingEquipmentWatts(q.watts)>limits.power)return {err:'This rental cannot supply the equipment power required.'};
     const r=this.s.rig;this.rigSwitchDevice('desktop');r.installed=Object.fromEntries(SLOTS.map(s=>[s,selection[s]]));r.active='desktop';r.revision++;this.rigApply();return {ok:true,message:'Desktop assembled. Previous components remain in inventory.'};
   },
   rigUseLaptop(force=false){if(this.rigBusy()&&!force)return {err:'Stop the primary workload first.'};this.rigSwitchDevice('laptop');this.s.rig.active='laptop';this.s.rig.revision++;this.rigApply();return {ok:true};},

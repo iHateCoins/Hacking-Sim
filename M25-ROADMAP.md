@@ -50,6 +50,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - Midpoint regression 47976702608 at 81fb33c: browser passed; all M25 A–D native fixtures passed. Native suite stopped at M24 incident-contract settlement assertion (expected gross reward, actual net of $120 advance). Updated that assertion to verify both ledger accounts and remaining advance; updated M17 affordability fixture to use actual daily rental market, garage prepayment and repayment. No gameplay code changes. Re-run full regression before E.
 
+- Midpoint replacement 47977362593 at acaf12c: native and browser both successful, owner confirmed. E.17–20 implemented: single active title, cash/mortgage purchase from NPC seller, actual bank disbursement, integer-dollar daily amortization ($684 starter), early principal, resale into a suitable rental, foreclosure and equity forfeiture; separate virtual Civic Credit Registry intake and protected record machine, authoritative lending decision, legitimate credit improvements and NPC score data. Provisional equivalent rent $575/day (~19% mortgage premium), owner power caps enforced. Offline cache includes both modules. Resale external market buyer; purchase opportunity message generic; one active title and no simultaneous ownership yet. Focused E fixture added; full native/browser execution pending. Next F.21–24; full regression after H.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

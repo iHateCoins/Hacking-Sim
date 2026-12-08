@@ -23,7 +23,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M24 | Emergent Investigations & Opportunities | Complete — regression and production passed at `3687aeb` |
 | M24.5 | [Technical Remediation & Gameplay Refinement](M24.5-ROADMAP.md) | Complete; follow-up blockers addressed in M24.6 |
 | M24.6 | [Closeout corrective pass](M24.6-ROADMAP.md) | Complete; regression, deployment and owner live save/reload passed |
-| M25 | [Property & Infrastructure](M25-ROADMAP.md) | Approved; A–D implemented, midpoint regression next |
+| M25 | [Property & Infrastructure](M25-ROADMAP.md) | Approved; A–D verified, E implemented |
 | M26 | Advanced Defense & Adversaries | Planned |
 | M27 | Tutorial, UX & Polish | Planned |
 | M28 | Final Integration & Beta Readiness | Planned |
@@ -173,7 +173,7 @@ M24.6 closeout accepted December 7, 2026. Release `9e8ec6800b84cbb410def6fd7190c
 
 ## M25 — Property, Infrastructure & Economic Progression
 
-**Owner approved December 7, 2026.** See [M25-ROADMAP.md](M25-ROADMAP.md) for the canonical 32-package plan, economic targets and design constraints. A economic architecture; B coffee shop/garage/benefactor; C property market/leases; D permanent laptop/cloud/recovery; E ownership/mortgages/credit; F independent computers; G utilities/passive income; H integration. Full regression after D and H. Daily bills, weekly lease notices, permanent equipment loss on eviction/foreclosure, recovery via laptop and simulated cloud, actual benefactor ledger, ownership customization, mortgage equity and early payoff. First house target ~12 active hours; starter $100k reference. All values provisional. No player businesses. A foundations implemented: daily rent/internet billing, arrears, cash runway, bank dashboard, ledger diagnostics. B initial coffee shop/garage/benefactor implementation; focused native fixture pending. C initial seeded listings, daily rent, weekly leases/nonrenewal notices and relocation implemented; 34 isolated B/C assertions passed. C/D rental capacity, equipment resale, permanent loss, original laptop, cloud and benefactor recovery implemented. Midpoint regression next; final income balance G/H.
+**Owner approved December 7, 2026.** See [M25-ROADMAP.md](M25-ROADMAP.md) for the canonical 32-package plan, economic targets and design constraints. A economic architecture; B coffee shop/garage/benefactor; C property market/leases; D permanent laptop/cloud/recovery; E ownership/mortgages/credit; F independent computers; G utilities/passive income; H integration. Full regression after D and H. Daily bills, weekly lease notices, permanent equipment loss on eviction/foreclosure, recovery via laptop and simulated cloud, actual benefactor ledger, ownership customization, mortgage equity and early payoff. First house target ~12 active hours; starter $100k reference. All values provisional. No player businesses. A foundations implemented: daily rent/internet billing, arrears, cash runway, bank dashboard, ledger diagnostics. B initial coffee shop/garage/benefactor implementation; focused native fixture pending. C initial seeded listings, daily rent, weekly leases/nonrenewal notices and relocation implemented; 34 isolated B/C assertions passed. C/D rental capacity, equipment resale, permanent loss, original laptop, cloud and benefactor recovery implemented. Midpoint native/browser regression 47977362593 passed; E property ownership and credit/mortgage implemented. Next F independent infrastructure; final income balance G/H.
 
 ## M26 — Advanced Defense & Adversaries
 
@@ -252,4 +252,4 @@ Discover opportunities (M24) -> develop tools (M23) -> complete objectives -> ea
 
 ## Next handoff
 
-M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, verify main and midpoint regression before Block E. No M24.7. Historical milestone instructions do not supersede active plan.
+M24.6 closed; M25 approved December 7, 2026. Read AGENTS.md and M25-ROADMAP.md, verify main and continue Block F. E integration fixture awaits native execution; full regression after H. No M24.7. Historical milestone instructions do not supersede active plan.

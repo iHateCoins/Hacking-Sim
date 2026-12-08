@@ -1,6 +1,6 @@
 // Fictional housing and secured lending. All money moves through the existing ledger.
 import { DAY } from './clock.js';
-import { ECONOMIC_PROGRESSION, HOUSING } from './living.js';
+import { ECONOMIC_PROGRESSION } from './living.js';
 export const OWNED_PROPERTIES=Object.freeze([
  {kind:'ownedHouse',name:'Starter house',price:100000,power:5000,servers:6},
  {kind:'ownedLarge',name:'Large house',price:180000,power:15000,servers:16},
@@ -33,7 +33,7 @@ export const propertyMethods={
      if(score<620){this.creditDeclined?.();return {err:'Mortgage declined: credit score '+score+'; minimum 620. Check your mail.'};}
      if(!bank?.accOp||!this.acct(bank.accOp))return {err:'Mortgage lender unavailable.'};
      this._bankLiquidity(bank,quote.principal+this._reserveTarget(bank));
-     if(this.acctBalance(bank.accOp)<quote.principal)return {err:'The lender cannot fund this mortgage. Choose a less expensive property or pay cash.'};
+     if(this.acctBalance(bank.accOp)<quote.principal+this._reserveTarget(bank))return {err:'The lender cannot fund this mortgage. Choose a less expensive property or pay cash.'};
    }
    if(!this.tx(this.p.accChk,seller.accChk,quote.down,'Property purchase: '+q.name))return {err:'Purchase unavailable.'};
    if(finance&&!this.tx(bank.accOp,seller.accChk,quote.principal,'Secured mortgage disbursement')){
@@ -74,10 +74,10 @@ export const propertyMethods={
  },
  propertySell(listingId){
    const l=this.s.living,owned=l.owned,m=this.mortgage(),q=this.propertyListings().find(x=>x.id===listingId);
-   if(!owned||!q||!this.livingFullInternet()||!this.livingCanMove(q.kind,q))return {err:'Select a rental that can accommodate your equipment.'};
+   if(this.s.busted||!owned||!q||!this.livingFullInternet()||!this.livingCanMove(q.kind,q))return {err:'Select a rental that can accommodate your equipment.'};
    const balance=m?.balance||0,arrears=(l.rentArrears||0)+(l.netArrears||0),equity=owned.price-balance;
    if(equity<0||this.p.money+equity<q.daily+arrears)return {err:'Insufficient equity and cash to settle and relocate.'};
-   const buyer=this.world.sim.people[owned.owner],bank=m&&this.world.sim.orgs[m.bank];
+   const bank=m&&this.world.sim.orgs[m.bank];
    // Market buyback is an explicit external purchase, not free ledger creation.
    if(balance&&(!bank?.accOp||!this.tx(this.s.fin.extWorld,bank.accOp,balance,'Property resale mortgage settlement')))return {err:'Lender settlement unavailable.'};
    if(equity&&!this.tx(this.s.fin.extWorld,this.p.accChk,equity,'Property resale equity'))return {err:'Property settlement unavailable.'};

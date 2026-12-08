@@ -23,7 +23,7 @@ export const districtOf=n=>DISTRICTS[hashStr('district:'+n.ip)%DISTRICTS.length]
 // A compact fictional district grid; no device coordinates or real Wi-Fi scanning.
 // Network addresses and ownership stay unchanged. Positions are stable across saves.
 export const LOCATIONS=Object.freeze(Array.from({length:16},(_,i)=>Object.freeze({id:i,name:['First','Second','Third','Fourth'][Math.floor(i/4)]+' Street · '+['West','Central West','Central East','East'][i%4],x:i%4,y:Math.floor(i/4)})));
-const wireless=n=>!!n&&!n.player&&n.type!=='hosting';
+const wireless=n=>!!n&&!n.player&&!n.creditBureau&&n.type!=='hosting';
 export function accessPointPosition(n){
  const rng=new RNG('wifi-location:'+n.ip),spot=LOCATIONS[rng.int(0,LOCATIONS.length-1)];
  return {district:DISTRICTS.indexOf(districtOf(n)),location:spot.id,x:spot.x+(rng.next()-.5)*.72,y:spot.y+(rng.next()-.5)*.72};
@@ -61,13 +61,13 @@ export const livingMethods={
     // Fixed geography per rental; recompute only on a move, not on each UI refresh.
     if(!Array.isArray(l.garageNeighborIds)){const at=accessPointPosition(home);l.garageNeighborIds=Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n!==home).map(n=>{const p=accessPointPosition(n),distance=Math.hypot(p.x-at.x,p.y-at.y)+(p.district===at.district?0:20+Math.abs(p.district-at.district));return {n,distance};}).sort((a,b)=>a.distance-b.distance||a.n.ip.localeCompare(b.n.ip)).slice(0,8).map(x=>x.n.ip);}
     return l.garageNeighborIds.map((id,i)=>({n:this.world.nets[id],signal:Math.max(1,4-Math.floor(i/2))})).filter(x=>x.n?.type==='home'&&!x.n.player).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,signal}));},
-  livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],cost=q.price+(l.rentArrears||0)+(l.netArrears||0);if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price;if(old)this.spend(old,'Previous housing and internet arrears');this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'shared',wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.livingInvite();return {ok:true,message:'Garage rented. Four days prepaid; shared guest Wi-Fi connected.'};},
+  livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],cost=q.price+(l.rentArrears||0)+(l.netArrears||0);if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price;if(old)this.spend(old,'Previous housing and internet arrears');this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'shared',wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.livingInvite();this.initCredit?.();return {ok:true,message:'Garage rented. Four days prepaid; shared guest Wi-Fi connected.'};},
   propertyListings(){
     const r=new RNG('property-market:'+this.s.seed),homes=this.garageListings(),kinds=['studio','apartment','apartment','house'];
     if(!homes.length)return [];
     return Array.from({length:Math.min(16,homes.length*2)},(_,i)=>{
       const home=homes[i%homes.length],kind=kinds[i%kinds.length],premium=kind==='apartment'&&i%4===2;
-      const rate=kind==='studio'?15+r.int(0,20):kind==='apartment'?premium?175:75:500;
+      const rate=kind==='studio'?15+r.int(0,20):kind==='apartment'?premium?175:75:575;
       return {id:'rental:'+i+':'+home.id,kind,owner:home.owner,network:home.id,district:home.district,location:home.location,name:premium?'Premium apartment':HOUSING[kind].name,daily:rate,servers:HOUSING[kind].servers,speed:kind==='studio'?25:kind==='apartment'?premium?100:50:100,power:kind==='studio'?1000:kind==='apartment'?premium?3000:2000:5000};
     });
   },
@@ -287,7 +287,7 @@ export const livingMethods={
   },
   livingRent(kind,listingId=null){
     const l=this.s.living,h=HOUSING[kind];
-    if(this.s.busted||l.owned||kind==='garage'||l.housing==='street'&&l.m25Start||!Object.hasOwn(HOUSING,kind)||!h.rent||!this.livingOnline()||!this.livingCanMove(kind))return {err:'Connect and choose a rental with sufficient equipment capacity.'};
+    if(this.s.busted||l.owned||kind==='garage'||l.housing==='street'&&l.m25Start||!Object.hasOwn(HOUSING,kind)||!h.rent||!this.livingOnline()||!l.m25Start&&!this.livingCanMove(kind))return {err:'Connect and choose a rental with sufficient equipment capacity.'};
     const listing=l.m25Start?this.propertyListings().find(q=>q.kind===kind&&(!listingId||q.id===listingId)&&q.id!==l.propertyId):null;
     if(l.m25Start&&!listing||!l.m25Start&&l.housing===kind||listing&&!this.livingCanMove(kind,listing))return {err:'Choose another available rental.'};
     const rate=listing?.daily??dailyRent(h),old=(l.rentArrears||0)+(l.netArrears||0),cost=rate+old;
