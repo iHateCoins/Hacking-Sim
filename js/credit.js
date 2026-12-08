@@ -19,6 +19,11 @@ export const creditMethods={
    const service=()=>({name:'ssh',port:ssh.port,lib:ssh.lib,ver});
    const make=(n,host,router,users,pw,services)=>{const m={lan:lanBase+'.'+n,isRouter:router,host,users,pw,services,routerVer:router?ver:null,kernelVer:router?null:ver,active:true,personId:null,role:router?'router':'server'};m.fs=stampTree(baseFS(m),this.clock.min);return m;};
    const password=()=> 'registry'+r.int(100,999),gateway=make(1,'registry-gw',true,['root'],{root:password()},[]),front=make(2,'registry-intake',false,['root','clerk'],{root:password(),clerk:password()},[service()]),vault=make(3,'registry-records',false,['root','reviewer'],{root:password(),reviewer:password()},[service()]);
+   // New registries have distinct intake and records segments. Keep the
+   // existing intended intake-to-records route; the reverse is not implicit.
+   vault.lan='10.77.1.3';
+   net.segments=[{id:'intake',members:[front.lan]},{id:'records',members:[vault.lan]}];
+   net.routes=[{from:'intake',to:'records'}];
    for(const m of [gateway,front,vault])for(const pw of Object.values(m.pw))sim.pw[fakeHash(pw)]={pw,s:2};
    put(front.fs,'/home/clerk/Desktop/routing-note.txt',file('Registry intake and protected records are separate virtual machines. Internal records service: '+vault.lan+'. Review operators maintain the authoritative member record.', 'clerk',false),this.clock.min);
    put(front.fs,'/root/registry-access.txt',file('Internal review service: '+vault.lan+'\nreviewer '+vault.pw.reviewer,'root',false),this.clock.min);
