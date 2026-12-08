@@ -502,6 +502,7 @@ try{
  COMMANDS.exit.run(adminCtx,[]);adminApp.refresh();
  check(!adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('live filesystem session'),'M25.2 exiting root revokes elevated Explorer');
  // M25.3: drive the actual map UI from a live remote virtual terminal.
+ remoteShell.disconnectAll();remoteShell.connect(targetNet,targetMachine,'root','shell','fixture');
  const mapOS={...boardOS,shell:()=>remoteShell},mapApp=makeApps(mapOS).find(a=>a.id==='map'),mapBody=mount(mapApp);
  const expectedRows=remoteShell.networkView().rows;
  button(mapBody,'ScanLAN').click();
