@@ -35,7 +35,7 @@ export const computeMethods={
     const kind=this.s.defense.devices[lan]?.kind;
     return kind==='desktop'?(COMPUTE.desktopCapacity[this.p.hw.gpu]||0.5):(DEFENSE.serverTypes[kind]?.capacity||0);
   },
-  computeBandwidth(){return COMPUTE.bandwidth[this.p.hw.net]||4;},
+  computeBandwidth(){const l=this.s.living;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
   computeUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.capacity||0),0);},
   computeMiningUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.mode==='mining'?d.run.capacity:0),0);},
   computeQuarantined(lan){return Object.values(this.s.defense.quarantine).some(q=>q.lan===lan);},

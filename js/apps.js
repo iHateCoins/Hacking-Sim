@@ -673,7 +673,7 @@ export function makeApps(os) {
         sel.value=this.selection?.[slot]||r.installed[slot]||'';selects[slot]=sel;build.append(row('defense-setting',el('span','card-title',slot.toUpperCase()),sel));
       }
       const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))));
-      const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()||g.s.living.housing==='street'||g.rigBusy();};
+      const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()&&!(g.s.living.housing==='garage'&&g.livingFullInternet())||g.s.living.housing==='street'||g.rigBusy();};
       for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble));this.list.append(build);
       this.list.append(el('div','section','Component inventory'));
       for(const p of Object.values(r.parts)){
@@ -714,7 +714,8 @@ export function makeApps(os) {
         b.disabled=!g.livingOnline()||l.housing===id||g.p.money<dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
       }
       this.list.append(rent);
-      if(!['street','garage'].includes(l.housing)){
+      if(l.rentalLimits){this.list.append(el('div','card','Included internet: '+l.rentalLimits.speed+' Mbps · '+l.rentalLimits.power+' W equipment allowance · '+l.rentalLimits.servers+' server slots. Rental infrastructure is fixed.'));}
+      if(!l.rentalLimits&&!['street','garage'].includes(l.housing)){
         const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','Daily billing. Enables desktop assembly, public forwarding and sustained compute.'));
         for(const [i,p] of INTERNET.entries()){const b=btn(p.name+' · $'+dailyInternet(p)+'/day',()=>say(()=>g.livingSubscribe(i)));b.disabled=(l.link==='wired'&&l.wiredTier===i)||g.p.money<dailyInternet(p)+(l.netArrears||0);net.append(row('actions',b));}
         this.list.append(net);
@@ -1034,7 +1035,7 @@ export function makeApps(os) {
             if(svc)sr.append(btn(publicRule?'Remove public rule':'Allow public',()=>{if(!publicRule&&!confirm('Expose this service to the public network?'))return;say(()=>g.defenseRule(m.lan,port,!publicRule));},'btn ghost'));
             c.append(sr);
           }
-          if(spec)c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));
+          if(spec){c.append(el('div','desc mono','Use your terminal: ssh '+g.p.user+'@'+m.lan+' <device password>'));c.append(btn('Sell server',()=>{if(confirm('Sell this server and permanently remove its files?'))say(()=>g.defenseRemoveServer(m.lan));},'btn ghost'));}
         }
         this.list.append(c);
       }

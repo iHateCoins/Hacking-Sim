@@ -40,7 +40,8 @@ export const resourceMethods={
       gpu:large?5:1,gpuSpeed:(large?5:1)*condition,ram:large?16:8,storage:large?512:256,storageType:'SSD',condition,primary:false};
   },
   resourceNetworkCapacity(){
-    const l=this.s.living;if(!this.livingOnline())return 0;
+    const l=this.s.living;if(!this.livingOnline()||this.livingRestricted?.())return 0;
+    if(l.rentalLimits&&['wired','shared'].includes(l.link))return l.rentalLimits.speed;
     return this.livingWired()?(NET[l.wiredTier]||25):l.link==='shared'?15:8;
   },
   resourceRows(lan){

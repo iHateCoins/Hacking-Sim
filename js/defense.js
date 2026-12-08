@@ -187,6 +187,7 @@ export const defenseMethods = {
     const spec=Object.prototype.hasOwnProperty.call(DEFENSE.serverTypes,kind)?DEFENSE.serverTypes[kind]:null,d=this.s.defense,net=this.homeNet;
     if(!spec)return {err:'Unknown server.'};
     if(!this.livingWired()||net.machines.length-2>=Math.min(DEFENSE.maxServers,({street:0,studio:0,apartment:2,house:4,legacy:4})[this.s.living.housing]))return {err:'Personal wired internet and housing with an available server slot are required.'};
+    const limits=this.livingRentalLimits?.();if(limits&&((kind==='workstation'&&!limits.largeServers)||this.livingEquipmentWatts()+(kind==='workstation'?650:250)>limits.power))return {err:'This rental does not permit that server or power load.'};
     if(this.p.money<spec.price)return {err:'Insufficient checking funds.'};
     let i=3;while(this.homeDevice(net.lanBase+'.'+i))i++;
     const lan=net.lanBase+'.'+i,ssh=D.SERVICES.ssh,m={lan,isRouter:false,host:'grey-server-'+(i-2),users:['root',this.p.user],pw:{root:'toor',[this.p.user]:'toor'},services:[{name:'ssh',port:ssh.port,lib:ssh.lib,ver:latestServiceVersion(this,'ssh')}],routerVer:null,kernelVer:latest(),active:true,personId:null,role:'personal-server'};
@@ -197,6 +198,20 @@ export const defenseMethods = {
     if(this.s.compute)this.computeReconcile();
     this.defenseLog('info',spec.name+' installed at '+lan+' (private LAN only).');
     return {ok:true,lan};
+  },
+  defenseRemoveServer(lan,sell=true){
+    const m=this.homeDevice(lan),d=this.s.defense,net=this.homeNet,spec=DEFENSE.serverTypes[d.devices[lan]?.kind];
+    if(!m||!spec||net.machines.indexOf(m)<2)return {err:'Choose an owned server.'};
+    if(sell&&(this.s.busted||!this.livingOnline()))return {err:'Connect to sell equipment.'};
+    const condition=this.s.compute?.devices[lan]?.condition??10000,amount=sell?Math.floor(spec.price*.45*condition/10000):0;
+    if(amount&&!this.earn(amount,'Used server buyback'))return {err:'Buyback unavailable.'};
+    for(const sh of this.shells||[])if(sh.sessions.some(s=>s.m===m)){sh.disconnectAll();sh.onPromptChange?.();}
+    if(this.s.compute?.devices[lan]?.run)this.computeStop(lan,true);
+    if(this.s.compute){delete this.s.compute.devices[lan];this.s.compute.revision++;}
+    delete d.devices[lan];for(const [port,addr] of Object.entries(d.rules))if(addr===lan)delete d.rules[port];
+    for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan)delete d.quarantine[key];
+    net.machines.splice(net.machines.indexOf(m),1);this.syncHomeFirewall();this.defenseRecheck();
+    this.defenseLog('info',sell?'Server sold for $'+amount+'.':'Server removed.');return {ok:true,amount};
   },
   defenseAudit(){
     const d=this.s.defense,net=this.homeNet;
