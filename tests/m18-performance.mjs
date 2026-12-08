@@ -6,10 +6,10 @@ import {dir,put} from '../js/fs.js';
 function fixture(cached){
  const people={},nets={},logs=[];
  for(let i=0;i<500;i++){
-  const id='p'+i,login='user'+i,p={id,login,role:i%3===0?'engineer':'accountant',employer:'org',goal:{kind:'save'},contacts:[],accChk:id+'c',accSav:id+'s'};
+  const id='p'+i,login='user'+i,p={id,login,homePw:'game-pass-'+i,household:'h'+i,role:i%3===0?'engineer':'accountant',employer:'org',goal:{kind:'save'},contacts:[],accChk:id+'c',accSav:id+'s'};
   people[id]=p;
-  const net={ip:'net'+i,sec:2,machines:[]};
-  const m={lan:'2',host:'desktop',role:'home',personId:id,users:[login],services:[],fs:dir(),environment:{hardware:{cores:4,ram:8,gpu:'Integrated',condition:90},packages:['Prestige OS Desktop','Files','Notepad','Browser','Mail','Personal Planner','Personal Budget']}};
+  const net={ip:'net'+i,householdId:p.household,sec:2,machines:[]};
+  const m={lan:'2',host:'desktop',role:'home',personId:id,users:[login],pw:{[login]:p.homePw},services:[],fs:dir(),environment:{hardware:{cores:4,ram:8,gpu:'Integrated',condition:90},packages:['Prestige OS Desktop','Files','Notepad','Browser','Mail','Personal Planner','Personal Budget']}};
   if(i%3===0)m.environment.packages.push('MAD Studio');
   put(m.fs,'/home/'+login,dir(login,false));put(m.fs,'/home/'+login+'/Desktop',dir(login,false));
   net.machines.push(m);nets[net.ip]=net;
@@ -17,9 +17,9 @@ function fixture(cached){
  const g={...npcActivityMethods,s:{seed:'m18-performance',audit:{activityMinute:360}},clock:{min:360},world:{nets,sim:{people,orgs:{org:{id:'org',name:'Example',employees:Object.keys(people)}}}},
   acct(id){return {owner:{type:'person',id:id.slice(0,-1)}};},acctBalance(){return 250;},loansOf(){return [];},
   log(m,text,minute){logs.push([m.personId,text,minute]);}};
- let calls=0;const original=g.npcSnapshot.bind(g);
- g.npcSnapshot=(...args)=>{calls++;return original(...args);};
- if(!cached)g.npcRoutineSnapshot=(...args)=>g.npcSnapshot(...args);
+ let calls=0;const original=g.npcPlannedSnapshot.bind(g);
+ g.npcPlannedSnapshot=(...args)=>{calls++;return original(...args);};
+ if(!cached)g.npcRoutineSnapshot=(...args)=>g.npcPlannedSnapshot(...args);
  const start=performance.now();
  for(let i=1;i<=96;i++){g.clock.min=360+i*15;g.npcActivityStep();}
  return {calls,elapsed:performance.now()-start,state:JSON.stringify(g.world),logs:JSON.stringify(logs),reports:Object.values(nets).filter(n=>n.machines[0].environment.financeRun).length};
