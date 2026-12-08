@@ -71,7 +71,7 @@ export function recordEmploymentFact(g,person,org,kind,previous,qualification=nu
  if(facts.length>FACT_LIMIT)facts.splice(0,facts.length-FACT_LIMIT);
  return employmentFactCopy(fact);
 }
-function employmentFactCopy(fact){return {...fact,subject:{...fact.subject},organization:{...fact.organization},data:{...fact.data}};}
+function employmentFactCopy(fact){return {...fact,subject:{...fact.subject},organization:{...fact.organization},data:{...fact.data,...(fact.data.qualification?{qualification:{...fact.data.qualification}}:{})}};}
 export function employmentFacts(g,personId){
  if(!resolveWorldIdentity(g,{type:'person',id:personId}))return [];
  return (g.s.worldEvents?.facts||[]).filter(e=>e.subject?.type==='person'&&e.subject.id===personId&&['employment.started','employment.ended'].includes(e.kind)).map(employmentFactCopy);
