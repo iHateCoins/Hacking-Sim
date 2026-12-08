@@ -8,7 +8,7 @@ import { DEFENSE } from './defense.js';
 export const COMPUTE = {
   cycle:360, maxCatchup:12, historyCap:40, minCondition:2000, maxCondition:10000,
   desktopCapacity:[0.5,1,2,4], bandwidth:[4,8,12,16],
-  miningPerUnit:0.4, distributedPerUnit:4.2, researchPerUnit:1, researchGoal:12,
+  miningPerUnit:0.4, distributedPerUnit:4.2, meteredDistributedPerUnit:18, researchPerUnit:1, researchGoal:12,
   powerPerUnit:1, connectivity:1, wear:12, repairFraction:0.12
 };
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -50,7 +50,7 @@ export const computeMethods={
     const kind=this.s.defense.devices[lan]?.kind,watts=kind==='custom'?this.rigCheck(this.rigExtra(lan)?.parts).watts:kind==='rack'?1000:kind==='workstation'?650:kind==='mini'?250:(this.rigCheck?.(this.s.rig?.installed)?.watts||40);
     const estimatedCost=metered?watts*6/1000*this.utilityRate():cost;
     return {capacity,power,cost,estimatedCost,difficulty,efficiency,nul:COMPUTE.miningPerUnit*capacity*efficiency/difficulty,
-      fiat:Math.round(COMPUTE.distributedPerUnit*capacity*efficiency*.85),research:capacity*COMPUTE.researchPerUnit*efficiency};
+      fiat:Math.round((metered?COMPUTE.meteredDistributedPerUnit:COMPUTE.distributedPerUnit)*capacity*efficiency*.85),research:capacity*COMPUTE.researchPerUnit*efficiency};
   },
   computeLog(lan,text,kind='info'){
     const c=this.s.compute;c.history.unshift({t:this.s.clock.min,lan,text,kind});
@@ -146,7 +146,7 @@ export const computeMethods={
         this.computeLog(lan,'Mining payout: '+this.fmtNul(nits)+' HUSH.','ok');
       }
     }else if(run.mode==='distributed'){
-      const amount=Math.round(COMPUTE.distributedPerUnit*run.capacity*run.efficiency*(.6+r.next()*.5));
+      const amount=Math.round((this.s.living?.utility?COMPUTE.meteredDistributedPerUnit:COMPUTE.distributedPerUnit)*run.capacity*run.efficiency*(.6+r.next()*.5));
       if(amount>0){this.earn(amount,'Regional compute workload');c.totals.fiat+=amount;}
       this.computeLog(lan,'Distributed workload: $'+amount+' paid.','ok');
     }else{

@@ -132,6 +132,7 @@ export const livingMethods={
     const l=this.s.living,u=l.utility;if(!u)return {err:'No electricity account.'};
     const amount=u.arrears,org=this.world.sim.orgs[u.provider],dst=org?.accOp||this.s.fin.extWorld;
     if(amount&&(this.p.money<amount||!this.tx(this.p.accChk,dst,amount,'Daily electricity bill')))return {err:'Insufficient checking funds for electricity.'};
+    if(amount){u.totalPaid=(u.totalPaid||0)+amount;if(this.s.compute?.totals)this.s.compute.totals.utility=(this.s.compute.totals.utility||0)+amount;}
     const suspended=u.suspended;u.arrears=0;u.grace=null;u.suspended=false;
     if(suspended){l.link=l.owned?(l.netUntil!=null?'wired':'coffee'):l.housing==='garage'?'shared':'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
     return {ok:true,amount,message:suspended?'Electricity reconnected.':'Electricity account current.'};

@@ -1075,7 +1075,7 @@ export function makeApps(os) {
       const overview=el('div','card');
       overview.append(row('card-head',el('span','card-title','Personal computing'),el('span','reward',g.computeUsed()+' / '+g.computeBandwidth()+' units')));
       overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
-      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance).toLocaleString()+' operating and maintenance costs'));
+      overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance+(c.totals.utility||0)).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
       overview.append(el('div','desc','Six game hours per cycle. Metered properties pay daily utility bills; other fixtures prepay cycle costs. Work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
       for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
