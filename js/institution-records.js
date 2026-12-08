@@ -25,7 +25,7 @@ function collection(org,id){
  const c=organizationTemplate(org).collections.find(c=>c.id===id&&c.mode==='typed');
  return c&&own(schemas,id)?c:null;
 }
-const encode=(meta,data)=>meta.collection==='credit'?'member='+meta.member+'\nscore='+data.score:JSON.stringify({id:meta.id,subject:meta.subject,source:meta.source.id,data},null,2);
+const encode=(meta,data)=>meta.collection==='credit'?'member='+meta.member+'\nscore='+data.score:JSON.stringify({id:meta.id,subject:meta.subject,source:meta.source.id,...(meta.context?{context:meta.context}:{}),data},null,2);
 const copy=x=>JSON.parse(JSON.stringify(x));
 function parse(meta,text){
  if(typeof text!=='string'||text.length>4096)return null;
@@ -36,7 +36,7 @@ function parse(meta,text){
  }
  try{
   const v=JSON.parse(text);
-  if(!equalKeys(v,['id','subject','source','data'])||v.id!==meta.id||v.subject!==meta.subject||v.source!==meta.source.id||!schemas[meta.collection]?.valid(v.data))return null;
+  if(!equalKeys(v,meta.context?['id','subject','source','context','data']:['id','subject','source','data'])||meta.context&&JSON.stringify(v.context)!==JSON.stringify(meta.context)||v.id!==meta.id||v.subject!==meta.subject||v.source!==meta.source.id||!schemas[meta.collection]?.valid(v.data))return null;
   return v.data;
  }catch{return null;}
 }
@@ -112,7 +112,7 @@ export function registryRecord(g,collection,subject){
  const org=g.s.civic;
  return org?institutionRecord(g,org,org.id+':'+collection+':'+subject):null;
 }
-export function publishRegistryClaim(g,collection,subject,source,data){
+export function publishRegistryClaim(g,collection,subject,source,data,context=null){
  if(!['civic','credit'].includes(collection)||!schemas[collection].valid(data)||!source||typeof source.id!=='string'||!Number.isSafeInteger(source.revision))return null;
  if(collection==='civic'&&!/^EV-[1-9][0-9]*$/.test(subject)||collection==='credit'&&subject!=='player')return null;
  const host=registryHost(g);if(!host)return null;
@@ -126,7 +126,7 @@ export function publishRegistryClaim(g,collection,subject,source,data){
   meta.source=copy(source);meta.updated=g.clock.min;updateContent(node,encode(meta,data),g.clock.min);
  }else{
   if(Object.keys(records).length>=MAX_RECORDS)return null;
-  meta={id,collection,subject,ip:host.net.ip,lan:host.m.lan,path,source:copy(source),version:1,updated:g.clock.min,history:[],...(collection==='credit'?{member:g.p.user}:{})};
+  meta={id,collection,subject,ip:host.net.ip,lan:host.m.lan,path,source:copy(source),version:1,updated:g.clock.min,history:[],...(collection==='credit'?{member:g.p.user}:context?{context:copy(context)}:{})};
   if(node){
    // Only adopt the existing member record, never overwrite an arbitrary file.
    if(collection!=='credit'||node.t!=='f'||node.x||node.o!=='root'||node.p||!parse(meta,node.c))return null;
