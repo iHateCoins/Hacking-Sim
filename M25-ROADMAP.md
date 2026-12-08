@@ -42,6 +42,8 @@ Fresh start through garage and repayment; billing exactly once, arrears and cash
 
 - B implementation: actual NPC reserve and contract repayment, restricted coffee shop and first garage, guest reconnect, eight nearby household networks, browser rental listings and player-only essential access. Starting player statement hides benefactor account number; account remains visible under its NPC owner. Garage is $40/four days prepaid, $10/day. Fresh-profile native fixture added; existing street geometry test explicitly uses old roaming scenario. Source syntax checked; native/browser regression deferred until D. D still owns recovery and permanent hardware loss; C next property listing/lease lifecycle. No full regression yet.
 
+- C initial slice: seeded rental listings/actual landlords, property-specific daily prices, seven-day lease cadence retained across moves, protected first term, persisted renewal/nonrenewal/increase decisions and three-day notices, capacity-aware relocation and common eviction hook. Actual permanent loss and recovery remain D; purchase offers wait for E. Listing bandwidth/electrical enforcement and provider restrictions remain G (displayed allowances provisional). Source parse checked; native tests pending. Next C focused checks/constraints, then D.
+
 ## Historical handoff
 # M25 — Property & Infrastructure: design review handoff
 

@@ -81,9 +81,13 @@ function coffeeSessions(game,host,sessions){return game.livingRestricted?.()&&!s
 registerSite({
   id:'rentals',match:(game,host)=>host===RENTAL_HOST?{}:null,
   index:()=>[{url:RENTAL_HOST,title:'Prestige Rentals',snippet:'Garage and housing rentals',text:'garage housing rent property'}],
-  render(game,req){const rows=game.garageListings().map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · ${q.speed} Mbps shared guest Wi-Fi</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
-    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available garages</h1><p class="wdim">Private workspace, electricity allowance and shared internet included. No servers.</p>${req.query.message?'<p>'+esc(req.query.message)+'</p>':''}${rows}`));},
-  submit(game,req,action,f){if(action!=='rentgarage')return {goto:RENTAL_HOST};const r=game.livingGarage(f.id);return {goto:RENTAL_HOST+'?message='+encodeURIComponent(r.err||r.message)};}
+  render(game,req){
+    const homeless=game.s.living.housing==='street',garages=game.garageListings(),listings=homeless?[]:game.propertyListings();
+    const garageRows=garages.map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · ${q.speed} Mbps guest Wi-Fi · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
+    const rentalRows=listings.map(q=>`<div class="wloan"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${money(q.daily)}/day · ${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div><form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
+    const lease=game.s.living.lease,notice=lease?.decision?.action==='nonrenew'&&!lease.decision.moved?`<p class="werr">Your lease will not renew. Move before ${esc(C.fmt(lease.nextAt).date)}.</p>`:'';
+    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available rentals</h1><p class="wdim">Weekly leases, daily rent. Check equipment and connectivity allowances before moving.</p>${notice}${req.query.message?'<p>'+esc(req.query.message)+'</p>':''}${garageRows}${rentalRows}`));},
+  submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):null;return {goto:RENTAL_HOST+(r?'?message='+encodeURIComponent(r.err||r.message):'')};}
 });
 // ---- public router API ----
 export function resolve(game, url, sessions = {}) {
