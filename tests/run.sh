@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 failed=()
 run_suite() {
-  if node "$1"; then
+  if node "$@"; then
     printf 'PASS suite: %s\n' "$1"
   else
     failed+=("$1")
@@ -46,7 +46,7 @@ run_suite tests/m20.5.mjs
 run_suite tests/m21.7.mjs
 run_suite tests/m21.mjs
 run_suite tests/m22.mjs
-run_suite tests/regression.mjs
+run_suite tests/regression.mjs "${REGRESSION_MODE:-full}"
 if (("${#failed[@]}" > 0)); then
   printf '\nFailed suites (%s):\n' "${#failed[@]}" >&2
   printf '  %s\n' "${failed[@]}" >&2
