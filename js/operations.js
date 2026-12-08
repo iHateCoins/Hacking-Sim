@@ -110,7 +110,9 @@ export const operationMethods={
   operationAccept(j){
     if(!isAdvanced(j))return true;
     if(this.s.clock.min>=j.expires||!this.operationDoable(j))return false;
-    j.deadline=this.s.clock.min+j.duration;return true;
+    j.deadline=this.clock.min+j.duration;
+    if(isIncidentDefense(j)){j.acceptedAt=this.clock.min;j.observationFloor=this.s.programObservations?.seq||0;}
+    return true;
   },
   operationTime(j){
     if(!isAdvanced(j))return '';
