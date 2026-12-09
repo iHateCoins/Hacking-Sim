@@ -21,11 +21,11 @@
     <p class="login-sub">Select a local profile to sign in.</p>
     <div class="profile-heading"><span>Saved profiles</span><span id="profile-count"></span></div>
     <div id="save-list"></div>
-    <form id="new-profile">
+    <form id="new-profile" autocomplete="off">
       <label for="profile-handle">New game</label>
       <div class="login-form-row"><input id="profile-handle" maxlength="12" required pattern="[A-Za-z][A-Za-z0-9_]{1,11}" placeholder="Choose a handle" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="login-primary" disabled>Create profile</button></div>
       <small>2–12 characters: letters, numbers, underscore. Start with a letter.</small>
-      <label for="profile-root-password">Laptop root password (game only)</label><input id="profile-root-password" type="password" required minlength="4" maxlength="48" autocomplete="new-password" placeholder="Invent a game password"><small>Never use a real password. Use this with su root; manage game credentials in Security.</small>
+      <label for="profile-root-password">Laptop root password (game only)</label><input id="profile-root-password" type="text" class="fictional-secret" required minlength="4" maxlength="48" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Invent a game password"><small>Fictional game credential only. Never use a real password. Use this with su root; manage game credentials in Security.</small>
     </form>
     <section class="profile-backup" aria-label="Local profile backups">
       <label for="backup-import">Import profile backup</label>
