@@ -84,7 +84,7 @@ export const rigMethods={
   },
   rigBusy(){return !!this.s.compute?.devices[this.homeNet.machines[1].lan]?.run;},
   rigAssemble(selection,rootPassword=null){
-    if(rootPassword!==null&&!validGamePassword(rootPassword))return {err:'Choose a fictional password of 4–48 non-space characters.'};
+    if(rootPassword!==null&&!validGamePassword(rootPassword))return {err:'Choose a password of 4–48 non-space characters.'};
     if(this.s.busted||this.s.living.utility?.suspended||this.s.living.housing==='street'||!this.livingWired()&&!(this.s.living.housing==='garage'&&this.livingFullInternet()))return {err:'Rent a workspace with an unrestricted connection first.'};
     if(this.rigBusy())return {err:'Stop the primary workload before changing parts.'};
     const q=this.rigCheck(selection);if(!q.ok)return {err:q.errors.join(' ')};
