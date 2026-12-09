@@ -7,7 +7,7 @@ import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 
 import { normalize, getNode, put, parentOf, canRead, canWrite, clone, mkdirp, dir, walk, file as mkfile } from './fs.js';
 import * as W from './world.js';
-import {deviceKey,rememberLogin,scanCurrentLan,recordKnownServices} from './network-discovery.js';
+import {deviceKey,rememberLogin,recordKnownServices} from './network-discovery.js';
 import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, explorerError, readSessionNode, canModifyNode, writeSessionFile, createSessionNode, deleteSessionNode, copySessionNode } from './file-access.js';
 import { serviceOperational } from './software-state.js';
 import { sessionServiceRows,maintainVirtualService } from './software-maintenance.js';
@@ -521,11 +521,6 @@ export const COMMANDS = {
       if(!a)return ctx.out('Public IP  (offline)\nLAN IP     (not attached)\nGateway    (none)');
       ctx.out(`Public IP  ${a.publicIp}\nLAN IP     ${a.lan}\nGateway    ${a.gateway}`,'',[touch('Public IP',null,a.publicIp),touch('LAN IP',null,a.lan),touch('Gateway',null,a.gateway)]);
     },
-  },
-
-  scanlan: {
-    group:'net',usage:'scanlan',help:'Discover currently reachable virtual LAN devices and open their observed topology.',
-    run(ctx){if(!needShell(ctx))return;const r=scanCurrentLan(ctx.g,ctx.sh);if(r.err)return ctx.out(r.err,'err');ctx.out('ScanLAN: '+r.count+' reachable devices observed.','ok');ctx.openApp?.('map');}
   },
 
   arp: {
