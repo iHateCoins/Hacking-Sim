@@ -447,6 +447,12 @@ try{
  const software=apps.find(a=>a.id==='software'),softwareBody=mount(software);
  check(softwareBody.textContent.includes('Resource Monitor'),'Software Center lists built-ins');
  button(studioBody,'Method reference').click();check(!studio.reference.hidden&&studio.reference.textContent.includes('fs.cat('),'generated reference available offline in Studio');button(studioBody,'Method reference').click();
+ // A lesson opens in a fresh tab and leaves the saved Method draft untouched.
+ check(studio.openLesson('variables'),'M27 editable lesson opens');
+ check(studio.mode==='text'&&studio.textSource.includes('quantity = 3')&&studio.tabStates.size===3,'M27 lesson has actual source in a separate tab');
+ button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('36'),'M27 lesson executes in the shared runtime');
+ studioBody.querySelector('[aria-label="Project tab 1"]').click();check(studio.textSource.includes('// browser Method draft'),'M27 lesson preserves existing project');
+
  button(softwareBody,'Community').click();const publicationDraft=softwareBody.querySelector('[aria-label="Release description"]');publicationDraft.value='Draft fixture';publicationDraft.dispatchEvent(new Event('input'));software.refresh();
  check(softwareBody.querySelector('[aria-label="Release description"]')===publicationDraft&&publicationDraft.value==='Draft fixture','community refresh preserves publishing draft');
  button(softwareBody,'Source examples').click();check(softwareBody.textContent.includes('Example Task Board'),'Software Center shows editable utility examples');
