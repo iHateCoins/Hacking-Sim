@@ -158,7 +158,7 @@ function renderPosWiki(req){
   let body='',title='POS Wiki',ok=true;
   if(query){
     const terms=query.toLowerCase().split(/\s+/);
-    const matches=Object.entries(WIKI_TOPICS).filter(([key,q])=>{
+    const matches=[...Object.entries(WIKI_TOPICS),...METHOD_LESSONS.map(l=>['lesson/'+l.id,{title:l.title,text:l.summary+' '+l.exercise}])].filter(([key,q])=>{
       const extra=key==='terminal'?Object.entries(COMMANDS).map(([name,cmd])=>name+' '+cmd.usage+' '+cmd.help).join(' '):key==='method'?glsReference():key==='madness'?madReference():'';
       const text=(q.title+' '+q.text+' '+extra).toLowerCase();return terms.every(t=>text.includes(t));
     });
@@ -176,8 +176,8 @@ export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
   if(req.host===POS_WIKI_HOST)return renderPosWiki(req);
   req.sessions = coffeeSessions(game,req.host,sessions);
-  if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
-  if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')),{bookmarkable:false,ok:false});
+  if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p><p>'+link(POS_WIKI_HOST+'/networking','Read offline connection help')+'</p>'),{bookmarkable:false,ok:false});
+  if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')+' · '+link(POS_WIKI_HOST+'/getting-started','Read POS Wiki offline')),{bookmarkable:false,ok:false});
   if (!req.host) return page(req, 'Bad Connection', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   const status=hostingStatus(game,req.host);
   if(!status.ok)return offline(req);
