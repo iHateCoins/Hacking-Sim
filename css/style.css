@@ -837,3 +837,23 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 #calendar-grid span{padding:6px 0;font:12px var(--font);border-radius:4px}
 #calendar-grid .today{background:var(--cyan);color:#101820;font-weight:bold}
 #calendar-today{color:var(--ink);font-size:12px;margin:10px 0 0}
+
+/* M28.2: native-looking mail toast and tray sound controls. */
+#brief-notice.mail-popup{pointer-events:auto;width:min(340px,calc(100vw - 16px));max-width:none;padding:0;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px #0008;font-family:var(--ui-font);overflow:hidden}
+.mail-toast-header{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:var(--chrome);border-bottom:1px solid var(--line);font-size:12px;color:var(--cyan)}
+.mail-toast-header button{font-size:18px;padding:0 6px;border:0;background:transparent}
+.mail-toast-open{display:flex;flex-direction:column;text-align:left;gap:5px;width:100%;border:0;background:transparent;padding:12px 14px;color:var(--ink);overflow:hidden}
+.mail-toast-open:hover{background:var(--chrome)}
+.mail-toast-open strong,.mail-toast-subject,.mail-toast-preview{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mail-toast-subject{font-size:13px;color:var(--white)}
+.mail-toast-preview{font-size:12px;color:var(--ink);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#sound-tray{width:34px;height:34px;flex:none;border:0;border-radius:6px;background:transparent;color:#c7d9e4;display:grid;place-items:center}
+#sound-tray svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#sound-tray:hover,#sound-tray[aria-expanded=true]{background:#b0d5f01b}
+#sound-tray.muted{opacity:.45}
+#sound-panel{position:absolute;right:8px;bottom:calc(100% + 6px);width:min(300px,calc(100vw - 16px));padding:12px;display:grid;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 12px 30px #0007;color:var(--ink);max-height:65dvh;overflow:auto;z-index:10001}
+#sound-panel[hidden]{display:none}
+#sound-panel label{display:flex;align-items:center;gap:6px}
+#sound-level{margin-left:auto}
+#sound-volume{width:100%;accent-color:var(--cyan)}
+#sound-feedback{font-size:12px;margin:0;color:var(--ink)}
