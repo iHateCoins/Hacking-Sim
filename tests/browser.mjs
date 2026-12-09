@@ -532,9 +532,13 @@ try{
  check(!adminBody.textContent.includes('admin-fixture.txt')&&adminBody.textContent.includes('live filesystem session'),'M25.2 exiting root revokes elevated Explorer');
  // M25.3: drive the actual map UI from a live remote virtual terminal.
  remoteShell.disconnectAll();remoteShell.connect(targetNet,targetMachine,'root','shell','fixture');
- const mapOS={...boardOS,shell:()=>remoteShell},mapApp=makeApps(mapOS).find(a=>a.id==='map'),mapBody=mount(mapApp);
+ const mapOS={...boardOS,shell:()=>remoteShell},mapApps=makeApps(mapOS),mapApp=mapApps.find(a=>a.id==='map'),mapBody=mount(mapApp);
+ check(!mapBody.querySelector('.map-scanlan'),'M28 historical map has no free discovery action');
+ play.earn(350,'Browser regression fixture');check(play.buySoftware('scanlan').ok,'M28 independent profile buys ScanLAN');
+ const liveScan=mapApps.find(a=>a.id==='scanlan'),liveBody=mount(liveScan);
  const expectedRows=remoteShell.networkView().rows;
- button(mapBody,'ScanLAN').click();
+ button(liveBody,'Scan network').click();mapApp.refresh(true);
+ check(expectedRows.every(row=>liveScan.view.g.nodes.some(n=>n.ip===row.net.ip&&n.lan===row.lan)),'M28 purchased app covers reachable LAN rows');
  const scanNode=mapApp.view.g.nodes.find(n=>n.ip===targetNet.ip&&n.lan===targetMachine.lan);
  check(scanNode?.reachable&&scanNode.servicesSeen!=null,'M25.3 ScanLAN observes current virtual computer and services');
  check(expectedRows.every(row=>mapApp.view.g.nodes.some(n=>n.ip===row.net.ip&&n.lan===row.lan)),'M25.3 visual map covers reachable LAN rows');
@@ -542,7 +546,8 @@ try{
  check(!mapApp.view.g.nodes.some(n=>n.ip===otherNet.ip),'M25.3 map does not reveal unrelated virtual networks');
  mapApp.view.select(mapApp.view.g.nodes.indexOf(scanNode));
  check(mapBody.querySelector('.map-card h3').textContent===scanNode.host&&mapBody.textContent.includes('Service observation'),'M25.3 selectable device shows observed services');
- remoteShell.disconnectAll();mapApp.refresh(true);
+ remoteShell.disconnectAll();liveScan.refresh(true);mapApp.refresh(true);
+ check(liveScan.view.g.nodes.length===0,'M28 live scan clears while journal retains historical observations');liveScan.view.ro.disconnect();liveBody.remove();
  check(!mapApp.view.g.nodes.find(n=>n.id===scanNode.id).reachable,'M25.3 disconnected observations remain historical');
  mapApp.view.ro.disconnect();mapBody.remove();
  await g.saveQueue;
