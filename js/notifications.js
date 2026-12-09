@@ -1,0 +1,38 @@
+// Player-visible notice projection. Existing mail remains the durable source;
+ // no hidden NPC information, duplicate stored inbox or simulation side effects.
+const criticalSubjects=new Set(['Security incident','Service disconnected','Evicted','Lease nonrenewal notice']);
+const importantSenders=new Set(['Prestige OS Security','Civic Office','Electric utility','Rental office']);
+export function noticeLevel(mail){
+ if(criticalSubjects.has(mail.subject)&&importantSenders.has(mail.from))return 'critical';
+ if(mail.from==='Civic Office'||importantSenders.has(mail.from))return 'important';
+ return 'info';
+}
+export function noticeRows(g){
+ const grouped=new Map();
+ for(const m of g.s.mail||[]){
+  const level=noticeLevel(m),key=JSON.stringify([level,m.from,m.subject,m.body]);
+  let row=grouped.get(key);
+  if(!row){row={id:m.id,ids:[],level,from:m.from,title:m.subject,body:m.body,count:0,unread:0};grouped.set(key,row);}
+  row.ids.push(m.id);row.count++;if(!m.read)row.unread++;
+ }
+ return [...grouped.values()].sort((a,b)=>({critical:0,important:1,info:2}[a.level]-{critical:0,important:1,info:2}[b.level]));
+}
+export function acknowledgeNotice(g,id){
+ const row=noticeRows(g).find(x=>x.id===id);if(!row)return false;
+ for(const m of g.s.mail||[])if(row.ids.includes(m.id))m.read=true;return true;
+}
+export function noticesMuted(g){return g.s.uiNotices?.muted===true;}
+export function setNoticesMuted(g,value){g.s.uiNotices={muted:!!value};}
+// Runtime only: present a new informational notice briefly; never replay old
+// history at login. Critical unread notices remain visible until acknowledged.
+export class NoticePresenter{
+ constructor(g,now=0){this.seen=new Set((g.s.mail||[]).map(x=>x.id));this.current=null;this.until=now;}
+ update(g,now){
+  const rows=noticeRows(g),fresh=rows.find(r=>r.level!=='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id)));
+  this.seen=new Set((g.s.mail||[]).map(x=>x.id));
+  if(noticesMuted(g)){this.current=null;this.until=now;}
+  else if(fresh){this.current=fresh;this.until=now+5000;}
+  else if(now>=this.until)this.current=null;
+  return {critical:rows.filter(r=>r.level==='critical'&&r.unread),transient:this.current,history:rows};
+ }
+}
