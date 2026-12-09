@@ -139,7 +139,7 @@ export function buildDiscoveredGraph(g,sh){
 // Only observations from this explicit scan, never the whole historical map.
 export function buildCurrentLanGraph(g,sh,ids=[]){
  const full=buildDiscoveredGraph(g,sh),wanted=new Set(ids),nodes=[],index=new Map();
- for(const [i,n] of full.nodes.entries())if(wanted.has(n.id)){index.set(i,nodes.length);nodes.push({...n});}
+ for(const [i,n] of full.nodes.entries())if(wanted.has(n.id)&&n.reachable){index.set(i,nodes.length);nodes.push({...n});}
  const edges=[],adj=nodes.map(()=>[]);
  for(const e of full.edges){const s=index.get(e.s),t=index.get(e.t);if(s==null||t==null)continue;edges.push({...e,s,t});adj[s].push({n:t,kind:e.kind});adj[t].push({n:s,kind:e.kind});}
  const center=nodes.findIndex(n=>n.current),radius=Math.max(115,nodes.length*25/(2*Math.PI)),extent=radius+70;
