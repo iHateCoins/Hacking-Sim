@@ -136,13 +136,13 @@ export function makeExplorer(os,id='files',session=null){
     transferFinished(result){this.transferPanel.hidden=false;this.transferMeter.hidden=!!result.err;this.transferMeter.value=result.err?0:1;this.transferLabel.textContent=(result.err?'Transfer failed: ':'Complete · ')+(result.err||result.message||'File transferred');},
     async paste(source=transferState(os).clipboard,folder=this.path){
       if(this.transferring)return;
-      this.transferring=true;this.foot.textContent='Copying virtual item…';
+      this.transferring=true;this.transferPanel.hidden=true;this.foot.textContent='Copying virtual item…';
       try{
-        const result=await explorerCopyTo(os.g,source,this.session,folder,{download:(...args)=>os.downloadFile(...args,f=>this.transferProgress('Downloading',f)),upload:(...args)=>os.uploadFile(...args,f=>this.transferProgress('Uploading',f))});
+        const result=await explorerCopyTo(os.g,source,this.session,folder,{download:(...args)=>{this.transferProgress('Downloading',0);return os.downloadFile(...args,f=>this.transferProgress('Downloading',f));},upload:(...args)=>{this.transferProgress('Uploading',0);return os.uploadFile(...args,f=>this.transferProgress('Uploading',f));}});
         if(result.ok){os.g.checkJobs();os.g.save();os.refresh();}
         this.refresh();this.foot.textContent=result.err||result.message;
         if(this.transferPanel&&!this.transferPanel.hidden)this.transferFinished(result);
-      }catch(e){this.foot.textContent='Copy failed: '+String(e?.message||e);}
+      }catch(e){const err='Copy failed: '+String(e?.message||e);this.foot.textContent=err;if(!this.transferPanel.hidden)this.transferFinished({err});}
       finally{this.transferring=false;}
     },
     bindDrop(element,folder){
@@ -672,10 +672,11 @@ export function makeApps(os) {
       const g=os.g;if(!g?.hasItem('scanlan'))return {err:'Purchase ScanLAN through Accomplice.'};
       const sh=os.shell()||os.openTerminal()?.shell;
       const result=scanCurrentLan(g,sh);if(result.err){this.clear(result.err);return result;}
-      this.session=sh.sess;this.ids=result.ids;g.save();this.refresh(true);os.refresh();
+      this.session=sh.sess;this.ids=result.ids;this.scope=this.scopeKey(sh.networkView());g.save();this.refresh(true);os.refresh();
       return result;
     },
-    clear(message){this.session=null;this.ids=[];this.view.closeCard();this.view.setGraph({nodes:[],edges:[],adj:[],w:240,h:240});this.view.meta.textContent=message;},
+    scopeKey(view){return view?JSON.stringify([view.publicIp,view.rows.map(r=>[r.net.ip,r.lan]).sort()]):'';},
+    clear(message){this.session=null;this.ids=[];this.scope='';this.view.closeCard();this.view.setGraph({nodes:[],edges:[],adj:[],w:240,h:240});this.view.meta.textContent=message;},
     liveUpdate(){this.refresh();},
     refresh(force=false){
       if(!this.view||!os.g)return;
@@ -684,7 +685,7 @@ export function makeApps(os) {
       const s=sh?.sess,live=s?.kind==='shell'&&sh.networkView?.();
       const message=live?'Current terminal: '+s.m.host+' · '+live.publicIp:'Select a connected shell terminal.';
       if(this.status.textContent!==message)this.status.textContent=message;
-      if(!live||this.session!==s){if(this.ids?.length||this.lastKey!==message||force===true){this.clear('Select Scan network to discover reachable devices.');this.lastKey=message;}return;}
+      if(!live||this.session!==s||this.scope!==this.scopeKey(live)){if(this.ids?.length||this.lastKey!==message||force===true){this.clear('Select Scan network to discover reachable devices.');this.lastKey=message;}return;}
       const key=discoveryRevision(g,sh);if(force!==true&&key===this.lastKey)return;
       this.lastKey=key;this.view.setGraph(buildCurrentLanGraph(g,sh,this.ids));this.view.meta.textContent=this.ids.length+' observed devices · '+live.publicIp;
     }
@@ -903,7 +904,7 @@ export function makeApps(os) {
       const landed = pg.url || web.hostOf(url) || url;
       if(!pg.local&&os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
-      this.content.dataset.siteTheme=pg.theme||'';
+      if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
       for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
       this.content.scrollTop = 0;
