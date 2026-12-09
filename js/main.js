@@ -443,7 +443,7 @@ async function run(entry, line, expectedMapTarget=null) {
   if (!words.length) return;
   const [name, ...args] = words;
   const cmd = resolveCommand(g,entry.shell.sess,name);
-  if(!cmd){if(Object.hasOwn(COMMANDS,name)&&!entry.shell.sess.local)return term.out(`${name}: unavailable in this session. Type help for permitted commands or exit to return to the previous session.`, 'err');return term.out(`${name}: command not found. Try help or POS Wiki.`, 'err');}
+  if(!cmd){if(Object.hasOwn(COMMANDS,name)&&!entry.shell.sess.local)return term.out(`${name}: unavailable in this session. Type help for permitted commands or exit to return to the previous session.`, 'err');return term.out(`${name}: command not found or executable unavailable. Check /bin, Mail or POS Wiki.`, 'err');}
   if(cmd.item&&!g.hasItem(cmd.item))return term.out(`${name}: required tool is not installed. Review available tools after joining Accomplice.`, 'err');
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
