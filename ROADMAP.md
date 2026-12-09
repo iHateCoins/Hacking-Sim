@@ -302,3 +302,5 @@ M28 PT-001–007 verified, native/browser 48339859529 and production 48339250349
 M28.1 A desktop/browser polish and B optional NPC writing retention verified: combined standard 48395754656 passed at 60e67f88; production 48395738414 pending. Read M28.1-ROADMAP.md for remaining approved B/C and exclusions.
 
 M28.1 production 48395738414 passed. Owner approved [M28.2 additional polish](M28.2-ROADMAP.md), including 56 kbps starter-house wired gameplay change and sound tray. Remaining M28.1 work carried forward.
+
+M28.2 first E checkpoint implemented: Mail toast and sound tray with startup/mail/warning effects. Regression 48407977687 and deployment 48407865777 pending; other approved work including starter-house network change remains.
