@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M27 verified and complete; M28 scope review next
+## Active handoff — M28 first playtest correction batch
 
-M27 owner-approved scope completed December 8, 2026. All 24 packages implemented, all eight final regression jobs passed (48216389865) at 6040788e9425e2a42bcd346cdec8987097c5011b; production build and deploy both passed (48216389932). Read M27-ROADMAP.md for closeout, ROADMAP.md for M28 and CONNECTED-SYSTEMS.md for architecture. M27 delivered optional state-aware guidance, bounded procedural mentor correspondence, offline POS Wiki, twelve editable Method lessons, notification history, accessible presentation preferences and desktop/mobile polish. Manual physical iPhone, extended human playtest, progression balance and independent review remain M28 validation. Next: review M28 final integration and beta readiness scope with owner before implementation. Avoid scope creep and preserve standing owner policy below.
+M27 complete: all eight final jobs 48216389865 passed at 6040788e9425e2a42bcd346cdec8987097c5011b; production 48216389932 passed. Owner approved M28 PT-001–007 correction batch December 9, 2026. See [M28-PLAYTEST.md](M28-PLAYTEST.md), ROADMAP.md and CONNECTED-SYSTEMS.md. All seven source changes implemented: terminal focus, context menu, fictional root credential input, seeded exploit identities, virtual transfer feedback, first website theme pass, $350 licensed ScanLAN standalone current-network graph. Candidate source 55c9cfe8; combined standard regression 48339357131 at 1be0ff51 in progress, production 48339250349 pending. Verify both before acceptance. Existing alpha policy applies (old exploit notes may be stale); no new compatibility migrations. Owner retest and further findings next; broader M28 audit, balance, independent review, final endurance and beta readiness remain. Do not expand beyond approved corrections. All network operations are fictional.
 
 ## Historical M25.2 handoff
 
