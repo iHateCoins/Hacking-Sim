@@ -1,5 +1,5 @@
 import {linkDifficulty} from './living.js';
-import {introGuidance} from './onboarding.js';
+import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
@@ -347,7 +347,7 @@ function status() {
   }
 }
 
-function refresh() { status(); if (g && mode === 'play') wm.refresh(); }
+function refresh() { status(); if (g && mode === 'play') {wm.refresh();if(!$('start-menu').hidden)refreshIntroMenu();} }
 
 function makeCtx(entry) {
   const game=g,session=entry.shell.sess,epoch=g.connectionEpoch||0;
@@ -622,12 +622,39 @@ $('network-tray').addEventListener('click',()=>showNetwork($('network-flyout').h
 $('network-close').addEventListener('click',()=>{showNetwork(false);$('network-tray').focus();});
 $('network-settings').addEventListener('click',()=>{showNetwork(false);wm.open('living');});
 
+// Optional introductory guidance is available without opening a terminal.
+const introMenu=document.createElement('details');introMenu.className='writing-settings';
+const introSummary=document.createElement('summary');introSummary.textContent='Getting started';
+const introText=document.createElement('p');introText.className='dim';introText.setAttribute('role','status');
+const introToggle=document.createElement('button');introToggle.type='button';
+const introAction=document.createElement('button');introAction.type='button';
+introMenu.append(introSummary,introText,introAction,introToggle);
+$('start-menu').insertBefore(introMenu,$('start-save'));
+function refreshIntroMenu(){
+  if(!g||mode!=='play')return;
+  const q=introGuidance(g),off=guidanceMode(g)==='off';
+  introSummary.textContent='Getting started'+(off?' · disabled':q.complete?' · complete':'');
+  introText.textContent=q.text;
+  introToggle.textContent=off?'Enable introductory guidance':'Disable introductory guidance';
+  const action={connect:'Open network connections',rent:'Open Prestige Rentals',invitation:'Open Mail','first-job':'Open Contracts',assignment:'Open Contracts',reconnect:'Open network connections','restore-power':'Open network connections','restore-service':'Open Living & Network'}[q.stage];
+  introAction.hidden=!action;introAction.textContent=action||'';
+}
+introToggle.addEventListener('click',()=>{if(!g||mode!=='play')return;setGuidanceMode(g,guidanceMode(g)==='off'?'resume':'skip');refreshIntroMenu();saveCurrent();});
+introAction.addEventListener('click',()=>{
+  if(!g||mode!=='play')return;
+  const stage=introGuidance(g).stage;setStart(false);
+  if(['connect','reconnect','restore-power'].includes(stage))showNetwork(true);
+  else if(stage==='rent')os.browse('rentals.prestige');
+  else if(stage==='invitation')wm.open('mail');
+  else if(['first-job','assignment'].includes(stage))wm.open('jobs');
+  else if(stage==='restore-service')wm.open('living');
+});
 function setStart(open) {
   if(open){showNetwork(false);dismissTouchInput();}
   else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
-  if(open){$('start-error').textContent='';renderStartApplications();focusForTyping($('start-search'));}
+  if(open){$('start-error').textContent='';renderStartApplications();refreshIntroMenu();focusForTyping($('start-search'));}
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-search').addEventListener('input',renderStartApplications);
