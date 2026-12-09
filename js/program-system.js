@@ -62,7 +62,7 @@ export function makeProgramSystem(g,{timed=false,context=createExecutionContext(
    const remote=typeof args[0]==='string'?handles.get(args[0]):null;
    if(!live(remote))return err('Session unavailable. List live sessions again.');
    if(id==='sessionInfo')return ok(describe(remote));
-   if(!safePath(args[1]))return err('Expected a virtual path.');
+   if(!safePath(args[1]))return err('Expected a file path.');
    const path=normalize(args[1],remote.cwd,remote.user==='root'?'/root':'/home/'+remote.user);
    if(path.length>512)return err('Resolved path too long.');
    if(id==='sessionStat'){const meta=sessionMetadata(g,remote,path);return meta?ok({path,...meta}):err('Path unavailable or permission denied.');}
@@ -184,14 +184,14 @@ export function makeProgramSystem(g,{timed=false,context=createExecutionContext(
    const all=account.history.slice().reverse().map(e=>({minute:e.t??e.minute??null,amount:e.amt??null,note:String(e.memo??e.desc??e.reason??'').slice(0,512)}));return ok(page(all,args[1],24));
   }
   if(id==='clock'){const t=g.timeText();return ok({minute:g.clock.min,date:t.date,time:t.time});}
-  const [raw,value]=args;if(!safePath(raw))return err('Expected a virtual path (1–512 characters).');
+  const [raw,value]=args;if(!safePath(raw))return err('Expected a file path (1–512 characters).');
   const path=resolve(raw);
   if(path.length>512)return err('Resolved path is too long.');
   const n=readSessionNode(g,s,path);
   if(id==='exists')return ok(!!n);
   if(id==='copy'||id==='move'){
    if(n?.t!=='f'||typeof n.c!=='string'||n.c.length>132096)return err('Readable local file required (maximum 132096 characters).');
-   if(!safePath(value))return err('Expected a virtual destination path.');
+   if(!safePath(value))return err('Expected a destination path.');
    const target=resolve(value),dest=readSessionNode(g,s,target)?.t==='d'?(target==='/'?'':target)+'/'+parentOf(path)[1]:target;
    if(dest.length>512)return err('Resolved destination path is too long.');
    const [parent,name]=parentOf(dest),folder=readSessionNode(g,s,parent);
