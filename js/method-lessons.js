@@ -1,0 +1,39 @@
+// Optional local curriculum. The existing compiler, library loader, visual
+// projects and runtime remain authoritative. No lesson executes automatically.
+import {exampleProject} from './program-examples.js';
+import {exportGLS} from './gls-export.js';
+const lesson=(id,title,summary,source,exercise,extra={})=>Object.freeze({id,title,summary,source,exercise,...extra});
+export const METHOD_LESSONS=Object.freeze([
+ lesson('hello','01 — Your first program','Print a value. Run a test and read the output.','print("Hello, Prestige OS!")','Change the message and run it again.'),
+ lesson('variables','02 — Variables and arithmetic','Store numbers and calculate a result.','quantity = 3\nprice = 12\ntotal = quantity * price\nprint(total)','Change quantity and price. Predict the total before running.'),
+ lesson('conditions','03 — Decisions','Compare a value and choose a branch.','budget = 40\nif budget >= 25 then\n    print("Within budget")\nelse\n    print("Save more")\nend if','Try a budget of 20.'),
+ lesson('lists','04 — Lists and loops','Visit each list item and maintain a running total.','costs = [5, 12, 8]\ntotal = 0\nfor cost in costs\n    total = total + cost\nend for\nprint(total)','Add another cost. List positions start at one.'),
+ lesson('functions','05 — Functions','Return a reusable calculation.','function double(n)\n    return n * 2\nend function\nanswer = double(21)\nprint(answer)','Create a function that triples a number.'),
+ lesson('input','06 — Input and output','Interactive programs can ask for text.','name = input("Name?")\nprint("Hello " + name)','Respond in the Studio prompt. Scheduled programs cannot wait for interactive input.'),
+ lesson('files','07 — Virtual files','Read a permitted local text file; check the structured result.','result = fs.cat("~/README.txt", 1)\nif result.ok == true then\n    print(result.value.text)\nelse\n    print(result.error)\nend if','Try a missing file. Nothing on your real device is accessed.'),
+ lesson('utility','08 — A useful utility','Inspect your own computer’s resource snapshot.','result = system.resources()\nif result.ok == true then\n    print(result.value.host)\n    print(result.value.ramUsed)\nelse\n    print(result.error)\nend if','Compare the displayed memory with Resource Monitor.'),
+ lesson('interface','09 — Graphical applications','The Calculator example combines launch inputs, logic and a data-only interface.','','Switch to visual mode and inspect its inputs and interface. Build an app, then open it in Program Manager and change its inputs.',{example:'calculator'}),
+ lesson('libraries','10 — Reusable libraries','Save the following function-only project as Lesson Math.mlib.','','Use Save library, then create a new project with import "Lesson Math.mlib", answer = twice(8), and print(answer) on separate lines. The executable links a bounded copy of imported functions.',{library:true,source:'function twice(n)\n    return n * 2\nend function'}),
+ lesson('automation','11 — Scheduling','Read your own system time without interactive input.','result = time.clock()\nif result.ok == true then\n    print(result.value.date)\n    print(result.value.time)\nelse\n    print(result.error)\nend if','Build the app. In Program Manager select its executable, choose Run once after delay, enter 5 game minutes and add the schedule. Inspect the run and remove the schedule when finished.'),
+ lesson('publishing','12 — Packaging and publishing','Build a reusable virtual app. Start with the resource dashboard example.','','Build app creates a .pex. Test it in Program Manager. Use Software Depot community publishing where available; choose whether to include source. Verify the published revision and dependencies before distributing.',{example:'monitor'})
+]);
+export function methodLesson(id){return METHOD_LESSONS.find(x=>x.id===id)||null;}
+export function lessonProject(id){
+ const l=methodLesson(id);if(!l)return null;
+ if(l.example){const p=exampleProject(l.example),out=p&&exportGLS(p.program);if(!out?.ok)return null;return {name:'Lesson '+l.title.slice(5),source:out.source,metadata:out.metadata};}
+ return {name:l.library?'Lesson Math':'Lesson '+l.title.slice(5),source:l.source,metadata:{}};
+}
+// Preserve exact compiler/runtime diagnostics; hints never replace the reason.
+export function methodErrorHint(message){
+ const s=String(message||'');
+ if(/argument count|arguments|parameter/i.test(s))return 'Check the function or instruction signature in the Method reference.';
+ if(/unknown instruction|unknown function|unknown operation/i.test(s))return 'Check spelling and the namespace in the Method reference.';
+ if(/expected|unexpected|unterminated|missing.*end/i.test(s))return 'Check delimiters, quoted text and matching end statements near the reported line.';
+ if(/undefined|unknown variable|not defined/i.test(s))return 'Assign the variable before reading it and check its spelling.';
+ if(/division by zero|divide by zero|non.?finite|number required/i.test(s))return 'Check numeric inputs and guard against zero divisors.';
+ if(/memory|ram/i.test(s))return 'Close unused applications or reduce the program’s resource requirements.';
+ if(/interactive input/i.test(s))return 'Use declared launch inputs instead of interactive prompts for unattended runs.';
+ if(/limit|oversized/i.test(s))return 'Reduce loop work, data size or nesting. Engine limits protect the virtual computer.';
+ if(/permission|unavailable|not found/i.test(s))return 'Check the current virtual session and required file or resource.';
+ return 'Review the reported line or execution path; the Method reference and debugger can help.';
+}
