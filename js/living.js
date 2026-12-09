@@ -3,6 +3,8 @@ import { DAY } from './clock.js';
 import { hashStr, RNG } from './rng.js';
 import { UNDERGROUND } from './underground.js';
 import { clone, getNode, put, dir, markModified } from './fs.js';
+import {INTRO_TOOLS,nativeInstalled,nativeAttachment} from './netgen.js';
+export const STARTER_WIRED=0.056;
 export const DISTRICTS=['Old Quarter','Market District','Northside','Riverside','Industrial Park','Downtown'];
 export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},garage:{name:'Rented garage',rent:300,servers:0},studio:{name:'Studio',rent:450,servers:0},apartment:{name:'Apartment',rent:750,servers:2},house:{name:'Small house',rent:1200,servers:4},ownedHouse:{name:'Owned starter house',rent:0,servers:6},ownedLarge:{name:'Owned large house',rent:0,servers:16},ownedWorkshop:{name:'Owned workshop',rent:0,servers:32},ownedWarehouse:{name:'Owned warehouse',rent:0,servers:64},ownedFacility:{name:'Owned computing facility',rent:0,servers:128},legacy:{name:'Established home',rent:0,servers:4}};
 export const OWNER_INTERNET=[{name:'Basic broadband',speed:25,daily:2,units:4,mult:1},{name:'Standard broadband',speed:100,daily:5,units:8,mult:1.8},{name:'Gigabit fiber',speed:1000,daily:15,units:32,mult:3},{name:'Advanced fiber',speed:10000,daily:50,units:128,mult:5},{name:'Commercial fiber',speed:100000,daily:200,units:768,mult:8}];
@@ -68,12 +70,12 @@ export const livingMethods={
   livingRestricted(){return this.s.living?.link==='coffee';},
   livingFullInternet(){return this.livingOnline()&&!this.livingRestricted()&&!this.s.living.utility?.suspended;},
   livingCoffee(){const l=this.s.living;if(this.s.busted||l.housing!=='street'&&!l.utility?.suspended&&!(l.owned&&l.netUntil==null))return {err:'Coffee shop access is available while homeless or disconnected.'};if(l.link==='coffee'){this.recoveryAdvance?.();return {ok:true};}this.livingDisconnect();l.link='coffee';l.revision++;if(l.cloud?.snapshots?.desktop&&l.cloud.restoredAt!==l.cloud.snapshots.desktop.at&&l.collapses)this.cloudRestore();this.recoveryAdvance?.();return {ok:true,message:'Coffee shop Wi-Fi connected. Rentals, personal banking and mail only.'};},
-  garageListings(){const r=new RNG('garage-market:'+this.s.seed),sim=this.world.sim;return r.shuffle(Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n.machines.some(m=>m.personId!=null&&sim.people[m.personId]?.accChk))).slice(0,8).map(n=>{const pos=accessPointPosition(n),owner=n.machines.find(m=>m.personId!=null&&sim.people[m.personId]?.accChk).personId;return {id:n.ip,owner,district:pos.district,location:pos.location,price:ECONOMIC_PROGRESSION.garageMoveIn,daily:ECONOMIC_PROGRESSION.garageDaily,speed:15};});},
+  garageListings(){const r=new RNG('garage-market:'+this.s.seed),sim=this.world.sim;return r.shuffle(Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n.machines.some(m=>m.personId!=null&&sim.people[m.personId]?.accChk))).slice(0,8).map(n=>{const pos=accessPointPosition(n),owner=n.machines.find(m=>m.personId!=null&&sim.people[m.personId]?.accChk).personId;return {id:n.ip,owner,district:pos.district,location:pos.location,price:ECONOMIC_PROGRESSION.garageMoveIn,daily:ECONOMIC_PROGRESSION.garageDaily,speed:STARTER_WIRED};});},
   garageNeighbors(){const l=this.s.living,home=this.world.nets[l.garageId];if(!home)return [];
     // Fixed geography per rental; recompute only on a move, not on each UI refresh.
     if(!Array.isArray(l.garageNeighborIds)){const at=accessPointPosition(home);l.garageNeighborIds=Object.values(this.world.nets).filter(n=>n.type==='home'&&!n.player&&n!==home).map(n=>{const p=accessPointPosition(n),distance=Math.hypot(p.x-at.x,p.y-at.y)+(p.district===at.district?0:20+Math.abs(p.district-at.district));return {n,distance};}).sort((a,b)=>a.distance-b.distance||a.n.ip.localeCompare(b.n.ip)).slice(0,8).map(x=>x.n.ip);}
     return l.garageNeighborIds.map((id,i)=>({n:this.world.nets[id],signal:Math.max(1,4-Math.floor(i/2))})).filter(x=>x.n?.type==='home'&&!x.n.player).map(({n,signal})=>({id:n.ip,name:n.name+' Wi-Fi',security:n.sec,baseSignal:signal,signal:wirelessReception(this.s.seed,n.ip,signal,this.s.clock.min)}));},
-  livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],utility=this.utilityMoveCost(),cost=q.price+(l.rentArrears||0)+(l.netArrears||0)+utility;if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price-utility;if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'shared',wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();this.livingInvite();this.initCredit?.();return {ok:true,message:'Garage rented. Four days prepaid; shared guest Wi-Fi connected.'};},
+  livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],utility=this.utilityMoveCost(),cost=q.price+(l.rentArrears||0)+(l.netArrears||0)+utility;if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price-utility;if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'wired',wiredTier:0,wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();this.livingInvite();this.livingToolMail();this.initCredit?.();return {ok:true,message:'Garage rented. Four days prepaid; included 56 kbps wired internet connected.'};},
   propertyListings(){
     const r=new RNG('property-market:'+this.s.seed),homes=this.garageListings(),kinds=['studio','apartment','apartment','house'];
     if(!homes.length)return [];
@@ -86,8 +88,8 @@ export const livingMethods={
   livingRentalLimits(kind=this.s.living.housing,listing=null){
     const l=this.s.living;
     if(!l.m25Start)return null;
+    if(kind==='garage')return {power:800,speed:STARTER_WIRED,servers:0,largeServers:false};
     if(kind===l.housing&&!listing&&l.rentalLimits)return l.rentalLimits;
-    if(kind==='garage')return {power:800,speed:15,servers:0,largeServers:false};
     if(!HOUSING[kind]?.rent)return null;
     return {power:listing?.power??(kind==='studio'?1000:kind==='apartment'?2000:5000),speed:listing?.speed??(kind==='studio'?25:kind==='apartment'?50:100),servers:HOUSING[kind].servers,largeServers:kind==='house'};
   },
@@ -147,7 +149,7 @@ export const livingMethods={
     if(amount&&(this.p.money<amount||!this.tx(this.p.accChk,dst,amount,'Daily electricity bill')))return {err:'Insufficient checking funds for electricity.'};
     if(amount){u.totalPaid=(u.totalPaid||0)+amount;if(this.s.compute?.totals)this.s.compute.totals.utility=(this.s.compute.totals.utility||0)+amount;}
     const suspended=u.suspended;u.arrears=0;u.grace=null;u.suspended=false;
-    if(suspended){l.link=l.owned?(l.netUntil!=null?'wired':'coffee'):l.housing==='garage'?'shared':'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
+    if(suspended){l.link=l.owned?(l.netUntil!=null||l.housing==='ownedHouse'?'wired':'coffee'):'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
     return {ok:true,amount,message:suspended?'Electricity reconnected.':'Electricity account current.'};
   },
   livingRentRate(){const l=this.s.living;return Number.isSafeInteger(l.rentRate)?l.rentRate:dailyRent(HOUSING[l.housing]);},
@@ -225,7 +227,13 @@ export const livingMethods={
     if(l.m25Start){l.linkLab.work=null;l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
     else this.mail('Rental office','Rental ended',reason+' Reconnect and rent again.');
   },
-  livingGuest(){const l=this.s.living;if(this.s.busted||l.utility?.suspended||l.housing!=='garage')return {err:'No garage rental.'};if(l.link==='shared')return {ok:true};this.livingDisconnect();l.link='shared';l.revision++;this.livingInvite();return {ok:true,message:'Rental guest Wi-Fi connected.'};},
+  livingStarterLine(){const l=this.s.living;return l?.housing==='garage'||l?.housing==='ownedHouse'&&l.netUntil==null;},
+  livingWirelessAllowed(){const l=this.s.living;return l.housing==='garage'||l.housing==='ownedHouse'||l.housing==='street'&&!l.m25Start;},
+  livingToolsReady(){return !this.s.living.toolInstallLesson||INTRO_TOOLS.every(name=>nativeInstalled(this.homeNet.machines[1].fs,name,this.p.user));},
+  livingToolMail(){const l=this.s.living;if(!l.toolInstallLesson||l.toolMailSent)return false;
+    this.mentorMail('56k? Seriously?','Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables in Downloads, then move them to /bin from a local administrator session. Check the offline POS Wiki Networking article for the installation lesson. LinkLab handles the fictional nearby networks; scan and nmap are useful for later contract work. You can still work on the included line. — Unknown',INTRO_TOOLS.map(nativeAttachment));l.toolMailSent=true;return true;
+  },
+  livingGuest(){const l=this.s.living;if(this.s.busted||l.utility?.suspended||!this.livingStarterLine()&&!(l.owned&&l.netUntil!=null))return {err:'No active personal wired service.'};if(l.link==='wired')return {ok:true};this.livingDisconnect();l.link='wired';l.revision++;this.livingInvite();this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:'Personal wired internet connected.'};},
   livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray. — Unknown');}},
   livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.livingSignal(l.wifi)&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
   livingAttachment(){
@@ -243,7 +251,7 @@ export const livingMethods={
   livingDailyCost(){const l=this.s.living;return (this.livingRentRate?.()??dailyRent(HOUSING[l.housing]))+(l.netUntil!=null?dailyInternet(this.internetPlan?.()||INTERNET[l.wiredTier]):0)+(this.mortgage?.()?.payment||0)+Math.ceil(this.s.living.utility?this.utilityProjected():0);},
   livingMonthlyCost(){return this.livingDailyCost()*30;},
   livingBills(){const l=this.s.living,rate=this.livingDailyCost(),arrears=(l.rentArrears||0)+(l.netArrears||0)+(this.mortgageView?.()?.arrears||0)+(l.utility?.arrears||0);return {rate,arrears,runway:rate?Math.max(0,this.p.money-arrears)/rate:null,rentDue:l.paidUntil,netDue:l.netUntil};},
-  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
+  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.livingStarterLine()?'56 kbps wired':this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
   livingBaseSignal(id){const l=this.s.living;if(l.housing==='garage'){
     if(!Array.isArray(l.garageNeighborIds))this.garageNeighbors();
     const i=l.garageNeighborIds?.indexOf(id)??-1;return i>=0&&this.world.nets[id]?Math.max(1,4-Math.floor(i/2)):0;
@@ -266,13 +274,13 @@ export const livingMethods={
   livingMoveLocation(location){return this.livingMove(this.s.living.district,location);},
   linkTarget(id){
     const l=this.s.living,n=this.world.nets[id];
-    return !this.s.busted&&(l.housing==='garage'||l.housing==='street'&&!l.m25Start)&&n&&wireless(n)&&n.sec<=2&&this.livingBaseSignal(id)>0?n:null;
+    return !this.s.busted&&this.livingWirelessAllowed()&&n&&wireless(n)&&n.sec<=2&&this.livingBaseSignal(id)>0?n:null;
   },
   linkUnavailableReason(id){
     const n=this.world.nets[id];
     if(this.s.busted)return 'This profile has ended.';
     if(this.s.living.housing==='street'&&this.s.living.m25Start)return 'Rent a garage to access local residential networks.';
-    if(!['street','garage'].includes(this.s.living.housing))return 'Your housing includes a network connection.';
+    if(!this.livingWirelessAllowed())return 'Your housing includes a network connection.';
     if(!n||!wireless(n))return 'This simulated network is no longer available.';
     if(!this.livingBaseSignal(id))return 'Network out of signal range. Try another street location.';
     if(!this.livingSignal(id))return 'Signal temporarily lost. Reconnect when reception returns.';
@@ -299,6 +307,7 @@ export const livingMethods={
   },
   linkStart(id){
     if(this.s.living.utility?.suspended)return {err:'Restore electricity or use essential coffee shop access.'};
+    if(!this.livingToolsReady())return {err:'Install the three Prestige utilities from the benefactor’s Mail attachments in /bin first.'};
     if(!this.linkTarget(id)||!this.livingSignal(id))return {err:this.linkUnavailableReason(id)};
     if(this.linkKnown(id))return {ok:true,message:'Saved link pass available. Connect from the tray.'};
     const l=this.s.living,lab=l.linkLab;
@@ -321,6 +330,7 @@ export const livingMethods={
   },
   linkSelect(id,profile){
     const l=this.s.living,w=l.linkLab.work;
+    if(!this.livingToolsReady())return {err:'Required virtual utilities are missing from /bin.'};
     if(!this.linkTarget(id)||!w||w.id!==id||!['ready','match'].includes(w.stage))return {err:'Finish the LinkLab analysis first.'};
     const q=this.linkReport(id);
     // Compatibility for old non-M25 roaming fixtures; current games require
@@ -339,7 +349,7 @@ export const livingMethods={
   linkTick(){
     const l=this.s.living,lab=l.linkLab,w=lab.work;
     if(!w)return;
-    if(!this.linkTarget(w.id)){lab.work=null;l.revision++;return;}
+    if(!this.linkTarget(w.id)||!this.livingToolsReady()){lab.work=null;l.revision++;return;}
     if(w.due==null||this.s.clock.min<w.due)return;
     const q=this.linkReport(w.id);
     if(w.stage==='survey'){
@@ -366,6 +376,7 @@ export const livingMethods={
   },
   livingConnect(id){
     const l=this.s.living;
+    if(!this.livingToolsReady())return {err:'Required virtual utilities are missing from /bin.'};
     if(!this.linkTarget(id)||!this.livingSignal(id))return {err:this.linkUnavailableReason(id)};
     if(!this.linkKnown(id))return {err:'Resolve its link pass using LinkLab first.'};
     if(!borrowedAddress(this.world.nets[id]))return {err:'No simulated LAN address available.'};
@@ -402,7 +413,7 @@ export const livingMethods={
   livingSubscribe(tier,provider=this.s.living.isp){
     const l=this.s.living,p=this.internetPlan(tier,provider);if(l.utility?.suspended)return {err:'Restore electricity before activating internet.'};if(l.m25Start&&l.rentalLimits)return {err:'Your rental includes its listed connection. Provider choice requires ownership.'};if(this.s.busted||!Number.isInteger(tier)||!p||['street','garage'].includes(l.housing)||!this.livingOnline())return {err:'A home and internet connection are required.'};
     if(l.owned&&tier===4&&!['ownedWarehouse','ownedFacility'].includes(l.housing))return {err:'Commercial fiber requires a warehouse or computing facility.'};
-    if(l.link==='wired'&&l.wiredTier===tier&&(!l.owned||l.isp===p.provider))return {err:'Already subscribed.'};
+    if(l.link==='wired'&&!this.livingStarterLine()&&l.wiredTier===tier&&(!l.owned||l.isp===p.provider))return {err:'Already subscribed.'};
     const cost=dailyInternet(p)+(l.netArrears||0);if(this.p.money<cost||!this.internetPay(cost,'Internet: '+p.name,p.provider))return {err:'Insufficient checking funds.'};
     // Do not let a downgrade retain workloads above its bandwidth.
     if(this.s.compute)for(const [lan,d] of Object.entries(this.s.compute.devices))if(d.run)this.computeStop(lan,true);
@@ -417,7 +428,7 @@ export const livingMethods={
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
     this.linkTick();
-    if(l.link==='borrowed'&&!this.livingOnline()){const id=l.wifi,name=this.world.nets[id]?.name||'Wi-Fi';this.livingDisconnect();if(l.housing==='garage'&&this.livingBaseSignal(id)>0)this.onMessage?.('\nWireless signal lost: '+name+'. Saved pass retained; reconnect when reception returns.','warn');else this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
+    if(l.link==='borrowed'&&!this.livingOnline()){const id=l.wifi,name=this.world.nets[id]?.name||'Wi-Fi';this.livingDisconnect();if(!l.utility?.suspended&&(this.livingStarterLine()||l.owned&&l.netUntil!=null))this.livingGuest();if(l.housing==='garage'&&this.livingBaseSignal(id)>0)this.onMessage?.('\nWireless signal lost: '+name+'. Saved pass retained; reconnect when reception returns.','warn');else this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     this.utilityTick?.();
     this.livingLeaseTick?.();
     this.mortgageTick?.();
@@ -437,7 +448,7 @@ export const livingMethods={
       if(l.netArrears>0){
         if(this.p.money>=l.netArrears&&(this.internetPay?.(l.netArrears,'Daily internet: '+p.name)||!this.internetPay&&this.spend(l.netArrears,'Daily internet: '+p.name))){l.netArrears=0;l.netGraceUntil=null;l.revision++;}
         else if(l.netGraceUntil==null){l.netGraceUntil=now+ECONOMIC_PROGRESSION.serviceGraceDays*DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One game day to cover outstanding internet charges.');}
-        else if(now>=l.netGraceUntil){this.livingDisconnect();l.link=l.owned?'coffee':'shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended',l.owned?'Restricted coffee shop access remains available. Pay arrears to resubscribe.':'Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
+        else if(now>=l.netGraceUntil){this.livingDisconnect();l.link=l.housing==='ownedHouse'?'wired':l.owned?'coffee':'shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended',l.owned?'Restricted coffee shop access remains available. Pay arrears to resubscribe.':'Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
       }
     }
     this.cloudSync?.();
