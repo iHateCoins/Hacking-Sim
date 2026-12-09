@@ -123,6 +123,7 @@ const FILES=[
   "js/touch-terminal.js",
   "js/traffic.js",
   "js/underground.js",
+  "js/ui-preferences.js",
   "js/visual-program.js",
   "js/web-hosting.js",
   "js/web.js",
