@@ -904,6 +904,7 @@ export function makeApps(os) {
       try { res = web.submit(os.g, host, name, fields, this.sessions); }
       catch (e) { res = { goto: host }; }
       if (!res) res = { goto: host };
+      if(host===web.POS_WIKI_HOST&&res.openLesson){if(!os.openMethodLesson?.(res.openLesson)&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.append(msg);}msg.textContent='Lesson could not open. Stop the running program or free a project tab in MAD Studio.';}return;}
       if (res.setSession) {this.sessions[res.setSession.host] = res.setSession.data;this.authRevision++;}
       if (res.clearSession) {delete this.sessions[res.clearSession];this.authRevision++;}
       if(res.reaction&&form){
