@@ -1,4 +1,5 @@
 import {linkDifficulty} from './living.js';
+import {BIN,nativeInstalled,restoreNative} from './netgen.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 // Every terminal command lives here. A command is:
 //   name: { usage, help, group, file?:true (allowed in file-only sessions), run: async (ctx, args) => {} }
@@ -111,6 +112,11 @@ export const COMMANDS = {
     },
   },
 
+  recovery:{
+    group:'system',usage:'recovery',help:'Restore standard Prestige OS executables on your own computer (root required). Optional utilities are not restored.',
+    run(ctx){const {g,sh}=ctx,s=sh.sess;if(!s.local||s.user!=='root'||!sessionLive(g,s))return ctx.out('Local administrator shell required.','err');
+      const count=restoreNative(s.m.fs,g.clock.min);if(count===null)return ctx.out('/bin is not a folder. Rename the obstruction first.','err');ctx.out('Restored '+count+' standard virtual utilities. Optional tools require their original installer.','ok');}
+  },
   linklab: {
     group:'system',usage:'linklab [list | survey <number> | status | resolve <configuration|extend|compute|deep> | connect <number> | cancel]',file:true,
     help:'Offline Prestige OS utility for signal surveys and saved network passes.',
@@ -899,7 +905,7 @@ export const LOCAL_COMMANDS=Object.freeze(['mail','mailreport','jobs','submit','
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
- return !!cmd&&(!LOCAL_COMMANDS.includes(name)||localCommandContext(g,s));
+ return !!cmd&&(!LOCAL_COMMANDS.includes(name)||localCommandContext(g,s))&&(!BIN.includes(name)||!s?.m?.fs||nativeInstalled(s.m.fs,name,s.user));
 }
 // Guard direct invocations as well as normal terminal dispatch.
 for(const name of LOCAL_COMMANDS){const cmd=COMMANDS[name],run=cmd.run;cmd.run=function(ctx,args){if(!localCommandContext(ctx.g,ctx.sh?.sess))return ctx.out(name+': available on your own desktop only.','err');return run.call(this,ctx,args);};}
