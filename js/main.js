@@ -111,14 +111,14 @@ const os = {
     if(existing){wm.open(existing.app.id);return;}
     const id='explorer'+(++seq);wm.define(makeExplorer(os,id,s));wm.open(id);
   },
-  async downloadFile(s,path,folder=null,expected=null){return os.fileTransfer(s,(game,progress)=>downloadSessionFile(game,s,path,progress,folder,expected));},
-  async uploadFile(s,source,folder,expected=null){return os.fileTransfer(s,(game,progress)=>uploadSessionFile(game,s,source,folder,progress,expected));},
-  async fileTransfer(s,transfer){
+  async downloadFile(s,path,folder=null,expected=null,onProgress=null){return os.fileTransfer(s,(game,progress)=>downloadSessionFile(game,s,path,progress,folder,expected),onProgress);},
+  async uploadFile(s,source,folder,expected=null,onProgress=null){return os.fileTransfer(s,(game,progress)=>uploadSessionFile(game,s,source,folder,progress,expected),onProgress);},
+  async fileTransfer(s,transfer,onProgress=null){
     const entry=terminals.find(t=>t.open&&t.shell?.sessions.includes(s));
     if(!entry||entry.term.busy)return {err:'Originating terminal is unavailable or busy.'};
     entry.term.setBusy(true);
     try{
-      const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k,false));
+      const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k,false,onProgress));
       if(r.ok){g.checkJobs();saveCurrent();}
       return r;
     }catch(e){return {err:'Virtual transfer could not complete: '+e.message};}
@@ -132,7 +132,7 @@ function syncDesktopLayout(){
  if(!os.g)return;
  const layout=desktopLayout(g);
  for(const id of launcherIds){
-  const allowed=id!=='netscope'||g.hasItem('netscope');
+  const allowed=!['netscope','scanlan'].includes(id)||g.hasItem(id);
   if(allowed&&layout.pins.includes(id))wm.pinLauncher(id);else wm.unpinLauncher(id);
  }
  const wanted=new Set(layout.websites.map(x=>x.id));
@@ -150,7 +150,7 @@ function renderStartApplications(){
   root.append(line);
  };
  const heading=label=>{const e=document.createElement('div');e.className='start-category';e.textContent=label;root.append(e);};
- const ids=[...launcherIds].filter(id=>id!=='netscope'||g.hasItem('netscope'));
+ const ids=[...launcherIds].filter(id=>!['netscope','scanlan'].includes(id)||g.hasItem(id));
  for(const [name,group] of [['Applications',ids.filter(id=>!['jobs','news','shop'].includes(id))],['Web services',ids.filter(id=>['jobs','news','shop'].includes(id))]]){
   heading(name);
   for(const id of group){
@@ -272,13 +272,13 @@ function attachShell(entry) {
 
 // ---- status / refresh ----
 // Foreground work is registered for the duration of each progress operation.
-async function progressTask(entry,label,work,kind,useRemote=true){
+async function progressTask(entry,label,work,kind,useRemote=true,onProgress=null){
   const game=g,session=entry.shell?.sess;
   if(!g.resourceStartTask(entry.id,label,kind,undefined,useRemote?session:null)){entry.term.out('Insufficient memory for this operation. Close unused apps.','warn');return false;}
   try{return await entry.term.progress(label,work,()=>{
     if(g!==game||!entry.open||entry.shell?.sess!==session||!game.resourceTaskValid(entry.id)){entry.term.cancelled=true;return 0;}
     return Math.min(Math.max(.02,game.resourceTaskRate(entry.id,kind)),Math.max(.02,work/.4));
-  });}
+  },onProgress);}
   finally{game.resourceEndTask(entry.id);}
 }
 
@@ -718,6 +718,7 @@ $('start-logout').addEventListener('click', async () => {
   mode = 'login';
   location.reload(); // discard all windows, sessions and pending UI state
 });
+$('os').addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown', e => {
   if(!$('notice-panel').hidden&&!$('notice-panel').contains(e.target)&&!$('notice-button').contains(e.target))setNoticePanel(false);
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
