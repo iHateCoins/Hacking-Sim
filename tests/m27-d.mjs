@@ -1,0 +1,27 @@
+// Notifications are a projection of actual player-visible notices, not a new inbox.
+import assert from 'node:assert/strict';
+import {NoticePresenter,noticeRows,acknowledgeNotice,noticeLevel,noticesMuted,setNoticesMuted} from '../js/notifications.js';
+import {Game} from '../js/game.js';
+import {resolve,POS_WIKI_HOST} from '../js/web.js';
+const g=Game.newGame('noticecheck','m27-d');g.saveDisabled=true;
+const p=new NoticePresenter(g,0);
+assert.equal(p.update(g,0).transient,null,'old mail must not replay at login');
+g.mail('Unknown','Finding your footing','Read the terms.');let view=p.update(g,10);
+assert.equal(view.transient.title,'Finding your footing');assert.equal(p.update(g,5010).transient,null);
+g.mail('Electric utility','Service disconnected','Pay arrears.');view=p.update(g,6000);
+assert.equal(view.critical.length,1);assert.equal(view.critical[0].title,'Service disconnected');
+g.mail('Electric utility','Service disconnected','Pay arrears.');view=p.update(g,7000);
+assert.equal(view.critical.length,1);assert.equal(view.critical[0].count,2);assert.equal(view.critical[0].unread,2);
+setNoticesMuted(g,true);g.mail('Rental office','Payment overdue','Review your rent.');
+assert.equal(p.update(g,8000).transient,null);assert.equal(p.update(g,20000).critical.length,1);
+assert.equal(noticeLevel({from:'Rental office',subject:'Payment overdue'}),'important');
+assert.equal(noticeLevel({from:'Unknown',subject:'Security incident'}),'info');
+const roundtrip=new Game(JSON.parse(JSON.stringify(g.s)));roundtrip.saveDisabled=true;assert(noticesMuted(roundtrip));
+assert.equal(new NoticePresenter(roundtrip).update(roundtrip,100).critical.length,1);
+const critical=view.critical[0];assert(acknowledgeNotice(g,critical.id));assert.equal(p.update(g,25000).critical.length,0);
+assert.equal(noticeRows(g).find(r=>r.id===critical.id).count,2);assert.equal(noticeRows(g).find(r=>r.id===critical.id).unread,0);
+assert.equal(acknowledgeNotice(g,-1),false);
+setNoticesMuted(g,false);assert.equal(p.update(g,26000).transient,null,'unmute must not replay missed pop-ups');
+assert.equal(resolve(g,'webseek.net').ok,false);assert.match(resolve(g,'webseek.net').body,/Read offline connection help/);
+assert(resolve(g,POS_WIKI_HOST+'/networking').ok);
+console.log('M27 D: notice priority, grouping, persistence, expiry, acknowledgement, muting and offline recovery links verified');
