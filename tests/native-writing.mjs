@@ -32,6 +32,8 @@ const main=readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
 assert.ok(main.includes("from '../local-writing/live.js'"));
 assert.equal(main.match(/seedDigitalHistory\(game,writingFS\)/g)?.length,1);
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+assert(html.indexOf('Simulation notice:')<html.indexOf('<div id="os" hidden>'));
+assert(html.indexOf('id="writing-controls"')<html.indexOf('<div id="os" hidden>'),'real device controls belong on profile screen');
 for(const id of ['v14-enable','v14-backend','v14-threads','v14-budget','v14-status','v14-export'])assert.equal(html.match(new RegExp('id="'+id+'"','g'))?.length,1);
 console.log('Native writing integration: new-city-only history, legacy profile preservation, frozen policy and controls passed');
 
