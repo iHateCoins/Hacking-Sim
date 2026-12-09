@@ -572,7 +572,7 @@ try{
  const mentorMessage=play.s.mail.find(m=>m.subject==='56k? Seriously?');
  check(mentorMessage?.attachments?.length===3,'M28.2 benefactor delivered three virtual executables');
  mentorApp.choose('inbox');mentorApp.sel=mentorMessage;mentorApp.refresh();
- check(mentorApp.view.querySelectorAll('button').length>=3,'M28.2 Mail exposes executable attachment actions');
+ check(mentorApp.view.querySelectorAll('button').length>=3&&mentorApp.view.textContent.includes('Binary file')&&!/\b(?:virtual|fictional|simulated)\b/i.test(mentorApp.view.textContent),'M28.2 Mail exposes binary attachments with in-world copy');
  button(mentorApp.view,'Save attachment').click();
  check(getNode(play.homeNet.machines[1].fs,'/home/'+play.p.user+'/Downloads/scan')?.x===true,'M28.2 actual attachment saved to Downloads');
  mentorBody.remove();
