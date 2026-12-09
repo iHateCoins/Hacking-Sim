@@ -798,3 +798,12 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent[data-site-theme=search] .wlogo{font-size:clamp(28px,6vw,48px);color:var(--site-accent);letter-spacing:-.04em}
 .wcontent[data-site-theme=search] .wsearch{border:1px solid var(--line);padding:8px;border-radius:12px;background:var(--site-panel)}
 @media(max-width:700px){.wcontent[data-site-theme] .wbody{padding:12px}.wcontent[data-site-theme] .wbar{padding:10px}}
+
+.wcontent[data-site-theme=rentals] .wloan{display:grid;gap:8px;border-left-width:5px}
+.wcontent[data-site-theme=rentals] .wloan>b{font-size:1.2em;color:var(--site-accent)}
+.wcontent[data-site-theme=bank] .wbal{font-size:calc(32px * var(--ui-scale,1));font-weight:650;letter-spacing:-.04em}
+.wcontent[data-site-theme=relay] .nulcard h3{font-size:1.1em;color:var(--site-accent)}
+.wcontent[data-site-theme=news] .wmast{border-bottom:3px double var(--site-accent);font-size:32px;letter-spacing:-.04em}
+.wcontent[data-site-theme=news] .wart{padding:12px 0;border-bottom:1px solid var(--line)}
+.wcontent[data-site-theme=packages] .nulcard{border-top:2px solid var(--site-accent)}
+:root[data-ui-contrast=high] .wcontent[data-site-theme]{--site-accent:#d0e8ff;--site-panel:#19232d;--site-header:#26394c}
