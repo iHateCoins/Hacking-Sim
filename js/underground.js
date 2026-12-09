@@ -81,9 +81,9 @@ export const undergroundMethods = {
     if(h)u.mentor={actorId:h.id,advice:false,invitation:false,stage:0,revealed:false};
   },
   mentorActor(){return this.s.underground.actors[this.s.underground.mentor?.actorId]||null;},
-  mentorMail(subject,body){
+  mentorMail(subject,body,attachments=[]){
     const h=this.mentorActor();if(!h)return;
-    this.mail(this.s.underground.mentor.revealed?h.alias:'Unknown',subject,body);
+    this.mail(this.s.underground.mentor.revealed?h.alias:'Unknown',subject,body,attachments);
   },
   mentorTick(){
     const u=this.s.underground,m=u.mentor;
