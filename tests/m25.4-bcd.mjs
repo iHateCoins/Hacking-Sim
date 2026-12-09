@@ -90,6 +90,7 @@ assert(net.segments.length===2&&front.lan.split('.').slice(0,3).join('.')!==vaul
 assert.equal(sh.locate(vault.lan),null);assert(!Object.values(net.fwd).includes(vault.lan));
 sh.connect(net,front,'clerk','shell','fixture');
 assert.equal(sh.locate(vault.lan).m,vault);assert(sh.networkView().rows.find(r=>r.m===vault).routed);
+assert(scanCurrentLan(g,sh).err);g.p.items.push('scanlan'); // licensed fixture, real purchase tested by M28
 assert(scanCurrentLan(g,sh).ok);
 const frontId=deviceKey(g,net,front),vaultId=deviceKey(g,net,vault);
 assert(buildDiscoveredGraph(g,sh).nodes.some(n=>n.id===vaultId&&n.segment==='records'&&n.reachable));
