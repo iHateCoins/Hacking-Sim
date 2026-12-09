@@ -219,6 +219,15 @@ try{
    await until("!document.getElementById('calendar-panel').hidden&&!!document.querySelector('#calendar-grid [aria-current=date]')");
    await evaluate("document.getElementById('clock').click();true");
    await until("document.getElementById('calendar-panel').hidden");
+   await evaluate("document.getElementById('sound-tray').click();true");
+   await until("!document.getElementById('sound-panel').hidden&&document.getElementById('sound-volume').value==='30'");
+   await evaluate("(()=>{const v=document.getElementById('sound-volume');v.value='55';v.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('sound-muted').click();return true;})()");
+   await until("document.getElementById('sound-level').textContent==='55%'&&document.getElementById('sound-tray').classList.contains('muted')");
+   await evaluate("document.getElementById('sound-close').click();true");
+   await until("document.getElementById('sound-panel').hidden");
+   await call('Page.reload');
+   await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('sound-volume').value==='55'&&document.getElementById('sound-muted').checked");
+   console.log('M28.2: real offline shell sound tray controls and persisted preferences passed');
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;
