@@ -29,6 +29,9 @@ export const GLYPHS = {
   netscope: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M5 21l6-7 4 4 7-9 5 4"/>', '#60b68b'),
   resources: svg('<rect x="3" y="5" width="26" height="22" rx="2"/><path d="M6 18h5l3-8 4 13 3-7h5"/>', '#79c0ff'),
   terminal: svg('<rect x="3" y="6" width="26" height="20" rx="3"/><path d="M8 13l4 3-4 3M14 20h8"/>', '#7ee787'),
+  executable: svg('<rect x="4" y="5" width="24" height="22" rx="2"/><path d="M13 10l9 6-9 6z"/>','#7ee787'),
+  library: svg('<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M9 10h14M9 16h14M9 22h14"/>','#d2a8ff'),
+  logfile: svg('<path d="M7 4h18v24H7zM10 10h12M10 15h12M10 20h12"/>','#ffa657'),
   files: svg('<path d="M3 9a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', '#e3b341'),
   notepad: svg('<path d="M8 4h12l6 6v18H8z"/><path d="M20 4v6h6M12 16h10M12 20h10M12 24h6"/>', '#c9d1d9'),
   mail: svg('<rect x="3" y="7" width="26" height="18" rx="2"/><path d="M3 9l13 9 13-9"/>', '#79c0ff'),
@@ -56,6 +59,18 @@ function btn(text, fn, cls = 'btn') { const b = el('button', cls, text); b.addEv
 // Each explorer holds one session identity. Local Files is always available
 // without an open terminal; remote windows never silently follow another shell.
 const explorerTransfers=new WeakMap();
+export function fileGlyph(name,node){
+ if(node?.t==='d')return GLYPHS.files;
+ if(node?.x||/\.(pex|exe|bin)$/i.test(name))return GLYPHS.executable;
+ if(/\.mad$/i.test(name))return GLYPHS.developer;
+ if(/\.(so|lib)$/i.test(name))return GLYPHS.library;
+ if(/\.log$/i.test(name))return GLYPHS.logfile;
+ return GLYPHS.notepad;
+}
+function favoriteFolders(g){
+ const state=g.s.desktopLayout??={pins:['new-term','files','browser','notepad','mail','map','pos-wiki'],websites:[],next:1,wikiDefaultAdded:true};
+ return Array.isArray(state.favoriteFolders)?state.favoriteFolders:(state.favoriteFolders=[]);
+}
 function transferState(os){if(!explorerTransfers.has(os))explorerTransfers.set(os,{drag:null,clipboard:null});return explorerTransfers.get(os);}
 export function makeExplorer(os,id='files',session=null){
   return {
@@ -188,6 +203,14 @@ export function makeExplorer(os,id='files',session=null){
       const go=()=>{const target=normalize(address.value,this.path,home);address.blur();this.navigate(target);};
       address.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
       this.bar.append(back,forward,btn('Up',()=>this.navigate(parentOf(this.path)[0])),btn('Home',()=>this.navigate(home)),address,btn('Go',go));
+      if(s.local){
+        const favorites=favoriteFolders(g),pinned=favorites.includes(this.path),pick=el('select','field');pick.setAttribute('aria-label','Favorite folders');
+        const placeholder=el('option','','Favorite folders');placeholder.value='';pick.append(placeholder);
+        for(const path of favorites){const opt=el('option','',path);opt.value=path;pick.append(opt);}
+        pick.onchange=()=>{if(pick.value)this.navigate(pick.value);pick.value='';};
+        const star=btn(pinned?'★':'☆',()=>{const i=favorites.indexOf(this.path);if(i>=0)favorites.splice(i,1);else if(favorites.length<12)favorites.push(this.path);else{this.foot.textContent='Favorite folder limit reached (12).';return;}g.save();this.refresh();});
+        star.setAttribute('aria-label',pinned?'Remove favorite folder':'Add favorite folder');this.bar.append(pick,star);
+      }
       if(s.local&&os.shell()?.remote&&!explorerError(g,os.shell().sess))this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
       if(canModifyNode(g,s,this.path))this.bar.append(btn('New folder',()=>{
         const name=window.prompt('Folder name');if(!name)return;
@@ -223,7 +246,7 @@ export function makeExplorer(os,id='files',session=null){
       for(const name of names){
         const c=node.c[name],p=(this.path==='/'?'':this.path)+'/'+name,ok=!!readSessionNode(g,s,p);
         const it=el('button','item'+(ok?'':' locked'));
-        it.innerHTML=c.t==='d'?GLYPHS.files:GLYPHS.notepad;
+        it.innerHTML=fileGlyph(name,c);
         const meta=ok?sessionMetadata(g,s,p):null;
         it.append(el('span','name',name),el('span','meta',meta?meta.owner+(meta.size==null?'':' · '+meta.size+' B'):'locked'));
         it.addEventListener('click',()=>{
@@ -235,6 +258,7 @@ export function makeExplorer(os,id='files',session=null){
         const state=transferState(os);
         const copy=()=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){this.foot.textContent='Item unavailable.';return;}state.clipboard=source;this.foot.textContent='Copied '+name+' — use Paste in a destination folder.';};
         if(ok){
+          if(os.copyText)line.append(btn('Copy name',()=>{os.copyText(name);this.foot.textContent='Copied filename: '+name;}));
           it.draggable=!explicitInputMode();
           it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
           it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
@@ -427,12 +451,15 @@ export function makeApps(os) {
   // Native Mail displays the operator notices separately from the actual
   // simulated player mailbox, using the same delivery function as webmail.
   const mail={
-    id:'mail',title:'Mail',glyph:GLYPHS.mail,size:[620,480],
+    id:'mail',title:'Mail',glyph:GLYPHS.mail,size:[840,560],
     mount(body){
-      body.classList.add('app');
-      this.bar=el('div','toolbar');this.pane=el('div','mail-pane split');
+      body.classList.add('app','mail-app');
+      this.bar=el('div','toolbar');this.searchBar=el('div','mail-searchbar');this.search=el('input','field');this.search.type='search';this.search.placeholder='Search mail';this.search.setAttribute('aria-label','Search mail');this.search.autocomplete='off';
+      this.filter=el('select','field');this.filter.setAttribute('aria-label','Filter mail');for(const [v,t] of [['all','All messages'],['unread','Unread'],['attachments','Has attachments']]){const o=el('option','',t);o.value=v;this.filter.append(o);}
+      this.search.oninput=()=>this.refresh();this.filter.onchange=()=>this.refresh();this.searchBar.append(this.search,this.filter);
+      this.pane=el('div','mail-pane split');
       this.list=el('div','list mail-list');this.view=el('div','reader');this.pane.append(this.list,this.view);
-      this.foot=el('div','foot dim');body.append(this.bar,this.pane,this.foot);
+      this.foot=el('div','foot dim');body.append(this.searchBar,this.bar,this.pane,this.foot);
       this.box='notices';this.sel=null;this.draft=null;this.detail=false;
     },
     boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
@@ -450,18 +477,22 @@ export function makeApps(os) {
       this.bar.append(btn('Compose',()=>{if(!this.draft||this.discard())this.compose();}));
       if(this.detail||this.draft)this.bar.append(btn('Messages',()=>{if(!this.discard())return;this.detail=false;this.refresh();},'btn mail-back'));
       this.list.textContent='';
-      const rows=this.box==='notices'?boxes.notices:boxes[this.box].slice().reverse();
-      if(!rows.length)this.list.append(el('div','empty','No messages'));
+      const all=this.box==='notices'?boxes.notices:boxes[this.box].slice().reverse();
+      const terms=this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),filter=this.filter.value;
+      const rows=all.filter(m=>{const hay=[m.from,m.to,m.subj,m.subject,m.body,...(m.attachments||[]).map(a=>a.name)].join(' ').toLowerCase();return terms.every(t=>hay.includes(t))&&(filter!=='unread'||!m.read)&&(filter!=='attachments'||m.attachments?.length);});
+      if(!rows.length)this.list.append(el('div','empty',all.length?'No matching messages':'No messages'));
       for(const m of rows){
         const it=el('button','item mail-item'+(!m.read?' unread':'')+(m===this.sel?' sel':''));
-        it.append(el('span','name',m.subj||m.subject||'(no subject)'),el('span','meta',this.box==='sent'?'To '+m.to:m.from));
+        const stamp=typeof m.t==='number'?fmt(m.t).date+' '+fmt(m.t).time:String(m.t||'');
+        const header=row('mail-row-header',el('span','mail-sender',this.box==='sent'?'To '+m.to:m.from),el('span','mail-stamp',stamp));
+        it.append(header,el('span','name',m.subj||m.subject||'(no subject)'),el('span','mail-preview',String(m.body||'').replace(/\s+/g,' ').slice(0,100)));
         it.onclick=()=>{if(this.draft&&!this.discard())return;this.sel=m;this.detail=true;this.view.scrollTop=0;m.read=true;g.save();this.refresh();os.refresh();};
         this.list.append(it);
       }
       this.list.scrollTop=listScroll;
       if(this.draft)return; // do not destroy unsent form inputs on a world refresh
       this.view.textContent='';
-      const m=this.sel;if(!rows.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
+      const m=this.sel;if(!all.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       if(this.box!=='notices'){
@@ -826,6 +857,7 @@ export function makeApps(os) {
       for(const [control,label] of [[this.bBack,'Back'],[this.bFwd,'Forward'],[this.bReload,'Reload'],[this.bStar,'Bookmark']])control.setAttribute('aria-label',label);
       bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
       this.bmBar = el('div', 'wbookmarks');
+      this.recent=el('select','field browser-recent');this.recent.setAttribute('aria-label','Recently visited websites');this.recent.onchange=()=>{if(this.recent.value)this.open(this.recent.value);this.recent.value='';};
       this.content = el('div', 'wcontent');
       body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
       this.content.addEventListener('click', e => {
@@ -856,6 +888,11 @@ export function makeApps(os) {
       this.tabs.push({history:[],hidx:-1});this.activeTab=this.tabs.length-1;
       this.history=[];this.hidx=-1;this.page=null;this.go(url,true);return true;
     },
+    duplicateTab(){const url=this.cur();return url?this.newTab(url):false;},
+    renderRecent(){
+      if(!this.recent)return;this.recent.textContent='';const o=el('option','','Recent websites');o.value='';this.recent.append(o);
+      for(const host of os.g?.p?.recentWebsites||[]){const q=el('option','',host);q.value=host;this.recent.append(q);}
+    },
     switchTab(index,capture=true){
       if(index===this.activeTab&&capture||!this.tabs[index])return;
       if(capture)this.captureTab();
@@ -883,7 +920,8 @@ export function makeApps(os) {
         const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
         this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
       }
-      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);this.tabBar.scrollLeft=scroll;
+      const add=btn('+',()=>this.newTab(),'wtb');add.setAttribute('aria-label','New browser tab');add.disabled=this.tabs.length>=16;this.tabBar.append(add);
+      const dup=btn('Duplicate',()=>this.duplicateTab(),'wtb');dup.setAttribute('aria-label','Duplicate browser tab');dup.disabled=this.tabs.length>=16||!this.cur();this.tabBar.append(dup);this.tabBar.scrollLeft=scroll;
       const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
     },
     goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
@@ -904,6 +942,7 @@ export function makeApps(os) {
       const landed = pg.url || web.hostOf(url) || url;
       if(!pg.local&&os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      if(pg.ok&&push&&!pg.local){const host=web.hostOf(landed);if(host&&host.length<=128){const past=os.g.p.recentWebsites||[];os.g.p.recentWebsites=[host,...past.filter(x=>x!==host)].slice(0,20);this.renderRecent();}}
       if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
       for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
@@ -960,6 +999,7 @@ export function makeApps(os) {
     },
     renderBookmarks() {
       this.bmBar.textContent = '';
+      this.renderRecent();this.bmBar.append(this.recent);
       for (const b of (os.g.p.bookmarks || [])) {
         const a = el('button', 'wbm', b.title || b.url);
         a.title = b.url;
