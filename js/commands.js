@@ -107,6 +107,7 @@ export const COMMANDS = {
       const custom=installedCommands(ctx.g,ctx.sh?.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name));
       if(custom.length){ctx.out('\nInstalled commands','accent');for(const x of custom)ctx.out('  '+x.name+' · revision '+x.revision);}
       ctx.out('\n"help <command>" for details. Tab completes.', 'dim');
+      if(ctx.sh?.sess?.local)ctx.out('Full offline reference: browse help.pos.local/terminal','dim');
     },
   },
 
