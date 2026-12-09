@@ -36,7 +36,7 @@ export const computeMethods={
     if(kind==='custom'){const h=this.resourceHardware(lan);return h?({1:.5,2.5:1,5:2,9:4}[h.gpu]||.5):0;}
     return kind==='desktop'?(COMPUTE.desktopCapacity[this.p.hw.gpu]||0.5):(DEFENSE.serverTypes[kind]?.capacity||0);
   },
-  computeBandwidth(){const l=this.s.living;if(l?.owned)return this.livingWired()?(this.internetPlan()?.units||4):0;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
+  computeBandwidth(){const l=this.s.living;if(this.livingStarterLine?.()||l?.link==='borrowed')return 0;if(l?.owned)return this.livingWired()?(this.internetPlan()?.units||4):0;if(l?.rentalLimits&&l.link==='wired')return l.rentalLimits.speed>=100?8:4;return COMPUTE.bandwidth[this.p.hw.net]||4;},
   computeUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.capacity||0),0);},
   computeMiningUsed(){return Object.values(this.s.compute.devices).reduce((n,d)=>n+(d.run?.mode==='mining'?d.run.capacity:0),0);},
   computeQuarantined(lan){return Object.values(this.s.defense.quarantine).some(q=>q.lan===lan);},
