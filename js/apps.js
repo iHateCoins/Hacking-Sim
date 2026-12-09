@@ -15,7 +15,7 @@ import { localFileSession, explorerError, readSessionNode, writeSessionFile, can
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { DiscoveredMapView } from './map.js';
-import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan } from './network-discovery.js';
+import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan,buildCurrentLanGraph } from './network-discovery.js';
 import * as web from './web.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
@@ -64,7 +64,10 @@ export function makeExplorer(os,id='files',session=null){
       body.classList.add('app','file-explorer');this.body=body;
       this.bar=el('div','toolbar');this.list=el('div','list files-list');this.foot=el('div','foot dim');
       this.details=el('div','foot dim file-properties');
-      body.append(this.bar,this.list,this.details,this.foot);
+      this.transferPanel=el('div','transfer-status');this.transferPanel.hidden=true;
+      this.transferLabel=el('span','');this.transferMeter=el('progress');this.transferMeter.max=1;this.transferMeter.setAttribute('aria-label','Virtual file transfer progress');
+      this.transferPanel.setAttribute('role','status');this.transferPanel.append(this.transferLabel,this.transferMeter);
+      body.append(this.bar,this.list,this.details,this.transferPanel,this.foot);
       this.bindDrop(this.list,()=>this.path);
       this.list.addEventListener('contextmenu',e=>{
         if(e.target.closest('.card-head'))return;
@@ -129,13 +132,16 @@ export function makeExplorer(os,id='files',session=null){
       },options);
       menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
     },
+    transferProgress(label,f){this.transferPanel.hidden=false;this.transferLabel.textContent=label+' · '+Math.floor(f*100)+'%';this.transferMeter.hidden=false;this.transferMeter.value=f;},
+    transferFinished(result){this.transferPanel.hidden=false;this.transferMeter.hidden=!!result.err;this.transferMeter.value=result.err?0:1;this.transferLabel.textContent=(result.err?'Transfer failed: ':'Complete · ')+(result.err||result.message||'File transferred');},
     async paste(source=transferState(os).clipboard,folder=this.path){
       if(this.transferring)return;
       this.transferring=true;this.foot.textContent='Copying virtual item…';
       try{
-        const result=await explorerCopyTo(os.g,source,this.session,folder,{download:os.downloadFile,upload:os.uploadFile});
+        const result=await explorerCopyTo(os.g,source,this.session,folder,{download:(...args)=>os.downloadFile(...args,f=>this.transferProgress('Downloading',f)),upload:(...args)=>os.uploadFile(...args,f=>this.transferProgress('Uploading',f))});
         if(result.ok){os.g.checkJobs();os.g.save();os.refresh();}
         this.refresh();this.foot.textContent=result.err||result.message;
+        if(this.transferPanel&&!this.transferPanel.hidden)this.transferFinished(result);
       }catch(e){this.foot.textContent='Copy failed: '+String(e?.message||e);}
       finally{this.transferring=false;}
     },
@@ -204,7 +210,7 @@ export function makeExplorer(os,id='files',session=null){
       const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied virtual item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
       if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
         const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
-        const local=localFileSession(g),r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder);this.refresh();this.foot.textContent=r.err||r.message;
+        const local=localFileSession(g);if(this.transferring)return;this.transferring=true;this.transferProgress('Uploading',0);try{const r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder,null,f=>this.transferProgress('Uploading',f));this.refresh();this.transferFinished(r);this.foot.textContent=r.err||r.message;}finally{this.transferring=false;}
       }));
       }
       const scroll=this.list.scrollTop;
@@ -263,10 +269,10 @@ export function makeExplorer(os,id='files',session=null){
         }));
         if(ok&&c.t==='f'&&!s.local){
           const download=btn('Download',async()=>{
-            download.disabled=true;
-            const r=await os.downloadFile(s,p,null,c);
-            this.refresh();this.foot.textContent=r.err||r.message;
-            download.disabled=false;
+            if(this.transferring)return;
+            this.transferring=true;download.disabled=true;this.transferProgress('Downloading '+name,0);
+            try{const r=await os.downloadFile(s,p,null,c,f=>this.transferProgress('Downloading '+name,f));this.refresh();this.transferFinished(r);this.foot.textContent=r.err||r.message;}
+            finally{this.transferring=false;download.disabled=false;}
           });
           line.append(download);
         }
@@ -599,7 +605,7 @@ export function makeApps(os) {
           os.refresh();
         });
         b.disabled = owned || g.p.money < it.price;
-        if(owned&&it.id==='netscope')c.append(btn('Open NetScope',()=>os.openApp('netscope')));
+        if(owned&&['netscope','scanlan'].includes(it.id))c.append(btn('Open '+it.name,()=>os.openApp(it.id)));
         c.append(row('actions', b));
         this.list.append(c);
       }
@@ -637,7 +643,7 @@ export function makeApps(os) {
     onOpen(){
       if(!os.g)return;
       if(!this.view){
-        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id),scan:()=>{const sh=os.shell()||os.openTerminal()?.shell;const result=scanCurrentLan(os.g,sh);if(result.ok){os.g.save();this.refresh(true);}return result;}});
+        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id)});
         this.view.onRefresh=()=>this.refresh(true);
       }
       this.refresh(true);
@@ -650,6 +656,40 @@ export function makeApps(os) {
       this.lastKey=key;this.view.setGraph(buildDiscoveredGraph(os.g,sh));
     },
   };
+
+  // Licensed live scan application. The map remains the historical journal.
+  const scanlan={
+    id:'scanlan',title:'ScanLAN',glyph:GLYPHS.map,size:[760,540],
+    mount(body){body.classList.add('map-app');this.host=el('div','map-wrap');this.status=el('div','scanlan-status');this.status.setAttribute('role','status');body.append(this.status,this.host);},
+    onOpen(){
+      if(!this.view){
+        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id),scan:()=>this.scan()});
+        this.view.onRefresh=()=>this.scan();
+      }
+      this.refresh(true);
+    },
+    scan(){
+      const g=os.g;if(!g?.hasItem('scanlan'))return {err:'Purchase ScanLAN through Accomplice.'};
+      const sh=os.shell()||os.openTerminal()?.shell;
+      const result=scanCurrentLan(g,sh);if(result.err){this.clear(result.err);return result;}
+      this.session=sh.sess;this.ids=result.ids;g.save();this.refresh(true);os.refresh();
+      return result;
+    },
+    clear(message){this.session=null;this.ids=[];this.view.closeCard();this.view.setGraph({nodes:[],edges:[],adj:[],w:240,h:240});this.view.meta.textContent=message;},
+    liveUpdate(){this.refresh();},
+    refresh(force=false){
+      if(!this.view||!os.g)return;
+      const g=os.g,sh=os.shell();
+      if(!g.hasItem('scanlan')){this.status.textContent='ScanLAN is not installed.';this.clear('Purchase ScanLAN through Accomplice.');return;}
+      const s=sh?.sess,live=s?.kind==='shell'&&sh.networkView?.();
+      const message=live?'Current terminal: '+s.m.host+' · '+live.publicIp:'Select a connected shell terminal.';
+      if(this.status.textContent!==message)this.status.textContent=message;
+      if(!live||this.session!==s){if(this.ids?.length||this.lastKey!==message||force===true){this.clear('Select Scan network to discover reachable devices.');this.lastKey=message;}return;}
+      const key=discoveryRevision(g,sh);if(force!==true&&key===this.lastKey)return;
+      this.lastKey=key;this.view.setGraph(buildCurrentLanGraph(g,sh,this.ids));this.view.meta.textContent=this.ids.length+' observed devices · '+live.publicIp;
+    }
+  };
+  scanlan.onLaunch=()=>os.g?.hasItem('scanlan')?os.wm.open('scanlan'):os.openApp('shop');
 
   // ---------------- Hardware ----------------
   const hardware = {
@@ -863,6 +903,7 @@ export function makeApps(os) {
       const landed = pg.url || web.hostOf(url) || url;
       if(!pg.local&&os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
+      this.content.dataset.siteTheme=pg.theme||'';
       this.content.innerHTML = pg.body;
       for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
       this.content.scrollTop = 0;
@@ -1299,7 +1340,7 @@ export function makeApps(os) {
       this.list.append(c,live,hist,ledger);
     }
   };
-  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
+  const all = [living, browser, files, notepad, makeNotebook(os,GLYPHS.notepad), mail, jobs, news, shop, hardware, exploits, map, wallet, defense, compute, justice, resources,netscope,scanlan,makeDeveloperStudio(os,GLYPHS.developer),makeProgramManager(os,GLYPHS.resources),makeSoftwareApp(os,GLYPHS.resources)];
   if(os.devMode)all.push(makeWritingMonitor(os));
   // No game yet (choosing a handle): apps stay blank.
   for (const a of all) if (a.refresh) { const r = a.refresh; a.refresh = function (...x) { if (os.g) r.apply(this, x); }; }
