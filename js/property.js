@@ -46,7 +46,7 @@ export const propertyMethods={
      this.tx(seller.accChk,this.p.accChk,quote.down,'Cancelled purchase refund');return {err:'Mortgage funding failed.'};
    }
    if(arrears)this.spend(arrears,'Outstanding rental bills');this.utilityClose?.();
-   this.livingDisconnect();Object.assign(l,{housing:q.kind,owned:{...q,racks:previous?.racks||0,acquired:this.s.clock.min},propertyId:q.id,rentalLimits:null,rentOwner:null,rentRate:0,rentBase:0,garageId:null,garageOwner:null,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:null,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'coffee',wiredTier:0,isp:null});
+   this.livingDisconnect();Object.assign(l,{housing:q.kind,owned:{...q,racks:previous?.racks||0,acquired:this.s.clock.min},propertyId:q.id,rentalLimits:null,rentOwner:null,rentRate:0,rentBase:0,garageId:null,garageOwner:null,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:null,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:q.kind==='ownedHouse'?'wired':'coffee',wiredTier:0,isp:null});
    if(l.lease){l.lease.nextAt=null;l.lease.decision=null;}
    l.linkLab.work=null;this.p.hw.net=0;
    if(finance)this.s.fin.mortgage={id:'mortgage-'+this.s.fin.loanSeq++,bank:bank.id,property:q.id,principal:quote.principal,balance:quote.principal,apr:quote.apr,payment:quote.payment,days:quote.days,nextDue:nextDay(this.s.clock.min),missed:0,graceUntil:null,interestCarry:0,status:'active',paid:0};
@@ -54,7 +54,7 @@ export const propertyMethods={
    if(finance)this.creditLendingDecision?.(bank.id,q.id,lendingScore,true,this.s.fin.mortgage.id);
    l.revision++;this.utilityStart?.();this.livingRefreshDevices();this.syncHomeFirewall();
    this.mail('Prestige Property','Purchase completed',q.name+' is yours. '+(finance?'Your daily mortgage payment is $'+quote.payment+'.':'No mortgage is outstanding.'));
-   return {ok:true,message:'Purchased '+q.name+'. Select an internet subscription to activate infrastructure.'};
+   return {ok:true,message:'Purchased '+q.name+'. '+(q.kind==='ownedHouse'?'Included 56 kbps wired service connected. Upgrade through Living & Network.':'Select an internet subscription to activate infrastructure.')};
  },
  mortgagePay(amount,scheduled=false){
    const m=this.mortgage();if(!m||!Number.isSafeInteger(amount)||amount<=0)return {err:'No active mortgage or invalid amount.'};
