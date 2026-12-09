@@ -1,3 +1,4 @@
+import {dateOf,EPOCH} from './clock.js';
 // Player-visible notice projection. Existing mail remains the durable source;
 // no hidden NPC information, duplicate stored inbox or simulation side effects.
 const criticalSubjects=new Set(['Security incident','Service disconnected','Evicted','Lease nonrenewal notice','Subscription suspended','Formal case review','Mortgage overdue']);
@@ -63,3 +64,19 @@ export function normalizeSound(value){
 export function readSound(storage){try{return normalizeSound(JSON.parse(storage.getItem(SOUND_KEY)));}catch{return {...DEFAULT_SOUND};}}
 export function writeSound(storage,value){try{storage.setItem(SOUND_KEY,JSON.stringify(normalizeSound(value)));return true;}catch{return false;}}
 export function soundEnabled(s,kind){return ['startup','mail','warning'].includes(kind)&&!s.muted&&s.volume>0&&s[kind]===true;}
+
+
+// A single player-facing inbox, backed by both original message collections.
+// Keep original object identity so reading a message also acknowledges alerts.
+export function inboxMessages(g){
+ const now=g.s?.clock?.min??0,year=dateOf(now).getUTCFullYear(),months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ const minute=m=>{
+  if(Number.isFinite(m.t))return m.t;
+  const a=String(m.t||'').match(/^\w{3} (\w{3}) (\d{1,2}) (\d{2}):(\d{2})$/);
+  if(!a||!months.includes(a[1]))return -Infinity;
+  let value=(Date.UTC(year,months.indexOf(a[1]),+a[2],+a[3],+a[4])-EPOCH)/60000;
+  if(value>now)value=(Date.UTC(year-1,months.indexOf(a[1]),+a[2],+a[3],+a[4])-EPOCH)/60000;
+  return value;
+ };
+ return [...(g.s?.mail||[]),...(g.p?.mail||[]).slice().reverse()].map(m=>({m,t:minute(m)})).sort((a,b)=>b.t-a.t).map(x=>x.m);
+}
