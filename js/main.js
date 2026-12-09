@@ -67,6 +67,7 @@ const os = {
   refresh: () => refresh(),
   openApp: id => wm.launch(id),
   openTerminal: () => createTerminal(),
+  async copyText(value){const text=String(value);greyClipboard.add(text,commandArgument(text)||text);refreshTouch();try{await navigator.clipboard.writeText(text);return true;}catch{return false;}} ,
   async mapConnect(id){
     const entry=(activeTerm?.open?activeTerm:terminals.filter(t=>t.open).at(-1))||createTerminal();
     if(!entry){window.alert('Cannot open a terminal with the available memory.');return;}
@@ -697,11 +698,11 @@ let presentationStorage=null;try{presentationStorage=window.localStorage;}catch{
 let presentation=applyUI(document.documentElement,readUI(presentationStorage));
 function syncPresentation(value,persist=false){
  presentation=applyUI(document.documentElement,value);
- for(const key of ['text','motion','contrast'])$('ui-'+key).value=presentation[key];
+ for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).value=presentation[key];
  if(persist)$('ui-feedback').textContent=writeUI(presentationStorage,presentation)?'Display settings saved on this device.':'Applied for this session; browser storage unavailable.';
 }
 syncPresentation(presentation);
-for(const key of ['text','motion','contrast'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
+for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
 $('ui-reset').addEventListener('click',()=>syncPresentation(DEFAULT_UI,true));
 $('touch-preference').value=touchMode;
 $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});
