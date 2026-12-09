@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M28.1 A + optional NPC writing retention verified
+## Active handoff — M28.1 and M28.2 approved inter-playtest polish
 
-M28 PT-001–007 verified: 48339859529 native/browser passed; production 48339250349 passed. Owner-approved M28.1 scope and six explicit skips in [M28.1-ROADMAP.md](M28.1-ROADMAP.md). A desktop/browser polish verified 48395121970. B shared optional NPC writing five-file cap and safeguards implemented; combined native/browser regression 48395754656 passed at 60e67f88cab4e6698bfd98c4ba77f7898951fa23. Production source 851a09ee, run 48395738414 pending at handoff. No full endurance until final M28. Remaining B branding, mail signatures/corporate presentation, newspaper, grounded operating hours; C existing-system usability packages. Manual device and extended gameplay review pending. Continue coherent approved blocks; do not implement explicitly skipped work or add new simulation systems. Preserve NPC baseline files and all critical evidence, no aggressive cleanup or cadence changes. All actions virtual.
+M28 PT-001–007 verified 48339859529 and production 48339250349. M28.1 desktop/browser and five-note retention verified 48395754656 at 60e67f88; production 48395738414 build/deploy passed. Remaining approved items and six skips in [M28.1-ROADMAP.md](M28.1-ROADMAP.md). Owner approved [M28.2-ROADMAP.md](M28.2-ROADMAP.md) December 9, 2026; exact exclusions A7/C6/E3/E5 and no A2 customization; Outlook-inspired lower-right Mail toast, sound tray controls, 56 kbps wired purchased Starter House (interpreted literal ownedHouse, garage unchanged), nearby fictional Wi-Fi for higher speeds. Treat connectivity change as separate integration block; not just a label. Complete existing approved backlog and coherent new blocks, no unrelated features. All operations fictional; protect critical evidence and preserve optional writing cap. Standard regression at meaningful checkpoints; final M28 endurance, extended playtest, independent review pending.
 
 ## Historical M25.2 handoff
 
