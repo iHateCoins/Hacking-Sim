@@ -185,7 +185,7 @@ export function resolve(game, url, sessions = {}) {
   if(status.managed&&status.host!==req.host){req.host=status.host;req.url=status.host+(req.path==='/'?'':req.path)+(req.qs?'?'+req.qs:'');}
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
-    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref&&ref.kind!=='status post')p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Statusphere')+'</div>';} return p; }
+    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; p.theme=h.id; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref&&ref.kind!=='status post')p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Statusphere')+'</div>';} return p; }
   }
   return offline(req);
 }
