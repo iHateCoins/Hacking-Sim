@@ -27,7 +27,7 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
  }
  if(action==='repair'){
   const node=readSessionNode(g,s,archivePath||''),archive=node?.t==='f'&&!node.x?parseRelease(node.c):null;
-  if(!archive||archive.name!==name||archive.version!==pkg.ver||!availableServiceVersions(g,name).includes(archive.version))return {err:'Select a valid matching virtual package archive on this computer.'};
+  if(!archive||archive.name!==name||archive.version!==pkg.ver||!availableServiceVersions(g,name).includes(archive.version))return {err:'Select a valid matching package archive on this computer.'};
   if(!installServicePackage(m,pkg,g.clock.min))return {err:'Package recovery blocked by filesystem conflict.'};
  }else if(action==='maintenance'||action==='ready'){
   if(!setServiceMode(m,name,action,g.clock.min))return {err:'Settings unavailable.'};
@@ -44,5 +44,5 @@ export function maintainVirtualService(g,s,action,name,archivePath=null){
  // The existing virtual audit and job systems remain authoritative.
  g.auditEvent?.(s,'mutation','/opt/prestigeos/services/'+name+'.gsp');
  g.revalidateJobs?.();
- return {ok:true,message:'Virtual service '+name+' updated. Routing rules unchanged.'};
+ return {ok:true,message:'Service '+name+' updated. Routing rules unchanged.'};
 }
