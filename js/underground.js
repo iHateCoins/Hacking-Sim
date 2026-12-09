@@ -92,7 +92,7 @@ export const undergroundMethods = {
     // No personal finances, hidden observations, targets, or mentor identity.
     // Existing advice and signal invitation retain their original conditions.
     const day=Math.floor(this.s.clock.min/DAY);
-    if(this.s.living.m25Start&&this.s.onboarding?.mode!=='off'&&!m.revealed){
+    if(this.s.living.m25Start&&this.s.onboarding?.mode!=='off'&&!m.revealed&&this.s.jobs.done<3){
       const notes=m.guidance??={welcome:false,firstWork:false,lastDay:null};
       if(notes.lastDay!==day){
         if(!notes.welcome){
