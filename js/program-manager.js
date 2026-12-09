@@ -20,7 +20,7 @@ export function makeProgramManager(os,glyph){
    this.responseField=field('Program response');this.responseField.maxLength=4096;this.responseLabel=el('div','desc');
    this.responseRow=row(this.responseLabel,this.responseField,btn('Submit response',()=>{const j=this.selected;if(j?.managerLaunch&&os.g.programs.respond(j,this.responseField.value)){this.responseField.value='';this.liveUpdate();os.refresh();}}));this.responseRow.hidden=true;
    this.files.onchange=()=>{this.path.value=this.files.value;this.openPackage();};
-   body.append(row(this.files,btn('Refresh',()=>{this.fileKey=null;this.refresh();})),row(this.path,btn('Open app',()=>this.openPackage())),this.form,this.list,this.console,this.responseRow,this.foot);
+   body.append(row(this.files,btn('Refresh',()=>{this.fileKey=null;this.refresh();}),btn('POS Wiki',()=>os.browse?.('help.pos.local/lesson/automation'))),row(this.path,btn('Open app',()=>this.openPackage())),this.form,this.list,this.console,this.responseRow,this.foot);
    this.selected=null;this.loaded=null;
   },
   refresh(){
