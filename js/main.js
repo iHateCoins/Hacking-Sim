@@ -365,6 +365,7 @@ function status() {
   if(programsWindow?.open&&!programsWindow.min)programsWindow.app.liveUpdate();
   const mapWindow=wm.wins.map;
   if(mapWindow?.open&&!mapWindow.min)mapWindow.app.liveUpdate();
+  const scanWindow=wm.wins.scanlan;if(scanWindow?.open&&!scanWindow.min)scanWindow.app.liveUpdate();
   const monitorWindow=wm.wins['writing-monitor'];
   if(monitorWindow?.open&&!monitorWindow.min)monitorWindow.app.liveUpdate();
   const studioWindow=wm.wins.developer;
@@ -719,6 +720,7 @@ $('start-logout').addEventListener('click', async () => {
   location.reload(); // discard all windows, sessions and pending UI state
 });
 $('os').addEventListener('contextmenu',e=>e.preventDefault());
+$('login').addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown', e => {
   if(!$('notice-panel').hidden&&!$('notice-panel').contains(e.target)&&!$('notice-button').contains(e.target))setNoticePanel(false);
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
