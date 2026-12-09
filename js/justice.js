@@ -42,7 +42,7 @@ export const justiceMethods={
         if(old>=0)j.evidence.splice(old,1);
         else {this.justiceAssess();return;}
       }
-      j.evidence.unshift({id:j.seq++,key,t:now,kind:detail.kind,target:detail.label||'Simulated institution',points,
+      j.evidence.unshift({id:j.seq++,key,t:now,kind:detail.kind,target:detail.label||'Institution',points,
         restitution:detail.kind==='fraud'&&detail.victim&&detail.amount>0?{account:detail.victim,amount:money(detail.amount)}:null,resolved:false});
       j.revision++;
     }
