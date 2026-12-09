@@ -35,6 +35,31 @@ export class NoticePresenter{
   if(noticesMuted(g)){this.current=null;this.until=now;}
   else if(fresh){this.current=fresh;this.until=now+5000;}
   else if(now>=this.until||this.current&&!rows.some(r=>r.id===this.current.id&&r.unread))this.current=null;
-  return {critical:rows.filter(r=>r.level==='critical'&&r.unread),transient:this.current,history:rows};
+  return {critical:rows.filter(r=>r.level==='critical'&&r.unread),transient:this.current,history:rows,freshCritical};
  }
 }
+
+
+// Runtime-only inbox notification. A login never replays old mail; reading or
+// dismissing a toast never deletes or mutates the underlying message.
+export class MailToastPresenter {
+ constructor(g){this.seen=new Set(g.p.mail||[]);this.current=null;this.until=0;this.revision=0;}
+ dismiss(){if(this.current){this.current=null;this.revision++;}}
+ update(g,now,muted=false){
+  const rows=g.p.mail||[],fresh=rows.filter(m=>!m.read&&!this.seen.has(m)).at(-1);
+  this.seen=new Set(rows);
+  if(muted){this.dismiss();return {message:null,fresh:false};}
+  if(fresh){this.current=fresh;this.until=now+6500;this.revision++;}
+  else if(this.current&&(now>=this.until||this.current.read||!rows.includes(this.current)))this.dismiss();
+  return {message:this.current,fresh:!!fresh};
+ }
+}
+export const SOUND_KEY='prestige.sound.v1';
+export const DEFAULT_SOUND=Object.freeze({volume:30,muted:false,startup:true,mail:true,warning:true});
+export function normalizeSound(value){
+ const v=value&&typeof value==='object'?value:{};
+ return {volume:Number.isFinite(v.volume)?Math.round(Math.min(100,Math.max(0,v.volume))):30,muted:v.muted===true,startup:v.startup!==false,mail:v.mail!==false,warning:v.warning!==false};
+}
+export function readSound(storage){try{return normalizeSound(JSON.parse(storage.getItem(SOUND_KEY)));}catch{return {...DEFAULT_SOUND};}}
+export function writeSound(storage,value){try{storage.setItem(SOUND_KEY,JSON.stringify(normalizeSound(value)));return true;}catch{return false;}}
+export function soundEnabled(s,kind){return ['startup','mail','warning'].includes(kind)&&!s.muted&&s.volume>0&&s[kind]===true;}
