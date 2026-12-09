@@ -13,7 +13,7 @@ export function setDesktopPin(g,id,pinned){
 }
 export function addWebsiteShortcut(g,title,url){
  title=String(title||'').trim().slice(0,40);url=String(url||'').trim().replace(/^https?:\/\//i,'');
- if(!title||!url||url.length>256||!/^[a-z0-9.-]+(?::[0-9]+)?(?:[/?][^\s]*)?$/i.test(url)||!url.split(/[/?]/)[0].includes('.'))return {err:'Enter a label and a virtual website address.'};
+ if(!title||!url||url.length>256||!/^[a-z0-9.-]+(?::[0-9]+)?(?:[/?][^\s]*)?$/i.test(url)||!url.split(/[/?]/)[0].includes('.'))return {err:'Enter a label and a website address.'};
  const s=desktopLayout(g);
  if(s.websites.length>=MAX_WEBSITES)return {err:'Website shortcut limit reached (12).'};
  if(s.websites.some(x=>x.url===url))return {err:'That website already has a shortcut.'};
