@@ -38,6 +38,7 @@ export const GLYPHS = {
   map: svg('<circle cx="8" cy="9" r="3"/><circle cx="24" cy="12" r="3"/><circle cx="14" cy="23" r="3"/><path d="M10.5 10.5l11 1M10 11l3.2 9M22 14l-6.5 7"/>', '#7ee787'),
   hardware: svg('<rect x="9" y="9" width="14" height="14" rx="1"/><path d="M13 3v4M19 3v4M13 25v4M19 25v4M3 13h4M3 19h4M25 13h4M25 19h4"/>', '#ffa657'),
   news: svg('<rect x="4" y="6" width="24" height="20" rx="2"/><path d="M9 11h9M9 15h9M9 19h6M22 11v8"/>', '#c9d1d9'),
+  wiki: svg('<path d="M3 6c5-2 9-1 13 2 4-3 8-4 13-2v21c-5-2-9-1-13 2-4-3-8-4-13-2zM16 8v21M7 12l5 1M7 17l5 1M20 13l5-1M20 18l5-1"/>','#9dd6f5'),
   browser: svg('<circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 4 4 20 0 24M16 4c-4 4-4 20 0 24M7 9c5 3 13 3 18 0M7 23c5-3 13-3 18 0"/>', '#79c0ff'),
   compute: svg('<rect x="4" y="5" width="24" height="9" rx="2"/><rect x="4" y="18" width="24" height="9" rx="2"/><path d="M9 9h2m4 0h8M9 22h2m4 0h8"/>', '#79c0ff'),
   justice: svg('<path d="M16 4v23M8 27h16M4 9h24M8 9l-5 10h10L8 9zM24 9l-5 10h10L24 9z"/>', '#e3b341'),
