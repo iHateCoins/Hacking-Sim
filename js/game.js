@@ -2,6 +2,7 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
+import {INTRO_TOOLS,BIN,nativePayload} from './netgen.js';
 import {registerDeviceCredentials,validGamePassword,deviceCredentials,passwordStrength,PASSWORD_WORK} from './credentials.js';
 import { getNode, put, file, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
@@ -90,6 +91,15 @@ export class Game {
     this.initFactions(); // persistent resident-backed collectives
     this.initOperations();
     this.initJustice();
+    // One-time schema adaptation for pre-executable profiles, not a repair on reload.
+    if(!state.nativeCommandSchema){
+      if(!state.living?.toolInstallLesson)for(const net of Object.values(state.world.nets))for(const m of net.machines){
+        const bin=getNode(m.fs,'/bin');if(bin?.t!=='d')continue;
+        for(const name of BIN){const n=bin.c[name];if(n?.x&&n.c==='ELF 64-bit executable')n.c=nativePayload(name);
+          else if(!n&&['linklab','stat','head','tail','grep','find','hostname','id','uname','ps','upload','wipelog'].includes(name))put(m.fs,'/bin/'+name,file(nativePayload(name),'root',true,true),state.clock.min);}
+      }
+      state.nativeCommandSchema=1;
+    }
     this.initLiving();
     if(state.credit)this.initCredit();
     this.initRig();
@@ -117,11 +127,12 @@ export class Game {
   static newGame(user = 'ghost', seed = String(Date.now() % 1e9), rootPassword=null) {
     const world = W.generateWorld(seed);
     const home = W.setupPlayer(world, user);
+    for(const name of INTRO_TOOLS)delete home.machine.fs.c.bin.c[name];
     for(const net of Object.values(world.nets))for(const m of net.machines)stampTree(m.fs,C.START_MIN);
     const state = {
       v: SAVE_VER, seed, world,
       player: { user, ip: home.ip, money: 0, savings: 0, heat: 0, items: [], db: {}, hw: { cpu: 0, ram: 0, gpu: 0, net: 0 }, bookmarks: [], bank: null, bankPw: null, accChk: null, accSav: null, email: null, emailPw: null, mail: [], sent: [] },
-      living: {...streetStart(),m25Start:true},
+      living: {...streetStart(),m25Start:true,toolInstallLesson:true},
       mail: [], jobs: { open: [], active: [], done: 0 }, nextId: 1,
       reviews: [], lastHeatDecay: C.START_MIN, busted: false,
       clock: { min: C.START_MIN },
@@ -395,8 +406,8 @@ export class Game {
   }
 
   // ---- mail ----
-  mail(from, subject, body) {
-    this.s.mail.unshift({ id: this.s.nextId++, from, subject, body, read: false, t: this.stamp() });
+  mail(from, subject, body, attachments=[]) {
+    this.s.mail.unshift({ id: this.s.nextId++, from, subject, body, read: false, t: this.stamp(),...(attachments.length?{attachments:attachments.map(a=>({...a}))}:{}) });
     if (this.s.mail.length > 40) this.s.mail.length = 40;
   }
   unread() { return this.s.mail.filter(m => !m.read).length; }
