@@ -57,6 +57,7 @@ const FILES=[
   "js/network-discovery.js",
   "js/network-segments.js",
   "js/news.js",
+  "js/notifications.js",
   "js/npc-activity.js",
   "js/npc-admin.js",
   "js/npc-business.js",
