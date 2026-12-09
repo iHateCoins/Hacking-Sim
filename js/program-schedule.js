@@ -28,7 +28,7 @@ export class ProgramSchedules{
  add(path,inputs,mode,delay=1,interval=0,expectedText=null){
   const g=this.g;if(g.s.busted||g.saveDisabled)return error('Profile unavailable.');
   if(this.rows.length>=MAX)return error('Maximum 12 scheduled tasks. Remove an old task first.');
-  if(!Object.hasOwn(SCHEDULE_MODES,mode)||!eventMode(mode)&&!duration(delay)||mode==='repeat'&&!duration(interval))return error('Use whole game minutes from 1 to 43200.');
+  if(!Object.hasOwn(SCHEDULE_MODES,mode)||!eventMode(mode)&&!duration(delay)||mode==='repeat'&&!duration(interval))return error('Use whole minutes from 1 to 43200.');
   const exe=readExecutable(g,path);if(!exe.ok)return exe;
   if(expectedText!==null&&exe.text!==expectedText)return error('Executable changed. Open it again.');
   const v=validateLaunchInputs(exe.program,inputs);if(!v.ok)return v;
