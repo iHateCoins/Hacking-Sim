@@ -16,3 +16,6 @@ Final source revision 55c9cfe8c6ce6712db82a4019aab908939b68114; production workf
 
 ### Initial verification and replacement checkpoint
 Initial combined regression 48339357131 failed two pre-existing ScanLAN fixtures, because one called the now-licensed scanner without an entitlement and one clicked the removed free Network Map button. The new M28 native integration fixture passed; browser checks for site identity, transfer progress/completion, purchase gate, ledger purchase, live scan and stale-session clearing passed before the outdated fixture failed. Broad native regression reported 26,997 checks passed, zero failed; overall run failed due to the older fixture. Corrected both fixtures without removing prior segmented-network, observed services, history or permissions assertions. Replacement standard regression 48339859529 at 6e7b3f34ce14a68c4546a01351a5dac18f9a69f1 in progress; production source unchanged. No acceptance claim until replacement and production verified.
+
+### Acceptance
+Owner confirmed; replacement 48339859529 native and browser passed at 6e7b3f34; production 48339250349 build and deploy passed at 55c9cfe8. All seven accepted at automated checkpoint; manual visual retest remains. M28.1 scope approved; see M28.1-ROADMAP.md.
