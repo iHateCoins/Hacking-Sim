@@ -124,7 +124,7 @@ console.log('M20.5 attribution: relay trace reduction, proxy stacking, anonymous
 
 import {desktopLayout,setDesktopPin,addWebsiteShortcut,removeWebsiteShortcut} from '../js/desktop-layout.js';
 const profile={s:{}};
-assert.deepEqual(desktopLayout(profile).pins,['new-term','files','browser','notepad','mail','map']);
+assert.deepEqual(desktopLayout(profile).pins,['new-term','files','browser','notepad','mail','map','pos-wiki']);
 setDesktopPin(profile,'mail',false);assert.ok(!desktopLayout(profile).pins.includes('mail'));
 setDesktopPin(profile,'resources',true);assert.ok(desktopLayout(profile).pins.includes('resources'));
 const website=addWebsiteShortcut(profile,'Statusphere','statusphere.net');assert.ok(website.ok);
