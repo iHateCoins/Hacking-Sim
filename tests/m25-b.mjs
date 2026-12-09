@@ -20,7 +20,7 @@ assert(g.livingGarage('invalid').err);assert.equal(g.p.money,120);
 submit(g,RENTAL_HOST,'rentgarage',{id:q.id});
 assert.equal(g.s.living.housing,'garage');assert.equal(g.p.money,80);assert.equal(g.acctBalance(landlord.accChk),cash+40);
 assert.equal(g.s.living.paidUntil,4*DAY);assert(g.livingFullInternet());assert(g.s.underground.player.invited);
-assert.equal(g.livingAttachment().net,g.homeNet);assert(!g.livingWired());assert(g.livingSubscribe(0).err);
+assert.equal(g.livingAttachment().net,g.homeNet);assert(g.livingWired());assert.equal(g.resourceNetworkCapacity(),.056);assert(g.livingSubscribe(0).err);
 const near=g.livingAccessPoints();assert.equal(near.length,8);assert.equal(new Set(near.map(a=>a.id)).size,8);assert(near.every(a=>g.world.nets[a.id].type==='home'&&a.id!==q.id));
 assert(g.undergroundJoin('garagecheck').ok);assert(g.livingWorkReady());
 // Exercise the repayment primitive on a settled fiat payment.
