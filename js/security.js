@@ -73,7 +73,7 @@ export const securityMethods = {
     for(const job of this.s.jobs.open.concat(this.s.jobs.active)){
       if(job.type==='creds'&&job.ip===net.ip&&job.lan===m.lan&&changed.includes(job.user))job.answer=next[job.user];
     }
-    this.log?.(m,'[system] Administrator rotated virtual account credentials');
+    this.log?.(m,'[system] Administrator rotated account credentials');
     return true;
   },
 
