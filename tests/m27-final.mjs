@@ -1,0 +1,49 @@
+// M27 E/F: device preferences and seeded real-game progression, with and
+// without optional guidance. Fixture connection represents an authorized virtual
+// session; settlement uses the ordinary transfer and contract APIs.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {introGuidance,setGuidanceMode,guidanceMode} from '../js/onboarding.js';
+import {downloadSessionFile} from '../js/file-access.js';
+import {resolve,POS_WIKI_HOST} from '../js/web.js';
+import {splitSnapshot,joinSnapshot} from '../js/save-codec.js';
+import {normalizeUI,readUI,writeUI,applyUI,DEFAULT_UI,UI_PREFERENCE_KEY} from '../js/ui-preferences.js';
+import {NoticePresenter,noticesMuted,setNoticesMuted,noticeLevel} from '../js/notifications.js';
+const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+assert.deepEqual(readUI(storage),DEFAULT_UI);
+assert.deepEqual(normalizeUI({text:'garbage',motion:'no',contrast:42}),DEFAULT_UI);
+const settings={text:'larger',motion:'reduced',contrast:'high'};
+assert(writeUI(storage,settings));assert.deepEqual(readUI(storage),settings);
+assert.equal(store.size,1);assert(store.has(UI_PREFERENCE_KEY));
+const css=new Map(),root={dataset:{},style:{setProperty:(k,v)=>css.set(k,v)}};
+applyUI(root,settings);assert.equal(root.dataset.uiText,'larger');assert.equal(root.dataset.uiMotion,'reduced');assert.equal(root.dataset.uiContrast,'high');assert.equal(css.get('--ui-scale'),'1.3');
+assert.equal(writeUI(null,settings),false);assert.deepEqual(readUI(null),DEFAULT_UI);
+assert.equal(noticeLevel({from:'Prestige OS Network',subject:'Subscription suspended'}),'critical');
+for(const skip of [false,true]){
+ const g=Game.newGame('m27player','m25.1-fresh');g.saveDisabled=true;
+ const before=g.p.money;assert.equal(introGuidance(g).stage,'connect');
+ if(skip)setGuidanceMode(g,'skip');
+ assert.equal(introGuidance(g).automatic,!skip);
+ assert(resolve(g,POS_WIKI_HOST+'/accessibility').local);
+ assert(g.livingCoffee().ok);assert.equal(introGuidance(g).stage,'rent');
+ assert(g.livingGarage(g.garageListings()[0].id).ok);assert.equal(introGuidance(g).stage,'invitation');
+ assert(g.undergroundJoin('m27player').ok);assert.equal(introGuidance(g).stage,'first-job');
+ g.mentorTick();assert.equal(g.s.mail.some(m=>m.subject==='Finding your footing'),!skip);
+ const job=g.s.jobs.open.find(j=>j.type==='steal'&&j.currency==='fiat'&&g.jobDoable(j));assert(job);
+ assert(g.contractBoardAction('accept',job.id).ok);assert.equal(introGuidance(g).stage,'assignment');
+ const sh=g.makeShell('m27-integration'),net=g.world.nets[job.ip],machine=net.machines.find(m=>m.lan===job.lan);
+ sh.connect(net,machine,'root','shell','test fixture');
+ const balance=g.p.money,owed=g.s.benefactor.owed;
+ const downloaded=await downloadSessionFile(g,sh.sess,job.path,async()=>true);assert(downloaded.ok);
+ g.checkJobs();assert.equal(g.s.jobs.done,1);assert.equal(g.p.money,balance+job.reward-Math.min(owed,job.reward));
+ assert.equal(introGuidance(g).stage,'independent');assert.equal(introGuidance(g).automatic,false);
+ const paid=g.p.money;g.checkJobs();assert.equal(g.p.money,paid);
+ sh.disconnectAll();setNoticesMuted(g,true);
+ const loaded=new Game(joinSnapshot(splitSnapshot(g.s)));loaded.saveDisabled=true;
+ assert.equal(loaded.p.money,paid);assert.equal(loaded.s.jobs.done,1);assert.equal(guidanceMode(loaded),skip?'off':'on');assert(noticesMuted(loaded));
+ loaded.livingDisconnect();assert(resolve(loaded,POS_WIKI_HOST+'/lesson/hello').local);
+ assert.equal(introGuidance(loaded).automatic,false);
+ assert.equal(new NoticePresenter(loaded).update(loaded,0).transient,null);
+ assert(before===120);
+}
+console.log('M27 final: device presentation normalization and persistence; real transfer/contract settlement, optional onboarding, mentor bypass, offline Wiki and save roundtrip passed');
