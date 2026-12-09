@@ -100,6 +100,8 @@ export class Game {
       }
       state.nativeCommandSchema=1;
     }
+    // Correct only the stock historical installer letter, never player/NPC-authored correspondence.
+    for(const m of state.mail||[])if(m.subject==='56k? Seriously?'&&m.from==='Unknown'&&m.attachments?.length===3&&m.body?.startsWith('Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables')&&m.body.endsWith('You can still work on the included line. — Unknown'))m.body="Glad you found somewhere to work. That connection isn't going to get you very far. I've attached three binaries. Save them to Downloads and move them into /bin. You'll need administrator privileges. Check the Networking article in POS Wiki if you get stuck. LinkLab will help you find a better connection nearby. Keep scan and nmap handy for the jobs ahead. — Unknown";
     this.initLiving();
     if(state.credit)this.initCredit();
     this.initRig();
@@ -142,7 +144,7 @@ export class Game {
     const g = new Game(state);
     if(rootPassword!==null){if(!validGamePassword(rootPassword)||user==='root')throw Error('Invalid fictional credentials');home.machine.pw=deviceCredentials(g,'laptop',rootPassword);registerDeviceCredentials(g,home.machine);}
     g.initBenefactor();
-    put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Connect to coffee shop Wi-Fi from the wireless tray, then visit rentals.prestige to rent a garage. Read Mail for instructions. Your root game password is available in Security; use su root <password> and exit to return to your account.',user,false),g.clock.min);
+    put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Connect to coffee shop Wi-Fi from the wireless tray, then visit rentals.prestige to rent a garage. Read Mail for instructions. Your root password is available in Security; use su root <password> and exit to return to your account.',user,false),g.clock.min);
     for (let i = 0; i < 4; i++) g.genJob();
     return g;
   }
