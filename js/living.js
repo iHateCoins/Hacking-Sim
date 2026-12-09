@@ -227,12 +227,12 @@ export const livingMethods={
     if(l.m25Start){l.linkLab.work=null;l.rentArrears=0;l.netArrears=0;l.collapses=(l.collapses||0)+1;this.mail('Rental office','Evicted',reason+' Your possessions were liquidated to recover losses. Only your original laptop remains.');this.recoveryAdvance?.();}
     else this.mail('Rental office','Rental ended',reason+' Reconnect and rent again.');
   },
-  livingResendTools(){const l=this.s.living;if(!l.toolInstallLesson||!l.firstConnected||this.s.busted||!this.livingOnline())return {err:'The benefactor is not available yet.'};if(this.livingToolsReady())return {err:'All three tools are installed.'};if(this.s.mail.some(m=>m.subject==='56k? Seriously?'&&m.attachments?.length===3))return {ok:true,message:'The original attachments are in Mail → Notices.'};l.toolMailSent=false;this.livingToolMail();return {ok:true,message:'The original virtual installers were resent.'};},
+  livingResendTools(){const l=this.s.living;if(!l.toolInstallLesson||!l.firstConnected||this.s.busted||!this.livingOnline())return {err:'The benefactor is not available yet.'};if(this.livingToolsReady())return {err:'All three tools are installed.'};if(this.s.mail.some(m=>m.subject==='56k? Seriously?'&&m.attachments?.length===3))return {ok:true,message:'The original attachments are in Mail → Inbox.'};l.toolMailSent=false;this.livingToolMail();return {ok:true,message:'The original installers were resent.'};},
   livingStarterLine(){const l=this.s.living;return l?.housing==='garage'||l?.housing==='ownedHouse'&&l.netUntil==null;},
   livingWirelessAllowed(){const l=this.s.living;return l.housing==='garage'||l.housing==='ownedHouse'||l.housing==='street'&&!l.m25Start;},
   livingToolsReady(){return !this.s.living.toolInstallLesson||!this.s.living.m25Start||INTRO_TOOLS.every(name=>nativeInstalled(this.homeNet.machines[1].fs,name,this.p.user));},
   livingToolMail(){const l=this.s.living;if(!l.toolInstallLesson||this.livingToolsReady()||l.toolMailSent&&this.s.mail.some(m=>m.subject==='56k? Seriously?'&&m.attachments?.length===3))return false;
-    this.mentorMail('56k? Seriously?','Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables in Downloads, then move them to /bin from a local administrator session. Check the offline POS Wiki Networking article for the installation lesson. LinkLab handles the fictional nearby networks; scan and nmap are useful for later contract work. You can still work on the included line. — Unknown',INTRO_TOOLS.map(nativeAttachment));l.toolMailSent=true;return true;
+    this.mentorMail('56k? Seriously?','Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables in Downloads, then move them to /bin from a local administrator session. Check the offline POS Wiki Networking article for the installation lesson. LinkLab handles nearby wireless networks; scan and nmap are useful for later contract work. You can still work on the included line. — Unknown',INTRO_TOOLS.map(nativeAttachment));l.toolMailSent=true;return true;
   },
   livingGuest(){const l=this.s.living;if(this.s.busted||l.utility?.suspended||!this.livingStarterLine()&&!(l.owned&&l.netUntil!=null))return {err:'No active personal wired service.'};if(l.link==='wired')return {ok:true};this.livingDisconnect();l.link='wired';l.revision++;this.livingInvite();this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:'Personal wired internet connected.'};},
   livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray. — Unknown');}},
@@ -331,7 +331,7 @@ export const livingMethods={
   },
   linkSelect(id,profile){
     const l=this.s.living,w=l.linkLab.work;
-    if(!this.livingToolsReady())return {err:'Required virtual utilities are missing from /bin.'};
+    if(!this.livingToolsReady())return {err:'Required utilities are missing from /bin.'};
     if(!this.linkTarget(id)||!w||w.id!==id||!['ready','match'].includes(w.stage))return {err:'Finish the LinkLab analysis first.'};
     const q=this.linkReport(id);
     // Compatibility for old non-M25 roaming fixtures; current games require
