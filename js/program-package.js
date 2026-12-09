@@ -44,7 +44,7 @@ export function packageProgram(g,program,name,expected=null,options={}){
  return r.ok?{ok:true,path,revision}:error(r.err);
 }
 export function readExecutable(g,path,session=null){
- if(typeof path!=='string'||!path||path.length>512||/[\x00-\x1f]/.test(path))return error('Invalid virtual executable path.');
+ if(typeof path!=='string'||!path||path.length>512||/[\x00-\x1f]/.test(path))return error('Invalid executable path.');
  const s=session||localFileSession(g);if(!sessionLive(g,s)||s.kind!=='shell'||s.m.isRouter||!g.devicePowered(s.net,s.m))return error('Execution session unavailable.');
  const abs=normalize(path,s.cwd,s.user==='root'?'/root':'/home/'+s.user),n=readSessionNode(g,s,abs);
  if(!n||n.t!=='f'||!n.x||!abs.endsWith('.pex'))return error('Executable unavailable or permission denied.');
