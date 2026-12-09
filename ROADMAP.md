@@ -27,7 +27,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Full native/browser regression passed at `57b3081`; production not separately verified |
 | M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | Complete; all 8 regression jobs passed at `15f8198`, production 48169896581 passed |
 | M26 | [Advanced Defense & Adversaries](M26-ROADMAP.md) | Development complete; all 8 regression jobs passed; publication pending |
-| M27 | Tutorial, UX & Polish | Next — scope review |
+| M27 | [Tutorial, UX & Polish](M27-ROADMAP.md) | Approved — Block A underway |
 | M28 | Final Integration & Beta Readiness | Planned |
 
 M23 has joined the completed baseline milestones per owner confirmation. M22 regression [47690637001](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690637001) and publishing [47690636971](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690636971) passed. M21.5 regression [47695947889](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947889) and publishing [47695947905](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947905) passed. M21.6 regression [47698557115](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557115) and publishing [47698557116](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557116) passed. Physical iOS and extended gameplay validation are still open.
@@ -203,7 +203,7 @@ Build on existing rivals, defense controls, virtual software maintenance and M23
 
 ## M27 — Tutorial, UX & Polish
 
-**Goal:** Make Greyline approachable to a new player without imposing a single career path.
+**Goal:** Make Bad Connection approachable to a new player without imposing a single career path. Owner approved December 8, 2026; [M27-ROADMAP.md](M27-ROADMAP.md) is the canonical 24-package, six-block plan. POS Wiki is the offline browser-based documentation hub, including terminal, Method and MAD Studio/Madness help. Original package outline below is historical.
 
 | Package | Proposed scope |
 |---|---|
@@ -275,3 +275,7 @@ M26 D/E checkpoint: M26 C verified at `11d0d75154e56165df3e1f5f38dc5c3752a5d412`
 
 ## M26 closeout
 M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication pending separate verification. Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish is next; await owner scope/direction before feature implementation.
+
+
+## M27 active handoff
+Owner approved M27 December 8, 2026. M26 production 48177428455 passed at e091c2408133e211643c08c4072019c220308ea7. Initial Block A shared guidance and opt-out controls implemented; graphical guidance and verification remain. See M27-ROADMAP.md. Standard checkpoints after B and D; full endurance after F.
