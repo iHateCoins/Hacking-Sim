@@ -28,7 +28,7 @@ export const creditMethods={
    net.segments=[{id:'intake',members:[front.lan]},{id:'records',members:[vault.lan]}];
    net.routes=[{from:'intake',to:'records'}];
    for(const m of [gateway,front,vault])for(const pw of Object.values(m.pw))sim.pw[fakeHash(pw)]={pw,s:2};
-   put(front.fs,'/home/clerk/Desktop/routing-note.txt',file('Registry intake and protected records are separate virtual machines. Internal records service: '+vault.lan+'. Review operators maintain the authoritative member record.', 'clerk',false),this.clock.min);
+   put(front.fs,'/home/clerk/Desktop/routing-note.txt',file('Registry intake and protected records are separate machines. Internal records service: '+vault.lan+'. Review operators maintain the authoritative member record.', 'clerk',false),this.clock.min);
    put(front.fs,'/root/registry-access.txt',file('Internal review service: '+vault.lan+'\nreviewer '+vault.pw.reviewer,'root',false),this.clock.min);
    put(vault.fs,scorePath,file('member='+this.p.user+'\nscore=482','root',false),this.clock.min);
    net.machines.push(gateway,front,vault);for(const m of net.machines)ensureNpcEnvironment(this.s.seed,net,m,null);net.fwd[ssh.port]=front.lan;world.nets[ip]=net;world.domains[CREDIT_HOST]=ip;if(Array.isArray(world.used))world.used.push(ip);
