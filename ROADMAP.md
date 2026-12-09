@@ -295,4 +295,4 @@ All 24 packages complete; full regression 48216389865 passed all eight jobs at 6
 
 
 ## M28 first playtest batch
-Owner approved PT-001–007 December 9, 2026; implemented, combined standard regression 48339357131 and production 48339250349 pending. See M28-PLAYTEST.md. M27 remains the verified baseline until M28 corrections pass. Further natural playtesting, formal independent review, broad validation and final endurance remain.
+Owner approved PT-001–007 December 9, 2026; implemented, combined standard regression 48339859529 and production 48339250349 pending (initial outdated ScanLAN fixtures corrected). See M28-PLAYTEST.md. M27 remains the verified baseline until M28 corrections pass. Further natural playtesting, formal independent review, broad validation and final endurance remain.
