@@ -122,6 +122,8 @@ export class WindowManager {
     this.dragger(win, grip, (r, dx, dy, s) => { r.w = Math.max(280, s.w + dx); r.h = Math.max(180, s.h + dy); });
 
     app.mount(body, win, this);
+    // Shared status semantics for native applications; retain app-specific controls.
+    for(const status of body.querySelectorAll('.foot'))if(!status.hasAttribute('role')){status.setAttribute('role','status');status.setAttribute('aria-live','polite');}
     return win;
   }
 
