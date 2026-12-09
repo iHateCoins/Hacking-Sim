@@ -76,6 +76,8 @@ try{
  const os={get g(){return g;},wm:{setTitle(){}},shell(){return null;},refresh(){},openFile(p,s){opened={p,s};},openExecutable(p,s){openedExecutable={p,s};},openApp(){},openTerminal(){}};
  const apps=makeApps(os);
  const explorer=apps.find(a=>a.id==='files'),body=mount(explorer);
+ body.querySelector('[aria-label="Add favorite folder"]').click();check(g.s.desktopLayout.favoriteFolders.includes(explorer.path),'M28.1 local favorite saved');
+ body.querySelector('[aria-label="Remove favorite folder"]').click();check(!g.s.desktopLayout.favoriteFolders.length,'M28.1 remove favorite');
  check(body.textContent.includes('M17 smoke.txt'),'local Explorer lists actual file');
  const address=body.querySelector('[aria-label="Virtual folder path"]');
  address.focus();address.value='/unfinished';address.setSelectionRange(3,3);explorer.refresh();
@@ -157,6 +159,8 @@ try{
  browserApp.action('like',reaction);
  check(reactionButton.textContent===oldLabel,'Statusphere unlike updates in place');
  const initialTab=browserApp.cur(),initialHistory=browserApp.history.length;
+ check(browserApp.duplicateTab()&&browserApp.tabs.length===2&&browserApp.cur()===initialTab,'M28.1 duplicate current virtual browser tab');browserApp.closeTab(1);
+ check(g.p.recentWebsites.includes('statusphere.net')&&browserApp.recent.querySelector('option[value="statusphere.net"]'),'M28.1 bounded recent virtual websites');
  browserApp.newTab('webseek.net');browserApp.open('softwaredepot.net');
  check(browserApp.tabs.length===2&&browserApp.cur()==='softwaredepot.net','Browser opens independent second tab');
  browserApp.switchTab(0);check(browserApp.cur()===initialTab&&browserApp.history.length===initialHistory,'First tab retains navigation history');
@@ -171,7 +175,11 @@ try{
  mailApp.send();
  check(g.p.sent.at(-1)?.body===message&&recipient.mail.at(-1)?.body===message&&mailApp.box==='sent','Native Mail delivers to actual resident inbox and sent box');
  g.sendEmail(recipient.email,g.p.email,'Incoming test','Incoming content');
- mailApp.choose('inbox');mailApp.sel=g.p.mail.at(-1);mailApp.refresh();button(mailBody,'Reply').click();
+ mailApp.choose('inbox');mailApp.search.value='incoming content';mailApp.search.dispatchEvent(new Event('input',{bubbles:true}));
+ check(mailApp.list.querySelectorAll('.mail-item').length===1&&mailApp.list.textContent.includes('Incoming test'),'M28.1 search message body in current inbox');
+ mailApp.search.value='no-match-test';mailApp.refresh();check(mailApp.list.textContent.includes('No matching messages'),'M28.1 mail empty search state');
+ mailApp.search.value='';mailApp.filter.value='attachments';mailApp.refresh();check(!mailApp.list.textContent.includes('Incoming test'),'M28.1 attachment filter');mailApp.filter.value='all';
+ mailApp.sel=g.p.mail.at(-1);mailApp.refresh();button(mailBody,'Reply').click();
  check(mailApp.draft.to===recipient.email&&mailApp.draft.subj.startsWith('Re:')&&mailApp.draft.body.includes('Incoming content'),'Mail reply quotes correct incoming message');
  mailApp.draft=null;mailApp.refresh();button(mailBody,'Forward').click();
  check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
