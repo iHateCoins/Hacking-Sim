@@ -1,8 +1,8 @@
 # Bad Connection — Consolidated development roadmap
 
-Last reviewed December 8, 2026. Tested gameplay baseline `175793b` (M26).
+Last reviewed December 8, 2026. Tested and published gameplay baseline `6040788` (M27).
 
-The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 details remain proposed. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M27 are complete; M28 remains planned. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
 
 ## Baseline status
 
@@ -27,7 +27,7 @@ The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M28 deta
 | M25.3 | [Computer & Authentication Foundations](M25.3-ROADMAP.md) | Full native/browser regression passed at `57b3081`; production not separately verified |
 | M25.4 | [Connected Simulation Foundations](M25.3-ROADMAP.md#phase-ii--m254-connected-simulation-foundations-owner-approved-december-8-2026) | Complete; all 8 regression jobs passed at `15f8198`, production 48169896581 passed |
 | M26 | [Advanced Defense & Adversaries](M26-ROADMAP.md) | Development complete; all 8 regression jobs passed; publication pending |
-| M27 | [Tutorial, UX & Polish](M27-ROADMAP.md) | Approved — Block A underway |
+| M27 | [Tutorial, UX & Polish](M27-ROADMAP.md) | Complete — full regression and production verified |
 | M28 | Final Integration & Beta Readiness | Planned |
 
 M23 has joined the completed baseline milestones per owner confirmation. M22 regression [47690637001](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690637001) and publishing [47690636971](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47690636971) passed. M21.5 regression [47695947889](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947889) and publishing [47695947905](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47695947905) passed. M21.6 regression [47698557115](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557115) and publishing [47698557116](https://github.com/iHateCoins/Hacking-Sim/actions/runs/47698557116) passed. Physical iOS and extended gameplay validation are still open.
@@ -288,3 +288,7 @@ M27 active update: B verified at ebdaaad5 (48214004051 passed, owner confirmed).
 
 
 M27 active update: A–D verified (C/D 48215236507 passed); E/F implemented. Final candidate 6040788e, full endurance 48216389865 and production 48216389932 pending. Do not mark accepted until verified; manual iPhone and extended playtest remain. Next M28 scope review after M27 closeout.
+
+
+## M27 closeout — December 8, 2026
+All 24 packages complete; full regression 48216389865 passed all eight jobs at 6040788e9425e2a42bcd346cdec8987097c5011b. Production 48216389932 passed build and deploy. Earlier active updates above are historical. M28 final integration and beta readiness is next, pending owner scope approval. Manual iPhone, extended human playtesting, balance and independent review remain.
