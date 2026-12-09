@@ -74,7 +74,8 @@ export function saveMailAttachment(g,attachment){
  const s=localFileSession(g),name=String(attachment.name||'attachment.txt').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100);
  if(!name||['.','..','__proto__','constructor','prototype'].includes(name))return {err:'Invalid attachment name.'};
  const home=readSessionNode(g,s,s.cwd);if(home?.t!=='d'||home.o!==s.user)return {err:'Home folder unavailable.'};
- let path=s.cwd+'/'+name,number=1;while(getNode(s.m.fs,path)&&number<=99)path=s.cwd+'/'+number+++'-'+name;
+ const folder=attachment.executable===true&&getNode(s.m.fs,s.cwd+'/Downloads')?.t==='d'?s.cwd+'/Downloads':s.cwd;
+ let path=folder+'/'+name,number=1;while(getNode(s.m.fs,path)&&number<=99)path=folder+'/'+number+++'-'+name;
  if(getNode(s.m.fs,path))return {err:'No free filename.'};
  put(s.m.fs,path,file(attachment.content,s.user,false,attachment.executable===true),g.clock.min);
  g.save();return {ok:true,message:'Saved '+path};
