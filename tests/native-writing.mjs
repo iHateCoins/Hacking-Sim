@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import * as fs from '../js/fs.js';
-import {seedDigitalHistory,LiveWriting,settings} from '../local-writing/v14-content.js';
+import {seedDigitalHistory,LiveWriting,settings,homeDevices,addNote,OPTIONAL_NOTE_CAP} from '../local-writing/v14-content.js';
 import {buildPrompt,inspectOutput} from '../local-writing/prompts.js';
 import {qualityCases} from '../research/llm/standalone/v14-review.js';
 import {readFileSync} from 'node:fs';
@@ -34,6 +34,32 @@ assert.equal(main.match(/seedDigitalHistory\(game,writingFS\)/g)?.length,1);
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 for(const id of ['v14-enable','v14-backend','v14-threads','v14-budget','v14-status','v14-export'])assert.equal(html.match(new RegExp('id="'+id+'"','g'))?.length,1);
 console.log('Native writing integration: new-city-only history, legacy profile preservation, frozen policy and controls passed');
+
+// M28.1: actual publication path shared by SLM and procedural notes.
+// Baseline documents and evidence are never candidates, even at full capacity.
+const devices=homeDevices(fresh,fs),[id,dev]=[...devices].find(([id,d])=>!([...fresh.s.jobs.open,...fresh.s.jobs.active].some(j=>j.ip===d.net.ip&&j.lan===d.m.lan)));
+assert(dev);const owner=fresh.world.sim.people[id],t=fresh.clock.min;
+const tagged=()=>Object.entries(dev.root.c).filter(([,n])=>n.npcWriting?.owner===id);
+const baseline=Object.entries(dev.root.c).filter(([,n])=>!n.npcWriting);
+assert.equal(OPTIONAL_NOTE_CAP,5);
+while(tagged().length<5){const i=tagged().length;assert(addNote(fresh,fs,devices,id,'journal-'+(1000+i)+'.txt','optional '+i,t+i));}
+const oldest=tagged().sort((a,b)=>a[1].created-b[1].created||a[0].localeCompare(b[0]))[0];
+assert(addNote(fresh,fs,devices,id,'journal-2000.txt','replacement',t+20));
+assert.equal(tagged().length,5);assert(!dev.root.c[oldest[0]]);
+for(const [name,n] of baseline)assert.equal(dev.root.c[name],n);
+const pinned=tagged().sort((a,b)=>a[1].created-b[1].created)[0];
+fresh.s.investigations??={};fresh.s.investigations.personal??=[];
+fresh.s.investigations.personal.push({ip:dev.net.ip,lan:dev.m.lan,observation:{path:dev.path+'/'+pinned[0]}});
+assert(addNote(fresh,fs,devices,id,'journal-2001.txt','newer',t+21));
+assert.equal(dev.root.c[pinned[0]],pinned[1]);
+const job={ip:dev.net.ip,lan:dev.m.lan,path:dev.path+'/notes.txt'};fresh.s.jobs.active.push(job);
+const saved=JSON.stringify(dev.root);
+assert(!addNote(fresh,fs,devices,id,'journal-2002.txt','blocked by work',t+22));assert.equal(JSON.stringify(dev.root),saved);
+fresh.s.jobs.active.pop();
+for(const [,n] of tagged())n.playerDesktopEdit=true;
+const edited=JSON.stringify(dev.root);assert(!addNote(fresh,fs,devices,id,'journal-2003.txt','no safe candidate',t+23));assert.equal(JSON.stringify(dev.root),edited);
+console.log('M28.1 five-note cap, oldest-first replacement, baseline, evidence, active job and edited-note safeguards passed');
+
 
  // Exercise the exact native clock-to-publication boundary with a deterministic
  // writer. Full-asset Chromium independently exercises real inference.
