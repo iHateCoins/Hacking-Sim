@@ -79,7 +79,7 @@ try{
  body.querySelector('[aria-label="Add favorite folder"]').click();check(g.s.desktopLayout.favoriteFolders.includes(explorer.path),'M28.1 local favorite saved');
  body.querySelector('[aria-label="Remove favorite folder"]').click();check(!g.s.desktopLayout.favoriteFolders.length,'M28.1 remove favorite');
  check(body.textContent.includes('M17 smoke.txt'),'local Explorer lists actual file');
- const address=body.querySelector('[aria-label="Virtual folder path"]');
+ const address=body.querySelector('[aria-label="Folder path"]');
  address.focus();address.value='/unfinished';address.setSelectionRange(3,3);explorer.refresh();
  check(document.activeElement===address&&address.value==='/unfinished'&&address.selectionStart===3,'Explorer refresh preserves active path draft and caret');
  address.value='/';button(body,'Go').click();
