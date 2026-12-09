@@ -180,6 +180,15 @@ try{
   const result=await evaluate("(async()=>{const {Game}=await import('./js/game.js');const key="+JSON.stringify(first.key)+",g=await Game.load(key);if(!g)throw Error('Offline reload failed');g.saveDiagnostics=[];g.clock.min+=1;if(!await g.save()||!g.saveDiagnostics.at(-1).worker)throw Error('Offline worker save failed');const original=window.Worker;window.Worker=class{constructor(){throw Error('Forced worker startup failure');}};try{g.clock.min+=1;if(!await g.save()||g.saveDiagnostics.at(-1).worker!==false)throw Error('Fallback save failed');}finally{window.Worker=original;}const copy=await Game.load(key);if(!copy||copy.clock.min!==g.clock.min)throw Error('Fallback not durable');return true;})()");
   if(!result)throw Error('Offline save check failed');
   console.log('M24.6: isolated shell worker, fully offline reload/save and forced main-thread fallback passed');
+  // M27: use the actual production-style desktop after host network disable
+  // and reload from the existing service-worker cache, not a mocked router.
+  await evaluate("document.querySelector('.profile-sign').click();true");
+  await until("!document.getElementById('os').hidden&&!!document.querySelector('#icons .icon[data-app=pos-wiki]')");
+  await evaluate("document.querySelector('#icons .icon[data-app=pos-wiki]').click();true");
+  await until("document.querySelector('.waddr')?.value==='help.pos.local'&&document.querySelector('.wcontent')?.textContent.includes('POS Wiki')");
+  await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/method\\\"]').click();true");
+  await until("document.querySelector('.waddr')?.value==='help.pos.local/method'&&document.querySelector('.wcontent')?.textContent.includes('METHOD — LANGUAGE REFERENCE')");
+  console.log('M27: actual POS Wiki desktop shortcut and Method reference work after real offline PWA reload');
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;
