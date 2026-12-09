@@ -42,6 +42,7 @@ run_suite tests/m27-c.mjs
 run_suite tests/m27-d.mjs
 run_suite tests/m27-final.mjs
 run_suite tests/m28-playtest.mjs
+ run_suite tests/m28.2-connectivity.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs
