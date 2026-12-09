@@ -21,9 +21,9 @@ export function composeMarkup(g,d={}){
  return '<label class="mail-field">To<input name="to" aria-label="To" maxlength="160" autocomplete="off" value="'+esc(d.to||'')+'"></label>'+
  '<label class="mail-field">Subject type<select name="intent" aria-label="Subject type">'+purposes+'</select></label>'+controls+
  '<label class="mail-field"><span data-mail-body-label>'+(intent==='general'?'Message':'Additional comments (optional)')+'</span><textarea name="body" aria-label="Message" rows="5" maxlength="2000">'+esc(d.body||'')+'</textarea></label>'+
- '<div data-mail-attachments'+(MAIL_INTENTS[intent].attachments?'':' style="display:none"')+'><label class="mail-field">Attach a virtual file<select aria-label="Attach a virtual file" data-mail-picker><option value="">Choose a local file...</option>'+opts(paths,'')+'</select></label>'+
+ '<div data-mail-attachments'+(MAIL_INTENTS[intent].attachments?'':' style="display:none"')+'><label class="mail-field">Attach a file<select aria-label="Attach a file" data-mail-picker><option value="">Choose a local file...</option>'+opts(paths,'')+'</select></label>'+
  '<label class="mail-field">Attachment paths (one per line)<textarea name="attachments" aria-label="Attachment paths" rows="3" maxlength="2048">'+esc(d.attachments||'')+'</textarea></label><p class="dim">Up to six local files. A copy is sent, not a link to the original.</p></div>'+
- '<div data-mail-preview class="msg" style="white-space:pre-wrap;display:none"></div><p data-mail-guidance class="dim"'+(intent==='general'?' style="display:none"':'')+'>Structured requests are evaluated by the recipient after 1–2 game hours, or at the next business opening. Use exact event references and attach supporting records. Comments do not determine the outcome.</p>';
+ '<div data-mail-preview class="msg" style="white-space:pre-wrap;display:none"></div><p data-mail-guidance class="dim"'+(intent==='general'?' style="display:none"':'')+'>Structured requests are evaluated by the recipient after 1–2 hours, or at the next business opening. Use exact event references and attach supporting records. Comments do not determine the outcome.</p>';
 }
 export function syncCompose(form){
  const intent=form.querySelector('[name=intent]')?.value||'general',spec=MAIL_INTENTS[intent]||MAIL_INTENTS.general;
