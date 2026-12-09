@@ -85,13 +85,13 @@ export function npcProcessRow(name,kind='application'){
 }
 export const softwareMethods={
  softwareCatalog(){
-  return SHOP_ITEMS.map(x=>({...x,installed:this.hasItem(x.id),app:x.id==='netscope'?'netscope':null}));
+  return SHOP_ITEMS.map(x=>({...x,installed:this.hasItem(x.id),app:['netscope','scanlan'].includes(x.id)?x.id:null}));
  },
  buySoftware(id){
   const p=SHOP_ITEMS.find(x=>x.id===id);
   if(!p)return {err:'No such software.'};
   if(this.s.busted)return {err:'This profile has ended.'};
-  if(!this.livingWorkReady())return {err:'Connect and join Relay to access software purchases.'};
+  if(!this.livingWorkReady())return {err:'Connect and join Accomplice to access software purchases.'};
   if(this.hasItem(id))return {err:'You own that already.'};
   if(this.p.money<p.price)return {err:'Not enough money. Need $'+p.price+'.'};
   if(!this.spend(p.price,'Tool: '+p.name))return {err:'Purchase could not be completed.'};
