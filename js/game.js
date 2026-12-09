@@ -236,7 +236,7 @@ export class Game {
   spec(part) { return D.HARDWARE[part].tiers[this.p.hw[part]]; }
   cpuMult() { return this.spec('cpu').mult * this.rigFactor('cpu') * this.computeDesktopPenalty('cpu'); }
   gpuMult() { return this.spec('gpu').mult * this.rigFactor('gpu') * this.computeDesktopPenalty('gpu'); }
-  netMult() { return this.livingWired()?(this.s.living?.owned?this.internetPlan()?.mult||1:this.spec('net').mult):this.s.living?.link==='shared'?0.75:this.s.living?.link==='borrowed'?0.45*this.livingWirelessFactor():0.45; }
+  netMult() { return this.livingWired()&&this.livingStarterLine?.()?0.056/25:this.livingWired()?(this.s.living?.owned?this.internetPlan()?.mult||1:this.spec('net').mult):this.s.living?.link==='shared'?0.75:this.s.living?.link==='borrowed'?0.45*this.livingWirelessFactor():0.45; }
   maxTerminals() { return Math.max(1,Math.floor(this.spec('ram').terms*this.rigFactor('ram'))); }
   upgrade(part) { return {err:part==='net'?'Choose a wired subscription in Living & Network.':'Purchase and assemble individual components in Hardware.'}; }
 
