@@ -48,6 +48,7 @@ const FILES=[
   "js/justice.js",
   "js/lifecycle.js",
   "js/living.js",
+  "js/onboarding.js",
   "js/main.js",
   "js/map.js",
   "js/mobile-viewport.js",
