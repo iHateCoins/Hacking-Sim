@@ -377,6 +377,7 @@ export class DiscoveredMapView extends MapView{
   const box=this.card.querySelector('.map-links');box.textContent='';
   const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
   const button=(text,fn)=>{const b=make('button',text);b.className='btn';b.onclick=fn;return b;};
+  if(this.actions.copyText&&!n.local){const copyRow=make('div');copyRow.className='actions';for(const [label,value] of [['Copy public IP',n.ip],['Copy LAN IP',n.lan]])if(value)copyRow.append(button(label,async()=>{const copied=await this.actions.copyText(value);const msg=make('div',copied?'Address copied.':'Address saved to virtual clipboard.');msg.className='map-sub';copyRow.append(msg);}));box.append(copyRow);}
   if(!n.local&&n.lastSeen!=null)box.append(make('div','Last observed: day '+(Math.floor(n.lastSeen/1440)+1)));
   if(n.servicesSeen!=null){box.append(make('div','Service observation · day '+(Math.floor(n.servicesSeen/1440)+1)));for(const s of n.services)box.append(make('div',s.port+' · '+s.name+' '+s.version));if(!n.services.length)box.append(make('div','No open services observed.'));}
   if(!n.local&&!n.router){
