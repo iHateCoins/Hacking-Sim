@@ -150,7 +150,7 @@ export function* programExecution(program,system=null,inputs={},reserveMemory=nu
  const BREAK=Symbol(),CONTINUE=Symbol(),RETURN=Symbol();
  const inspect=()=>JSON.parse(JSON.stringify({frames:frames.map((scope,i)=>({name:frameNames[i],variables:scope})),output}));
  const frameSize=()=>frames.reduce((sum,scope)=>sum+JSON.stringify(scope).length,0);
- const reserve=(units)=>{if(reserveMemory&&!reserveMemory(units))throw Error('Insufficient simulated RAM for program data');};
+ const reserve=(units)=>{if(reserveMemory&&!reserveMemory(units))throw Error('Insufficient RAM for program data');};
  const checkpoint=(block=true)=>{reserve(frameSize()+outputBytes);return {path:at,source:block?sourcePath(at):null,steps,inspect};};
  function step(){if(steps>=LIMITS.steps)throw Error('Instruction budget exceeded');steps++;}
  function bounded(x){
