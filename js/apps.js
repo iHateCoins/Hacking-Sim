@@ -951,7 +951,7 @@ export function makeApps(os) {
       this.loadGame=game;const token=++this.loadToken,epoch=game.connectionEpoch||0;let bytes=0,last=performance.now();
       this.loadBar.hidden=false;this.loadProgress.value=0;this.loadLabel.textContent='Loading virtual page…';this.content.inert=true;this.content.classList.add('is-loading');this.content.setAttribute('aria-busy','true');
       const step=now=>{if(token!==this.loadToken)return;
-        if(os.g!==game||!game.livingFullInternet()||(game.connectionEpoch||0)!==epoch){this.stopLoading();this.content.textContent='Connection changed during page loading. Reload to try again.';return;}
+        if(os.g!==game||!game.livingFullInternet()||(game.connectionEpoch||0)!==epoch){this.stopLoading();this.boardKey=null;this.content.textContent='Connection changed during page loading. Reload to try again.';return;}
         const capacity=game.resourceNetworkCapacity(),share=game.resourceSnapshot(game.homeNet.machines[1].lan,false).netShare;bytes+=Math.max(0,Math.min(250,now-last))/1000*capacity*1e6/8*share;last=now;
         const fraction=Math.min(1,bytes/size);this.loadProgress.value=fraction*100;this.loadLabel.textContent='Loading virtual page · '+Math.floor(fraction*100)+'%';
         if(fraction>=1){this.stopLoading();return;}requestAnimationFrame(step);
