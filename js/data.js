@@ -98,7 +98,7 @@ export const WORLD_SIZE = { people: [400, 600], orgs: [72, 108] };
 
 // Shop: one-off software tools. Effects are read in game.js via hasItem().
 export const SHOP_ITEMS = [
-  { id: 'scanlan', name: 'ScanLAN', price: 350, desc: 'Visual discovery of devices and reachable segments on the current virtual network. Results are retained in Network Map.' },
+  { id: 'scanlan', name: 'ScanLAN', price: 350, desc: 'Visual discovery of devices and reachable segments on the current network. Results are retained in Network Map.' },
   { id: 'netscope', name: 'NetScope', price: 650, desc: 'Read-only network activity monitor for your own devices. View shared bandwidth allocations, recent traffic events and recorded payload totals.' },
   { id: 'scanpro',    name: 'ScanPro 2.0',        price: 900,  desc: 'scan shows each exploit\'s requirements before you fire it.' },
   { id: 'logwipe',    name: 'LogWipe',            price: 1200, desc: 'Adds the "wipelog" command: clears your IP from a log with shell write permission.' },
