@@ -99,6 +99,9 @@ registerSite({
 // traffic. All references describe fictional Prestige OS features.
 const WIKI_TOPICS=Object.freeze({
   'getting-started':{title:'Getting started',text:'Use the taskbar wireless icon to connect to coffee shop Wi-Fi. Browse Prestige Rentals for a garage, check the upfront and daily costs, and read your anonymous invitation in Mail. Choose an alias before accepting work. The Start menu Getting started section and terminal tutorial provide optional guidance.'},
+  'independent-operator':{title:'Independent operator',text:'After beginner work, choose commissions that suit your tools and skills. A stable connection and spare funds matter more than rushing into expensive hardware. Use Notebook to keep track of observations and Mail to follow up on legitimate investigation work. You can continue small jobs, research, develop utilities or take a different career path.'},
+  'infrastructure':{title:'Infrastructure',text:'Plan equipment together with electrical capacity, connectivity, and property limits. Additional owned devices may run separate workloads. Monitor resource usage, maintenance costs and service exposure before expanding.'},
+  'specialization':{title:'Specialization',text:'Possible paths include contract work, investigations, research, software development and owned infrastructure. None is mandatory. Choose work based on its stated requirements, available time and resources; avoid assuming a high security rating means high profit.'},
   'desktop':{title:'Prestige OS desktop',text:'Use Start to launch applications, pin shortcuts, save or log out. Desktop windows support minimize, maximize and close; the taskbar switches between them. Mobile uses touch-friendly window switching. File Explorer and Notepad respect the current virtual computer and account permissions.'},
   'networking':{title:'Networking & sessions',text:'Living & Network and the wireless tray display available virtual connectivity. LinkLab analyzes fictional local signals; saved passes can reconnect when reception returns. The Network Map displays discovered computers and connections only. File-access and shell sessions have different permissions and capabilities; check the current terminal prompt.'},
   'hardware':{title:'Hardware & performance',text:'Hardware shows component compatibility, condition and power requirements. CPU and GPU affect different virtual workloads, RAM limits simultaneous work, and connection speed affects transfers. Resource Monitor displays actual simulated resource allocations. Check component and property limits before buying equipment.'},
@@ -109,7 +112,23 @@ const WIKI_TOPICS=Object.freeze({
   'method':{title:'Method language',text:'Editable Method programs use the same fictional runtime as visual MAD Studio projects. The reference is generated from the actual language and instruction catalogue.'},
   'madness':{title:'MAD Studio / Madness',text:'Open an example project in MAD Studio, run a test, inspect output, and save a copy to edit. Visual and Method text modes share one runtime. Use the built-in debug tools and build virtual packages when ready.'}
 });
+const WIKI_CATEGORIES=Object.freeze([
+  ['Getting started',['getting-started','desktop','networking','terminal']],
+  ['Independent operator',['independent-operator','contracts','security']],
+  ['Infrastructure',['infrastructure','hardware','property']],
+  ['Specialization',['specialization','method','madness']]
+]);
+const WIKI_RELATED=Object.freeze({
+ 'getting-started':['desktop','networking','property','contracts'],
+ desktop:['terminal','getting-started'],networking:['terminal','property','security'],
+ 'independent-operator':['contracts','hardware','specialization'],
+ infrastructure:['hardware','property','security'],specialization:['contracts','method','madness','infrastructure'],
+ hardware:['infrastructure','property'],property:['hardware','networking'],contracts:['independent-operator','terminal'],
+ security:['networking','infrastructure'],terminal:['networking','method'],method:['terminal','madness'],madness:['method','specialization']
+});
 function wikiPath(id){return POS_WIKI_HOST+'/'+id;}
+function wikiContents(){return WIKI_CATEGORIES.map(([category,ids])=>'<section class="wart"><h2>'+esc(category)+'</h2><ul>'+ids.map(id=>'<li>'+link(wikiPath(id),WIKI_TOPICS[id].title)+'</li>').join('')+'</ul></section>').join('');}
+function wikiRelated(id){return '<h2>Related articles</h2><ul>'+ (WIKI_RELATED[id]||[]).map(key=>'<li>'+link(wikiPath(key),WIKI_TOPICS[key].title)+'</li>').join('')+'</ul>';}
 function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
@@ -123,7 +142,7 @@ function wikiArticleBody(id){
   }else if(id==='madness'){
     body+='<pre style="white-space:pre-wrap">'+esc(madReference())+'</pre><h2>Example projects</h2>'+Object.values(EXAMPLES).map(name=>'<p>'+esc(name)+'</p>').join('')+'<p>'+link(wikiPath('method'),'Method language reference')+'</p>';
   }
-  return body;
+  return body+wikiRelated(id);
 }
 function renderPosWiki(req){
   const query=String(req.query.q||'').trim().slice(0,120);
@@ -138,7 +157,7 @@ function renderPosWiki(req){
     });
     title='Wiki search';body='<h1>Search results</h1><p>'+esc(query)+'</p>'+ (matches.map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('')||'<p>No matching articles. Try a different term.</p>');
   }else if(!id){
-    body='<h1>POS Wiki</h1><p>Official Prestige OS documentation. A superior computing experience.</p><h2>Contents</h2>'+Object.entries(WIKI_TOPICS).map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('');
+    body='<h1>POS Wiki</h1><p>Official Prestige OS documentation. A superior computing experience.</p><h2>Contents</h2>'+wikiContents();
   }else if(Object.hasOwn(WIKI_TOPICS,id)){title=WIKI_TOPICS[id].title+' — POS Wiki';body=wikiArticleBody(id);}
   else{title='Article not found';ok=false;body='<h1>Article not found</h1><p>'+link(POS_WIKI_HOST,'Return to contents')+'</p>';}
   return page(req,title,chrome('POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
