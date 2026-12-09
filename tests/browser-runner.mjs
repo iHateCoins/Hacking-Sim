@@ -212,6 +212,9 @@ try{
   await evaluate("document.getElementById('start-button').click();document.getElementById('presentation-settings').open=true;document.getElementById('ui-reset').click();true");
   await until("document.documentElement.dataset.uiText==='normal'&&document.documentElement.dataset.uiMotion==='system'&&document.documentElement.dataset.uiContrast==='normal'");
   console.log('M27 E/F: actual offline UI preference changes, reload persistence and reset passed');
+  await evaluate("document.getElementById('start-button').click();true");
+  await until("document.getElementById('profile-root-password').type==='text'&&document.getElementById('profile-root-password').autocomplete==='off'&&document.getElementById('desk').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))===false");
+  console.log('M28: simulated profile credential field and desktop context-menu interception passed');
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;
