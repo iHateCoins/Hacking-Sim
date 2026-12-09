@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M28.1 owner-approved polish
+## Active handoff — M28.1 A + optional NPC writing retention verified
 
-M28 PT-001–007 verified: replacement 48339859529 native/browser passed at 6e7b3f34, production 48339250349 build/deploy passed at 55c9cfe8; M27 final endurance remains prior broad baseline. Owner approved revised M28.1 scope December 9, 2026; read [M28.1-ROADMAP.md](M28.1-ROADMAP.md), M28-PLAYTEST.md and ROADMAP.md. Exact skips and conservative optional NPC file rotation constraints are mandatory. Proceed in coherent implementation blocks, standard regression at meaningful checkpoints; no new major simulation mechanics. Physical device, extended natural playtest and final beta review remain. All operations fictional.
+M28 PT-001–007 verified: 48339859529 native/browser passed; production 48339250349 passed. Owner-approved M28.1 scope and six explicit skips in [M28.1-ROADMAP.md](M28.1-ROADMAP.md). A desktop/browser polish verified 48395121970. B shared optional NPC writing five-file cap and safeguards implemented; combined native/browser regression 48395754656 passed at 60e67f88cab4e6698bfd98c4ba77f7898951fa23. Production source 851a09ee, run 48395738414 pending at handoff. No full endurance until final M28. Remaining B branding, mail signatures/corporate presentation, newspaper, grounded operating hours; C existing-system usability packages. Manual device and extended gameplay review pending. Continue coherent approved blocks; do not implement explicitly skipped work or add new simulation systems. Preserve NPC baseline files and all critical evidence, no aggressive cleanup or cadence changes. All actions virtual.
 
 ## Historical M25.2 handoff
 
