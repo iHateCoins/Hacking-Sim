@@ -42,13 +42,13 @@ export function makeSoftwareApp(os,glyph){
      this.list.append(c);
     }
    }else if(this.view==='services'){
-    this.list.append(el('div','section','Owned virtual services'));
+    this.list.append(el('div','section','Installed services'));
     const apply=(fn)=>{const r=fn();this.foot.textContent=r.err||r.message||'Updated';if(r.ok){g.save();os.refresh();}else this.refresh();};
     for(const m of g.homeNet.machines.filter(x=>!x.isRouter)){
      this.list.append(el('div','section',m.host));
      for(const [name] of Object.entries(SERVICES)){
       const svc=m.services.find(s=>s.name===name),staged=svc?null:stagedService(m,name),health=svc?serviceHealth(m,svc):null;
-      const c=card(name+' | '+(health?.state||(staged?'Installed · stopped':'Not installed')),svc?'Version '+svc.ver+' · '+health.reason:staged?'Version '+staged.ver:'Available virtual service');
+      const c=card(name+' | '+(health?.state||(staged?'Installed · stopped':'Not installed')),svc?'Version '+svc.ver+' · '+health.reason:staged?'Version '+staged.ver:'Available service');
       c.append(btn(svc?'Stop':staged?'Start':'Install & start',()=>apply(()=>g.defenseService(m.lan,name,!svc))));
       if(staged)c.append(btn('Remove package',()=>apply(()=>g.defenseRemoveArchive(m.lan,name))));
       if(svc||staged){const mode=serviceMode(m,name);c.append(btn(mode==='maintenance'?'Resume normal operation':'Maintenance mode',()=>apply(()=>g.defenseConfigureService(m.lan,name,mode==='maintenance'?'ready':'maintenance'))));}
@@ -59,7 +59,7 @@ export function makeSoftwareApp(os,glyph){
    }else if(this.view==='versions'){
     this.list.append(el('div','section','Official Prestige OS release catalogue'));
     for(const p of g.softwareVersions()){
-     const c=card(p.library,'Choose a version to save to virtual Downloads.');
+     const c=card(p.library,'Choose a version to save to Downloads.');
      for(const n of p.notes||[])c.append(el('div','desc','Day '+Math.floor(n.minute/1440)+' · '+n.kind+' '+n.version+' — '+n.text));
      const select=el('select','field');
      for(const v of p.versions.slice().reverse()){const opt=el('option','',v);opt.value=v;select.append(opt);}
