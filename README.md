@@ -6,9 +6,9 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 ## Current development roadmap
 
-**Current tested baseline: M26 complete.** M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication verified successful (48177428455). Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish: A–D verified (48213252181, 48214004051, 48215236507); E/F implemented. Final endurance 48216389865 and production 48216389932 pending.
+**Current tested and published baseline: M27 complete.** Verified December 8, 2026 at `6040788e9425e2a42bcd346cdec8987097c5011b`. All 24 packages implemented; final regression 48216389865 passed all eight jobs, including native, browser, scenarios and long-duration seeded simulations. Production 48216389932 passed build and deployment. Includes optional onboarding, offline POS Wiki, twelve editable Method lessons, notice center, presentation/accessibility settings and usability polish. Physical iPhone testing, extended human playtesting, progression balance and independent review remain manual validation.
 
-**Active: M27 — Tutorial, UX & Polish.** See [M27 roadmap](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier M25 and M26 implementation details remain in historical milestone sections.
+**Next: M28 — Final Integration & Beta Readiness (scope review).** See [M27 closeout](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier milestone notes are historical.
 
 ## Play on GitHub Pages
 
