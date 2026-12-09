@@ -1,8 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M28 first playtest correction batch
+## Active handoff — M28.1 owner-approved polish
 
-M27 complete: all eight final jobs 48216389865 passed at 6040788e9425e2a42bcd346cdec8987097c5011b; production 48216389932 passed. Owner approved M28 PT-001–007 correction batch December 9, 2026. See [M28-PLAYTEST.md](M28-PLAYTEST.md), ROADMAP.md and CONNECTED-SYSTEMS.md. All seven source changes implemented: terminal focus, context menu, fictional root credential input, seeded exploit identities, virtual transfer feedback, first website theme pass, $350 licensed ScanLAN standalone current-network graph. Candidate source 55c9cfe8; combined standard regression 48339859529 at 6e7b3f34 in progress (initial 48339357131 failed two outdated ScanLAN fixtures; corrected, new M28 fixtures passed), production 48339250349 pending. Verify both before acceptance. Existing alpha policy applies (old exploit notes may be stale); no new compatibility migrations. Owner retest and further findings next; broader M28 audit, balance, independent review, final endurance and beta readiness remain. Do not expand beyond approved corrections. All network operations are fictional.
+M28 PT-001–007 verified: replacement 48339859529 native/browser passed at 6e7b3f34, production 48339250349 build/deploy passed at 55c9cfe8; M27 final endurance remains prior broad baseline. Owner approved revised M28.1 scope December 9, 2026; read [M28.1-ROADMAP.md](M28.1-ROADMAP.md), M28-PLAYTEST.md and ROADMAP.md. Exact skips and conservative optional NPC file rotation constraints are mandatory. Proceed in coherent implementation blocks, standard regression at meaningful checkpoints; no new major simulation mechanics. Physical device, extended natural playtest and final beta review remain. All operations fictional.
 
 ## Historical M25.2 handoff
 
