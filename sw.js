@@ -50,6 +50,7 @@ const FILES=[
   "js/living.js",
   "js/onboarding.js",
   "js/main.js",
+  "js/method-lessons.js",
   "js/map.js",
   "js/mobile-viewport.js",
   "js/netgen.js",
