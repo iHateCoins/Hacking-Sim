@@ -16,7 +16,7 @@ export function mortgageQuote(price,down=Math.round(price*.2),apr=ECONOMIC_PROGR
 export const propertyMethods={
  propertyForSale(){
    const homes=this.garageListings();
-   return OWNED_PROPERTIES.map((q,i)=>{const h=homes[i%homes.length];return h?{...q,id:'purchase:'+q.kind,owner:h.owner,district:h.district,location:h.location}:null;}).filter(Boolean);
+   return OWNED_PROPERTIES.map((q,i)=>{const h=homes[i%homes.length];return h?{...q,id:'purchase:'+q.kind,owner:h.owner,network:h.id,district:h.district,location:h.location}:null;}).filter(Boolean);
  },
  propertyOwned(){return this.s.living.owned||null;},
  mortgage(){return this.s.fin.mortgage?.status==='active'?this.s.fin.mortgage:null;},
