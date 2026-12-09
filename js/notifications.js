@@ -30,7 +30,7 @@ export class NoticePresenter{
  update(g,now){
   const key=(g.s.mail||[]).map(m=>m.id+':'+Number(!!m.read)).join('|');
   if(key!==this.key){this.key=key;this.rows=noticeRows(g);}
-  const rows=this.rows,fresh=rows.find(r=>r.level!=='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id)));
+  const rows=this.rows,freshCritical=rows.some(r=>r.level==='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id))),fresh=rows.find(r=>r.level!=='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id)));
   this.seen=new Set((g.s.mail||[]).map(x=>x.id));
   if(noticesMuted(g)){this.current=null;this.until=now;}
   else if(fresh){this.current=fresh;this.until=now+5000;}
