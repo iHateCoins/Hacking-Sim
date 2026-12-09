@@ -123,6 +123,7 @@ const os = {
     finally{entry.term.setBusy(false);refresh();}
   },
   browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
+  openMethodLesson(id){const win=wm.open('developer');return win?.app.openLesson(id)===true;},
 };
 const launcherIds=new Set();
 function syncDesktopLayout(){
