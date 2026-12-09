@@ -306,3 +306,5 @@ M28.1 production 48395738414 passed. Owner approved [M28.2 additional polish](M2
 M28.2 first E checkpoint implemented: Mail toast and sound tray with startup/mail/warning effects. Regression 48407977687 and deployment 48407865777 pending; other approved work including starter-house network change remains.
 
 Owner clarified C8: both starter rental garage and owned Starter House have included 56 kbps wired internet. Garage faster access is via nearby fictional Wi-Fi; owners can purchase faster personal plans. Sound checkpoint native regression failed, browser and production passed; undefined notice flag corrected at bb4d9828, replacement verification pending.
+
+M28.2 executable-backed command/benefactor lesson/56k connectivity implemented. Native 48428742474 passed dedicated integration and broad checks; browser save-cleanup timeout, replacement combined 48429259425 and production 48429241474 pending. Sound correction 48409717820 and 48409717949 verified. Read M28.2-ROADMAP.md for implementation details and remaining scope.
