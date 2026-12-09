@@ -179,7 +179,7 @@ try{
  check(mailApp.list.querySelectorAll('.mail-item').length===1&&mailApp.list.textContent.includes('Incoming test'),'M28.1 search message body in current inbox');
  mailApp.search.value='no-match-test';mailApp.refresh();check(mailApp.list.textContent.includes('No matching messages'),'M28.1 mail empty search state');
  mailApp.search.value='';mailApp.filter.value='attachments';mailApp.refresh();check(!mailApp.list.textContent.includes('Incoming test'),'M28.1 attachment filter');mailApp.filter.value='all';
- mailApp.sel=g.p.mail.at(-1);mailApp.refresh();button(mailBody,'Reply').click();
+ check(mailApp.openMessage(g.p.mail.at(-1))&&mailApp.box==='inbox'&&mailApp.sel===g.p.mail.at(-1)&&mailApp.sel.read,'M28.2 notification opens exact inbox message');button(mailBody,'Reply').click();
  check(mailApp.draft.to===recipient.email&&mailApp.draft.subj.startsWith('Re:')&&mailApp.draft.body.includes('Incoming content'),'Mail reply quotes correct incoming message');
  mailApp.draft=null;mailApp.refresh();button(mailBody,'Forward').click();
  check(mailApp.draft.to===''&&mailApp.draft.subj.startsWith('Fwd:')&&mailApp.draft.body.includes('Incoming content'),'Mail forward creates editable draft');
