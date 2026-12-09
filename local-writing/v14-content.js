@@ -52,14 +52,40 @@ export function homeDevices(g,fs){
   const p=g.world.sim.people[m.personId];
   if(m.role!=='home'||!adult(p)||map.has(p.id)||!m.fs)continue;
   const root=fs.getNode(m.fs,'/home/'+p.login+'/Desktop');
-  if(root?.t==='d'&&root.o===p.login)map.set(p.id,{m,root,path:'/home/'+p.login+'/Desktop'});
+  if(root?.t==='d'&&root.o===p.login)map.set(p.id,{net,m,root,path:'/home/'+p.login+'/Desktop'});
  }
  return map;
 }
-function addNote(g,fs,devices,id,name,body,minute){
+// Optional writing is a separate, bounded layer over ordinary resident files.
+// Never classify a file as disposable by filename alone. Existing routine
+// work documents, programs, ordinary notes and protected records are baseline.
+export const OPTIONAL_NOTE_CAP=5;
+function noteRotationPlan(g,d,p){
+ const generated=Object.entries(d.root.c).filter(([,n])=>n?.t==='f'&&n.npcWriting?.owner===p.id);
+ const need=Math.max(0,generated.length-OPTIONAL_NOTE_CAP+1);
+ if(!need)return [];
+ // Conservatively pin all optional files on a machine with live offered or
+ // assigned work. Retained evidence can outlive a contract; pin its exact path.
+ const jobs=[...(g.s.jobs?.open||[]),...(g.s.jobs?.active||[])];
+ if(jobs.some(j=>j.ip===d.net.ip&&(!j.lan||j.lan===d.m.lan)))return null;
+ const inv=g.s.investigations||{},cases=[...(inv.incidents||[]),...(inv.financials||[]),...(inv.personal||[])];
+ const evidence=new Set(cases.filter(q=>q.ip===d.net.ip&&q.lan===d.m.lan).flatMap(q=>[q.observation?.path,q.response?.path]).filter(Boolean));
+ const safe=generated.filter(([name,n])=>n.o===p.login&&!n.p&&!n.x&&!n.playerDesktopEdit&&!n.npcDocument&&!n.npcPlanner&&!n.npcChecklist&&
+  typeof n.c==='string'&&n.npcWriting.hash===hashStr(n.c)&&Number.isFinite(n.created)&&Number.isFinite(n.modified)&&
+  /^(?:journal|planner|note-archive)-\d+\.txt$/.test(name)&&!evidence.has(d.path+'/'+name))
+  .sort((a,b)=>a[1].created-b[1].created||a[0].localeCompare(b[0]));
+ return safe.length>=need?safe.slice(0,need):null;
+}
+export function addNote(g,fs,devices,id,name,body,minute){
  const p=g.world.sim.people[id],d=devices.get(id);
- if(!d||!adult(p)||d.m.personId!==id||d.m.role!=='home'||fs.getNode(d.m.fs,d.path)!==d.root||d.root.o!==p.login||fs.getNode(d.m.fs,d.path+'/'+name))return false;
- const n=fs.put(d.m.fs,d.path+'/'+name,fs.file(body,p.login,false),minute);n.npcWriting={owner:p.id,hash:hashStr(body)};
+ if(!d||!adult(p)||d.m.personId!==id||d.m.role!=='home'||g.world.nets[d.net.ip]!==d.net||!d.net.machines.includes(d.m)||fs.getNode(d.m.fs,d.path)!==d.root||d.root.o!==p.login||
+  !/^(?:journal|planner|note-archive)-\d+\.txt$/.test(name)||typeof body!=='string'||!body.trim()||!Number.isFinite(minute)||fs.getNode(d.m.fs,d.path+'/'+name))return false;
+ const rotate=noteRotationPlan(g,d,p);if(!rotate)return false;
+ // Synchronous publication: validate and construct the replacement before
+ // removing any old optional notes. No mutation on a protected/full desktop.
+ const n=fs.file(body,p.login,false);n.npcWriting={owner:p.id,hash:hashStr(body)};
+ fs.put(d.m.fs,d.path+'/'+name,n,minute);
+ for(const [old,node] of rotate)if(d.root.c[old]===node)delete d.root.c[old];
  return true;
 }
 // Only fresh profiles. Historical flavor uses timeless interests, not invented past job/financial events.
@@ -168,7 +194,7 @@ function publish(g,fs,devices,r,c,body,sources){
  if(r.kind!=='journal'&&r.kind!=='planner')return false;
  return addNote(g,fs,devices,r.id,r.kind+'-'+dayOf(g)+'.txt',body,g.clock.min);
 }
-// Bounded saved plan. Drafts are not visible until published; existing documents are never rewritten.
+// Bounded saved plan. Drafts are not visible until published; only unchanged optional writing may rotate at its cap.
 export class LiveWriting{
  constructor(g,{fs,sources={},generate=null,clock=()=>performance.now(),promptMode=finalMode,onEvent=null}){
   this.g=g;this.fs=fs;this.sources=sources;this.generate=generate;this.clock=clock;this.active=null;this.devices=homeDevices(g,fs);this.fault='';this.generation=0;this.metrics={rows:[]};this.review=[];this.promptMode=promptMode;this.onEvent=onEvent;
