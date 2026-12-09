@@ -7,6 +7,7 @@ export function normalizeUI(value){
  const v=value&&typeof value==='object'?value:{};
  return {text:Object.hasOwn(TEXT_SCALES,v.text)?v.text:'normal',motion:['system','reduced'].includes(v.motion)?v.motion:'system',contrast:v.contrast==='high'?'high':'normal'};
 }
+// Storage may be unavailable; the presentation remains usable for this session.
 export function readUI(storage){try{return normalizeUI(JSON.parse(storage.getItem(UI_PREFERENCE_KEY)));}catch{return {...DEFAULT_UI};}}
 export function writeUI(storage,value){const normalized=normalizeUI(value);try{storage.setItem(UI_PREFERENCE_KEY,JSON.stringify(normalized));return true;}catch{return false;}}
 export function applyUI(root,value){
