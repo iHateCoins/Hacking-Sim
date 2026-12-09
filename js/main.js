@@ -629,13 +629,15 @@ const introSummary=document.createElement('summary');introSummary.textContent='G
 const introText=document.createElement('p');introText.className='dim';introText.setAttribute('role','status');
 const introToggle=document.createElement('button');introToggle.type='button';
 const introAction=document.createElement('button');introAction.type='button';
-introMenu.append(introSummary,introText,introAction,introToggle);
+const introWiki=document.createElement('button');introWiki.type='button';introWiki.textContent='Read in POS Wiki';
+introMenu.append(introSummary,introText,introAction,introWiki,introToggle);
+introWiki.addEventListener('click',()=>{if(!g||mode!=='play')return;const q=introGuidance(g);setStart(false);os.browse(POS_WIKI_HOST+'/'+q.article);});
 $('start-menu').insertBefore(introMenu,$('start-save'));
 function refreshIntroMenu(){
   if(!g||mode!=='play')return;
   const q=introGuidance(g),off=guidanceMode(g)==='off';
-  introSummary.textContent='Getting started'+(off?' · disabled':q.complete?' · complete':'');
-  introText.textContent=q.text;
+  const label='Getting started'+(off?' · disabled':q.complete?' · complete':'');if(introSummary.textContent!==label)introSummary.textContent=label;
+  if(introText.textContent!==q.text)introText.textContent=q.text;
   introToggle.textContent=off?'Enable introductory guidance':'Disable introductory guidance';
   const action={connect:'Open network connections',rent:'Open Prestige Rentals',invitation:'Open Mail','first-job':'Open Contracts',assignment:'Open Contracts',reconnect:'Open network connections','restore-power':'Open network connections','restore-service':'Open Living & Network'}[q.stage];
   introAction.hidden=!action;introAction.textContent=action||'';
