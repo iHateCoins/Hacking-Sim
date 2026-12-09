@@ -724,3 +724,11 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 
 /* Long help, correspondence and programming references must fit narrow windows. */
 .reader,.wmbody,.msg,.wbody pre,.link-diagnostics { min-width:0; overflow-wrap:anywhere; }
+
+/* M27 shared notices and readable application feedback. */
+#notice-panel[hidden],#critical-notices[hidden],#brief-notice[hidden]{display:none}
+#notice-panel{position:absolute;bottom:calc(100% + 6px);left:8px;width:min(380px,calc(100vw - 16px));max-height:65dvh;overflow:auto;background:#172632;color:#eef4f7;border:1px solid #637b8d;border-radius:8px;padding:10px;box-shadow:0 12px 35px #0009;z-index:10001}
+.notice-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.notice-card{border:1px solid #637b8d66;border-radius:5px;padding:8px;margin:6px 0;overflow-wrap:anywhere}.notice-card p{margin:6px 0;white-space:pre-wrap}.notice-card button{margin-right:6px}.notice-critical{border-color:#f58989}.notice-important{border-color:#e4b26d}
+#critical-notices{position:absolute;right:8px;top:50px;max-width:min(340px,calc(100vw - 16px));max-height:26dvh;overflow:auto;z-index:9998;background:#401c20;color:#fff;border-radius:6px;padding:4px}
+#brief-notice{position:absolute;bottom:55px;right:8px;max-width:min(300px,calc(100vw - 16px));z-index:9997;background:#203648;color:#fff;padding:10px;border:1px solid #637b8d;border-radius:6px;pointer-events:none;overflow-wrap:anywhere}
+.app .foot{white-space:normal;overflow-wrap:anywhere;max-height:24%;overflow:auto;min-height:30px}
