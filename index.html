@@ -82,6 +82,12 @@
       <button id="start-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M7 21h10"/></svg>Show desktop</button>
       <button id="start-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11M17 8l4 4-4 4"/></svg>Log out</button>
       <label class="touch-setting" for="touch-preference">Touch assistance<select id="touch-preference"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
+      <details class="writing-settings" id="presentation-settings"><summary>Display &amp; accessibility</summary>
+        <label class="touch-setting" for="ui-text">Text size<select id="ui-text"><option value="normal">Normal</option><option value="large">Large (115%)</option><option value="larger">Larger (130%)</option></select></label>
+        <label class="touch-setting" for="ui-motion">Motion<select id="ui-motion"><option value="system">Follow device</option><option value="reduced">Reduced</option></select></label>
+        <label class="touch-setting" for="ui-contrast">Contrast<select id="ui-contrast"><option value="normal">Standard</option><option value="high">High contrast</option></select></label>
+        <button id="ui-reset" type="button">Reset display settings</button><p id="ui-feedback" role="status"></p>
+      </details>
       <details class="writing-settings"><summary>NPC writing settings</summary>
         <label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label>
         <label class="touch-setting" for="v14-backend">Inference backend<select id="v14-backend"><option value="auto">Auto (GPU then CPU)</option><option value="wasm">CPU</option><option value="wasm4">CPU V4</option><option value="webgpu">WebGPU V4</option></select></label>
