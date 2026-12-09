@@ -1,6 +1,7 @@
 import {linkDifficulty} from './living.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 import {NoticePresenter,acknowledgeNotice,noticesMuted,setNoticesMuted} from './notifications.js';
+import {readUI,writeUI,applyUI,DEFAULT_UI} from './ui-preferences.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
@@ -691,6 +692,15 @@ function setStart(open) {
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-search').addEventListener('input',renderStartApplications);
 $('start-add-site').addEventListener('click',()=>{if(!os.g)return;const r=addWebsiteShortcut(g,$('start-site-title').value,$('start-site-url').value);$('start-error').textContent=r.err||'Website shortcut added.';if(r.ok){$('start-site-title').value='';$('start-site-url').value='';saveCurrent();renderStartApplications();}});
+let presentation=applyUI(document.documentElement,readUI(localStorage));
+function syncPresentation(value,persist=false){
+ presentation=applyUI(document.documentElement,value);
+ for(const key of ['text','motion','contrast'])$('ui-'+key).value=presentation[key];
+ if(persist)$('ui-feedback').textContent=writeUI(localStorage,presentation)?'Display settings saved on this device.':'Applied for this session; browser storage unavailable.';
+}
+syncPresentation(presentation);
+for(const key of ['text','motion','contrast'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
+$('ui-reset').addEventListener('click',()=>syncPresentation(DEFAULT_UI,true));
 $('touch-preference').value=touchMode;
 $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
