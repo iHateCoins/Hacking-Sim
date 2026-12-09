@@ -111,6 +111,16 @@
       <p id="network-feedback" role="status"></p>
       <button id="network-settings" type="button">Living &amp; Network settings</button>
     </section>
+    <button id="sound-tray" type="button" aria-label="Sound settings" aria-expanded="false" aria-controls="sound-panel" title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9c2 2 2 4 0 6M19 6c4 4 4 8 0 12"/></svg></button>
+    <section id="sound-panel" hidden aria-label="Prestige OS sound settings">
+      <div class="notice-heading"><strong>Sound settings</strong><button id="sound-close" type="button" aria-label="Close sound settings">×</button></div>
+      <label for="sound-volume">Volume <output id="sound-level">30%</output></label><input id="sound-volume" type="range" min="0" max="100" step="5" value="30">
+      <label><input id="sound-muted" type="checkbox"> Mute all sounds</label>
+      <label><input id="sound-startup" type="checkbox" checked> Startup chime</label>
+      <label><input id="sound-mail" type="checkbox" checked> New mail</label>
+      <label><input id="sound-warning" type="checkbox" checked> Errors and warnings</label>
+      <button id="sound-preview" type="button">Test sound</button><p id="sound-feedback" role="status"></p>
+    </section>
     <button id="clock" type="button" aria-label="Game clock and calendar" aria-controls="calendar-panel" aria-expanded="false"></button>
     <section id="calendar-panel" hidden aria-label="Game calendar"><div id="calendar-title"></div><div id="calendar-grid"></div><p id="calendar-today"></p></section>
   </footer>
