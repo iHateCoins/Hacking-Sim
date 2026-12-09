@@ -76,7 +76,7 @@ export const propertyMethods={
    if(m.missed){
      const due=Math.min(m.balance,Math.max(0,m.missed*m.payment-(m.arrearsPaid||0)));
      if(this.p.money>=due&&this.mortgagePay(due,true).ok){m.missed=0;m.arrearsPaid=0;m.graceUntil=null;this.creditPayment?.(true);}
-     else if(m.graceUntil==null){m.graceUntil=now+ECONOMIC_PROGRESSION.rentGraceDays*DAY;this.creditPayment?.(false);this.mail('Mortgage servicing','Mortgage overdue','Pay the outstanding scheduled amount within three game days to avoid foreclosure.');}
+     else if(m.graceUntil==null){m.graceUntil=now+ECONOMIC_PROGRESSION.rentGraceDays*DAY;this.creditPayment?.(false);this.mail('Mortgage servicing','Mortgage overdue','Pay the outstanding scheduled amount within three days to avoid foreclosure.');}
      else if(now>=m.graceUntil){m.status='foreclosed';m.forfeited=Math.max(0,this.propertyOwned().price-m.balance);m.balance=0;m.missed=0;m.graceUntil=null;this.creditPayment?.(false);this.livingEvict('Mortgage foreclosure. Property equity forfeited.');}
    }
  },
