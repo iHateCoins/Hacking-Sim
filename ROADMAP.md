@@ -278,4 +278,4 @@ M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a7
 
 
 ## M27 active handoff
-Owner approved M27 December 8, 2026. M26 production 48177428455 passed at e091c2408133e211643c08c4072019c220308ea7. Initial Block A shared guidance and opt-out controls implemented; graphical guidance and verification remain. See M27-ROADMAP.md. Standard checkpoints after B and D; full endurance after F.
+Owner approved M27 December 8, 2026. M26 production 48177428455 passed at e091c2408133e211643c08c4072019c220308ea7. Block A source implemented including optional graphical Start guidance. Initial Block B POS Wiki local browser routing, default desktop shortcut, generated references and native fixture committed. Replacement regression pending after skip-state and old six-pin fixture failures; mentor/contextual integration remains. See M27-ROADMAP.md. Standard checkpoints after B and D; full endurance after F.
