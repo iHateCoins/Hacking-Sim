@@ -1,10 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M26 verified; M27 next
+## Active handoff — M27 approved and underway
 
-M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication pending separate verification. Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish is next; await owner scope/direction before feature implementation.
-
-Read ROADMAP.md, M26-ROADMAP.md and CONNECTED-SYSTEMS.md. Verify production publication before marking deployment complete. M27: optional progressive tutorial using real game state, mentor, terminal documentation, programming help, UX/accessibility and desktop/mobile usability. Preserve established career choices; no new core simulation expansion. Standard regression for coherent blocks, full parallel endurance at closeout. Physical iPhone testing requires owner/device access.
+Owner approved M27 December 8, 2026. Read [M27-ROADMAP.md](M27-ROADMAP.md), ROADMAP.md and CONNECTED-SYSTEMS.md. M26 verified all eight regression jobs at 175793bf39bb16e8f18b34a70c068592cad5fd1c; production 48177428455 succeeded at e091c2408133e211643c08c4072019c220308ea7. M27 is optional state-aware learning, POS Wiki desktop shortcut opening the offline local browser wiki for OS, terminal, Method and MAD Studio/Madness, practical education, UX and accessibility. No new core simulation expansion. Initial Block A shared guidance, terminal controls, welcome integration, offline manifest and fixture registered; graphical guidance and integration remain. Continue A then B before standard native/browser checkpoint, D standard, F full endurance and publication. Tests not yet independently verified. Physical iPhone and extended progression balance remain manual validation. Preserve standing owner policy below.
 
 ## Historical M25.2 handoff
 
