@@ -6,9 +6,9 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 ## Current development roadmap
 
-**Current tested baseline: M26 complete (development).** M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication pending separate verification. Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish is next; await owner scope/direction before feature implementation.
+**Current tested baseline: M26 complete.** M26 development complete, verified December 8, 2026 at `175793bf39bb16e8f18b34a70c068592cad5fd1c`. Final regression 48175889179: all eight jobs passed (39 native suites, browser, full-duration scenarios and five 120-day seeded worlds). A–D complete; E regression complete, production publication verified successful (48177428455). Retain existing six rivals, cooldowns, bounded local backup and fully funded incident-follow-up contracts. Manual balance and physical-device usability remain future validation, not regression claims. M27 Tutorial, UX & Polish approved; Block A underway.
 
-**Next: M27 — Tutorial, UX & Polish.** See [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier M25 and M26 implementation details remain in historical milestone sections.
+**Active: M27 — Tutorial, UX & Polish.** See [M27 roadmap](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier M25 and M26 implementation details remain in historical milestone sections.
 
 ## Play on GitHub Pages
 
