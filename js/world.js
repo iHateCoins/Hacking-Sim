@@ -90,6 +90,8 @@ export function getVulns(seed, lib, ver) {
   const count = ver==='3.1.0'&&Object.values(D.SERVICES).some(s=>s.lib===lib)?1:ver==='3.1.1'?0:Math.max(0, r.int(1, 4) - Math.floor(idx / 3));
   const out = [];
   const keys = r.shuffle(D.VULN_KEYS);
+  // Independent identity stream retains the existing seeded difficulty and outcomes.
+  const identity = new RNG(`vuln-identity:${seed}:${lib}:${ver}`);
   for (let i = 0; i < count; i++) {
     const total = RESULTS.reduce((s, x) => s + x.w, 0);
     let x = r.next() * total, res = RESULTS[0];
@@ -98,7 +100,8 @@ export function getVulns(seed, lib, ver) {
     if (r.chance(0.35)) reqs.push({ k: 'users', n: r.int(2, 3) });
     if (r.chance(0.3)) reqs.push({ k: 'active' });
     if (r.chance(0.2)) reqs.push({ k: 'fwd', n: r.int(1, 2) });
-    out.push({ addr: '0x' + r.hex(6).toUpperCase(), key: keys[i], result: res.result, level: res.level, reqs });
+    r.hex(6); // preserve the original outcome RNG sequence
+    out.push({ addr: '0x' + identity.hex(10).toUpperCase(), key: keys[i]+'_'+identity.hex(4), result: res.result, level: res.level, reqs });
   }
   return out;
 }
