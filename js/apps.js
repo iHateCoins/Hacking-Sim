@@ -868,8 +868,8 @@ export function makeApps(os) {
       bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
       this.bmBar = el('div', 'wbookmarks');
       this.recent=el('select','field browser-recent');this.recent.setAttribute('aria-label','Recently visited websites');this.recent.onchange=()=>{if(this.recent.value)this.open(this.recent.value);this.recent.value='';};
-      this.content = el('div', 'wcontent');
-      body.append(this.tabBar,bar, this.bmBar, this.content);this.renderTabs();
+      this.content = el('div', 'wcontent');this.loadBar=el('div','web-loading');this.loadBar.hidden=true;this.loadLabel=el('span','dim');this.loadProgress=el('progress');this.loadProgress.max=100;this.loadProgress.value=0;this.loadProgress.setAttribute('aria-label','Virtual page download');this.loadBar.append(this.loadLabel,this.loadProgress);this.loadToken=0;
+      body.append(this.tabBar,bar, this.bmBar,this.loadBar, this.content);this.renderTabs();
       this.content.addEventListener('click', e => {
         const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
         const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
@@ -942,8 +942,23 @@ export function makeApps(os) {
       dismissTouchInput(this.content);dismissTouchInput(this.tabBar.parentElement);
       this.go(url, true);
     },
+    stopLoading(){this.loadToken++;if(this.loadGame)this.loadGame.resourceEndTask('browser-page');this.loadGame=null;this.loadBar.hidden=true;this.content.inert=false;this.content.classList.remove('is-loading');this.content.removeAttribute('aria-busy');},
+    onClosed(){this.stopLoading();},
+    loadPage(pg){
+      const game=os.g;if(!os.browserTransport||!game?.livingFullInternet()||pg.local||pg.ok===false)return;
+      const size=new TextEncoder().encode(pg.body).length+1024,capacity=game.resourceNetworkCapacity();if(!capacity||size*8/(capacity*1e6)<.08)return;
+      if(!game.resourceStartTask('browser-page','Browser page download','net'))return;
+      this.loadGame=game;const token=++this.loadToken,epoch=game.connectionEpoch||0;let bytes=0,last=performance.now();
+      this.loadBar.hidden=false;this.loadProgress.value=0;this.loadLabel.textContent='Loading virtual page…';this.content.inert=true;this.content.classList.add('is-loading');this.content.setAttribute('aria-busy','true');
+      const step=now=>{if(token!==this.loadToken)return;
+        if(os.g!==game||!game.livingFullInternet()||(game.connectionEpoch||0)!==epoch){this.stopLoading();this.content.textContent='Connection changed during page loading. Reload to try again.';return;}
+        const capacity=game.resourceNetworkCapacity(),share=game.resourceSnapshot(game.homeNet.machines[1].lan,false).netShare;bytes+=Math.max(0,Math.min(250,now-last))/1000*capacity*1e6/8*share;last=now;
+        const fraction=Math.min(1,bytes/size);this.loadProgress.value=fraction*100;this.loadLabel.textContent='Loading virtual page · '+Math.floor(fraction*100)+'%';
+        if(fraction>=1){this.stopLoading();return;}requestAnimationFrame(step);
+      };requestAnimationFrame(step);
+    },
     go(url, push) {
-      if (!os.g) return;
+      if (!os.g) return;this.stopLoading();
       url = (url == null ? '' : String(url));
       let pg;
       try { pg = web.resolve(os.g, url, this.sessions); }
@@ -963,10 +978,10 @@ export function makeApps(os) {
       os.wm.setTitle('browser', 'Browser - ' + (pg.title || landed));
       this.bBack.disabled = this.hidx <= 0;
       this.bFwd.disabled = this.hidx >= this.history.length - 1;
-      this.updateStar();this.renderTabs();
+      this.updateStar();this.renderTabs();this.loadPage(pg);
     },
     liveUpdate(){
-      if(!os.g||!this.content||this.boardKey==null)return;
+      if(!os.g||!this.content||this.boardKey==null||this.loadGame)return;
       const key=contractBoardKey(os.g);if(key===this.boardKey)return;
       const board=this.content.querySelector('[data-live-contract-board]');if(!board)return;
       const pg=web.resolve(os.g,this.cur(),this.sessions),template=document.createElement('template');template.innerHTML=pg.body;
