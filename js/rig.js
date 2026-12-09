@@ -3,7 +3,7 @@ import * as D from './data.js';
 import { RNG } from './rng.js';
 import { DAY } from './clock.js';
 import { clone, getNode, put, dir, stampTree } from './fs.js';
-import { baseFS } from './netgen.js';
+import { baseFS,INTRO_TOOLS } from './netgen.js';
 import {deviceCredentials,registerDeviceCredentials,validGamePassword} from './credentials.js';
 export const RIG={floor:2000,full:10000,inventoryCap:60,wear:8};
 export const SLOTS=['board','cpu','ram','gpu','psu','storage','case'];
@@ -42,6 +42,7 @@ export const rigMethods={
       next={...current,host:target==='laptop'?'old-laptop':this.p.user+'-desktop',deviceId:target,services:[],pw:deviceCredentials(this,target,rootPassword)};
       delete next.backupIdentity; // a newly assembled disk is not the previous workstation
       next.fs=stampTree(baseFS(next),this.clock.min);
+      if(this.s.living.toolInstallLesson)for(const name of INTRO_TOOLS)delete next.fs.c.bin.c[name];
       const path='/home/'+this.p.user,home=getNode(current.fs,path);
       if(home)put(next.fs,path,clone(home),this.clock.min);
     }
