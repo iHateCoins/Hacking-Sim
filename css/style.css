@@ -857,3 +857,9 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 #sound-level{margin-left:auto}
 #sound-volume{width:100%;accent-color:var(--cyan)}
 #sound-feedback{font-size:12px;margin:0;color:var(--ink)}
+
+/* M28.2 virtual browser transport; local pages are immediate. */
+.web-loading{flex:none;padding:8px 12px;display:flex;align-items:center;gap:10px;background:var(--chrome);border-bottom:1px solid var(--line);font-size:12px}
+.web-loading[hidden]{display:none}
+.web-loading progress{flex:1;height:8px;accent-color:var(--cyan)}
+.wcontent.is-loading{visibility:hidden}
