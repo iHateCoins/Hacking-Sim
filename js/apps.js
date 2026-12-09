@@ -14,6 +14,7 @@ import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
 import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata, explorerCopySource, explorerCopyTo } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
+import {desktopLayout} from './desktop-layout.js';
 import { DiscoveredMapView } from './map.js';
 import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan,buildCurrentLanGraph } from './network-discovery.js';
 import * as web from './web.js';
@@ -68,7 +69,7 @@ export function fileGlyph(name,node){
  return GLYPHS.notepad;
 }
 function favoriteFolders(g){
- const state=g.s.desktopLayout??={pins:['new-term','files','browser','notepad','mail','map','pos-wiki'],websites:[],next:1,wikiDefaultAdded:true};
+ const state=desktopLayout(g);
  return Array.isArray(state.favoriteFolders)?state.favoriteFolders:(state.favoriteFolders=[]);
 }
 function transferState(os){if(!explorerTransfers.has(os))explorerTransfers.set(os,{drag:null,clipboard:null});return explorerTransfers.get(os);}
@@ -258,7 +259,7 @@ export function makeExplorer(os,id='files',session=null){
         const state=transferState(os);
         const copy=()=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){this.foot.textContent='Item unavailable.';return;}state.clipboard=source;this.foot.textContent='Copied '+name+' — use Paste in a destination folder.';};
         if(ok){
-          if(os.copyText)line.append(btn('Copy name',()=>{os.copyText(name);this.foot.textContent='Copied filename: '+name;}));
+          if(os.copyText)line.append(btn('Copy name',async()=>{const copied=await os.copyText(name);this.foot.textContent=copied?'Copied filename: '+name:'Filename saved to virtual clipboard.';}));
           it.draggable=!explicitInputMode();
           it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
           it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
@@ -674,7 +675,7 @@ export function makeApps(os) {
     onOpen(){
       if(!os.g)return;
       if(!this.view){
-        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),connect:id=>os.mapConnect(id)});
+        this.view=new DiscoveredMapView(this.host,{save:(id,login)=>{const r=saveLogin(os.g,id,login);if(r.ok)os.g.save();return r;},forget:id=>{forgetLogin(os.g,id);os.g.save();},refresh:()=>this.refresh(true),copyText:value=>os.copyText?.(value),connect:id=>os.mapConnect(id)});
         this.view.onRefresh=()=>this.refresh(true);
       }
       this.refresh(true);
