@@ -147,6 +147,7 @@ try{
  browserApp.toggleBookmark();check(browserApp.isBookmarked(),'M27 wiki bookmark');browserApp.toggleBookmark();check(!browserApp.isBookmarked(),'M27 wiki bookmark removal');
  g.livingOnline=()=>true;g.s.social.playerJoined=true;
  browserApp.go('statusphere.net',true);
+ check(browserApp.content.dataset.siteTheme==='consensus','M28 site-specific design identity');
  const reaction=browserApp.content.querySelector('form[data-action="like"]');
  check(!!reaction,'Statusphere reaction form exists');
  const previousUrl=browserApp.cur(),previousHistory=browserApp.history.length,previousContent=browserApp.content.firstElementChild;
@@ -258,8 +259,9 @@ try{
  remoteApp.navigate('/');const remoteItem=[...remoteBody.querySelectorAll('.item')].find(b=>b.textContent.includes('m205-note.txt'));context(remoteItem);
  check(!!action(remoteBody,'Copy')&&!!action(remoteBody,'Download')&&!action(remoteBody,'Delete')&&!action(remoteBody,'Rename'),'Read-only remote context menu offers copy but not mutations');
  action(remoteBody,'Copy').click();g.livingOnline=()=>true;
- os.downloadFile=(ss,p,d,n)=>downloadSessionFile(g,ss,p,async()=>true,d,n);
+ os.downloadFile=(ss,p,d,n,onProgress)=>downloadSessionFile(g,ss,p,async()=>{onProgress?.(.42);check(destApp.transferMeter.value===.42&&destApp.transferLabel.textContent.includes('42%'),'M28 live transfer progress');return true;},d,n);
  await destApp.paste();check(getNode(local.m.fs,menuFolder+'/m205-note.txt')?.c==='remote read-only','Remote context copy transfers to chosen local folder');
+ check(destApp.transferLabel.textContent.includes('Complete')&&destApp.transferMeter.value===1,'M28 completion feedback after successful transfer');
  g.livingOnline=online;context(remoteItem);
  shell.disconnect();remoteApp.refresh();remoteNote.refresh();
  check(remoteNote.doc===null&&remoteNote.pathEl.textContent==='Untitled'&&remoteNote.text.value==='','Disconnected Notepad clears old path and read-only contents');
@@ -470,6 +472,12 @@ try{
  const balance=g.p.money;check(g.buySoftware('netscope').ok&&g.p.money===balance-650,'actual ledger software purchase');
  g.trafficSample();netscope.refresh();
  check(netBody.textContent.includes('Shared internet'),'purchased NetScope renders');
+ const scanApp=apps.find(a=>a.id==='scanlan'),scanBody=mount(scanApp);
+ check(scanBody.textContent.includes('not installed'),'M28 ScanLAN purchase gate');
+ g.earn(350,'Browser regression fixture');const scanBalance=g.p.money;check(g.buySoftware('scanlan').ok&&g.p.money===scanBalance-350,'M28 ScanLAN ledger purchase');
+ const scanShell=g.makeShell('scanlan-browser');os.shell=()=>scanShell;scanApp.refresh(true);
+ check(scanApp.scan().ok&&scanApp.view.g.nodes.length>0,'M28 ScanLAN visualizes live observations');
+ os.shell=()=>null;scanApp.refresh(true);check(scanApp.view.g.nodes.length===0,'M28 stale scan cleared when selected session changes');g.dropShell(scanShell);
  // Exercise real full clock and all registered subsystems.
  g.tick(1);g.timeScale=90;g.tick(1);g.timeScale=1;
  check(g.s.audit.activityMinute<=g.clock.min,'NPC activity advanced');
