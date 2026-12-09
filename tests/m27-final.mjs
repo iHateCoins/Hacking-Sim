@@ -12,11 +12,11 @@ import {NoticePresenter,noticesMuted,setNoticesMuted,noticeLevel} from '../js/no
 const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 assert.deepEqual(readUI(storage),DEFAULT_UI);
 assert.deepEqual(normalizeUI({text:'garbage',motion:'no',contrast:42}),DEFAULT_UI);
-const settings={text:'larger',motion:'reduced',contrast:'high'};
+const settings={text:'larger',motion:'reduced',contrast:'high',wallpaper:'aurora'};
 assert(writeUI(storage,settings));assert.deepEqual(readUI(storage),settings);
 assert.equal(store.size,1);assert(store.has(UI_PREFERENCE_KEY));
 const css=new Map(),root={dataset:{},style:{setProperty:(k,v)=>css.set(k,v)}};
-applyUI(root,settings);assert.equal(root.dataset.uiText,'larger');assert.equal(root.dataset.uiMotion,'reduced');assert.equal(root.dataset.uiContrast,'high');assert.equal(css.get('--ui-scale'),'1.3');
+applyUI(root,settings);assert.equal(root.dataset.uiText,'larger');assert.equal(root.dataset.uiMotion,'reduced');assert.equal(root.dataset.uiContrast,'high');assert.equal(root.dataset.uiWallpaper,'aurora');assert.equal(css.get('--ui-scale'),'1.3');
 assert.equal(writeUI(null,settings),false);assert.deepEqual(readUI(null),DEFAULT_UI);
 assert.equal(noticeLevel({from:'Prestige OS Network',subject:'Subscription suspended'}),'critical');
 for(const skip of [false,true]){
