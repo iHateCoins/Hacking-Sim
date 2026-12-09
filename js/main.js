@@ -318,7 +318,7 @@ function renderNotices(){
  const make=(r,full)=>{const card=document.createElement('article');card.className='notice-card notice-'+r.level;
   const title=document.createElement('strong');title.textContent=(r.level==='critical'?'Critical · ':r.level==='important'?'Important · ':'')+r.title+(r.count>1?' ×'+r.count:'');
   const text=document.createElement('p');text.textContent=full?r.body:r.from;
-  const open=document.createElement('button');open.type='button';open.textContent='Open Mail';open.onclick=()=>{setNoticePanel(false);wm.open('mail');};
+  const open=document.createElement('button');open.type='button';open.textContent='Open Mail';open.onclick=()=>{setNoticePanel(false);const win=wm.open('mail'),message=g.s.mail.find(m=>r.ids.includes(m.id));if(message)win.app.openMessage(message);};
   card.append(title,text,open);
   if(r.unread){const ack=document.createElement('button');ack.type='button';ack.textContent='Mark read';ack.onclick=()=>{acknowledgeNotice(g,r.id);renderNotices();saveCurrent();};card.append(ack);}
   return card;
