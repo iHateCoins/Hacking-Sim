@@ -114,7 +114,7 @@ export const defenseMethods = {
     if(enabled&&!existing){
       const staged=stagedService(m,name),svc=staged||{name,port:spec.port,lib:spec.lib,ver:latestServiceVersion(this,name)};
       if(staged&&serviceHealth(m,staged).state==='Unavailable')return {err:'Installed package is invalid. Repair it from the archive first.'};
-      if(!staged&&!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the virtual filesystem.'};
+      if(!staged&&!installServicePackage(m,svc,this.clock.min))return {err:'Package installation failed: check the filesystem.'};
       m.services.push(svc);
     }else if(enabled&&existing&&serviceHealth(m,existing).state==='Unavailable')return {err:'Package is not operational. Repair the installed package first.'};
     else if(!enabled&&existing){
@@ -159,7 +159,7 @@ export const defenseMethods = {
     const m=this.homeDevice(lan),svc=m?.services.find(s=>s.name===name);
     if(this.s.busted||!m||m.isRouter||!svc)return {err:'Choose an installed service on owned infrastructure.'};
     if(this.s.defense.quarantine[lan+':'+svc.port])return {err:'Resolve the security quarantine first.'};
-    if(!installServicePackage(m,svc,this.clock.min))return {err:'Repair blocked by a conflicting virtual filesystem entry.'};
+    if(!installServicePackage(m,svc,this.clock.min))return {err:'Repair blocked by a conflicting filesystem entry.'};
     this.log?.(m,'[system] Package repaired · '+name);
     this.defenseLog('info',m.host+': '+name+' package repaired.');
     this.defenseRecheck();
@@ -209,7 +209,7 @@ export const defenseMethods = {
     if(!m)return {err:'Unknown device.'};
     const r=new RNG('defense-credential:'+this.s.seed+':'+lan+':'+(++d.credentialSeq));
     const next=Object.fromEntries(m.users.map(user=>[user,'grey-'+r.hex(16)]));
-    if(!replaceVirtualPasswords(this,m,next))return {err:'Virtual authentication record unavailable or invalid.'};
+    if(!replaceVirtualPasswords(this,m,next))return {err:'Authentication record unavailable or invalid.'};
     this.log?.(m,'[system] Device credentials rotated');
     d.devices[lan].weak=false;
     for(const [key,q] of Object.entries(d.quarantine))if(q.lan===lan&&q.method==='credentials')delete d.quarantine[key];
