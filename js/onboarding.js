@@ -9,7 +9,8 @@ export function setGuidanceMode(g,action){
 }
 export function introGuidance(g){
   const l=g.s.living||{},done=(g.s.jobs?.done||0)>0;
-  const result=(stage,text)=>({stage,text,complete:done,automatic:!done&&!g.s.busted&&guidanceMode(g)==='on'});
+  const article={connect:'networking',rent:'property',invitation:'getting-started','first-job':'contracts',assignment:'contracts',reconnect:'networking','restore-power':'property','restore-service':'property',independent:'independent-operator',ended:'getting-started'};
+  const result=(stage,text)=>({stage,text,article:article[stage],complete:done,automatic:!done&&!g.s.busted&&guidanceMode(g)==='on'});
   if(g.s.busted)return result('ended','This profile has ended. Start > Log out to create another profile.');
   if(!g.livingOnline()){
     if(l.housing==='street')return result('connect','Connect to coffee shop Wi-Fi using the taskbar wireless icon. It provides rentals, personal banking and mail.');
