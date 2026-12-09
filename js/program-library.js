@@ -2,7 +2,7 @@
 // This module contains no world access. The execution adapter is separate.
 const spec=(label,args,description,fields)=>Object.freeze({label,args:Object.freeze(args.map(Object.freeze)),description,fields});
 export const SYSTEM_INSTRUCTIONS=Object.freeze({
- identity:spec('Read execution identity',[],'Read the current virtual computer, user and access mode.','host, user, kind, folder, local'),
+ identity:spec('Read execution identity',[],'Read the current computer, user and access mode.','host, user, kind, folder, local'),
  cwd:spec('Get current folder',[],'Read this program’s current folder.','Text path'),
  cd:spec('Change current folder',[['Folder','~']],'Change only this program’s working folder.','Text path'),
  ls:spec('List readable folder entries',[['Folder','.'],['First item',1]],'Up to 24 readable entries per page. Positions start at 1.','items (name, path, type), total, next, path'),
@@ -49,8 +49,8 @@ export const SYSTEM_INSTRUCTIONS=Object.freeze({
  backupDevice:spec('Backup owned computer',[['Owned device address','']],'Create a bounded home-file snapshot on a powered owned computer. Empty address means active workstation.','id, minute, size, unchanged'),
  backupVersions:spec('List backup versions',[['First item',1]],'Read owned backup version metadata only; no file contents or automatic restore.','items (id, source, host, minute, size), total, next'),
  backupStatus:spec('Read home backup status',[],'Read the time and size of the current home folder backup.','available, minute, size'),
- financeAccounts:spec('Read own account balances',[],'Read only the player’s own simulated checking and savings balances.','items (type, balance)'),
- financeHistory:spec('Read own account history',[['Account type','checking'],['First item',1]],'Read bounded history from own simulated checking or savings account only.','items, total, next'),
+ financeAccounts:spec('Read own account balances',[],'Read only your own checking and savings balances.','items (type, balance)'),
+ financeHistory:spec('Read own account history',[['Account type','checking'],['First item',1]],'Read bounded history from own checking or savings account only.','items, total, next'),
  clock:spec('Read system time',[],'Read Prestige OS date and time.','minute, date, time')
 });
 
