@@ -51,7 +51,7 @@ function recordLanView(g,view,services){
 // address resolution. The journal is also available to player programs.
 export function scanCurrentLan(g,sh){
  if(!g.hasItem('scanlan'))return {err:'Purchase ScanLAN through Accomplice.'};
- if(!sh?.sess||sh.sess.kind!=='shell'||!sessionLive(g,sh.sess)||g.s.busted)return {err:'A live virtual shell is required.'};
+ if(!sh?.sess||sh.sess.kind!=='shell'||!sessionLive(g,sh.sess)||g.s.busted)return {err:'A live shell is required.'};
  const view=sh.networkView();if(!view)return {err:'No connected LAN.'};
  const ids=recordLanView(g,view,true);
  recordObservation(g,'lan',view.publicIp,view.rows.map(row=>({address:row.lan,host:row.host,router:row.isRouter,self:row.self})));
@@ -80,7 +80,7 @@ export function recordUser(g,s){
 export function saveLogin(g,id,credentials){
  const s=state(g),n=s.nodes[id];if(!n||n.router)return {err:'Choose a discovered computer with SSH access.'};
  const user=String(credentials?.user||'').trim(),password=String(credentials?.password||''),address=String(credentials?.address||'').trim(),port=Number(credentials?.port||22);
- if(!user||!password||!address||user.length>64||password.length>128||address.length>128||/[\r\n@\s]/.test(user)||/[\r\n\s]/.test(address)||/[\r\n]/.test(password)||!Number.isInteger(port)||port<1||port>65535)return {err:'Enter a valid virtual username, password, address and port.'};
+ if(!user||!password||!address||user.length>64||password.length>128||address.length>128||/[\r\n@\s]/.test(user)||/[\r\n\s]/.test(address)||/[\r\n]/.test(password)||!Number.isInteger(port)||port<1||port>65535)return {err:'Enter a valid username, password, address and port.'};
  if(isLan(address)&&address!==n.lan)return {err:'LAN address must match the discovered computer.'};
  n.login={user,password,address,port};s.revision++;return {ok:true};
 }
