@@ -653,7 +653,7 @@ export function makeApps(os) {
   // ---------------- Hardware ----------------
   const hardware = {
     id:'hardware',title:'Hardware',glyph:GLYPHS.hardware,size:[700,570],
-    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(row('toolbar',btn('POS Wiki',()=>os.browse?.(web.POS_WIKI_HOST+'/hardware'),'btn ghost')),this.list,this.foot);},
     refresh(){
       const g=os.g,r=g.s.rig,scroll=this.list.scrollTop;
       this.list.textContent='';
@@ -691,7 +691,7 @@ export function makeApps(os) {
   };
   const living={
     id:'living',title:'Living & Network',glyph:GLYPHS.living,size:[680,560],
-    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(this.list,this.foot);},
+    mount(body){body.classList.add('app','defense-app');this.list=el('div','list cards');this.foot=el('div','foot dim');body.append(row('toolbar',btn('POS Wiki',()=>os.browse?.(web.POS_WIKI_HOST+'/property'),'btn ghost')),this.list,this.foot);},
     refresh(){
       const g=os.g,l=g.s.living,scroll=this.list.scrollTop;this.list.textContent='';
       const say=fn=>{const x=fn();this.foot.textContent=x.err||x.message||'Saved.';this.foot.className='foot '+(x.err?'err':'ok');if(!x.err){g.save();const w=os.wm.wins.browser;if(w?.app?.cur())w.app.go(w.app.cur(),false);}os.refresh();};
@@ -1020,7 +1020,7 @@ export function makeApps(os) {
     mount(body){
       body.classList.add('app','defense-app');
       this.list=el('div','list cards');this.foot=el('div','foot dim');this.reveal=null;
-      body.append(this.list,this.foot);
+      body.append(row('toolbar',btn('POS Wiki',()=>os.browse?.(web.POS_WIKI_HOST+'/security'),'btn ghost')),this.list,this.foot);
     },
     onOpen(){this.reveal=null;},
     refresh(){
