@@ -166,7 +166,7 @@ export const livingMethods={
       const action=q.seq===0?'renew':roll<ECONOMIC_PROGRESSION.nonrenewalChance?'nonrenew':roll<.5?'increase':roll<.55&&l.housing==='house'?'purchase':'renew';
       const rate=this.livingRentRate(),increase=action==='increase'?Math.max(1,Math.round(rate*(.02+rng.next()*.03))):0;
       q.decision={action,at:q.nextAt,property:l.propertyId,rate:Math.min(rate+increase,Math.ceil((l.rentBase||rate)*1.25)),moved:false};
-      if(action==='nonrenew'){q.nextAt=Math.max(q.nextAt,now+ECONOMIC_PROGRESSION.noticeDays*DAY);q.decision.at=q.nextAt;this.mail('Rental office','Lease nonrenewal notice','The landlord will not renew your lease. Relocate before the lease expires in '+Math.ceil((q.nextAt-now)/DAY)+' game days.');}
+      if(action==='nonrenew'){q.nextAt=Math.max(q.nextAt,now+ECONOMIC_PROGRESSION.noticeDays*DAY);q.decision.at=q.nextAt;this.mail('Rental office','Lease nonrenewal notice','The landlord will not renew your lease. Relocate before the lease expires in '+Math.ceil((q.nextAt-now)/DAY)+' days.');}
       else if(action==='purchase')this.mail('Rental office','Purchase opportunity','A starter house is available to purchase through Prestige Rentals. Your lease can still renew normally.');
       else if(action==='increase')this.mail('Rental office','Rent renewal notice','At renewal your daily rent will be $'+q.decision.rate+'.');
       l.revision++;
@@ -439,7 +439,7 @@ export const livingMethods={
       if(b.days){l.paidUntil=b.due;l.rentArrears=b.arrears;l.revision++;}
       if(l.rentArrears>0){
         if(this.p.money>=l.rentArrears&&(l.rentOwner!=null&&this.world.sim.people[l.rentOwner]?.accChk?this.tx(this.p.accChk,this.world.sim.people[l.rentOwner].accChk,l.rentArrears,'Daily rent: '+h.name):this.spend(l.rentArrears,'Daily rent: '+h.name))){l.rentArrears=0;l.graceUntil=null;l.revision++;}
-        else if(l.graceUntil==null){l.graceUntil=now+GRACE;l.revision++;this.mail('Rental office','Rent overdue','Three game days to cover outstanding rent.');}
+        else if(l.graceUntil==null){l.graceUntil=now+GRACE;l.revision++;this.mail('Rental office','Rent overdue','Three days to cover outstanding rent.');}
         else if(now>=l.graceUntil)this.livingEvict('Rent remained unpaid beyond the grace period.');
       }
     }
