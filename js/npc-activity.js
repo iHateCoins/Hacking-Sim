@@ -233,13 +233,16 @@ export const npcActivityMethods={
       if(jobs.some(j=>j.ip===net.ip&&j.lan===m.lan&&j.path===path))continue;
       const age=Number.isFinite(n.modified)?(minute-n.modified)/DAY:null;
       if(age===null||age<0)continue;
-      const generated=n.npcWriting?.owner===p.id||/^(?:journal|planner)-\d+\.txt$|^note-archive-\d+\.txt$/.test(name);
+      // Optional local-writing notes have a dedicated oldest-first cap.
+      // Never infer that an unmarked note is disposable merely from its name.
+      if(n.npcWriting)continue;
+      const inv=this.s.investigations||{};
+      if([...(inv.incidents||[]),...(inv.financials||[]),...(inv.personal||[])].some(q=>q.ip===net.ip&&q.lan===m.lan&&(q.observation?.path===path||q.response?.path===path)))continue;
       const changed=n.playerDesktopEdit===true||[n.npcDocument,n.npcPlanner,n.npcWriting,n.npcChecklist].some(meta=>meta?.owner===p.id&&meta.hash!==hashStr(n.c));
       // NPCs are not omniscient: the marker is only an input to a periodic
       // owner review. It never creates a security report or player heat.
-      const old=generated&&age>=14+Math.round((1-order)*30);
       const unknown=changed&&age>=1+Math.round((1-caution)*5);
-      if(old||unknown)candidates.push({name,n,age,changed});
+      if(unknown)candidates.push({name,n,age,changed});
     }
     candidates.sort((a,b)=>Number(b.changed)-Number(a.changed)||b.age-a.age||a.name.localeCompare(b.name));
     const limit=1+Math.round(order*3);let removed=0;
