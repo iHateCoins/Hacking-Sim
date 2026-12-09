@@ -14,7 +14,7 @@ export const trafficMethods={
     const t=this.s.traffic;
     if(!t||!this.homeNet.machines.some(m=>m.lan===lan&&!m.isRouter))return;
     if(!['in','out','local'].includes(direction))return;
-    t.events.push({id:t.seq++,minute:this.clock.min,lan,attachment:this.livingAttachmentInfo?.()||null,app:String(app),peer:String(peer||'Unspecified simulated peer'),direction,
+    t.events.push({id:t.seq++,minute:this.clock.min,lan,attachment:this.livingAttachmentInfo?.()||null,app:String(app),peer:String(peer||'Unknown peer'),direction,
       bytes:bytes==null?null:nonnegative(bytes),kind});
     if(t.events.length>EVENT_CAP)t.events.splice(0,t.events.length-EVENT_CAP);
   },
