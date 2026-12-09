@@ -1,3 +1,4 @@
+import {installIntroTools} from './install-intro-tools.mjs';
 // All sessions and files are simulated.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
@@ -7,7 +8,7 @@ import {downloadSessionFile,localFileSession,canModifyNode} from '../js/file-acc
 import {getNode} from '../js/fs.js';
 const g=Game.newGame('playtest','m25.1-fresh');g.saveDisabled=true;
 assert.equal(g.homeNet.machines[1].host,'old-laptop');
-assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);assert(g.undergroundJoin('playtest').ok);
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);installIntroTools(g);assert(g.undergroundJoin('playtest').ok);
 const job=g.s.jobs.open.find(j=>j.type==='steal'&&j.currency==='fiat'&&g.jobDoable(j));assert(job);assert(g.contractBoardAction('accept',job.id).ok);
 const sh=g.makeShell('m25.1'),local=sh.sess,net=g.world.nets[job.ip],machine=net.machines.find(m=>m.lan===job.lan);
 for(const name of LOCAL_COMMANDS)assert(resolveCommand(g,local,name),name+' is local');
