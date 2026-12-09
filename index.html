@@ -19,6 +19,7 @@
     <p class="login-sub">A superior computing experience.</p>
     <p class="login-foot"><strong>Bad Connection</strong> — It’s not who you know. It’s who you can access.</p>
     <p class="login-sub">Select a local profile to sign in.</p>
+    <p class="login-foot"><strong>Simulation notice:</strong> Bad Connection is a fictional single-player game. Its people, networks, accounts, credentials, programs and computer activity exist only inside the game. It does not access real networks or execute real hacking tools. Create unique game credentials; never reuse real passwords.</p>
     <div class="profile-heading"><span>Saved profiles</span><span id="profile-count"></span></div>
     <div id="save-list"></div>
     <form id="new-profile" autocomplete="off">
@@ -51,7 +52,7 @@
   </div>
 </section>
 <div id="os" hidden>
-  <div id="save-warning" hidden role="alert">Progress is not saved. Keep this game open and retry saving. <button id="save-retry" type="button">Retry save</button></div>
+  <div id="save-warning" hidden role="alert">Session not saved. Keep this workstation open and retry. <button id="save-retry" type="button">Retry save</button></div>
   <section id="critical-notices" hidden aria-label="Critical notices"></section>
   <section id="brief-notice" hidden role="status"></section>
   <header id="bar">
@@ -77,8 +78,8 @@
       <div class="start-heading"><span class="start-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><div><strong id="start-user"></strong><small id="start-saved"></small></div></div>
       <input id="start-search" class="field" placeholder="Search applications" aria-label="Search applications">
       <div id="start-apps" aria-label="Applications"></div>
-      <details class="writing-settings"><summary>Add website shortcut</summary><input id="start-site-title" class="field" placeholder="Shortcut name" aria-label="Shortcut name"><input id="start-site-url" class="field" placeholder="Virtual website address" aria-label="Virtual website address"><button type="button" id="start-add-site">Add shortcut</button></details>
-      <button id="start-save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM7 3v7h10V3M7 21v-7h10v7"/></svg>Save game</button>
+      <details class="writing-settings"><summary>Add website shortcut</summary><input id="start-site-title" class="field" placeholder="Shortcut name" aria-label="Shortcut name"><input id="start-site-url" class="field" placeholder="Website address" aria-label="Website address"><button type="button" id="start-add-site">Add shortcut</button></details>
+      <button id="start-save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM7 3v7h10V3M7 21v-7h10v7"/></svg>Save session</button>
       <button id="start-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M7 21h10"/></svg>Show desktop</button>
       <button id="start-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11M17 8l4 4-4 4"/></svg>Log out</button>
       <label class="touch-setting" for="touch-preference">Touch assistance<select id="touch-preference"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
@@ -89,7 +90,7 @@
         <label class="touch-setting" for="ui-wallpaper">Wallpaper<select id="ui-wallpaper"><option value="classic">Prestige Classic</option><option value="midnight">Midnight</option><option value="aurora">Aurora</option><option value="graphite">Graphite</option></select></label>
         <button id="ui-reset" type="button">Reset display settings</button><p id="ui-feedback" role="status"></p>
       </details>
-      <details class="writing-settings"><summary>NPC writing settings</summary>
+      <details class="writing-settings" id="writing-controls" hidden><summary>NPC writing settings</summary>
         <label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label>
         <label class="touch-setting" for="v14-backend">Inference backend<select id="v14-backend"><option value="auto">Auto (GPU then CPU)</option><option value="wasm">CPU</option><option value="wasm4">CPU V4</option><option value="webgpu">WebGPU V4</option></select></label>
         <label class="touch-setting" for="v14-threads">CPU threads<select id="v14-threads"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></label>
