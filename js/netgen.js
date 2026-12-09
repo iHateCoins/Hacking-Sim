@@ -16,7 +16,25 @@ import * as D from './data.js';
 import { ensureNpcEnvironment } from './npc-devices.js';
 import { initDeviceSoftware } from './software-state.js';
 
-export const BIN = ['ls','cd','cat','rm','mv','cp','mkdir','touch','pwd','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','cypher','passwd','get','arp'];
+// Native Prestige executables are inert data, never host binaries or scripts.
+export const INTRO_TOOLS=Object.freeze(['scan','nmap','linklab']);
+export const BIN=Object.freeze(['ls','cat','rm','mv','cp','mkdir','touch','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','cypher','passwd','get','arp','linklab','stat','head','tail','grep','find','hostname','id','uname','ps','upload','wipelog']);
+export const nativePayload=name=>'PRESTIGE-NATIVE/1:'+name;
+export function nativeInstalled(fs,name,user='root'){
+ const n=getNode(fs,'/bin/'+name);
+ return BIN.includes(name)&&n?.t==='f'&&n.x===true&&(n.p||n.o===user||user==='root')&&n.c===nativePayload(name);
+}
+export function nativeAttachment(name){return {name,content:nativePayload(name),executable:true};}
+export function restoreNative(fs,minute,includeIntro=false){
+ let count=0;const bin=getNode(fs,'/bin');
+ if(bin&&bin.t!=='d')return null;
+ for(const name of BIN){
+  if(!includeIntro&&INTRO_TOOLS.includes(name))continue;
+  const n=getNode(fs,'/bin/'+name);
+  if(n?.t==='d')continue;
+  if(!nativeInstalled(fs,name)){put(fs,'/bin/'+name,file(nativePayload(name),'root',true,true),minute);count++;}
+ }return count;
+}
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const ROOT_STRENGTH = [1, 1, 2, 4, 6, 8]; // by security level 0..5
@@ -45,7 +63,7 @@ function rootPw(sim, r, sec) { return reg(sim, makePassword(r, ROOT_STRENGTH[sec
 export function baseFS(m) {
   const root = dir();
   mkdirp(root, '/bin');
-  for (const b of BIN) put(root, '/bin/' + b, file('ELF 64-bit executable', 'root', true, true));
+  for (const b of BIN) put(root, '/bin/' + b, file(nativePayload(b), 'root', true, true));
   put(root, '/etc/hostname', file(m.host));
   put(root, '/etc/passwd', file(m.users.map(u => `${u}:${fakeHash(m.pw[u])}`).join('\n'), 'root', false));
   mkdirp(root, '/lib');
