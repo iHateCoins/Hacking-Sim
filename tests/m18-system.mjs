@@ -199,7 +199,7 @@ const tight=runtime.start(large,'Tight RAM').job;g.resourceWindows=()=>Array.fro
 const originalFit=g.resourceCanFit;g.resourceCanFit=()=>false;
 for(let i=0;i<100&&runtime.active;i++)runtime.tick(.25);
 g.resourceCanFit=originalFit;g.resourceWindows=()=>[];
-check(tight.status==='error'&&tight.result.error.includes('simulated RAM')&&!g.resourceTasks.has(tight.id),'growth fails explicitly and releases memory');
+check(tight.status==='error'&&tight.result.error.includes('Insufficient RAM')&&!g.resourceTasks.has(tight.id),'growth fails explicitly and releases memory');
 const owned=run('devices').value.items;check(owned.length===g.homeNet.machines.length&&owned.some(x=>x.type==='primary'&&x.address===s.sess.m.lan),'owned devices derived from home infrastructure');
 const device=run('deviceResources',s.sess.m.lan);check(device.ok&&device.value.ramTotal===4&&device.value.host===s.sess.m.host,'owned hardware snapshot');
 check(!run('deviceResources','not-owned').ok&&!run('processes',owned.find(x=>x.type==='router').address,1).ok,'unknown and router resource access denied');
