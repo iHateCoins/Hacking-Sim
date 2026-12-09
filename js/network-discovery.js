@@ -50,6 +50,7 @@ function recordLanView(g,view,services){
 // ScanLAN takes its scope from the same live virtual interface as terminal
 // address resolution. The journal is also available to player programs.
 export function scanCurrentLan(g,sh){
+ if(!g.hasItem('scanlan'))return {err:'Purchase ScanLAN through Accomplice.'};
  if(!sh?.sess||sh.sess.kind!=='shell'||!sessionLive(g,sh.sess)||g.s.busted)return {err:'A live virtual shell is required.'};
  const view=sh.networkView();if(!view)return {err:'No connected LAN.'};
  const ids=recordLanView(g,view,true);
