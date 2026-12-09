@@ -298,9 +298,11 @@ function attachShell(entry) {
 async function progressTask(entry,label,work,kind,useRemote=true,onProgress=null){
   const game=g,session=entry.shell?.sess;
   if(!g.resourceStartTask(entry.id,label,kind,undefined,useRemote?session:null)){entry.term.out('Insufficient memory for this operation. Close unused apps.','warn');return false;}
-  try{return await entry.term.progress(label,work,()=>{
+  const slow=kind==='net'&&game.livingWired()&&game.livingStarterLine();
+  const amount=slow&&!['transferring','uploading'].includes(label)?work*.02:work;
+  try{return await entry.term.progress(label,amount,()=>{
     if(g!==game||!entry.open||entry.shell?.sess!==session||!game.resourceTaskValid(entry.id)){entry.term.cancelled=true;return 0;}
-    return Math.min(Math.max(.02,game.resourceTaskRate(entry.id,kind)),Math.max(.02,work/.4));
+    return Math.min(Math.max(slow?.001:.02,game.resourceTaskRate(entry.id,kind)),Math.max(slow?.001:.02,amount/.4));
   },onProgress);}
   finally{game.resourceEndTask(entry.id);}
 }
