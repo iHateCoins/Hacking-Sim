@@ -338,7 +338,7 @@ export class DiscoveredMapView extends MapView{
  constructor(host,actions){
   super(host);this.actions=actions;this.modeSelect.remove();
   host.querySelector('.map-search').placeholder='Find discovered computer…';
-  const scan=document.createElement('button');scan.className='map-scanlan';scan.textContent='ScanLAN';scan.onclick=()=>{const r=this.actions.scan?.();if(r?.err)this.meta.textContent=r.err;else if(r?.ok)this.meta.textContent=r.count+' reachable devices observed · '+r.network;};host.querySelector('.map-toolbar').append(scan);
+  if(actions.scan){const scan=document.createElement('button');scan.className='map-scanlan';scan.textContent='Scan network';scan.onclick=()=>{const r=this.actions.scan();if(r?.err)this.meta.textContent=r.err;else if(r?.ok)this.meta.textContent=r.count+' reachable devices observed · '+r.network;};host.querySelector('.map-toolbar').append(scan);}
  }
  buildLegend(){
   this.legend.textContent='';
