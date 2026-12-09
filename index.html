@@ -45,6 +45,14 @@
         <button type="button" class="login-primary" id="model-install" disabled>Install / repair local writing model</button>
         <p class="login-foot">Approximately 730 MB, downloaded once and verified locally. You can play without it. Updates reuse unchanged files; no account or cloud inference.</p>
       </section>
+      <details class="writing-settings" id="writing-controls"><summary>Local writing preferences</summary>
+        <label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label>
+        <label class="touch-setting" for="v14-backend">Inference backend<select id="v14-backend"><option value="auto">Auto (GPU then CPU)</option><option value="wasm">CPU</option><option value="wasm4">CPU V4</option><option value="webgpu">WebGPU V4</option></select></label>
+        <label class="touch-setting" for="v14-threads">CPU threads<select id="v14-threads"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></label>
+        <label class="touch-setting" for="v14-budget">Inference budget<select id="v14-budget"><option value="0">Adaptive</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label>
+        <p class="dim">Mobile devices automatically rest between generations and cap CPU threads. Desktop retains the selected budget and thread count.</p><p id="v14-status" role="status">Local writing inactive.</p><button type="button" id="v14-export" hidden>Export writing diagnostics</button>
+      </details>
+      <span id="writing-controls-home" hidden></span>
       <button class="login-primary" type="button" id="offline-check">Check offline files</button>
       <button class="login-primary" type="button" id="offline-protect">Protect local storage</button>
     </section>
@@ -90,13 +98,7 @@
         <label class="touch-setting" for="ui-wallpaper">Wallpaper<select id="ui-wallpaper"><option value="classic">Prestige Classic</option><option value="midnight">Midnight</option><option value="aurora">Aurora</option><option value="graphite">Graphite</option></select></label>
         <button id="ui-reset" type="button">Reset display settings</button><p id="ui-feedback" role="status"></p>
       </details>
-      <details class="writing-settings" id="writing-controls" hidden><summary>NPC writing settings</summary>
-        <label class="touch-setting"><input type="checkbox" id="v14-enable" disabled> Enhanced NPC writing</label>
-        <label class="touch-setting" for="v14-backend">Inference backend<select id="v14-backend"><option value="auto">Auto (GPU then CPU)</option><option value="wasm">CPU</option><option value="wasm4">CPU V4</option><option value="webgpu">WebGPU V4</option></select></label>
-        <label class="touch-setting" for="v14-threads">CPU threads<select id="v14-threads"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></label>
-        <label class="touch-setting" for="v14-budget">Inference budget<select id="v14-budget"><option value="0">Adaptive</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label>
-        <p class="dim">Mobile devices automatically rest between generations and cap CPU threads. Desktop retains the selected budget and thread count.</p><p id="v14-status" role="status">Local writing inactive.</p><button type="button" id="v14-export">Export writing diagnostics</button>
-      </details>
+
       <p id="start-error" role="status"></p>
     </div>
 
