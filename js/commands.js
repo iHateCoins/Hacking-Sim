@@ -367,7 +367,7 @@ export const COMMANDS = {
       ctx.out(`Public IP  ${g.livingAttachment()?.publicIp||'(offline)'}`);
       ctx.out(`Balance    $${g.p.money}`, 'ok');
       ctx.out(`Heat       ${'#'.repeat(g.p.heat)}${'.'.repeat(10 - g.p.heat)} ${g.p.heat}/10`, g.p.heat >= 6 ? 'err' : '');
-      const legal=g.justiceStatus();ctx.out('Case       '+legal.label+' · '+legal.points+' evidence points'+(legal.hours==null?'':' · '+legal.hours+' game hours remaining'),legal.restricted?'warn':'dim');
+      const legal=g.justiceStatus();ctx.out('Case       '+legal.label+' · '+legal.points+' evidence points'+(legal.hours==null?'':' · '+legal.hours+' hours remaining'),legal.restricted?'warn':'dim');
       ctx.out(`Contracts  ${g.s.jobs.done} done, ${g.s.jobs.active.length} active`);
       const items = g.p.items.map(id => (D.SHOP_ITEMS.find(i => i.id === id) || {}).name).filter(Boolean);
       ctx.out(`Gear       ${items.length ? items.join(', ') : 'stock tools'}`);
@@ -818,7 +818,7 @@ export const COMMANDS = {
   },
 
   mailreport: {
-    group:'game',file:true,usage:'mailreport <event> <client-email> "<conclusion>" <record> [record ...]',help:'Send an investigation report through Mail. Quote paths or conclusions containing spaces; use a visited event reference or local file path. Responses arrive after 1–2 game hours or at the next business opening.',
+    group:'game',file:true,usage:'mailreport <event> <client-email> "<conclusion>" <record> [record ...]',help:'Send an investigation report through Mail. Quote paths or conclusions containing spaces; use a visited event reference or local file path. Responses arrive after 1–2 hours or at the next business opening.',
     run(ctx,[event,recipient,conclusion,...records]){
       const refs=records.filter(x=>/^EV-[1-9][0-9]*$/.test(x)),files=records.filter(x=>!/^EV-[1-9][0-9]*$/.test(x));
       const result=sendPlayerMail(ctx.g,{intent:'investigation.submit',to:recipient,event,conclusion,references:refs.join('\n'),attachments:files.join('\n')});
