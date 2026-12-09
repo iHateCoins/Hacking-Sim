@@ -1,0 +1,24 @@
+// Local documentation is read-only and bypasses only the fictional local host.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {resolve,submit,POS_WIKI_HOST} from '../js/web.js';
+import {COMMANDS} from '../js/commands.js';
+import {desktopLayout,setDesktopPin} from '../js/desktop-layout.js';
+const g=Game.newGame('wikicheck','m27-wiki');g.saveDisabled=true;
+assert.equal(g.livingOnline(),false);
+const home=resolve(g,POS_WIKI_HOST);
+assert.equal(home.ok,true);assert.equal(home.local,true);assert.match(home.body,/POS Wiki/);
+assert.equal(resolve(g,'webseek.net').ok,false);
+const terminal=resolve(g,POS_WIKI_HOST+'/terminal');
+assert.equal(terminal.local,true);assert.match(terminal.body,/Terminal reference/);
+for(const name of ['tutorial','linklab','help'])assert(terminal.body.includes(COMMANDS[name].usage.replaceAll('<','&lt;').replaceAll('>','&gt;')));
+assert.match(resolve(g,POS_WIKI_HOST+'/method').body,/METHOD/);
+assert.match(resolve(g,POS_WIKI_HOST+'/madness').body,/MAD STUDIO/);
+const search=submit(g,POS_WIKI_HOST,'wiki-search',{q:'LinkLab'});assert.match(search.goto,/q=LinkLab/);assert.match(resolve(g,search.goto).body,/Networking/);
+assert.equal(resolve(g,POS_WIKI_HOST+'/missing').ok,false);
+assert(!resolve(g,POS_WIKI_HOST+'?q=%3Cscript%3E').body.includes('<script>'));
+assert.equal(submit(g,POS_WIKI_HOST,'unknown',{}).goto,POS_WIKI_HOST);
+assert(desktopLayout(g).pins.includes('pos-wiki'));setDesktopPin(g,'pos-wiki',false);assert(!desktopLayout(g).pins.includes('pos-wiki'));
+const old={s:{desktopLayout:{pins:['browser'],websites:[],next:1}}};assert(desktopLayout(old).pins.includes('pos-wiki'));setDesktopPin(old,'pos-wiki',false);assert(!desktopLayout(old).pins.includes('pos-wiki'));
+assert(g.livingCoffee().ok);assert.equal(resolve(g,POS_WIKI_HOST+'/method').ok,true);assert.equal(resolve(g,'webseek.net').ok,false);
+console.log('M27 Wiki: offline and restricted routing, registry-derived references, search, escaping and pin preferences passed');
