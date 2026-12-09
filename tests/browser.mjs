@@ -175,6 +175,10 @@ try{
  mailApp.send();
  check(g.p.sent.at(-1)?.body===message&&recipient.mail.at(-1)?.body===message&&mailApp.box==='sent','Native Mail delivers to actual resident inbox and sent box');
  g.sendEmail(recipient.email,g.p.email,'Incoming test','Incoming content');
+ g.mail('Rental office','Inbox integration fixture','System correspondence');
+ const systemMessage=g.s.mail[0];mailApp.choose('inbox');
+ check(mailApp.list.textContent.includes('Inbox integration fixture')&&mailApp.list.textContent.includes('Incoming test')&&!Array.from(mailApp.bar.querySelectorAll('button')).some(b=>/^Notices/.test(b.textContent)),'M28 unified inbox displays both mail sources without Notices folder');
+ check(mailApp.openMessage(systemMessage)&&systemMessage.read&&mailApp.sel===systemMessage,'M28 opening system mail reads original record');
  mailApp.choose('inbox');mailApp.search.value='incoming content';mailApp.search.dispatchEvent(new Event('input',{bubbles:true}));
  check(mailApp.list.querySelectorAll('.mail-item').length===1&&mailApp.list.textContent.includes('Incoming test'),'M28.1 search message body in current inbox');
  mailApp.search.value='no-match-test';mailApp.refresh();check(mailApp.list.textContent.includes('No matching messages'),'M28.1 mail empty search state');
@@ -560,14 +564,14 @@ try{
  mapApp.view.ro.disconnect();mapBody.remove();
  // M28.2: actual browser transport with the real game bandwidth and task allocator.
  boardOS.browserTransport=true;boardApp.go('198.51.100.73/work',true);
- check(!boardApp.loadBar.hidden&&boardApp.content.inert&&play.resourceTasks.has('browser-page'),'M28.2 56k page has visible progress and real shared network task');
+ check(!boardApp.loadBar.hidden&&boardApp.content.inert&&play.resourceTasks.has('browser-page')&&boardApp.loadLabel.textContent==='Loading page…','M28.2 56k page has visible progress and real shared network task');
  boardApp.go('help.pos.local',true);
  check(boardApp.loadBar.hidden&&!boardApp.content.inert&&!play.resourceTasks.has('browser-page'),'M28.2 local Wiki cancels network task and remains immediate');
  boardApp.onClosed();
  const mentorApp=makeApps(boardOS).find(a=>a.id==='mail'),mentorBody=mount(mentorApp);
  const mentorMessage=play.s.mail.find(m=>m.subject==='56k? Seriously?');
  check(mentorMessage?.attachments?.length===3,'M28.2 benefactor delivered three virtual executables');
- mentorApp.choose('notices');mentorApp.sel=mentorMessage;mentorApp.refresh();
+ mentorApp.choose('inbox');mentorApp.sel=mentorMessage;mentorApp.refresh();
  check(mentorApp.view.querySelectorAll('button').length>=3,'M28.2 Mail exposes executable attachment actions');
  button(mentorApp.view,'Save attachment').click();
  check(getNode(play.homeNet.machines[1].fs,'/home/'+play.p.user+'/Downloads/scan')?.x===true,'M28.2 actual attachment saved to Downloads');
