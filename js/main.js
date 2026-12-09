@@ -1,6 +1,6 @@
 import {linkDifficulty} from './living.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
-import {NoticePresenter,acknowledgeNotice,noticesMuted,setNoticesMuted} from './notifications.js';
+import {NoticePresenter,MailToastPresenter,acknowledgeNotice,noticesMuted,setNoticesMuted,normalizeSound,readSound,writeSound,soundEnabled} from './notifications.js';
 import {readUI,writeUI,applyUI,DEFAULT_UI} from './ui-preferences.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
@@ -39,6 +39,28 @@ installMobileViewport();
 const DEV = developerSession(location.hash);
 const SPEED = DEV ? 90 : 1;
 let g = null, mode = 'login';
+let soundStorage=null;try{soundStorage=window.localStorage;}catch{}
+let soundPrefs=readSound(soundStorage),audioContext=null,lastWarning=-Infinity;
+// Original, quiet synthesized UI effects. Never fetch an audio asset.
+function unlockAudio(){
+ if(soundPrefs.muted||!soundPrefs.volume)return;
+ try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;audioContext??=new C();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});}catch{}
+}
+for(const event of ['pointerdown','keydown'])document.addEventListener(event,e=>{if(e.isTrusted)unlockAudio();},{passive:true});
+function playSound(kind){
+ if(!soundEnabled(soundPrefs,kind)||!audioContext||audioContext.state!=='running'||document.hidden)return false;
+ if(kind==='warning'&&performance.now()-lastWarning<1600)return false;
+ if(kind==='warning')lastWarning=performance.now();
+ try{
+  const notes=kind==='startup'?[392,523.25,659.25]:kind==='mail'?[587.33,783.99]:[293.66,220];
+  const start=audioContext.currentTime;
+  for(const [i,f] of notes.entries()){
+   const at=start+i*.105,osc=audioContext.createOscillator(),gain=audioContext.createGain();
+   osc.type='sine';osc.frequency.value=f;gain.gain.setValueAtTime(.0001,at);gain.gain.linearRampToValueAtTime(.07*soundPrefs.volume/100,at+.018);gain.gain.exponentialRampToValueAtTime(.0001,at+.19);
+   osc.connect(gain);gain.connect(audioContext.destination);osc.start(at);osc.stop(at+.20);osc.onended=()=>{osc.disconnect();gain.disconnect();};
+  }return true;
+ }catch{return false;}
+}
 const terminals = [];
 let activeTerm = null, seq = 0;
 const greyClipboard=new GreyClipboard(),touchMedia=window.matchMedia('(pointer: coarse)');
@@ -209,7 +231,7 @@ function createTerminal() {
   }
   const id = 'term' + (++seq);
   const dom = buildTerminalDOM();
-  const term = new Terminal(dom);
+  const term = new Terminal(dom);term.onAlert=()=>playSound('warning');
   const entry = { id, term, dom: dom.wrap, shell: null, open: true };
   terminals.push(entry);
   entry.touch=new TouchAssistant({wrap:dom.wrap,term,clipboard:greyClipboard,enabled:assistEnabled,
@@ -283,11 +305,12 @@ async function progressTask(entry,label,work,kind,useRemote=true,onProgress=null
   finally{game.resourceEndTask(entry.id);}
 }
 
-let noticePresenter=null,noticeKey='';
+let noticePresenter=null,mailToastPresenter=null,noticeKey='';
 function renderNotices(){
  if(!g||mode!=='play'||!noticePresenter)return;
- const q=noticePresenter.update(g,performance.now());
- const key=JSON.stringify([noticePresenter.key,q.transient?.id,noticesMuted(g)]);
+ const now=performance.now(),q=noticePresenter.update(g,now),incoming=mailToastPresenter?.update(g,now,noticesMuted(g));
+ if(q.freshCritical)playSound('warning');if(incoming?.fresh)playSound('mail');
+ const key=JSON.stringify([noticePresenter.key,q.transient?.id,noticesMuted(g),mailToastPresenter?.revision]);
  if(key===noticeKey)return;noticeKey=key;
  const critical=$('critical-notices'),brief=$('brief-notice'),list=$('notice-list');
  const make=(r,full)=>{const card=document.createElement('article');card.className='notice-card notice-'+r.level;
@@ -299,7 +322,18 @@ function renderNotices(){
   return card;
  };
  critical.replaceChildren(...q.critical.map(r=>make(r,false)));critical.hidden=!q.critical.length;
- brief.replaceChildren();if(q.transient){const b=document.createElement('span');b.textContent=q.transient.title+' · '+q.transient.from;brief.append(b);}brief.hidden=!q.transient;
+ brief.replaceChildren();brief.classList.toggle('mail-popup',!!incoming?.message);
+ if(incoming?.message){
+  const m=incoming.message,header=document.createElement('div');header.className='mail-toast-header';
+  const brand=document.createElement('strong');brand.textContent='Prestige Mail';const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Dismiss new mail notification');close.onclick=()=>{mailToastPresenter.dismiss();renderNotices();};header.append(brand,close);
+  const open=document.createElement('button');open.type='button';open.className='mail-toast-open';open.setAttribute('aria-label','Open new mail');
+  const sender=document.createElement('strong');sender.textContent=m.from;
+  const subject=document.createElement('span');subject.className='mail-toast-subject';subject.textContent=m.subj||m.subject||'(no subject)';
+  const preview=document.createElement('span');preview.className='mail-toast-preview';preview.textContent=String(m.body||'').replace(/\s+/g,' ').slice(0,135);
+  open.append(sender,subject,preview);open.onclick=()=>{const win=wm.open('mail');if(win.app.openMessage(m)){mailToastPresenter.dismiss();renderNotices();}};
+  brief.append(header,open);
+ }else if(q.transient){const b=document.createElement('span');b.textContent=q.transient.title+' · '+q.transient.from;brief.append(b);}
+ brief.hidden=!incoming?.message&&!q.transient;
  list.replaceChildren(...q.history.map(r=>make(r,true)));if(!q.history.length)list.textContent='No notices.';
  $('notice-mute').checked=noticesMuted(g);
  const unread=q.history.reduce((sum,r)=>sum+r.unread,0);$('notice-button').textContent=unread?'Notices ('+unread+')':'Notices';
@@ -537,7 +571,7 @@ async function saveCurrent() {
 function enterDesktop(game, fresh) {
   clearBackup();
   greyClipboard.clear();
-  g = game; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());noticeKey='';
+  g = game; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());mailToastPresenter=new MailToastPresenter(g);noticeKey='';playSound('startup');
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   dismissTouchInput($('login'));
   $('login').hidden = true; $('os').hidden = false;
@@ -701,8 +735,22 @@ function renderCalendar(){
 }
 function setCalendar(open){$('calendar-panel').hidden=!open;$('clock').setAttribute('aria-expanded',String(open));if(open){calendarKey='';renderCalendar();}}
 $('clock').addEventListener('click',()=>{if(!os.g)return;const open=$('calendar-panel').hidden;if(open){setStart(false);setNoticePanel(false);showNetwork(false);}setCalendar(open);});
+function setSoundPanel(open){$('sound-panel').hidden=!open;$('sound-tray').setAttribute('aria-expanded',String(open));}
+function syncSound(persist=false){
+ soundPrefs=normalizeSound(soundPrefs);
+ $('sound-volume').value=soundPrefs.volume;$('sound-level').textContent=soundPrefs.volume+'%';
+ for(const k of ['muted','startup','mail','warning'])$('sound-'+k).checked=soundPrefs[k];
+ $('sound-tray').classList.toggle('muted',soundPrefs.muted||!soundPrefs.volume);
+ if(persist)$('sound-feedback').textContent=writeSound(soundStorage,soundPrefs)?'Sound settings saved.':'Sound settings applied for this session.';
+}
+syncSound();
+$('sound-tray').addEventListener('click',()=>{const open=$('sound-panel').hidden;if(open){setStart(false);setNoticePanel(false);showNetwork(false);setCalendar(false);}setSoundPanel(open);});
+$('sound-close').addEventListener('click',()=>{setSoundPanel(false);$('sound-tray').focus();});
+$('sound-volume').addEventListener('input',()=>{soundPrefs={...soundPrefs,volume:Number($('sound-volume').value)};syncSound(true);});
+for(const k of ['muted','startup','mail','warning'])$('sound-'+k).addEventListener('change',()=>{soundPrefs={...soundPrefs,[k]:$('sound-'+k).checked};syncSound(true);});
+$('sound-preview').addEventListener('click',()=>{unlockAudio();const played=playSound('mail');$('sound-feedback').textContent=played?'Test chime played.':'Enable mail sound and volume; browser audio may need a user gesture.';});
 function setStart(open) {
-  if(open){setCalendar(false);setNoticePanel(false);showNetwork(false);dismissTouchInput();}
+  if(open){setSoundPanel(false);setCalendar(false);setNoticePanel(false);showNetwork(false);dismissTouchInput();}
   else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
@@ -740,12 +788,14 @@ $('start-logout').addEventListener('click', async () => {
 $('os').addEventListener('contextmenu',e=>e.preventDefault());
 $('login').addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown', e => {
+  if(!$('sound-panel').hidden&&!$('sound-panel').contains(e.target)&&!$('sound-tray').contains(e.target))setSoundPanel(false);
   if(!$('calendar-panel').hidden&&!$('calendar-panel').contains(e.target)&&!$('clock').contains(e.target))setCalendar(false);
   if(!$('notice-panel').hidden&&!$('notice-panel').contains(e.target)&&!$('notice-button').contains(e.target))setNoticePanel(false);
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
 document.addEventListener('keydown', e => {
+  if(e.key==='Escape'&&!$('sound-panel').hidden){setSoundPanel(false);$('sound-tray').focus();return;}
   if(e.key==='Escape'&&!$('calendar-panel').hidden){setCalendar(false);$('clock').focus();return;}
   if(e.key==='Escape'&&!$('notice-panel').hidden){setNoticePanel(false);$('notice-button').focus();return;}
   if(e.key==='Escape'&&!$('network-flyout').hidden){showNetwork(false);$('network-tray').focus();return;}
