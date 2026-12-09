@@ -21,7 +21,7 @@ import {listExecutables,readExecutable} from './program-package.js';
 import {appShortcuts,setAppShortcut} from './program-app-settings.js';
 import {localFileSession as writingLocalSession} from './file-access.js';
 import {desktopLayout,setDesktopPin,addWebsiteShortcut,removeWebsiteShortcut} from './desktop-layout.js';
-import {newsHost} from './web.js';
+import {newsHost,POS_WIKI_HOST} from './web.js';
 import {UNDERGROUND} from './underground.js';
 import { WindowManager } from './wm.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
@@ -170,6 +170,7 @@ for(const app of makeApps(os)){
  launcherIds.add(app.id);wm.register(app,false);
 }
 wm.register({id:'new-term',title:'Terminal',glyph:GLYPHS.terminal,onLaunch:()=>createTerminal()},false);launcherIds.add('new-term');
+wm.register({id:'pos-wiki',title:'POS Wiki',glyph:GLYPHS.browser,onLaunch:()=>os.browse(POS_WIKI_HOST)},false);launcherIds.add('pos-wiki');
 $('showdesk').addEventListener('click', () => wm.showDesktop());
 $('newterm').addEventListener('click', () => createTerminal());
 
