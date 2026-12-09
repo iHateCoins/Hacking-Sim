@@ -142,7 +142,7 @@ export class Terminal {
     while (true) {
       if (this.cancelled) { d.textContent += '  aborted'; return false; }
       const now=performance.now();
-      completed+=Math.min(250,Math.max(0,now-last))*Math.max(.001,rate());last=now;
+      completed+=Math.min(250,Math.max(0,now-last))*Math.max(.000001,rate());last=now;
       const f = Math.min(1, completed / Math.max(1,total));
       onProgress?.(f);
       const n = Math.round(f * W);
