@@ -81,7 +81,7 @@ touchMedia.addEventListener?.('change',refreshTouch);
 
 const wm = new WindowManager({ desk: $('desk'), icons: $('icons'), tasks: $('tasks') });
 const os = {
-  devMode:DEV,writingSnapshot:writingMonitorSnapshot,
+  devMode:DEV,writingSnapshot:writingMonitorSnapshot,browserTransport:true,
   devSpeed(value){if(DEV&&g&&[1,90].includes(value))g.timeScale=value;},
   get g() { return mode === 'play' ? g : null; },
   wm,
@@ -302,7 +302,7 @@ async function progressTask(entry,label,work,kind,useRemote=true,onProgress=null
   const amount=slow&&!['transferring','uploading'].includes(label)?work*.02:work;
   try{return await entry.term.progress(label,amount,()=>{
     if(g!==game||!entry.open||entry.shell?.sess!==session||!game.resourceTaskValid(entry.id)){entry.term.cancelled=true;return 0;}
-    return Math.min(Math.max(slow?.001:.02,game.resourceTaskRate(entry.id,kind)),Math.max(slow?.001:.02,amount/.4));
+    return Math.min(Math.max(slow ? .001 : .02,game.resourceTaskRate(entry.id,kind)),Math.max(slow ? .001 : .02,amount/.4));
   },onProgress);}
   finally{game.resourceEndTask(entry.id);}
 }
