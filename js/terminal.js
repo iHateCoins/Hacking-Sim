@@ -91,6 +91,7 @@ export class Terminal {
     const d = this.line(cls);
     d.textContent = text;
     this.onOutput?.(d,actions);
+    if(cls==='err'||cls==='warn')this.onAlert?.();
     if (follow) this.scroll();
     return d;
   }
