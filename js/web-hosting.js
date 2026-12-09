@@ -17,7 +17,7 @@ const dispatch=g=>String(g.world.sim.town).toLowerCase().replace(/[^a-z0-9]+/g,'
 function platforms(g){
  return [['webseek.net','WebSeek','Public search index'],['citydirectory.net','City Directory','Public directory'],
   [SOCIAL_HOST,'Statusphere','Social profiles and posts'],
-  [REPOSITORY_HOST,'Software Depot','Official virtual release archive'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
+  [REPOSITORY_HOST,'Software Depot','Official release archive'],[dispatch(g),'The Dispatch','Retained newspaper editions'],
   ['rebyte.market','ReByte','Used hardware listings'],['circuitdirect.shop','CircuitDirect','Hardware catalogue'],
   [CRYPTO.exHost,'HushX','Exchange application'],...MAIL_PROVIDERS.map(h=>[h,h,'Authenticated webmail application'])];
 }
