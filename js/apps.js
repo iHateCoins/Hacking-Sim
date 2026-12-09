@@ -502,6 +502,9 @@ export function makeApps(os) {
       const m=this.sel;if(!all.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
+      if(this.box==='notices')for(const a of m.attachments||[]){
+        this.view.append(row('actions',el('span','dim',a.name+' · Prestige executable'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;})));
+      }
       if(this.box!=='notices'){
         const reviewStatus=this.box==='sent'?mailReviewStatus(g,m):null;
         if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
