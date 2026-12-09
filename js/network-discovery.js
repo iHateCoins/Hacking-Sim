@@ -54,7 +54,7 @@ export function scanCurrentLan(g,sh){
  const view=sh.networkView();if(!view)return {err:'No connected LAN.'};
  const ids=recordLanView(g,view,true);
  recordObservation(g,'lan',view.publicIp,view.rows.map(row=>({address:row.lan,host:row.host,router:row.isRouter,self:row.self})));
- return {ok:true,count:ids.length,network:view.publicIp};
+ return {ok:true,count:ids.length,network:view.publicIp,ids};
 }
 // Nmap updates service observations on already-known devices only; a public
 // port result does not reveal the rest of a hidden network or a new hostname.
@@ -131,5 +131,17 @@ export function buildDiscoveredGraph(g,sh){
  let radius=0;
  for(let d=1;d<levels.length;d++){const ring=levels[d];radius=Math.max(radius+125,ring.length*28/(2*Math.PI));ring.forEach((i,k)=>{const a=-Math.PI/2+2*Math.PI*k/ring.length;nodes[i].x=Math.cos(a)*radius;nodes[i].y=Math.sin(a)*radius;});}
  const extent=Math.max(120,radius+55);for(const n of nodes){n.x+=extent;n.y+=extent;}
+ return {nodes,edges,adj,w:extent*2,h:extent*2};
+}
+
+
+// Only observations from this explicit scan, never the whole historical map.
+export function buildCurrentLanGraph(g,sh,ids=[]){
+ const full=buildDiscoveredGraph(g,sh),wanted=new Set(ids),nodes=[],index=new Map();
+ for(const [i,n] of full.nodes.entries())if(wanted.has(n.id)){index.set(i,nodes.length);nodes.push({...n});}
+ const edges=[],adj=nodes.map(()=>[]);
+ for(const e of full.edges){const s=index.get(e.s),t=index.get(e.t);if(s==null||t==null)continue;edges.push({...e,s,t});adj[s].push({n:t,kind:e.kind});adj[t].push({n:s,kind:e.kind});}
+ const center=nodes.findIndex(n=>n.current),radius=Math.max(115,nodes.length*25/(2*Math.PI)),extent=radius+70;
+ let k=0;for(const [i,n] of nodes.entries()){const a=-Math.PI/2+2*Math.PI*k/Math.max(1,nodes.length-(center>=0?1:0));n.x=extent+(i===center?0:Math.cos(a)*radius);n.y=extent+(i===center?0:Math.sin(a)*radius);if(i!==center)k++;}
  return {nodes,edges,adj,w:extent*2,h:extent*2};
 }
