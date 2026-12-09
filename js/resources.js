@@ -44,6 +44,7 @@ export const resourceMethods={
   },
   resourceNetworkCapacity(){
     const l=this.s.living;if(!this.livingOnline()||this.livingRestricted?.())return 0;
+    if(this.livingWired()&&this.livingStarterLine?.())return .056;
     if(l.rentalLimits&&['wired','shared'].includes(l.link))return l.rentalLimits.speed;
     if(l.owned&&this.livingWired())return this.internetPlan()?.speed||25;
     return this.livingWired()?(NET[l.wiredTier]||25):l.link==='shared'?15:8*this.livingWirelessFactor();
@@ -154,7 +155,7 @@ export const resourceMethods={
     const t=this.resourceTasks.get(id);
     if(t?.session?.net===this.homeNet&&!t.session.m.isRouter){if(!this.resourceTaskValid(id))return 0;const q=this.resourceSnapshot(t.lan,false);return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:this.netMult()*q.netShare;}
     if(t?.session){const q=this.remoteResourceSnapshot(t.session);if(!q)return 0;
-      return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:(this.s.living.link==='borrowed'?Math.min(q.hardware.netSpeed,this.netMult()):q.hardware.netSpeed)*q.netShare;}
+      return kind==='cpu'?q.hardware.cpuSpeed*q.cpuShare:kind==='gpu'?q.hardware.gpuSpeed*q.gpuShare:(this.s.living.link==='borrowed'||this.livingStarterLine?.()?Math.min(q.hardware.netSpeed,this.netMult()):q.hardware.netSpeed)*q.netShare;}
     const q=this.resourceSnapshot(this.homeNet.machines[1].lan,false);
     if(kind==='cpu')return q.hardware.cpuSpeed*q.cpuShare;
     if(kind==='gpu')return q.hardware.gpuSpeed*q.gpuShare;
