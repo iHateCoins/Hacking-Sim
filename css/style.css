@@ -732,3 +732,36 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 #critical-notices{position:absolute;right:8px;top:50px;max-width:min(340px,calc(100vw - 16px));max-height:26dvh;overflow:auto;z-index:9998;background:#401c20;color:#fff;border-radius:6px;padding:4px}
 #brief-notice{position:absolute;bottom:55px;right:8px;max-width:min(300px,calc(100vw - 16px));z-index:9997;background:#203648;color:#fff;padding:10px;border:1px solid #637b8d;border-radius:6px;pointer-events:none;overflow-wrap:anywhere}
 .app .foot{white-space:normal;overflow-wrap:anywhere;max-height:24%;overflow:auto;min-height:30px}
+
+/* M27 E: device-local presentation preferences. Scale text, not simulation
+   geometry. Scrollable toolbars keep large text usable in small windows. */
+:root{--ui-scale:1}
+:root[data-ui-contrast=high]{--ink:#f4f7fc;--dim:#c3d1df;--white:#fff;--cyan:#a8dcff;--green:#a1ffaf;--amber:#ffda8b;--red:#ffaaaa;--line:#8196ab;--panel:#111922;--chrome:#202f40}
+:root[data-ui-contrast=high] .dim,:root[data-ui-contrast=high] .wdim,:root[data-ui-contrast=high] .desc{color:var(--dim)}
+:root[data-ui-contrast=high] .card,:root[data-ui-contrast=high] .btn,:root[data-ui-contrast=high] .field,:root[data-ui-contrast=high] .win{border-color:var(--line)}
+:root[data-ui-contrast=high] .task.on,:root[data-ui-contrast=high] .icon.sel{outline:2px solid var(--cyan);outline-offset:-2px}
+:root[data-ui-motion=reduced] *, :root[data-ui-motion=reduced] *::before,:root[data-ui-motion=reduced] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+:root:not([data-ui-text=normal]) .app,:root:not([data-ui-text=normal]) .wcontent{font-size:calc(13px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .screen,:root:not([data-ui-text=normal]) .cmd,:root:not([data-ui-text=normal]) .note{font-size:calc(14px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .foot,:root:not([data-ui-text=normal]) .btn,:root:not([data-ui-text=normal]) .field,:root:not([data-ui-text=normal]) .studio-reference,:root:not([data-ui-text=normal]) .wform label,:root:not([data-ui-text=normal]) .wtable,:root:not([data-ui-text=normal]) .wrsnip{font-size:calc(12px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .wbody h1{font-size:calc(22px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .wbody h2,:root:not([data-ui-text=normal]) .wrtitle{font-size:calc(15px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .btn{height:auto;min-height:32px;white-space:normal}
+:root:not([data-ui-text=normal]) .app .toolbar{max-height:36%;overflow:auto}
+:root:not([data-ui-text=normal]) #start-menu,:root:not([data-ui-text=normal]) #notice-panel{font-size:calc(13px * var(--ui-scale))}
+:root:not([data-ui-text=normal]) .studio-code textarea,:root:not([data-ui-text=normal]) .studio-highlight{font-size:calc(13px * var(--ui-scale))}
+#os :is(button,input,select,textarea,summary,a,[tabindex]):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#notice-button{flex:none;border:1px solid var(--line);border-radius:7px;background:var(--chrome);min-height:34px;padding:0 9px;cursor:pointer}
+.visual-shell #notice-panel{max-height:max(72px,calc(var(--visible-height) - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));max-width:calc(var(--visible-width) - 16px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+.keyboard-open #brief-notice{display:none}
+.keyboard-open.short-viewport #critical-notices{top:0;max-height:28%;max-width:60%}
+@media(max-width:700px),(pointer:coarse) and (max-width:1100px) and (max-height:600px){
+ #notice-button{padding:0 6px;min-height:36px;font-size:12px}
+ #notice-panel .notice-card button{min-height:40px}
+ .wcontent form input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.waddr{font-size:max(16px,calc(13px * var(--ui-scale)))}
+ #start-menu select{max-width:100%;min-height:36px}
+ #notice-panel{overscroll-behavior:contain}
+}
+.keyboard-open.short-viewport #notice-button{min-height:30px}
+#ui-feedback{font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
