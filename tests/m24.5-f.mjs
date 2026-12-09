@@ -1,3 +1,4 @@
+import {installIntroTools} from './install-intro-tools.mjs';
 // Functional integration on a fresh world. Accelerated waiting uses game clock only.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
@@ -9,7 +10,7 @@ const g=Game.newGame('freshcheck','m24.5-functional');g.saveDisabled=true;
 assert.equal(g.livingOnline(),false);
 const sh=g.makeShell('freshcheck');
 const command=async(name,args=[])=>{const rows=[];await COMMANDS[name].run({g,sh,out:(s,c)=>rows.push({s,c}),wait:async()=>true,progress:async()=>true},args);return rows;};
-assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);installIntroTools(g);
 const aps=g.livingAccessPoints(),choice=aps.filter(a=>a.security<=2).sort((a,b)=>b.baseSignal-a.baseSignal)[0],index=aps.indexOf(choice);
 for(let i=0;choice&&!g.livingSignal(choice.id)&&i<300;i++)g.clock.min+=10;
 assert(index>=0);
