@@ -52,6 +52,8 @@
 </section>
 <div id="os" hidden>
   <div id="save-warning" hidden role="alert">Progress is not saved. Keep this game open and retry saving. <button id="save-retry" type="button">Retry save</button></div>
+  <section id="critical-notices" hidden aria-label="Critical notices"></section>
+  <section id="brief-notice" hidden role="status"></section>
   <header id="bar">
     <span class="logo"><span class="os-mark" aria-hidden="true">&gt;_</span> Prestige OS</span>
     <span class="stat"><b>IP</b> <span id="s-ip">-</span></span>
@@ -69,6 +71,8 @@
   </main>
 
   <footer id="taskbar">
+    <button id="notice-button" type="button" aria-expanded="false" aria-controls="notice-panel">Notices</button>
+    <section id="notice-panel" hidden aria-label="Notice history"><div class="notice-heading"><strong>Notices</strong><button id="notice-close" type="button">Close</button></div><label><input id="notice-mute" type="checkbox"> Mute noncritical pop-ups</label><div id="notice-list"></div></section>
     <button id="start-button" aria-expanded="false" aria-controls="start-menu"><span aria-hidden="true">&gt;_</span> Start</button>
     <div id="start-menu" hidden>
       <div class="start-heading"><span class="start-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><div><strong id="start-user"></strong><small id="start-saved"></small></div></div>
