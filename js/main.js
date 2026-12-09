@@ -90,7 +90,7 @@ const os = {
       res: p => { const s = sh.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
       clear() {}, history: [], openApp: id => wm.launch(id), openTerminal: () => createTerminal(), browse: url => os.browse(url), restart: () => location.reload(),
     };
-    if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return [{t:'Connect and join Relay to access work and tools.',c:'err'}];
+    if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return [{t:'Connect and join Accomplice to access work and tools. Read your invitation in Mail.',c:'err'}];
     const cmd=resolveCommand(g,sh.sess,name);if(!cmd)return [{t:'Command unavailable.',c:'err'}];
     cmd.run(ctx,args);
     g.checkJobs(); saveCurrent();
@@ -302,7 +302,7 @@ function renderNotices(){
  $('notice-mute').checked=noticesMuted(g);
  const unread=q.history.reduce((sum,r)=>sum+r.unread,0);$('notice-button').textContent=unread?'Notices ('+unread+')':'Notices';
 }
-function setNoticePanel(open){$('notice-panel').hidden=!open;$('notice-button').setAttribute('aria-expanded',String(open));if(open){noticeKey='';renderNotices();}}
+function setNoticePanel(open){if(open){setStart(false);showNetwork(false);dismissTouchInput();}$('notice-panel').hidden=!open;$('notice-button').setAttribute('aria-expanded',String(open));if(open){noticeKey='';renderNotices();}}
 $('notice-button').addEventListener('click',()=>setNoticePanel($('notice-panel').hidden));
 $('notice-close').addEventListener('click',()=>setNoticePanel(false));
 $('notice-mute').addEventListener('change',()=>{if(!g||mode!=='play')return;setNoticesMuted(g,$('notice-mute').checked);renderNotices();saveCurrent();});
@@ -408,7 +408,7 @@ async function run(entry, line, expectedMapTarget=null) {
   if (!cmd || (cmd.item && !g.hasItem(cmd.item))) return term.out(`${name}: command not found. Try "help".`, 'err');
   if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
-  if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Relay using the address in your anonymous invitation.','err');
+  if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Accomplice using the address in your anonymous invitation. Read Mail or open POS Wiki for guidance.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: unavailable in file-access mode. Use exit to return to your previous session; no second terminal needed. Type tutorial for contract help.`, 'err');
   term.setBusy(true);
   try { const ctx=makeCtx(entry);ctx.expectedMapTarget=expectedMapTarget;await cmd.run(ctx,args); }
@@ -567,7 +567,7 @@ let networkKey='',selectedAP=null;
 const netEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 function showNetwork(open){
   $('network-flyout').hidden=!open;$('network-tray').setAttribute('aria-expanded',String(open));
-  if(open){dismissTouchInput();$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=g.s.living.linkLab.work?.id||null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
+  if(open){setNoticePanel(false);dismissTouchInput();$('start-menu').hidden=true;$('start-button').setAttribute('aria-expanded','false');selectedAP=g.s.living.linkLab.work?.id||null;networkKey='';$('network-feedback').textContent='';refreshNetworkTray();}
 }
 function networkAction(fn){
   const r=fn();$('network-feedback').textContent=r.err||r.message||'Connection updated.';
@@ -681,7 +681,7 @@ introAction.addEventListener('click',()=>{
   else if(stage==='restore-service')wm.open('living');
 });
 function setStart(open) {
-  if(open){showNetwork(false);dismissTouchInput();}
+  if(open){setNoticePanel(false);showNetwork(false);dismissTouchInput();}
   else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
@@ -707,10 +707,12 @@ $('start-logout').addEventListener('click', async () => {
   location.reload(); // discard all windows, sessions and pending UI state
 });
 document.addEventListener('pointerdown', e => {
+  if(!$('notice-panel').hidden&&!$('notice-panel').contains(e.target)&&!$('notice-button').contains(e.target))setNoticePanel(false);
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
 document.addEventListener('keydown', e => {
+  if(e.key==='Escape'&&!$('notice-panel').hidden){setNoticePanel(false);$('notice-button').focus();return;}
   if(e.key==='Escape'&&!$('network-flyout').hidden){showNetwork(false);$('network-tray').focus();return;}
   if (e.key === 'Escape' && !$('start-menu').hidden) {
     setStart(false); $('start-button').focus();
