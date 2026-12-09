@@ -282,3 +282,6 @@ Owner approved M27 December 8, 2026. M26 production 48177428455 passed at e091c2
 
 
 M27 active update: A verified at 64d9a59c (48213252181 passed). B source complete at ebdaaad5, standard native/browser checkpoint 48214004051 pending. Next C programming curriculum, editable examples and error explanations. See M27-ROADMAP.md.
+
+
+M27 active update: B verified at ebdaaad5 (48214004051 passed, owner confirmed). C and D source complete at 3f02e59b, combined standard checkpoint 48215236507 pending. Next E accessibility, desktop/mobile and visual polish after successful checkpoint. See M27-ROADMAP.md.
