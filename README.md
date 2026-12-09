@@ -8,7 +8,7 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 
 **Current tested and published baseline: M27 complete.** Verified December 8, 2026 at `6040788e9425e2a42bcd346cdec8987097c5011b`. All 24 packages implemented; final regression 48216389865 passed all eight jobs, including native, browser, scenarios and long-duration seeded simulations. Production 48216389932 passed build and deployment. Includes optional onboarding, offline POS Wiki, twelve editable Method lessons, notice center, presentation/accessibility settings and usability polish. Physical iPhone testing, extended human playtesting, progression balance and independent review remain manual validation.
 
-**Active: M28 — Final Integration & Beta Readiness.** First seven owner playtest corrections implemented; [batch details and verification](M28-PLAYTEST.md). Combined regression 48339357131 and publication 48339250349 pending; M27 remains verified baseline. See [M27 closeout](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier milestone notes are historical.
+**Active: M28 — Final Integration & Beta Readiness.** First seven owner playtest corrections implemented; [batch details and verification](M28-PLAYTEST.md). Combined regression 48339859529 and publication 48339250349 pending (initial outdated ScanLAN fixtures corrected); M27 remains verified baseline. See [M27 closeout](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier milestone notes are historical.
 
 ## Play on GitHub Pages
 
