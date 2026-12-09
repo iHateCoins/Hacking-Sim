@@ -807,3 +807,25 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent[data-site-theme=news] .wart{padding:12px 0;border-bottom:1px solid var(--line)}
 .wcontent[data-site-theme=packages] .nulcard{border-top:2px solid var(--site-accent)}
 :root[data-ui-contrast=high] .wcontent[data-site-theme]{--site-accent:#d0e8ff;--site-panel:#19232d;--site-header:#26394c}
+
+/* M28.1: Outlook-inspired reading layout; mobile preserves compact navigation. */
+.mail-searchbar{display:flex;flex:none;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line);background:var(--chrome)}
+.mail-searchbar input{flex:1;min-width:0}
+.mail-searchbar select{max-width:45%;min-width:0}
+.mail-app .mail-pane{display:grid;grid-template-columns:minmax(190px,36%) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.mail-app .mail-list{border-bottom:0;border-right:1px solid var(--line);padding:0;overflow:auto}
+.mail-app .mail-item{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:4px;border-radius:0;border-bottom:1px solid var(--line);padding:10px 12px;min-height:74px}
+.mail-row-header{display:flex;justify-content:space-between;gap:6px;font-size:12px;min-width:0}
+.mail-sender,.mail-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mail-sender{font-weight:600}
+.mail-stamp,.mail-preview{color:var(--dim);font-size:11px}
+.mail-app .mail-item .name{font-size:13px}
+.mail-app .mail-item.unread{box-shadow:inset 3px 0 var(--cyan)}
+.mail-app .reader{padding:20px;min-width:0;overflow:auto;background:var(--glass)}
+.mail-app .reader .subj{font:600 calc(20px * var(--ui-scale,1))/1.35 var(--ui-font);margin-bottom:8px;overflow-wrap:anywhere}
+.browser-recent{flex:none;max-width:150px}
+:root[data-ui-wallpaper=midnight]{--wallpaper:radial-gradient(ellipse at 25% 15%,#243c60,#101725 60%,#0a0e16)}
+:root[data-ui-wallpaper=aurora]{--wallpaper:radial-gradient(ellipse at 20% 10%,#215550,transparent 55%),radial-gradient(ellipse at 80% 25%,#373561,#111c2a 75%)}
+:root[data-ui-wallpaper=graphite]{--wallpaper:repeating-linear-gradient(135deg,#252b30 0px,#252b30 2px,#20262b 2px,#20262b 12px)}
+@media(max-width:700px){.mail-app .mail-pane{display:flex;flex-direction:column}.mail-app .mail-list{border-right:0}.mail-app .reader{padding:12px}}
+@container (max-width:520px){.mail-app .mail-pane{grid-template-columns:minmax(130px,42%) minmax(0,1fr)}}
