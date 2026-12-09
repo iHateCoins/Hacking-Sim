@@ -1,5 +1,6 @@
 import {linkDifficulty} from './living.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
+import {NoticePresenter,acknowledgeNotice,noticesMuted,setNoticesMuted} from './notifications.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
@@ -280,8 +281,34 @@ async function progressTask(entry,label,work,kind,useRemote=true){
   finally{game.resourceEndTask(entry.id);}
 }
 
+let noticePresenter=null,noticeKey='';
+function renderNotices(){
+ if(!g||mode!=='play'||!noticePresenter)return;
+ const q=noticePresenter.update(g,performance.now());
+ const key=JSON.stringify([q.critical,q.transient,q.history,noticesMuted(g)]);
+ if(key===noticeKey)return;noticeKey=key;
+ const critical=$('critical-notices'),brief=$('brief-notice'),list=$('notice-list');
+ const make=(r,full)=>{const card=document.createElement('article');card.className='notice-card notice-'+r.level;
+  const title=document.createElement('strong');title.textContent=(r.level==='critical'?'Critical · ':r.level==='important'?'Important · ':'')+r.title+(r.count>1?' ×'+r.count:'');
+  const text=document.createElement('p');text.textContent=full?r.body:r.from;
+  const open=document.createElement('button');open.type='button';open.textContent='Open Mail';open.onclick=()=>{setNoticePanel(false);wm.open('mail');};
+  card.append(title,text,open);
+  if(r.unread){const ack=document.createElement('button');ack.type='button';ack.textContent='Mark read';ack.onclick=()=>{acknowledgeNotice(g,r.id);renderNotices();saveCurrent();};card.append(ack);}
+  return card;
+ };
+ critical.replaceChildren(...q.critical.map(r=>make(r,false)));critical.hidden=!q.critical.length;
+ brief.replaceChildren();if(q.transient){const b=document.createElement('span');b.textContent=q.transient.title+' · '+q.transient.from;brief.append(b);}brief.hidden=!q.transient;
+ list.replaceChildren(...q.history.map(r=>make(r,true)));if(!q.history.length)list.textContent='No notices.';
+ $('notice-mute').checked=noticesMuted(g);
+ const unread=q.history.reduce((sum,r)=>sum+r.unread,0);$('notice-button').textContent=unread?'Notices ('+unread+')':'Notices';
+}
+function setNoticePanel(open){$('notice-panel').hidden=!open;$('notice-button').setAttribute('aria-expanded',String(open));if(open){noticeKey='';renderNotices();}}
+$('notice-button').addEventListener('click',()=>setNoticePanel($('notice-panel').hidden));
+$('notice-close').addEventListener('click',()=>setNoticePanel(false));
+$('notice-mute').addEventListener('change',()=>{if(!g||mode!=='play')return;setNoticesMuted(g,$('notice-mute').checked);renderNotices();saveCurrent();});
 function status() {
   if (!g || mode !== 'play') return;
+  renderNotices();
   $('s-ip').textContent = g.livingAttachment()?.publicIp||'OFFLINE';
   $('s-ip').title=g.livingStatus();
   refreshNetworkTray();
@@ -505,7 +532,7 @@ async function saveCurrent() {
 function enterDesktop(game, fresh) {
   clearBackup();
   greyClipboard.clear();
-  g = game; mode = 'play';
+  g = game; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());noticeKey='';
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   dismissTouchInput($('login'));
   $('login').hidden = true; $('os').hidden = false;
