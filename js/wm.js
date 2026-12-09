@@ -31,6 +31,13 @@ export class WindowManager {
     this.mobile.addEventListener?.('change',()=>requestAnimationFrame(()=>{restoreDesktopBounds();this.syncWindowAccess();}));
     this.tasksEl.setAttribute('role','group');this.tasksEl.setAttribute('aria-label','Open applications');
     this.tasksEl.addEventListener('keydown',e=>{const buttons=[...this.tasksEl.querySelectorAll('button.task')],i=buttons.indexOf(e.target);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const n=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowLeft'?-1:1)+buttons.length)%buttons.length;buttons[n]?.focus({preventScroll:true});buttons[n]?.scrollIntoView({block:'nearest',inline:'nearest'});});
+    this.iconsEl.addEventListener('keydown',e=>{
+      const icons=[...this.iconsEl.querySelectorAll('button.icon')],i=icons.indexOf(e.target);
+      if(i<0||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1,n=e.key==='Home'?0:e.key==='End'?icons.length-1:(i+delta+icons.length)%icons.length;
+      icons[n]?.focus({preventScroll:true});this.selectIcon(icons[n]);icons[n]?.scrollIntoView({block:'nearest',inline:'nearest'});
+    });
     this.desk.addEventListener('pointerdown', e => {
       if (e.target === this.desk || e.target === this.iconsEl) this.selectIcon(null);
     });
@@ -186,6 +193,7 @@ export class WindowManager {
     this.syncWindowAccess();
     this.renderTasks();
     win.app.onFocus && win.app.onFocus(win, focusInput);
+    if(focusInput&&!win.w.contains(document.activeElement)&&!win.app.onFocus){win.w.tabIndex=-1;win.w.focus({preventScroll:true});}
   }
 
   // Full-screen background windows must not receive focus or screen-reader navigation.
