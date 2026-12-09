@@ -82,7 +82,7 @@ export function createSessionNode(g,s,path,kind,content=''){
 }
 export function deleteSessionNode(g,s,path,recursive=false,expected=null,record=true){
   if(path==='/')return {err:'Cannot remove the filesystem root.'};
-  if(protectsAuthentication(path))return {err:'Protected virtual authentication record.'};
+  if(protectsAuthentication(path))return {err:'Protected authentication record.'};
   if(protectedInstitutionRecord(g,s,path,true))return {err:'Protected institutional record; edit the validated file instead.'};
   const n=readSessionNode(g,s,path);
   if(!n||!canModifyNode(g,s,path)||(expected&&expected!==n))return deny();
@@ -106,7 +106,7 @@ export function copySessionNode(g,s,source,destination,move=false,expected=null,
   if(destNode?.t==='d')destination=(destination==='/'?'':destination)+'/'+parentOf(source)[1];
   if(destination===source||destination.startsWith(source+'/'))return {err:'Cannot copy or move a node into itself.'};
   if(move&&protectedInstitutionRecord(g,s,source,true))return {err:'Protected institutional record.'};
-  if(move&&protectsAuthentication(source))return {err:'Protected virtual authentication record.'};
+  if(move&&protectsAuthentication(source))return {err:'Protected authentication record.'};
   if(destination===AUTH_RECORD||protectedInstitutionRecord(g,s,destination)){
     if(move||!allowOverwrite||n.t!=='f'||n.x)return deny();
     const target=readSessionNode(g,s,destination);
@@ -164,7 +164,7 @@ export async function downloadSessionFile(g,s,path,progress,destination=null,exp
 export async function uploadSessionFile(g,s,source,folder,progress,expected=null){
   if(!transferAvailable(g,s)||!sessionCanModify(g,s))return deny();
   const local=localFileSession(g),n=readSessionNode(g,local,source);
-  if(!n||n.t!=='f'||(expected&&expected!==n))return {err:'Local virtual file unavailable.'};
+  if(!n||n.t!=='f'||(expected&&expected!==n))return {err:'Local file unavailable.'};
   const name=parentOf(source)[1];
   if(!validName(name))return {err:'Invalid file name.'};
   const target=readSessionNode(g,s,folder);
@@ -177,7 +177,7 @@ export async function uploadSessionFile(g,s,source,folder,progress,expected=null
      readSessionNode(g,s,folder)!==target||!canModifyNode(g,s,folder))return {err:'Connection, file or destination changed during transfer.'};
   if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
   const path=(folder==='/'?'':folder)+'/'+name;
-  if(path===AUTH_RECORD||protectedInstitutionRecord(g,s,path))return {err:'Protected virtual record.'};
+  if(path===AUTH_RECORD||protectedInstitutionRecord(g,s,path))return {err:'Protected record.'};
   target.c[name]=stampTree(file(content,s.user,false,exec),g.clock?.min);
   markModified(target,g.clock?.min);
   g.auditEvent?.(s,'mutation',path);
