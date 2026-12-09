@@ -4,6 +4,7 @@ import {newInterface,renderProgramInterface,UI_LIMIT} from './program-interface.
 import {EXAMPLES,exampleProject} from './program-examples.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {compileGLS} from './gls-compiler.js';
+import {METHOD_LESSONS,lessonProject,methodErrorHint} from './method-lessons.js';
 import {glsReference,madReference} from './gls-library.js';
 import {exportGLS,readGLSProject,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,parseRequirements} from './program-package.js';
@@ -46,6 +47,7 @@ export function makeDeveloperStudio(os,glyph){
    this.projectName=input(this.project,v=>{this.project=v;this.changed();},'Project name');
    this.projects=select([],'',()=>{},'Saved visual or Method projects');this.projects.onchange=()=>{};
    this.examples=select([['','Example projects'],...Object.entries(EXAMPLES)],'',()=>{},'Example projects');
+   this.lessons=select([['','Method lessons'],...METHOD_LESSONS.map(l=>[l.id,l.title])],'',()=>{},'Method lessons');
    this.status=el('div','foot dim','Create a project to build and run Prestige OS software.');
    this.editor=el('div','studio-editor');this.console=el('pre','studio-console','Run a logic test to see output and variables.');
    this.head=el('div','studio-head');
@@ -61,6 +63,7 @@ export function makeDeveloperStudio(os,glyph){
    this.promptField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}};
    this.promptRow=row('studio-row studio-prompt',this.promptLabel,this.promptField,button('Submit response',submit));this.promptRow.hidden=true;
    this.reference=el('pre','studio-reference');this.reference.hidden=true;this.reference.setAttribute('aria-label','Method reference');
+   this.head.append(row('studio-row',this.lessons,button('Open lesson',()=>this.openLesson(this.lessons.value)),button('Lesson guide',()=>os.browse?.('help.pos.local/lessons')),button('Error help',()=>os.browse?.('help.pos.local/method-errors'))));
    body.append(this.head,this.tabBar,this.reference,this.editor,this.console,this.promptRow,this.status);this.render();this.refresh();
   },
   showReference(text){if(!this.reference.hidden&&this.reference.textContent===text){this.reference.hidden=true;return;}this.reference.textContent=text;this.reference.hidden=false;},
@@ -112,6 +115,16 @@ export function makeDeveloperStudio(os,glyph){
    if(this.dirty&&!window.confirm('Discard unsaved changes?'))return;
    this.program=example.program;this.resetText();this.project=example.name;this.projectName.value=this.project;this.loaded=null;this.dirty=true;this.collapsed=new WeakSet();this.job=null;this.breakpoints=new WeakSet();this.launchValues=new WeakMap();this.console.textContent='';this.render();
    this.status.textContent='Example loaded as an editable unsaved project. Run a test, change blocks or build an app.';
+  },
+  openLesson(id){
+   if(this.running()){this.status.textContent='Stop the running program first.';return false;}
+   const draft=lessonProject(id);if(!draft){this.status.textContent='Choose a Method lesson.';return false;}
+   if(this.tabStates.size>=8){this.status.textContent='Close a project tab before opening a lesson.';return false;}
+   const compiled=compileGLS(draft.source,draft.metadata);
+   if(!compiled.ok){this.status.textContent=compiled.error;return false;}
+   this.newTab();this.program=compiled.program;this.project=draft.name;this.projectName.value=this.project;
+   this.mode='text';this.textSource=draft.source;this.sourceLocations=compiled.locations;this.textSignature=this.signature(exportGLS(this.program));this.dirty=true;
+   this.render();this.status.textContent='Lesson opened as an editable unsaved tab. Run a test or save a copy.';return true;
   },
   libraryOptions(rootName=null){const g=os.g,s=localFileSession(g);return {rootName,loadLibrary:name=>{const n=readSessionNode(g,s,s.cwd+'/Projects/'+name);return n?.t==='f'&&!n.x?n.c:null;}};},
   save(asLibrary=false){
@@ -180,7 +193,7 @@ export function makeDeveloperStudio(os,glyph){
    if(!os.g||os.g.s.busted||this.running()||!this.applyText())return;
    const inputs=Object.fromEntries(this.program.inputs.map(x=>[x.name,this.launchValues.has(x)?this.launchValues.get(x):x.default]));
    const r=os.g.programs.start(this.program,this.project,{inputs,breakpoints:this.breakpointPaths(),debug,interactive:true});
-   if(!r.ok){this.status.textContent=r.error;return;}
+   if(!r.ok){this.status.textContent=r.error+' — '+methodErrorHint(r.error);return;}
    this.job=r.job;this.runLocations=this.mode==='text'?this.sourceLocations:null;this.lastRunKey='';this.liveUpdate();os.refresh();
   },
   togglePause(){
@@ -208,7 +221,7 @@ export function makeDeveloperStudio(os,glyph){
    }
    const r=j.result;
    this.console.textContent=(j.status==='stopped'?'Stopped':r?.ok?'Finished':'Error: '+this.locationText(r?.error?.split(':')[0]||j.path)+' · '+(r?.error||'Unknown error'))+' • '+(r?.steps||0)+' evaluation steps\n'+(r?.output||[]).join('\n')+'\n\nVariables\n'+Object.entries(r?.variables||{}).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')+'\n\nRecent execution checkpoints\n'+this.historyText(j);
-   this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry.';
+   this.status.textContent=j.status==='stopped'?'Program stopped. Completed file operations are retained.':r?.ok?'Program completed.':'Correct the error path and retry. '+methodErrorHint(r?.error);
    os.g?.save();
   },
   locationText(path){let key=String(path).replace(/\.iteration \d+/g,'.loop'),loc;while(key&&!loc){loc=this.runLocations?.[key];const dot=key.lastIndexOf('.');if(dot<0)break;key=key.slice(0,dot);}return loc?(loc.file?loc.file+' ':'')+'Line '+loc.line+' · '+path:path;},
@@ -250,7 +263,7 @@ export function makeDeveloperStudio(os,glyph){
    if(this.mode!=='text')return true;
    const metadata={inputs:this.program.inputs||[]};if(Object.hasOwn(this.program,'interface'))metadata.interface=this.program.interface;
    const c=compileGLS(this.textSource,metadata,this.libraryOptions(this.loaded?.path.endsWith('.mlib')?this.project.trim()+'.mlib':null));
-   if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error;return false;}
+   if(!c.ok){this.status.textContent='Line '+c.line+', column '+c.column+': '+c.error+' — '+methodErrorHint(c.error);return false;}
    const next=exportGLS(c.program),old=exportGLS(this.program);
    if(this.signature(next)!==this.signature(old)){
     const launch=new Map(this.program.inputs.map(x=>[x.name,{type:x.type,value:this.launchValues.get(x),has:this.launchValues.has(x)}]));
