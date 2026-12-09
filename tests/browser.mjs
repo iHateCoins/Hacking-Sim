@@ -130,8 +130,18 @@ try{
  check(getNode(local.m.fs,local.cwd+'/M20.5 new.txt')?.c==='new document'&&editor.text.value==='stale','Independent Notepad saves new file without replacing other editor');
  check(!editor2.writeAs(path,local)&&getNode(local.m.fs,path).c==='another change','Notepad Save As refuses existing destination');
  const browserApp=apps.find(a=>a.id==='browser');
+ // Actual browser UI uses the local route while the fictional network is offline.
+ mount(browserApp);
+ const wiki='help.pos.local';
+ browserApp.open(wiki);check(browserApp.page.local&&browserApp.content.textContent.includes('POS Wiki'),'M27 wiki opens without fictional connectivity');
+ const termLink=browserApp.content.querySelector('[data-url="help.pos.local/terminal"]');check(!!termLink,'M27 wiki terminal crosslink');termLink.click();
+ check(browserApp.cur()===wiki+'/terminal'&&browserApp.content.textContent.includes('tutorial'),'M27 wiki terminal navigation');
+ browserApp.back();check(browserApp.cur()===wiki,'M27 wiki back navigation');browserApp.fwd();check(browserApp.cur()===wiki+'/terminal','M27 wiki forward navigation');
+ const form=browserApp.content.querySelector('form[data-action="wiki-search"]');form.querySelector('input[name=q]').value='LinkLab';
+ form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));check(browserApp.cur()===wiki+'?q=LinkLab'&&browserApp.content.textContent.includes('Networking'),'M27 offline search through browser form');
+ browserApp.toggleBookmark();check(browserApp.isBookmarked(),'M27 wiki bookmark');browserApp.toggleBookmark();check(!browserApp.isBookmarked(),'M27 wiki bookmark removal');
  g.livingOnline=()=>true;g.s.social.playerJoined=true;
- mount(browserApp);browserApp.go('statusphere.net',true);
+ browserApp.go('statusphere.net',true);
  const reaction=browserApp.content.querySelector('form[data-action="like"]');
  check(!!reaction,'Statusphere reaction form exists');
  const previousUrl=browserApp.cur(),previousHistory=browserApp.history.length,previousContent=browserApp.content.firstElementChild;
