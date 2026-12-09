@@ -42,6 +42,11 @@ try{
  const testDesk=el('div'),testIcons=el('div'),testTasks=el('div');testDesk.style.cssText='width:440px;height:400px';fixture.append(testDesk,testIcons,testTasks);
  const compactWM=new WindowManager({desk:testDesk,icons:testIcons,tasks:testTasks});compactWM.mobile={matches:true};compactWM.saved={};compactWM.persist=()=>{};
  for(const id of ['one','two'])compactWM.define({id,title:id,glyph:'',mount(body){body.append(el('input'));}});
+ compactWM.register({id:'shortcut-one',title:'Shortcut one',glyph:'',onLaunch:()=>compactWM.open('one')});
+ compactWM.register({id:'shortcut-two',title:'Shortcut two',glyph:'',onLaunch:()=>compactWM.open('two')});
+ const shortcuts=[...testIcons.querySelectorAll('.icon')];shortcuts[0].focus();
+ shortcuts[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+ check(document.activeElement===shortcuts[1]&&shortcuts[1].classList.contains('sel'),'M27 desktop icon arrow navigation');
  const one=compactWM.open('one'),two=compactWM.open('two');
  check(one.w.inert&&!two.w.inert&&one.w.getAttribute('aria-hidden')==='true','Compact background windows are inaccessible');
  const taskOne=testTasks.querySelector('[data-task=one]');taskOne.click();
