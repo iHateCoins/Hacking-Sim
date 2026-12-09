@@ -447,7 +447,7 @@ async function run(entry, line, expectedMapTarget=null) {
   const cmd = resolveCommand(g,entry.shell.sess,name);
   if(!cmd){if(Object.hasOwn(COMMANDS,name)&&!entry.shell.sess.local)return term.out(`${name}: unavailable in this session. Type help for permitted commands or exit to return to the previous session.`, 'err');return term.out(`${name}: command not found or executable unavailable. Check /bin, Mail or POS Wiki.`, 'err');}
   if(cmd.item&&!g.hasItem(cmd.item))return term.out(`${name}: required tool is not installed. Review available tools after joining Accomplice.`, 'err');
-  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('You were arrested. Use Start > Log out to keep this profile and start another game.', 'err');
+  if (g.s.busted && !['newgame', 'help', 'clear', 'status'].includes(name)) return term.out('Access revoked following arrest. Use Start > Log out to close the session.', 'err');
   if(!g.livingOnline()&&cmd.group==='net'&&!['ifconfig','exit','exploits','browse'].includes(name))return term.out('Offline. Click the network icon in the taskbar to connect.','err');
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Accomplice using the address in your anonymous invitation. Read Mail or open POS Wiki for guidance.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: unavailable in file-access mode. Use exit to return to your previous session; no second terminal needed. Type tutorial for contract help.`, 'err');
@@ -766,7 +766,7 @@ let presentation=applyUI(document.documentElement,readUI(presentationStorage));
 function syncPresentation(value,persist=false){
  presentation=applyUI(document.documentElement,value);
  for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).value=presentation[key];
- if(persist)$('ui-feedback').textContent=writeUI(presentationStorage,presentation)?'Display settings saved on this device.':'Applied for this session; browser storage unavailable.';
+ if(persist)$('ui-feedback').textContent=writeUI(presentationStorage,presentation)?'Display settings saved on this device.':'Applied for this session; local storage unavailable.';
 }
 syncPresentation(presentation);
 for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
