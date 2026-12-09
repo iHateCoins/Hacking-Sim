@@ -131,6 +131,8 @@ export function copySessionNode(g,s,source,destination,move=false,expected=null,
   markModified(dest.parent,g.clock?.min);
   g.auditEvent?.(s,'mutation',destination);return {ok:true};
 }
+// Transfer work in reference-line seconds; starter link uses the real virtual payload size.
+const transferWork=(g,content)=>g.livingWired?.()&&g.livingStarterLine?.()?Math.max(.001,(new TextEncoder().encode(String(content)).length+4096)*8/25e6):1+content.length/400;
 export async function downloadSessionFile(g,s,path,progress,destination=null,expected=null){
   if(!transferAvailable(g,s))return {err:'A live connected remote session is required.'};
   const n=readSessionNode(g,s,path);
@@ -141,7 +143,7 @@ export async function downloadSessionFile(g,s,path,progress,destination=null,exp
   if(destination!==null&&Object.hasOwn(target.c,base))return {err:'Destination already exists.'};
   const epoch=g.connectionEpoch||0;
   const content=n.c,exec=!!n.x,modified=n.modified;
-  if(!await progress('transferring',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
+  if(!await progress('transferring',transferWork(g,content),'net'))return {err:'Transfer cancelled.'};
   if(!transferAvailable(g,s)||(g.connectionEpoch||0)!==epoch||readSessionNode(g,s,path)!==n||n.c!==content||!!n.x!==exec||n.modified!==modified)return {err:'Connection or file changed during transfer.'};
   if(destination!==null&&(readSessionNode(g,local,dl)!==target||!canModifyNode(g,local,dl)||Object.hasOwn(target.c,base)))return {err:'Destination changed during transfer.'};
   if(!validName(base))return {err:'Invalid file name.'};
@@ -169,7 +171,7 @@ export async function uploadSessionFile(g,s,source,folder,progress,expected=null
   if(target?.t!=='d'||!canModifyNode(g,s,folder))return deny();
   if(Object.hasOwn(target.c,name))return {err:'Destination already exists.'};
   const epoch=g.connectionEpoch||0,content=n.c,exec=!!n.x,modified=n.modified;
-  if(!await progress('uploading',1+content.length/400,'net'))return {err:'Transfer cancelled.'};
+  if(!await progress('uploading',transferWork(g,content),'net'))return {err:'Transfer cancelled.'};
   if(!transferAvailable(g,s)||(g.connectionEpoch||0)!==epoch||!sessionCanModify(g,s)||readSessionNode(g,local,source)!==n||
      n.c!==content||!!n.x!==exec||n.modified!==modified||
      readSessionNode(g,s,folder)!==target||!canModifyNode(g,s,folder))return {err:'Connection, file or destination changed during transfer.'};
