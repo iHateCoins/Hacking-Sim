@@ -88,6 +88,22 @@ export const undergroundMethods = {
   mentorTick(){
     const u=this.s.underground,m=u.mentor;
     if(!m||!this.s.living?.firstConnected||!this.livingOnline()||!u.player.joined||this.s.busted)return;
+    // Optional correspondence: only public membership and completed board work.
+    // No personal finances, hidden observations, targets, or mentor identity.
+    // Existing advice and signal invitation retain their original conditions.
+    const day=Math.floor(this.s.clock.min/DAY);
+    if(this.s.living.m25Start&&this.s.onboarding?.mode!=='off'&&!m.revealed){
+      const notes=m.guidance??={welcome:false,firstWork:false,lastDay:null};
+      if(notes.lastDay!==day){
+        if(!notes.welcome){
+          notes.welcome=true;notes.lastDay=day;
+          this.mentorMail('Finding your footing','Saw your introduction on Accomplice. Take a look at the beginner work and read the terms before accepting anything. POS Wiki has a contracts section at help.pos.local/contracts, even without a connection. No need to rush.');
+        }else if(!notes.firstWork&&this.s.jobs.done>=1&&this.s.jobs.done<3){
+          notes.firstWork=true;notes.lastDay=day;
+          this.mentorMail('One job at a time','Word travels on the board. A completed commission is a start, not a career. Think about what you want to specialize in, and keep some reserve for your next move. The local wiki has a hardware and infrastructure section.');
+        }
+      }
+    }
     if(!m.advice&&this.s.jobs.done>=3){
       m.advice=true;
       this.mentorMail('A little advice','Good work. Save for independent equipment and a reliable connection. Research is worth your time, too. There are things a normal commission will never teach you. — Your anonymous contact');
