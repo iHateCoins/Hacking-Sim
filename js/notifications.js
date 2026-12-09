@@ -1,7 +1,7 @@
 // Player-visible notice projection. Existing mail remains the durable source;
 // no hidden NPC information, duplicate stored inbox or simulation side effects.
-const criticalSubjects=new Set(['Security incident','Service disconnected','Evicted','Lease nonrenewal notice']);
-const importantSenders=new Set(['Prestige OS Security','Civic Office','Electric utility','Rental office']);
+const criticalSubjects=new Set(['Security incident','Service disconnected','Evicted','Lease nonrenewal notice','Subscription suspended','Formal case review','Mortgage overdue']);
+const importantSenders=new Set(['Prestige OS Security','Civic Office','Electric utility','Rental office','Prestige OS Network','Mortgage servicing']);
 export function noticeLevel(mail){
  if(criticalSubjects.has(mail.subject)&&importantSenders.has(mail.from))return 'critical';
  if(mail.from==='Civic Office'||importantSenders.has(mail.from))return 'important';
