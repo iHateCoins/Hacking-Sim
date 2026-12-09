@@ -115,7 +115,7 @@ export const COMMANDS = {
   recovery:{
     group:'system',usage:'recovery [tools]',help:'Restore standard Prestige OS executables on your own computer (root required). Optional utilities are not restored.',
     run(ctx,[action]){const {g,sh}=ctx,s=sh.sess;if(action==='tools'){if(!s.local)return ctx.out('Local session required.','err');const r=g.livingResendTools();return ctx.out(r.err||r.message,r.err?'err':'ok');}if(!s.local||s.user!=='root'||!sessionLive(g,s))return ctx.out('Local administrator shell required.','err');
-      const count=restoreNative(s.m.fs,g.clock.min);if(count===null)return ctx.out('/bin is not a folder. Rename the obstruction first.','err');ctx.out('Restored '+count+' standard virtual utilities. Optional tools require their original installer.','ok');}
+      const count=restoreNative(s.m.fs,g.clock.min);if(count===null)return ctx.out('/bin is not a folder. Rename the obstruction first.','err');ctx.out('Restored '+count+' standard utilities. Optional tools require their original installer.','ok');}
   },
   linklab: {
     group:'system',usage:'linklab [list | survey <number> | status | resolve <configuration|extend|compute|deep> | connect <number> | cancel]',file:true,
@@ -145,7 +145,7 @@ export const COMMANDS = {
       const {g,sh}=ctx;
       if(['skip','resume','reset'].includes(id)){
         setGuidanceMode(g,id);
-        ctx.out(id==='skip'?'Automatic introductory guidance disabled. Explicit tutorial help remains available.':'Introductory guidance enabled. Progress reflects your current game state.','ok');
+        ctx.out(id==='skip'?'Automatic introductory guidance disabled. Explicit tutorial help remains available.':'Introductory guidance enabled. Guidance reflects your current circumstances.','ok');
         if(id!=='skip')ctx.out(introGuidance(g).text,'dim');
         return;
       }
@@ -170,7 +170,7 @@ export const COMMANDS = {
         else if(s.kind==='file')ctx.out(j.type==='creds'&&s.user!=='root'?'File-only access as this user is insufficient for the credential objective. Return to the previous session and reconsider the available game options.':'File access allows reading permitted files and downloading the requested record, but cannot run remote programs.','warn');
         else ctx.out('You are on the requested machine. Review the contract objective and your current permissions.','ok');
       }else ctx.out('Start from the local terminal. The network owner shown by the registry may be a different member of the target household; match the machine name and LAN address in the assignment.','dim');
-      ctx.out('If a game vulnerability fails its requirements, it is not necessarily a usable route. File access and shell access are different. Use the contract details and in-game help to choose another approach.','dim');
+      ctx.out('If a vulnerability fails its requirements, it is not necessarily a usable route. File access and shell access are different. Use the contract details and POS Wiki to choose another approach.','dim');
       ctx.out('Ordinary contracts can be abandoned for free. Maximum heat disconnects sessions; documented incidents can lead to a recoverable Case Desk review.','dim');
     },
   },
@@ -188,7 +188,7 @@ export const COMMANDS = {
   },
 
   time: {
-    group: 'system', usage: 'time', file: true, help: 'The current in-game date and time. Time runs at 1 minute per second.',
+    group: 'system', usage: 'time', file: true, help: 'The current system date and time.',
     run(ctx) { const f = ctx.g.timeText(); ctx.out(`${f.long}  ${f.time}`, 'accent'); },
   },
 
@@ -227,14 +227,14 @@ export const COMMANDS = {
   },
 
   hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(describeExecutionSession(ctx.sh.sess).host);}},
-  id: {group:'system',usage:'id',file:true,help:'Shows the current virtual user and access mode.',run(ctx){const s=describeExecutionSession(ctx.sh.sess);ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
-  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current simulated operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'Prestige Router':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
+  id: {group:'system',usage:'id',file:true,help:'Shows the current user and access mode.',run(ctx){const s=describeExecutionSession(ctx.sh.sess);ctx.out(s.user+' · '+(s.user==='root'?'administrator':'standard user')+' · '+s.kind+' access');}},
+  uname: {group:'system',usage:'uname',file:true,help:'Identifies the current operating system.',run(ctx){const m=ctx.sh.sess.m;ctx.out((m.isRouter?'Prestige Router':m.role==='server'?'Prestige OS Server':'Prestige OS Desktop')+' '+(m.kernelVer||m.routerVer||''));}},
   date: {group:'system',usage:'date',file:true,help:'Shows the current game date and time.',run(ctx){COMMANDS.time.run(ctx,[]);}},
   man: {group:'system',usage:'man <command>',file:true,help:'Displays command help.',run(ctx,args){COMMANDS.help.run(ctx,args);}},
   echo: {group:'system',usage:'echo [text...]',file:true,help:'Prints literal text.',run(ctx,args){ctx.out(args.join(' '));}},
-  ps: {group:'system',usage:'ps',help:'Lists current simulated process activity.',run(ctx){COMMANDS.processes.run(ctx,[]);}},
+  ps: {group:'system',usage:'ps',help:'Lists current process activity.',run(ctx){COMMANDS.processes.run(ctx,[]);}},
   su: {
-    group:'system',usage:'su <user> <password>',help:'Changes account on the current virtual computer using its game password.',
+    group:'system',usage:'su <user> <password>',help:'Changes account on the current computer using its account password.',
     async run(ctx,[user,password]){
       if(!needShell(ctx))return;
       const s=ctx.sh.sess;
@@ -246,25 +246,25 @@ export const COMMANDS = {
   },
 
   passwd: {
-    group:'system',usage:'passwd <current-game-password> <new-game-password>',help:'Changes your current account password on the connected virtual computer. Never enter a real password.',
+    group:'system',usage:'passwd <current-password> <new-password>',help:'Changes your current account password on the connected computer.',
     run(ctx,[old,next]){
-      const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||s.kind!=='shell'||!g.devicePowered(s.net,s.m))return ctx.out('Live virtual shell required.','err');
-      if(!validGamePassword(next))return ctx.out('Choose a fictional password of 4–48 non-space characters.','err');
-      if(!authenticateVirtualAccount(s.m,s.user,old)){g.auditEvent?.(s,'failed');return ctx.out('Current game password incorrect.','err');}
-      if(!changeVirtualPassword(g,s.m,s.user,old,next))return ctx.out('Virtual authentication record unavailable or invalid.','err');
-      if(old!==next){g.auditEvent?.(s,'password');if(s.net.player)g.defenseRecheck?.();}ctx.out('Game password changed.','ok');
+      const s=ctx.sh.sess,g=ctx.g;if(!sessionLive(g,s)||s.kind!=='shell'||!g.devicePowered(s.net,s.m))return ctx.out('Live shell required.','err');
+      if(!validGamePassword(next))return ctx.out('Choose a password of 4–48 non-space characters.','err');
+      if(!authenticateVirtualAccount(s.m,s.user,old)){g.auditEvent?.(s,'failed');return ctx.out('Current password incorrect.','err');}
+      if(!changeVirtualPassword(g,s.m,s.user,old,next))return ctx.out('Authentication record unavailable or invalid.','err');
+      if(old!==next){g.auditEvent?.(s,'password');if(s.net.player)g.defenseRecheck?.();}ctx.out('Password changed.','ok');
     }
   },
 
   cypher: {
-    group:'system',usage:'cypher <fictional-password>',help:'Creates a Bad Connection game hash. Never enter a real password.',
-    run(ctx,[password]){if(!needShell(ctx))return;const hash=cypherVirtualPassword(ctx.g,password);ctx.out(hash||'Choose a fictional password of 4–48 non-space characters.',hash?'ok':'err');}
+    group:'system',usage:'cypher <password>',help:'Creates a Prestige OS password hash.',
+    run(ctx,[password]){if(!needShell(ctx))return;const hash=cypherVirtualPassword(ctx.g,password);ctx.out(hash||'Choose a password of 4–48 non-space characters.',hash?'ok':'err');}
   },
 
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
   package: {
-    group:'system',usage:'package <file.pex>',help:'Inspect a virtual executable revision and declared dependencies.',
+    group:'system',usage:'package <file.pex>',help:'Inspect a executable revision and declared dependencies.',
     run(ctx,[path]){
       if(!needShell(ctx)||!path)return ctx.out('usage: package <file.pex>','err');
       const r=readExecutable(ctx.g,ctx.res(path),ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
@@ -273,7 +273,7 @@ export const COMMANDS = {
     }
   },
   commands: {
-    group:'system',usage:'commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this virtual computer.',
+    group:'system',usage:'commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this computer.',
     run(ctx,[action='list',name,path]){
       const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
@@ -286,7 +286,7 @@ export const COMMANDS = {
     }
   },
   run: {
-    group:'system',usage:'run <file.pex> [name=value ...]',help:'Launch a packaged Prestige OS program on the current authorized virtual computer. Use programs for output and input.',
+    group:'system',usage:'run <file.pex> [name=value ...]',help:'Launch a packaged Prestige OS program on the current authorized computer. Use programs for output and input.',
     run(ctx,[path,...args]){
       if(!needShell(ctx)||!sessionLive(ctx.g,ctx.sh.sess)||ctx.sh.sess.m.isRouter)return ctx.out('Live computer shell required.','err');
       if(!path)return ctx.out('usage: run <file.pex> [name=value ...]','err');
@@ -328,7 +328,7 @@ export const COMMANDS = {
   },
 
   service: {
-    group:'system',usage:'service [status|start|stop|maintenance|ready|repair] [name] [archive]',help:'Inspect or maintain virtual Prestige OS service packages in the current authorized session.',
+    group:'system',usage:'service [status|start|stop|maintenance|ready|repair] [name] [archive]',help:'Inspect or maintain Prestige OS service packages in the current authorized session.',
     run(ctx,[action='status',name,path]){
       const {g,sh}=ctx,s=sh.sess;
       if(!needShell(ctx)||!sessionLive(g,s))return;
@@ -464,7 +464,7 @@ export const COMMANDS = {
     }
   },
   find: {
-    group:'files',usage:'find [path] [-name literal]',file:true,help:'Lists readable virtual files and folders, optionally filtered by name.',
+    group:'files',usage:'find [path] [-name literal]',file:true,help:'Lists readable files and folders, optionally filtered by name.',
     run(ctx,args){
       const i=args.indexOf('-name'),needle=i<0?'':args[i+1];
       if(i>=0&&!needle)return ctx.out('usage: find [path] [-name literal]','err');
