@@ -37,6 +37,7 @@ run_suite tests/m26-ab.mjs
 run_suite tests/m26-c.mjs
 run_suite tests/m26-d.mjs
 run_suite tests/m27-a.mjs
+run_suite tests/m27-wiki.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs
