@@ -285,3 +285,6 @@ M27 active update: A verified at 64d9a59c (48213252181 passed). B source complet
 
 
 M27 active update: B verified at ebdaaad5 (48214004051 passed, owner confirmed). C and D source complete at 3f02e59b, combined standard checkpoint 48215236507 pending. Next E accessibility, desktop/mobile and visual polish after successful checkpoint. See M27-ROADMAP.md.
+
+
+M27 active update: A–D verified (C/D 48215236507 passed); E/F implemented. Final candidate 6040788e, full endurance 48216389865 and production 48216389932 pending. Do not mark accepted until verified; manual iPhone and extended playtest remain. Next M28 scope review after M27 closeout.
