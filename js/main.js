@@ -814,7 +814,6 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pageshow', () => { last = performance.now(); });
 
-$('writing-controls').hidden=!DEV;
 const phoneRender=mobileWritingDevice(navigator);
 let last = performance.now(),lastStatus=0;
 setInterval(() => {
