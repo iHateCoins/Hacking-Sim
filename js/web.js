@@ -121,7 +121,7 @@ function wikiArticleBody(id){
   }else if(id==='method'){
     body+='<pre style="white-space:pre-wrap">'+esc(glsReference())+'</pre><h2>Related</h2><p>'+link(wikiPath('madness'),'MAD Studio / Madness')+'</p>';
   }else if(id==='madness'){
-    body+='<pre style="white-space:pre-wrap">'+esc(madReference())+'</pre><h2>Example projects</h2>'+Object.keys(EXAMPLES).map(name=>'<p>'+esc(name)+'</p>').join('')+'<p>'+link(wikiPath('method'),'Method language reference')+'</p>';
+    body+='<pre style="white-space:pre-wrap">'+esc(madReference())+'</pre><h2>Example projects</h2>'+Object.values(EXAMPLES).map(name=>'<p>'+esc(name)+'</p>').join('')+'<p>'+link(wikiPath('method'),'Method language reference')+'</p>';
   }
   return body;
 }
