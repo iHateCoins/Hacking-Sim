@@ -1,5 +1,5 @@
 // Player-visible notice projection. Existing mail remains the durable source;
- // no hidden NPC information, duplicate stored inbox or simulation side effects.
+// no hidden NPC information, duplicate stored inbox or simulation side effects.
 const criticalSubjects=new Set(['Security incident','Service disconnected','Evicted','Lease nonrenewal notice']);
 const importantSenders=new Set(['Prestige OS Security','Civic Office','Electric utility','Rental office']);
 export function noticeLevel(mail){
@@ -26,13 +26,15 @@ export function setNoticesMuted(g,value){g.s.uiNotices={muted:!!value};}
 // Runtime only: present a new informational notice briefly; never replay old
 // history at login. Critical unread notices remain visible until acknowledged.
 export class NoticePresenter{
- constructor(g,now=0){this.seen=new Set((g.s.mail||[]).map(x=>x.id));this.current=null;this.until=now;}
+ constructor(g,now=0){this.seen=new Set((g.s.mail||[]).map(x=>x.id));this.current=null;this.until=now;this.key=null;this.rows=[];}
  update(g,now){
-  const rows=noticeRows(g),fresh=rows.find(r=>r.level!=='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id)));
+  const key=(g.s.mail||[]).map(m=>m.id+':'+Number(!!m.read)).join('|');
+  if(key!==this.key){this.key=key;this.rows=noticeRows(g);}
+  const rows=this.rows,fresh=rows.find(r=>r.level!=='critical'&&r.unread&&r.ids.some(id=>!this.seen.has(id)));
   this.seen=new Set((g.s.mail||[]).map(x=>x.id));
   if(noticesMuted(g)){this.current=null;this.until=now;}
   else if(fresh){this.current=fresh;this.until=now+5000;}
-  else if(now>=this.until)this.current=null;
+  else if(now>=this.until||this.current&&!rows.some(r=>r.id===this.current.id&&r.unread))this.current=null;
   return {critical:rows.filter(r=>r.level==='critical'&&r.unread),transient:this.current,history:rows};
  }
 }
