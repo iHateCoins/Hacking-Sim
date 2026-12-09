@@ -173,7 +173,7 @@ for(const app of makeApps(os)){
  launcherIds.add(app.id);wm.register(app,false);
 }
 wm.register({id:'new-term',title:'Terminal',glyph:GLYPHS.terminal,onLaunch:()=>createTerminal()},false);launcherIds.add('new-term');
-wm.register({id:'pos-wiki',title:'POS Wiki',glyph:GLYPHS.browser,onLaunch:()=>os.browse(POS_WIKI_HOST)},false);launcherIds.add('pos-wiki');
+wm.register({id:'pos-wiki',title:'POS Wiki',glyph:GLYPHS.wiki,onLaunch:()=>os.browse(POS_WIKI_HOST)},false);launcherIds.add('pos-wiki');
 $('showdesk').addEventListener('click', () => wm.showDesktop());
 $('newterm').addEventListener('click', () => createTerminal());
 
@@ -286,7 +286,7 @@ let noticePresenter=null,noticeKey='';
 function renderNotices(){
  if(!g||mode!=='play'||!noticePresenter)return;
  const q=noticePresenter.update(g,performance.now());
- const key=JSON.stringify([q.critical,q.transient,q.history,noticesMuted(g)]);
+ const key=JSON.stringify([noticePresenter.key,q.transient?.id,noticesMuted(g)]);
  if(key===noticeKey)return;noticeKey=key;
  const critical=$('critical-notices'),brief=$('brief-notice'),list=$('notice-list');
  const make=(r,full)=>{const card=document.createElement('article');card.className='notice-card notice-'+r.level;
@@ -692,11 +692,12 @@ function setStart(open) {
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
 $('start-search').addEventListener('input',renderStartApplications);
 $('start-add-site').addEventListener('click',()=>{if(!os.g)return;const r=addWebsiteShortcut(g,$('start-site-title').value,$('start-site-url').value);$('start-error').textContent=r.err||'Website shortcut added.';if(r.ok){$('start-site-title').value='';$('start-site-url').value='';saveCurrent();renderStartApplications();}});
-let presentation=applyUI(document.documentElement,readUI(localStorage));
+let presentationStorage=null;try{presentationStorage=window.localStorage;}catch{}
+let presentation=applyUI(document.documentElement,readUI(presentationStorage));
 function syncPresentation(value,persist=false){
  presentation=applyUI(document.documentElement,value);
  for(const key of ['text','motion','contrast'])$('ui-'+key).value=presentation[key];
- if(persist)$('ui-feedback').textContent=writeUI(localStorage,presentation)?'Display settings saved on this device.':'Applied for this session; browser storage unavailable.';
+ if(persist)$('ui-feedback').textContent=writeUI(presentationStorage,presentation)?'Display settings saved on this device.':'Applied for this session; browser storage unavailable.';
 }
 syncPresentation(presentation);
 for(const key of ['text','motion','contrast'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
