@@ -376,7 +376,7 @@ export const COMMANDS = {
     },
   },
 
-  save: { group: 'system', usage: 'save', file: true, help: 'Saves now. The game also saves after every command.', async run(ctx) { const ok = await ctx.g.save(); ctx.out(ok ? 'Saved.' : 'Could not save in this browser.', ok ? 'ok' : 'err'); } },
+  save: { group: 'system', usage: 'save', file: true, help: 'Saves the current session. Changes are also saved after every command.', async run(ctx) { const ok = await ctx.g.save(); ctx.out(ok ? 'Saved.' : 'Could not save to local storage.', ok ? 'ok' : 'err'); } },
 
   newgame: {
     group: 'system', usage: 'newgame confirm', file: true, help: 'Deletes only the current profile and returns to the login screen.',
