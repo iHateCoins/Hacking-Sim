@@ -76,6 +76,7 @@ g.clock.min=t+165;
 assert(npcAuthenticationStep(g,residence,resident,{active:true},t+165));
 assert(authenticateVirtualAccount(resident,person.login,person.homePw));
 sh.connect(residence,resident,'root','shell','fixture');
+assert(scanCurrentLan(g,sh).err);g.p.items.push('scanlan'); // licensed virtual tool fixture
 const scan=scanCurrentLan(g,sh);assert(scan.ok);
 const graph=buildDiscoveredGraph(g,sh);
 const observed=graph.nodes.find(n=>n.ip===residence.ip&&n.lan===resident.lan);
