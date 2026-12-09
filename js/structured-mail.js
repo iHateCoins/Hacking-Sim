@@ -54,7 +54,7 @@ export function attachmentPaths(g){
  }}visit(home,s.cwd);return out;
 }
 export function captureAttachments(g,paths){
- if(!Array.isArray(paths)||paths.length>6)return {err:'Attach up to six virtual files.'};
+ if(!Array.isArray(paths)||paths.length>6)return {err:'Attach up to six files.'};
  const s=localFileSession(g),attachments=[],seen=new Set();let size=0;
  for(const raw of paths){
   if(typeof raw!=='string'||raw.length>256)return {err:'Invalid attachment path.'};
@@ -122,7 +122,7 @@ export function sendPlayerMail(g,fields){
   const r=g.playerSendEmail(to,clean(data.subj,80),comments,attachments);
   if(r.ok)g.save();return r.ok?{ok:true,message:'Message sent.'}:{err:'Message not delivered.'};
  }
- if(recipient.personId==null)return {err:'Choose an NPC recipient for an actionable request.'};
+ if(recipient.personId==null)return {err:'Choose a valid recipient for an actionable request.'};
  const refs=[...new Set(lines(data.references))];
  const visited=discoveredReports(g).map(x=>x.id);
  if(refs.some(x=>!/^EV-[1-9][0-9]*$/.test(x)||!visited.includes(x)))return {err:'Public references must be reports you have visited.'};
