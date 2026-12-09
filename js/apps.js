@@ -82,7 +82,7 @@ export function makeExplorer(os,id='files',session=null){
       this.bar=el('div','toolbar');this.list=el('div','list files-list');this.foot=el('div','foot dim');
       this.details=el('div','foot dim file-properties');
       this.transferPanel=el('div','transfer-status');this.transferPanel.hidden=true;
-      this.transferLabel=el('span','');this.transferMeter=el('progress');this.transferMeter.max=1;this.transferMeter.setAttribute('aria-label','Virtual file transfer progress');
+      this.transferLabel=el('span','');this.transferMeter=el('progress');this.transferMeter.max=1;this.transferMeter.setAttribute('aria-label','File transfer progress');
       this.transferPanel.setAttribute('role','status');this.transferPanel.append(this.transferLabel,this.transferMeter);
       body.append(this.bar,this.list,this.details,this.transferPanel,this.foot);
       this.bindDrop(this.list,()=>this.path);
@@ -153,7 +153,7 @@ export function makeExplorer(os,id='files',session=null){
     transferFinished(result){this.transferPanel.hidden=false;this.transferMeter.hidden=!!result.err;this.transferMeter.value=result.err?0:1;this.transferLabel.textContent=(result.err?'Transfer failed: ':'Complete · ')+(result.err||result.message||'File transferred');},
     async paste(source=transferState(os).clipboard,folder=this.path){
       if(this.transferring)return;
-      this.transferring=true;this.transferPanel.hidden=true;this.foot.textContent='Copying virtual item…';
+      this.transferring=true;this.transferPanel.hidden=true;this.foot.textContent='Copying item…';
       try{
         const result=await explorerCopyTo(os.g,source,this.session,folder,{download:(...args)=>{this.transferProgress('Downloading',0);return os.downloadFile(...args,f=>this.transferProgress('Downloading',f));},upload:(...args)=>{this.transferProgress('Uploading',0);return os.uploadFile(...args,f=>this.transferProgress('Uploading',f));}});
         if(result.ok){os.g.checkJobs();os.g.save();os.refresh();}
@@ -201,7 +201,7 @@ export function makeExplorer(os,id='files',session=null){
       this.bar.textContent='';
       const back=btn('Back',()=>this.historyMove(-1)),forward=btn('Forward',()=>this.historyMove(1));
       back.disabled=this.historyIndex<=0;forward.disabled=this.historyIndex>=this.history.length-1;
-      const address=el('input','field');address.value=this.path;address.setAttribute('aria-label','Virtual folder path');
+      const address=el('input','field');address.value=this.path;address.setAttribute('aria-label','Folder path');
       const go=()=>{const target=normalize(address.value,this.path,home);address.blur();this.navigate(target);};
       address.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
       this.bar.append(back,forward,btn('Up',()=>this.navigate(parentOf(this.path)[0])),btn('Home',()=>this.navigate(home)),address,btn('Go',go));
@@ -232,7 +232,7 @@ export function makeExplorer(os,id='files',session=null){
       const filter=el('input','field');filter.placeholder='Filter names';filter.value=this.filter||'';filter.setAttribute('aria-label','Filter current folder');
       const applyFilter=()=>{this.filter=filter.value;filter.blur();this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
       this.bar.append(filter,btn('Refresh',()=>this.refresh()));
-      const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied virtual item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
+      const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
       if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
         const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
         const local=localFileSession(g);if(this.transferring)return;this.transferring=true;this.transferProgress('Uploading',0);try{const r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder,null,f=>this.transferProgress('Uploading',f));this.refresh();this.transferFinished(r);this.foot.textContent=r.err||r.message;}finally{this.transferring=false;}
@@ -260,7 +260,7 @@ export function makeExplorer(os,id='files',session=null){
         const state=transferState(os);
         const copy=()=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){this.foot.textContent='Item unavailable.';return;}state.clipboard=source;this.foot.textContent='Copied '+name+' — use Paste in a destination folder.';};
         if(ok){
-          if(os.copyText)line.append(btn('Copy name',async()=>{const copied=await os.copyText(name);this.foot.textContent=copied?'Copied filename: '+name:'Filename saved to virtual clipboard.';}));
+          if(os.copyText)line.append(btn('Copy name',async()=>{const copied=await os.copyText(name);this.foot.textContent=copied?'Copied filename: '+name:'Filename saved to Prestige clipboard.';}));
           it.draggable=!explicitInputMode();
           it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
           it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
@@ -507,7 +507,7 @@ export function makeApps(os) {
         const reviewStatus=this.box==='sent'?mailReviewStatus(g,m):null;
         if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
         for(const a of m.attachments||[]){
-          const line=row('actions',el('span','dim',a.name+' · '+(a.executable?'Prestige executable':a.content.length+' characters')),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
+          const line=row('actions',el('span','dim',a.name+' · '+(a.executable?'Binary file':a.content.length+' characters')),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
           this.view.append(line);
         }
         const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
@@ -566,7 +566,7 @@ export function makeApps(os) {
           const count=j.type==='audit'?2:3,stages=el('div','operation-stages');
           for(let i=0;i<count;i++)stages.append(el('span',i<j.stage?'done':i===j.stage?'current':'',i<j.stage?'✓ '+(i+1):String(i+1)));
           c.append(stages);
-        }else c.append(el('div','desc','Time after acceptance: '+Math.round(j.duration/60)+' game hours'+(j.type==='operation'&&!j.sponsor?' · rivals may claim aged offers':'')));
+        }else c.append(el('div','desc','Time after acceptance: '+Math.round(j.duration/60)+' hours'+(j.type==='operation'&&!j.sponsor?' · rivals may claim aged offers':'')));
       }
       c.append(el('div', 'desc', j.desc));
       const act = el('div', 'actions');
@@ -756,7 +756,7 @@ export function makeApps(os) {
         }
         sel.value=this.selection?.[slot]||r.installed[slot]||'';selects[slot]=sel;build.append(row('defense-setting',el('span','card-title',slot.toUpperCase()),sel));
       }
-      const rootPassword=el('input');rootPassword.type='password';rootPassword.maxLength=48;rootPassword.autocomplete='new-password';rootPassword.placeholder='Optional new desktop game password';rootPassword.setAttribute('aria-label','New desktop root game password');build.append(el('div','desc','New primary desktop only: invent a game password or leave blank for a generated one. Additional devices receive generated credentials. View credentials in Security.'),rootPassword);
+      const rootPassword=el('input');rootPassword.type='password';rootPassword.maxLength=48;rootPassword.autocomplete='new-password';rootPassword.placeholder='Optional new desktop root password';rootPassword.setAttribute('aria-label','New desktop root password');build.append(el('div','desc','New primary desktop only: choose a root password or leave blank for a generated one. Additional devices receive generated credentials. View credentials in Security.'),rootPassword);
        const report=el('div','desc'),assemble=btn('Assemble & use desktop',()=>say(()=>g.rigAssemble(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])),rootPassword.value||null)));
       const update=()=>{this.selection=Object.fromEntries(SLOTS.map(k=>[k,selects[k].value]));const q=g.rigCheck(this.selection);report.textContent=q.watts+' W required / '+q.supply+' W supplied · '+(q.ok?'Compatible':q.errors.join(' '));report.className=q.ok?'ok':'warn';assemble.disabled=!q.ok||!g.livingWired()&&!(g.s.living.housing==='garage'&&g.livingFullInternet())||g.s.living.housing==='street'||g.rigBusy();};
       for(const sel of Object.values(selects))sel.addEventListener('change',update);update();build.append(report,row('actions',assemble,btn('Assemble additional desktop',()=>say(()=>g.rigExtraBuild(Object.fromEntries(SLOTS.map(k=>[k,selects[k].value])))),'btn ghost')));this.list.append(build);
@@ -780,9 +780,9 @@ export function makeApps(os) {
       c.append(el('div','card-title',g.livingStatus()),el('div','desc','Checking $'+g.p.money.toLocaleString()+' · '+DISTRICTS[l.district]+' · '+LOCATIONS[l.location].name));
       const bills=g.livingBills();c.append(el('div','desc','Daily housing + internet: $'+bills.rate+' · Outstanding: $'+bills.arrears+(bills.runway==null?'':' · Cash runway '+bills.runway.toFixed(1)+' days')));
       const owned=g.mortgageView?.();if(owned)c.append(el('div','desc',owned.balance?'Mortgage balance $'+owned.balance.toLocaleString()+' · equity $'+owned.equity.toLocaleString()+' · $'+owned.payment+'/day':'Property owned outright · equity $'+owned.equity.toLocaleString()));
-      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' game days'+(l.graceUntil?' · OVERDUE':'')));
-      if(l.lease?.nextAt!=null)c.append(el('div','desc','Lease ends in '+Math.max(0,Math.ceil((l.lease.nextAt-g.s.clock.min)/1440))+' game days'+(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved?' · NONRENEWAL — MOVE BEFORE DEADLINE':'')));
-      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' game days'));
+      if(l.paidUntil!=null)c.append(el('div','desc','Rent due in '+Math.max(0,Math.ceil((l.paidUntil-g.s.clock.min)/1440))+' days'+(l.graceUntil?' · OVERDUE':'')));
+      if(l.lease?.nextAt!=null)c.append(el('div','desc','Lease ends in '+Math.max(0,Math.ceil((l.lease.nextAt-g.s.clock.min)/1440))+' days'+(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved?' · NONRENEWAL — MOVE BEFORE DEADLINE':'')));
+      if(l.netUntil!=null)c.append(el('div','desc','Internet renewal in '+Math.max(0,Math.ceil((l.netUntil-g.s.clock.min)/1440))+' days'));
       this.list.append(c);
       if(l.utility){const u=l.utility,power=el('div','card');power.append(el('div','card-title','Electricity · '+(u.suspended?'DISCONNECTED':'Active')),el('div','desc',Math.round(g.utilityWatts())+' W current draw · $'+g.utilityRate().toFixed(2)+'/kWh · ~$'+g.utilityProjected().toFixed(2)+'/day'),el('div','desc','Outstanding $'+u.arrears+' · Today '+u.kwh.toFixed(2)+' kWh'));if(u.suspended)power.append(btn('Connect to restricted coffee shop',()=>say(()=>g.livingCoffee())));power.append(btn(u.suspended?'Pay and reconnect':'Pay outstanding electricity',()=>say(()=>g.utilityPay())));if(l.owned){power.append(el('div','desc','Electrical capacity '+l.owned.power+' W · installed '+g.livingEquipmentWatts()+' W'),btn('Upgrade electrical capacity',()=>{if(confirm('Purchase the next electrical capacity upgrade?'))say(()=>g.utilityUpgrade());}));for(const q of g.utilityProviders())power.append(btn(q.name+' · $'+q.rate.toFixed(2)+'/kWh',()=>say(()=>g.utilitySelect(q.id)),'btn ghost'));}this.list.append(power);}
       if(l.m25Start){const cloud=el('div','card'),snapshot=l.cloud?.snapshots?.desktop;cloud.append(el('div','card-title','Prestige Cloud'),el('div','desc',snapshot?'Desktop data backed up at game minute '+snapshot.at+'.':'No desktop backup yet.'),el('div','desc','Home-folder files sync automatically when connected. Hardware and running sessions are not backed up.'));if(l.cloud?.error)cloud.append(el('div','warn',l.cloud.error));const sync=btn('Sync now',()=>say(()=>g.cloudSync(true)?{ok:true,message:'Cloud synchronized.'}:{err:'Unrestricted connection and available cloud storage required.'}));sync.disabled=!g.livingFullInternet();const restore=btn('Recover desktop files',()=>say(()=>g.cloudRestore()),'btn ghost');restore.disabled=!snapshot||!g.livingOnline()||g.s.rig.active!=='laptop';cloud.append(row('actions',sync,restore));this.list.append(cloud);}
@@ -1236,7 +1236,7 @@ export function makeApps(os) {
       overview.append(el('div','desc','HushCoin $'+g.nulPrice().toFixed(2)+' · Regional difficulty '+c.regional.toFixed(2)+'× · Current pool difficulty '+c.difficulty.toFixed(2)+'×'));
       overview.append(el('div','desc','Lifetime: '+g.fmtNul(c.totals.nits)+' HUSH mined · $'+c.totals.fiat.toLocaleString()+' distributed income · $'+(c.totals.cost+c.totals.maintenance+(c.totals.utility||0)).toLocaleString()+' operating and maintenance costs'));
       overview.append(el('div','desc','Research '+c.research.toFixed(1)+' / '+COMPUTE.researchGoal+' · '+c.totals.discoveries+' library references discovered'));
-      overview.append(el('div','desc','Six game hours per cycle. Metered properties pay daily utility bills; other fixtures prepay cycle costs. Work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
+      overview.append(el('div','desc','Six hours per cycle. Metered properties pay daily utility bills; other fixtures prepay cycle costs. Work pauses when logged out. Desktop workloads reduce relevant CPU or GPU performance. Mining payouts go to your HushX balance; no guaranteed profit.'));
       for(const [key,label,desc] of [['autoService','Automatic maintenance','Service servers below 75% and the primary workstation below 40% before repeating work, if funds allow.'],['profitGuard','Mining profitability guard','Stop repeating mining when estimated sale proceeds no longer cover cycle costs. Does not auto-restart.']]){
         overview.append(row('defense-setting',row('defense-setting-text',el('div','card-title',label),el('div','desc',desc)),btn(c[key]?'On':'Off',()=>say(()=>g.computeSet(key,!c[key])),c[key]?'btn':'btn ghost')));
       }
@@ -1293,21 +1293,21 @@ export function makeApps(os) {
       const summary=el('div','card');
       summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
       summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
-      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' game hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
-      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically in game time.'));
-      if(g.s.busted)summary.append(el('div','warn','This profile ended under the previous rules. It is preserved as an archived game.'));
+      summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
+      summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically at their scheduled times.'));
+      if(g.s.busted)summary.append(el('div','warn','This account is closed. Its records are retained.'));
       if(s.restricted)summary.append(el('div','warn','Outgoing third-party transfers from your bank accounts and new HushX purchases are restricted. Internal transfers, contract income, withdrawals via exchange sales, local computing, and security controls remain available.'));
       if(g.justiceScrutiny())summary.append(el('div','desc','Active inquiry: administrator reviews have a modest increased chance of detection.'));
       this.list.append(summary);
       const guide=el('div','card');guide.append(el('div','card-title','How Case Desk works'));
       for(const [title,body] of [
         ['Detection vs attribution','A detected intrusion can trigger a local administrator response. Only a completed live trace, a linked incident review, or a fraudulent transfer attributable to your account increases your heat. An unlinked report is not evidence against you.'],
-        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet in-game hours while playing. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not end a new profile.'],
+        ['Heat','Heat represents current enforcement exposure. It falls by one point after each five quiet hours. New attributed incidents restart that interval. At heat 10 your remote sessions close; heat alone does not establish guilt.'],
         ['Evidence','An attributed log report counts one point; a completed trace or attributed fraudulent transaction counts two. Related incidents may be consolidated. Heat decay does not erase evidence.'],
-        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary play remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
+        ['Preliminary inquiry','Three unresolved points open a two-day inquiry. Ordinary business remains available; reviews become slightly more likely to detect recorded incidents. An inquiry can close without an assessment.'],
         ['Formal review','Six unresolved points, or at least three points at heat 10, trigger a one-day review and temporary outgoing third-party transfer / new HushX purchase restrictions.'],
-        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three game days of limited financial restrictions. Existing assets and ordinary contract play remain available.'],
-        ['Recovery','Unresolved evidence in a clear case expires after 14 game days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
+        ['Scheduled decision','A formal review resolves automatically at its deadline, can collect a bounded fine and restitution, reduces heat to at most three and imposes one to three days of limited financial restrictions. Existing assets and ordinary contract work remain available.'],
+        ['Recovery','Unresolved evidence in a clear case expires after 14 days. Active-case evidence remains until a decision. Closed cases remain in your history; restrictions lift automatically.']
       ]){guide.append(el('div','card-title',title),el('div','desc',body));}
       this.list.append(guide);
       const ecard=el('div','card');ecard.append(el('div','card-title','Recorded evidence'));
@@ -1349,7 +1349,7 @@ export function makeApps(os) {
       bar('CPU',q.cpu,h.cpu+' cores · effective speed '+h.cpuSpeed.toFixed(2)+'×');
       bar('Memory',q.ram/h.ram*100,q.ram+' / '+h.ram+' GB allocated');
       bar('GPU',q.gpu,'Effective speed '+h.gpuSpeed.toFixed(2)+'×');
-      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · virtual file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
+      bar('Storage',q.disk/q.storage*100,h.storage+' GB '+h.storageType+' · file data '+(q.disk*1000).toFixed(2)+' MB (informational)');
       bar('Shared internet',q.netCapacity?q.net/q.netCapacity*100:0,q.net+' / '+q.netCapacity+' Mbps allocated');
       card.append(el('div',q.bottlenecks.length?'warn':'ok',q.bottlenecks.length?'High utilization: '+q.bottlenecks.join(', '):'No current resource saturation.'));
       this.list.append(card);
