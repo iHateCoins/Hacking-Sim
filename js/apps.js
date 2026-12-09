@@ -14,6 +14,7 @@ import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
 import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata, explorerCopySource, explorerCopyTo } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
+import {inboxMessages} from './notifications.js';
 import {desktopLayout} from './desktop-layout.js';
 import { DiscoveredMapView } from './map.js';
 import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan,buildCurrentLanGraph } from './network-discovery.js';
@@ -449,8 +450,8 @@ export function makeApps(os) {
 
   const notepad=makeNotepad(os);notepad.onLaunch=()=>os.openNote?.();
 
-  // Native Mail displays the operator notices separately from the actual
-  // simulated player mailbox, using the same delivery function as webmail.
+  // Native Mail presents a single inbox; system correspondence and personal
+  // messages retain their original records for alert and delivery logic.
   const mail={
     id:'mail',title:'Mail',glyph:GLYPHS.mail,size:[840,560],
     mount(body){
@@ -461,12 +462,12 @@ export function makeApps(os) {
       this.pane=el('div','mail-pane split');
       this.list=el('div','list mail-list');this.view=el('div','reader');this.pane.append(this.list,this.view);
       this.foot=el('div','foot dim');body.append(this.searchBar,this.bar,this.pane,this.foot);
-      this.box='notices';this.sel=null;this.draft=null;this.detail=false;
+      this.box='inbox';this.sel=null;this.draft=null;this.detail=false;
     },
-    boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
+    boxes(){const g=os.g;return {inbox:inboxMessages(g),sent:(g.p.sent||[]).slice().reverse()};},
     choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.detail=false;this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';this.refresh();},
     openMessage(message){
-      const g=os.g;if(!g.p.mail?.includes(message))return false;
+      const g=os.g;if(!inboxMessages(g).includes(message))return false;
       if(this.draft&&!this.discard())return false;
       this.box='inbox';this.sel=message;this.detail=true;this.search.value='';this.filter.value='all';this.view.scrollTop=0;message.read=true;
       g.save();this.refresh();os.refresh();return true;
@@ -478,13 +479,13 @@ export function makeApps(os) {
       const listScroll=this.list.scrollTop,readerScroll=this.view.scrollTop;
       this.pane.classList.toggle('mail-detail',this.detail||!!this.draft);
       this.bar.textContent='';
-      for(const [box,label] of [['notices','Notices'],['inbox','Inbox'],['sent','Sent']]){
+      for(const [box,label] of [['inbox','Inbox'],['sent','Sent']]){
         const b=btn(label+(box!=='sent'&&unread(box)?' ('+unread(box)+')':''),()=>this.choose(box));b.disabled=!this.draft&&this.box===box;this.bar.append(b);
       }
       this.bar.append(btn('Compose',()=>{if(!this.draft||this.discard())this.compose();}));
       if(this.detail||this.draft)this.bar.append(btn('Messages',()=>{if(!this.discard())return;this.detail=false;this.refresh();},'btn mail-back'));
       this.list.textContent='';
-      const all=this.box==='notices'?boxes.notices:boxes[this.box].slice().reverse();
+      const all=boxes[this.box];
       const terms=this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),filter=this.filter.value;
       const rows=all.filter(m=>{const hay=[m.from,m.to,m.subj,m.subject,m.body,...(m.attachments||[]).map(a=>a.name)].join(' ').toLowerCase();return terms.every(t=>hay.includes(t))&&(filter!=='unread'||!m.read)&&(filter!=='attachments'||m.attachments?.length);});
       if(!rows.length)this.list.append(el('div','empty',all.length?'No matching messages':'No messages'));
@@ -502,18 +503,15 @@ export function makeApps(os) {
       const m=this.sel;if(!all.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
-      if(this.box==='notices')for(const a of m.attachments||[]){
-        this.view.append(row('actions',el('span','dim',a.name+' · Prestige executable'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;})));
-      }
-      if(this.box!=='notices'){
+      {
         const reviewStatus=this.box==='sent'?mailReviewStatus(g,m):null;
         if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
         for(const a of m.attachments||[]){
-          const line=row('actions',el('span','dim',a.name+' · '+a.content.length+' characters'),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
+          const line=row('actions',el('span','dim',a.name+' · '+(a.executable?'Prestige executable':a.content.length+' characters')),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
           this.view.append(line);
         }
         const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
-        const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+m.to+'\nSubject: '+subject+'\n\n'+m.body;
+        const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+(m.to||g.p.email)+'\nSubject: '+subject+'\n\n'+m.body;
         const actions=row('actions');
         if(this.box==='inbox'&&g.personByEmail(m.from))actions.append(btn('Reply',()=>this.compose(m.from,prefix('Re:',subject),quoted)));
         actions.append(btn('Forward',()=>this.compose('',prefix('Fwd:',subject),quoted)));this.view.append(actions);
@@ -868,7 +866,7 @@ export function makeApps(os) {
       bar.append(this.bBack, this.bFwd, this.bReload, this.addr, btn('Go', () => this.open(this.addr.value), 'wtb'), this.bStar);
       this.bmBar = el('div', 'wbookmarks');
       this.recent=el('select','field browser-recent');this.recent.setAttribute('aria-label','Recently visited websites');this.recent.onchange=()=>{if(this.recent.value)this.open(this.recent.value);this.recent.value='';};
-      this.content = el('div', 'wcontent');this.loadBar=el('div','web-loading');this.loadBar.hidden=true;this.loadLabel=el('span','dim');this.loadProgress=el('progress');this.loadProgress.max=100;this.loadProgress.value=0;this.loadProgress.setAttribute('aria-label','Virtual page download');this.loadBar.append(this.loadLabel,this.loadProgress);this.loadToken=0;
+      this.content = el('div', 'wcontent');this.loadBar=el('div','web-loading');this.loadBar.hidden=true;this.loadLabel=el('span','dim');this.loadProgress=el('progress');this.loadProgress.max=100;this.loadProgress.value=0;this.loadProgress.setAttribute('aria-label','Page download');this.loadBar.append(this.loadLabel,this.loadProgress);this.loadToken=0;
       body.append(this.tabBar,bar, this.bmBar,this.loadBar, this.content);this.renderTabs();
       this.content.addEventListener('click', e => {
         const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
@@ -949,11 +947,11 @@ export function makeApps(os) {
       const size=new TextEncoder().encode(pg.body).length+1024,capacity=game.resourceNetworkCapacity();if(!capacity||size*8/(capacity*1e6)<.08)return;
       if(!game.resourceStartTask('browser-page','Browser page download','net'))return;
       this.loadGame=game;const token=++this.loadToken,epoch=game.connectionEpoch||0;let bytes=0,last=performance.now();
-      this.loadBar.hidden=false;this.loadProgress.value=0;this.loadLabel.textContent='Loading virtual page…';this.content.inert=true;this.content.classList.add('is-loading');this.content.setAttribute('aria-busy','true');
+      this.loadBar.hidden=false;this.loadProgress.value=0;this.loadLabel.textContent='Loading page…';this.content.inert=true;this.content.classList.add('is-loading');this.content.setAttribute('aria-busy','true');
       const step=now=>{if(token!==this.loadToken)return;
         if(os.g!==game||!game.livingFullInternet()||(game.connectionEpoch||0)!==epoch){this.stopLoading();this.boardKey=null;this.content.textContent='Connection changed during page loading. Reload to try again.';return;}
         const capacity=game.resourceNetworkCapacity(),share=game.resourceSnapshot(game.homeNet.machines[1].lan,false).netShare;bytes+=Math.max(0,Math.min(250,now-last))/1000*capacity*1e6/8*share;last=now;
-        const fraction=Math.min(1,bytes/size);this.loadProgress.value=fraction*100;this.loadLabel.textContent='Loading virtual page · '+Math.floor(fraction*100)+'%';
+        const fraction=Math.min(1,bytes/size);this.loadProgress.value=fraction*100;this.loadLabel.textContent='Loading page · '+Math.floor(fraction*100)+'%';
         if(fraction>=1){this.stopLoading();return;}requestAnimationFrame(step);
       };requestAnimationFrame(step);
     },
