@@ -304,3 +304,5 @@ M28.1 A desktop/browser polish and B optional NPC writing retention verified: co
 M28.1 production 48395738414 passed. Owner approved [M28.2 additional polish](M28.2-ROADMAP.md), including 56 kbps starter-house wired gameplay change and sound tray. Remaining M28.1 work carried forward.
 
 M28.2 first E checkpoint implemented: Mail toast and sound tray with startup/mail/warning effects. Regression 48407977687 and deployment 48407865777 pending; other approved work including starter-house network change remains.
+
+Owner clarified C8: both starter rental garage and owned Starter House have included 56 kbps wired internet. Garage faster access is via nearby fictional Wi-Fi; owners can purchase faster personal plans. Sound checkpoint native regression failed, browser and production passed; undefined notice flag corrected at bb4d9828, replacement verification pending.
