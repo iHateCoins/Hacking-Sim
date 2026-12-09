@@ -1,3 +1,4 @@
+import {installIntroTools} from './install-intro-tools.mjs';
 // All authentication, networks and data in this fixture are virtual.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
@@ -26,7 +27,7 @@ COMMANDS.exit.run(ctx,[]);assert.equal(sh.sess.user,g.p.user);assert.equal(sessi
 assert.equal(readSessionNode(g,root,'/root/admin-fixture.txt'),null);
 await COMMANDS.su.run(ctx,['root','Game-root-41']);assert.equal(sh.sess.user,g.p.user);
 await COMMANDS.su.run(ctx,['root','Game-root-42']);assert.equal(sh.sess.user,'root');COMMANDS.exit.run(ctx,[]);
-assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);
+assert(g.livingCoffee().ok);assert(g.livingGarage(g.garageListings()[0].id).ok);installIntroTools(g);
 const neighbor=g.livingAccessPoints().filter(a=>a.security<=2).sort((a,b)=>b.baseSignal-a.baseSignal)[0];assert(neighbor);
 const waitSignal=(id,predicate)=>{for(let i=0;i<300;i++){if(predicate(g.livingSignal(id)))return;g.clock.min+=10;}throw Error('No matching simulated reception interval');};
 waitSignal(neighbor.id,n=>n>0);assert(g.linkStart(neighbor.id).ok);
@@ -51,7 +52,7 @@ put(machine.fs,'/m252-transfer.txt',file('virtual sample','root',true),g.clock.m
 const epoch=g.connectionEpoch;const result=await downloadSessionFile(g,remote,'/m252-transfer.txt',async()=>{
  waitSignal(neighbor.id,n=>n===0);g.livingTick();return true;
 });
-assert(result.err);assert.equal(g.s.living.link,'offline');assert(!sessionLive(g,remote));assert(!sh.remote);assert(g.connectionEpoch!==epoch);
+assert(result.err);assert.equal(g.s.living.link,'wired');assert.equal(g.resourceNetworkCapacity(),.056);assert(!sessionLive(g,remote));assert(!sh.remote);assert(g.connectionEpoch!==epoch);
 assert(g.linkKnown(neighbor.id));assert(!getNode(laptop.fs,'/home/'+g.p.user+'/Downloads/m252-transfer.txt'));
 waitSignal(neighbor.id,n=>n>0);assert(g.livingConnect(neighbor.id).ok);assert(g.livingGuest().ok);
 g.earn(10000,'Fictional fixture capital');
