@@ -1,4 +1,5 @@
 import {linkDifficulty} from './living.js';
+import {introGuidance} from './onboarding.js';
 import { Terminal, parse } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
@@ -393,7 +394,9 @@ function welcome(entry, fresh) {
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
   t.out(g.livingOnline()?`Public IP ${g.livingAttachment()?.publicIp||'OFFLINE'}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
-  t.out(!g.livingOnline()?'Connect to coffee shop Wi-Fi using the taskbar icon, then browse rental listings and rent a garage. Read Mail for instructions. Type "tutorial" for help.':g.livingRestricted()?'Browse rentals.prestige and rent a garage.':!g.livingWorkReady()?'Read your invitation in Mail, then visit its address in Browser and choose an alias. Type "tutorial" for help.':'Open Contracts for work, or type "jobs" or "help". The Terminal icon opens another window.', 'dim');
+  const intro=introGuidance(g);
+  if(intro.automatic){t.out(intro.text,'dim');t.out('Type "tutorial" for help, "tutorial skip" to disable introductory guidance.','dim');}
+  else if(!g.s.busted)t.out('Type "help" for commands or "tutorial" for optional guidance.','dim');
   refresh();
 }
 
