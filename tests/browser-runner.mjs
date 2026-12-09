@@ -189,6 +189,17 @@ try{
   await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/method\\\"]').click();true");
   await until("document.querySelector('.waddr')?.value==='help.pos.local/method'&&document.querySelector('.wcontent')?.textContent.includes('METHOD — LANGUAGE REFERENCE')");
   console.log('M27: actual POS Wiki desktop shortcut and Method reference work after real offline PWA reload');
+  await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/lessons\\\"]').click();true");
+  await until("document.querySelector('.waddr')?.value==='help.pos.local/lessons'");
+  await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/lesson/hello\\\"]').click();true");
+  await until("document.querySelector('.waddr')?.value==='help.pos.local/lesson/hello'");
+  await evaluate("document.querySelector('.wcontent form[data-action=wiki-lesson] button').click();true");
+  await until("document.querySelector('[aria-label=\\\"Method source\\\"]')?.value.includes('Hello, Prestige OS!')");
+  await evaluate("document.getElementById('notice-button').click();true");
+  await until("!document.getElementById('notice-panel').hidden");
+  await evaluate("document.getElementById('notice-mute').click();true");
+  await until("document.getElementById('notice-mute').checked");
+  console.log('M27 C/D: offline editable lesson launch and notice panel/mute UI passed');
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;
