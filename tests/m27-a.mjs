@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {COMMANDS} from '../js/commands.js';
+import {localFileSession} from '../js/file-access.js';
 import {introGuidance,guidanceMode} from '../js/onboarding.js';
 import {splitSnapshot,joinSnapshot} from '../js/save-codec.js';
 const g=Game.newGame('introcheck','m27-a');g.saveDisabled=true;
-const out=[];const call=async arg=>{await COMMANDS.tutorial.run({g,out:(...x)=>out.push(x)},[arg]);};
+const out=[];const call=async arg=>{await COMMANDS.tutorial.run({g,sh:{sess:localFileSession(g),remote:false},out:(...x)=>out.push(x)},[arg]);};
 assert.equal(introGuidance(g).stage,'connect');
 assert.equal(introGuidance(g).automatic,true);
 const before=JSON.stringify({jobs:g.s.jobs,money:g.p.money,mail:g.p.mail});
