@@ -860,7 +860,7 @@ export function makeApps(os) {
       catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address.</p></div>` }; }
       if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed.</p></div>` };
       const landed = pg.url || web.hostOf(url) || url;
-      if(os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
+      if(!pg.local&&os.g.livingOnline()&&pg.ok!==false)os.g.trafficRecord({lan:os.g.homeNet.machines[1].lan,app:'Browser',peer:web.hostOf(landed)||'Web',direction:'in',kind:'Page loaded'});
       if (push) { this.history = this.history.slice(0, this.hidx + 1); this.history.push(landed); this.hidx = this.history.length - 1; }
       this.content.innerHTML = pg.body;
       for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
