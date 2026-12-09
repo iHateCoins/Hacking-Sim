@@ -122,7 +122,10 @@ try{
   await evaluate(`(()=>{const g=window.__greyline;g.timeScale=0;
    const check=(v,m)=>{if(!v)throw Error(m);};
    const icons=()=>[...document.querySelectorAll('#icons .icon')].map(e=>e.dataset.app).sort().join(',');
-   check(icons()==='browser,files,mail,map,new-term,notepad','Default desktop pins');
+   check(icons()==='browser,files,mail,map,new-term,notepad,pos-wiki','Default desktop pins');
+   const wikiIcon=document.querySelector('#icons .icon[data-app="pos-wiki"]');wikiIcon.click();
+   check(document.querySelector('.waddr')?.value==='help.pos.local'&&document.querySelector('.wcontent')?.textContent.includes('POS Wiki'),'Offline POS Wiki desktop launch');
+   document.querySelector('.win[aria-label="Browser"] .b-close').click();
    document.getElementById('start-button').click();
    const rows=()=>[...document.querySelectorAll('#start-apps .start-app-row')];
    check(rows().some(r=>r.firstChild.textContent==='Contracts')&&rows().some(r=>r.firstChild.textContent==='News'),'Web launcher entries missing');
