@@ -37,6 +37,7 @@ import { packageVersions } from './software-state.js';
 import { RENTAL_HOST, DISTRICTS } from './living.js';
 import { mortgageQuote } from './property.js';
 import {COMMANDS} from './commands.js';
+import {METHOD_LESSONS,methodLesson,lessonProject} from './method-lessons.js';
 export const POS_WIKI_HOST = 'help.pos.local';
 export const SEARCH_HOST = 'webseek.net';
 export const DIR_HOST = 'citydirectory.net';
@@ -110,13 +111,15 @@ const WIKI_TOPICS=Object.freeze({
   'security':{title:'Security & recovery',text:'Network & Security shows owned-device exposure, observed incidents and response policies. Maintenance, backups and monitoring are optional preparations. Backups restore selected owned home files without rolling back the world, funds or credentials. Review actual notices and current service status before restarting a quarantined service.'},
   'terminal':{title:'Terminal reference',text:'Use help or help followed by a command name for a quick reference. Available commands depend on the current virtual session and installed tools. The catalogue below is generated from the same built-in command definitions.'},
   'method':{title:'Method language',text:'Editable Method programs use the same fictional runtime as visual MAD Studio projects. The reference is generated from the actual language and instruction catalogue.'},
+  'lessons':{title:'Method & Madness lessons',text:'Twelve optional editable projects, from your first program to scheduling and publishing.'},
+  'method-errors':{title:'Method troubleshooting',text:'Read the original line, column or execution path. Check syntax and inputs before running again.'},
   'madness':{title:'MAD Studio / Madness',text:'Open an example project in MAD Studio, run a test, inspect output, and save a copy to edit. Visual and Method text modes share one runtime. Use the built-in debug tools and build virtual packages when ready.'}
 });
 const WIKI_CATEGORIES=Object.freeze([
   ['Getting started',['getting-started','desktop','networking','terminal']],
   ['Independent operator',['independent-operator','contracts','security']],
   ['Infrastructure',['infrastructure','hardware','property']],
-  ['Specialization',['specialization','method','madness']]
+  ['Specialization',['specialization','method','madness','lessons','method-errors']]
 ]);
 const WIKI_RELATED=Object.freeze({
  'getting-started':['desktop','networking','property','contracts'],
@@ -124,7 +127,7 @@ const WIKI_RELATED=Object.freeze({
  'independent-operator':['contracts','hardware','specialization'],
  infrastructure:['hardware','property','security'],specialization:['contracts','method','madness','infrastructure'],
  hardware:['infrastructure','property'],property:['hardware','networking'],contracts:['independent-operator','terminal'],
- security:['networking','infrastructure'],terminal:['networking','method'],method:['terminal','madness'],madness:['method','specialization']
+ security:['networking','infrastructure'],terminal:['networking','method'],method:['terminal','madness','lessons','method-errors'],madness:['method','specialization','lessons'],'lessons':['method','madness','method-errors'],'method-errors':['method','lessons']
 });
 function wikiPath(id){return POS_WIKI_HOST+'/'+id;}
 function wikiContents(){return WIKI_CATEGORIES.map(([category,ids])=>'<section class="wart"><h2>'+esc(category)+'</h2><ul>'+ids.map(id=>'<li>'+link(wikiPath(id),WIKI_TOPICS[id].title)+'</li>').join('')+'</ul></section>').join('');}
@@ -139,6 +142,10 @@ function wikiArticleBody(id){
     }
   }else if(id==='method'){
     body+='<pre style="white-space:pre-wrap">'+esc(glsReference())+'</pre><h2>Related</h2><p>'+link(wikiPath('madness'),'MAD Studio / Madness')+'</p>';
+  }else if(id==='lessons'){
+    body+=METHOD_LESSONS.map(l=>'<div class="wresult">'+link(wikiPath('lesson/'+l.id),l.title,'wrtitle')+'<p>'+esc(l.summary)+'</p></div>').join('');
+  }else if(id==='method-errors'){
+    body+='<h2>Syntax and compilation</h2><p>Check matching end statements, quotes, parentheses, function names and argument counts. The compiler reports line and column.</p><h2>Runtime errors</h2><p>Inspect the reported execution path and variables. Assign variables before reading them, check inputs and structured result.ok before accessing result.value, and handle missing or inaccessible files.</p><h2>Resource and scheduling limits</h2><p>Close unused applications if memory is insufficient. Reduce loops or data size if the engine limit is reached. Unattended runs cannot request interactive input. Stopping a program retains completed file operations.</p>';
   }else if(id==='madness'){
     body+='<pre style="white-space:pre-wrap">'+esc(madReference())+'</pre><h2>Example projects</h2>'+Object.values(EXAMPLES).map(name=>'<p>'+esc(name)+'</p>').join('')+'<p>'+link(wikiPath('method'),'Method language reference')+'</p>';
   }
@@ -158,6 +165,7 @@ function renderPosWiki(req){
     title='Wiki search';body='<h1>Search results</h1><p>'+esc(query)+'</p>'+ (matches.map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('')||'<p>No matching articles. Try a different term.</p>');
   }else if(!id){
     body='<h1>POS Wiki</h1><p>Official Prestige OS documentation. A superior computing experience.</p><h2>Contents</h2>'+wikiContents();
+  }else if(id.startsWith('lesson/')&&methodLesson(id.slice(7))){const l=methodLesson(id.slice(7)),p=lessonProject(l.id);title=l.title+' — POS Wiki';body='<h1>'+esc(l.title)+'</h1><p>'+esc(l.summary)+'</p><h2>Example</h2><pre style="white-space:pre-wrap">'+esc(p?.source||'')+'</pre><h2>Try it</h2><p>'+esc(l.exercise)+'</p><form data-action="wiki-lesson" class="wform"><input type="hidden" name="id" value="'+esc(l.id)+'"><button type="submit">Open editable lesson in MAD Studio</button></form><p>'+link(wikiPath('lessons'),'All lessons')+'</p>'; 
   }else if(Object.hasOwn(WIKI_TOPICS,id)){title=WIKI_TOPICS[id].title+' — POS Wiki';body=wikiArticleBody(id);}
   else{title='Article not found';ok=false;body='<h1>Article not found</h1><p>'+link(POS_WIKI_HOST,'Return to contents')+'</p>';}
   return page(req,title,chrome('POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
@@ -182,6 +190,7 @@ export function resolve(game, url, sessions = {}) {
 }
 
 export function submit(game, host, action, fields, sessions = {}) {
+  if(host===POS_WIKI_HOST&&action==='wiki-lesson'){const l=methodLesson(fields?.id);return l?{goto:wikiPath('lesson/'+l.id),openLesson:l.id}:{goto:wikiPath('lessons')};}
   if(host===POS_WIKI_HOST)return {goto:POS_WIKI_HOST+(action==='wiki-search'?'?q='+encodeURIComponent(String(fields?.q||'').trim().slice(0,120)):'')};
   if(!game.livingOnline()||game.livingRestricted?.()&&!coffeeAllowed(game,host))return {goto:host};
   sessions=coffeeSessions(game,host,sessions);
