@@ -1276,7 +1276,7 @@ export function makeApps(os) {
       if(this.key()!==this.lastComputeKey){this.refresh();return;}
       for(const [lan,timer] of Object.entries(this.timers||{})){
         const run=os.g.s.compute.devices[lan]?.run;
-        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' game minutes remaining · $'+run.cost+' prepaid';
+        if(run)timer.textContent=Math.max(0,Math.ceil(run.due-os.g.s.clock.min))+' minutes remaining · $'+run.cost+' prepaid';
       }
     }
   };
