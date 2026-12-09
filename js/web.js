@@ -103,6 +103,7 @@ const WIKI_TOPICS=Object.freeze({
   'independent-operator':{title:'Independent operator',text:'After beginner work, choose commissions that suit your tools and skills. A stable connection and spare funds matter more than rushing into expensive hardware. Use Notebook to keep track of observations and Mail to follow up on legitimate investigation work. You can continue small jobs, research, develop utilities or take a different career path.'},
   'infrastructure':{title:'Infrastructure',text:'Plan equipment together with electrical capacity, connectivity, and property limits. Additional owned devices may run separate workloads. Monitor resource usage, maintenance costs and service exposure before expanding.'},
   'specialization':{title:'Specialization',text:'Possible paths include contract work, investigations, research, software development and owned infrastructure. None is mandatory. Choose work based on its stated requirements, available time and resources; avoid assuming a high security rating means high profit.'},
+  'accessibility':{title:'Display & accessibility',text:'Open Start > Display & accessibility to choose text size, contrast and motion. Preferences are saved on this browser, not tied to your virtual hardware. Reset display settings restores the defaults. Use Tab to reach controls and arrow keys to move among desktop icons or taskbar buttons. Escape closes desktop menus. On touch devices, the shell follows the visible keyboard viewport.'},
   'desktop':{title:'Prestige OS desktop',text:'Use Start to launch applications, pin shortcuts, save or log out. Desktop windows support minimize, maximize and close; the taskbar switches between them. Mobile uses touch-friendly window switching. File Explorer and Notepad respect the current virtual computer and account permissions.'},
   'networking':{title:'Networking & sessions',text:'Living & Network and the wireless tray display available virtual connectivity. LinkLab analyzes fictional local signals; saved passes can reconnect when reception returns. The Network Map displays discovered computers and connections only. File-access and shell sessions have different permissions and capabilities; check the current terminal prompt.'},
   'hardware':{title:'Hardware & performance',text:'Hardware shows component compatibility, condition and power requirements. CPU and GPU affect different virtual workloads, RAM limits simultaneous work, and connection speed affects transfers. Resource Monitor displays actual simulated resource allocations. Check component and property limits before buying equipment.'},
@@ -116,14 +117,14 @@ const WIKI_TOPICS=Object.freeze({
   'madness':{title:'MAD Studio / Madness',text:'Open an example project in MAD Studio, run a test, inspect output, and save a copy to edit. Visual and Method text modes share one runtime. Use the built-in debug tools and build virtual packages when ready.'}
 });
 const WIKI_CATEGORIES=Object.freeze([
-  ['Getting started',['getting-started','desktop','networking','terminal']],
+  ['Getting started',['getting-started','desktop','accessibility','networking','terminal']],
   ['Independent operator',['independent-operator','contracts','security']],
   ['Infrastructure',['infrastructure','hardware','property']],
   ['Specialization',['specialization','method','madness','lessons','method-errors']]
 ]);
 const WIKI_RELATED=Object.freeze({
  'getting-started':['desktop','networking','property','contracts'],
- desktop:['terminal','getting-started'],networking:['terminal','property','security'],
+ desktop:['terminal','getting-started','accessibility'],accessibility:['desktop','getting-started'],networking:['terminal','property','security'],
  'independent-operator':['contracts','hardware','specialization'],
  infrastructure:['hardware','property','security'],specialization:['contracts','method','madness','infrastructure'],
  hardware:['infrastructure','property'],property:['hardware','networking'],contracts:['independent-operator','terminal'],
