@@ -1,4 +1,5 @@
 import {linkDifficulty} from './living.js';
+import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 // Every terminal command lives here. A command is:
 //   name: { usage, help, group, file?:true (allowed in file-only sessions), run: async (ctx, args) => {} }
 // ctx gives: g (Game), out(text, cls), wait(ms) -> false if cancelled, progress(label, secs) -> bool,
@@ -131,13 +132,19 @@ export const COMMANDS = {
     },
   },
   tutorial: {
-    group:'system',usage:'tutorial [contract number]',file:true,
-    help:'Contextual help for the current assignment and session.',
+    group:'system',usage:'tutorial [contract number | status | skip | resume | reset]',file:true,
+    help:'Optional introductory guidance and contextual help for the current assignment.',
     run(ctx,[id]){
       const {g,sh}=ctx;
-      if(!g.livingOnline()){ctx.out('Connect to coffee shop Wi-Fi from the taskbar, browse rentals.prestige and rent a garage. Read Mail for instructions.','accent');return;}
-      if(g.livingRestricted()){ctx.out('Browse rentals.prestige and rent a garage before joining Accomplice.','accent');return;}
-       if(!g.livingWorkReady()){ctx.out('Open the address in your anonymous invitation and choose an alias before accepting work.','accent');return;}
+      if(['skip','resume','reset'].includes(id)){
+        setGuidanceMode(g,id);
+        ctx.out(id==='skip'?'Automatic introductory guidance disabled. Explicit tutorial help remains available.':'Introductory guidance enabled. Progress reflects your current game state.','ok');
+        if(id!=='skip')ctx.out(introGuidance(g).text,'dim');
+        return;
+      }
+      const intro=introGuidance(g);
+      if(id==='status'){ctx.out('Introductory guidance: '+(guidanceMode(g)==='off'?'disabled':intro.complete?'complete':'enabled'),'hi');ctx.out(intro.text,'dim');return;}
+      if(!g.livingWorkReady()||g.s.busted){ctx.out(intro.text,'accent');return;}
       g.prepareStarterBoard();
       const j=id?g.jobById(Number(id)):g.s.jobs.active[0]||g.s.jobs.open[0];
       ctx.out('CONTRACT HELP','accent');
