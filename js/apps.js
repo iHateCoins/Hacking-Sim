@@ -465,6 +465,12 @@ export function makeApps(os) {
     },
     boxes(){const g=os.g;return {notices:g.s.mail,inbox:g.p.mail||[],sent:g.p.sent||[]};},
     choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.detail=false;this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';this.refresh();},
+    openMessage(message){
+      const g=os.g;if(!g.p.mail?.includes(message))return false;
+      if(this.draft&&!this.discard())return false;
+      this.box='inbox';this.sel=message;this.detail=true;this.search.value='';this.filter.value='all';this.view.scrollTop=0;message.read=true;
+      g.save();this.refresh();os.refresh();return true;
+    },
     discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body||this.draft.attachments||this.draft.intent!=='general')&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
     canClose(){return this.discard();},
     refresh(){
