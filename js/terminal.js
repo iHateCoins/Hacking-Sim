@@ -131,7 +131,7 @@ export class Terminal {
     });
   }
 
-  async progress(label, secs, rate = () => 1) {
+  async progress(label, secs, rate = () => 1, onProgress = null) {
     const follow = this.atBottom();
     const d = this.line('dim prog');
     if (follow) this.scroll();
@@ -143,6 +143,7 @@ export class Terminal {
       const now=performance.now();
       completed+=Math.min(250,Math.max(0,now-last))*Math.max(.001,rate());last=now;
       const f = Math.min(1, completed / Math.max(1,total));
+      onProgress?.(f);
       const n = Math.round(f * W);
       const follow = this.atBottom();
       d.textContent = `[${'#'.repeat(n)}${'.'.repeat(W - n)}] ${String(Math.round(f * 100)).padStart(3)}% ${label}`;
