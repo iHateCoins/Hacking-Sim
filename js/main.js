@@ -8,7 +8,7 @@ import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
-import { foregroundDelta } from './clock.js';
+import { foregroundDelta,dateOf } from './clock.js';
 import { COMMANDS, complete, resolveCommand } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
@@ -332,6 +332,7 @@ function status() {
   wm.setBadge('mail', u || '');
   const f = g.timeText();
   $('s-date').textContent = `${f.date} ${f.time}`;
+  $('clock').textContent=f.time;$('clock').title=f.date+' '+f.time;renderCalendar();
   const un = g.unreadNews();
   const ni = document.querySelector('.icon[data-app="news"]');
   if (ni) ni.dataset.badge = un || '';
@@ -684,8 +685,24 @@ introAction.addEventListener('click',()=>{
   else if(['first-job','assignment'].includes(stage))wm.open('jobs');
   else if(stage==='restore-service')wm.open('living');
 });
+let calendarKey='';
+function renderCalendar(){
+ if(!os.g||$('calendar-panel').hidden)return;
+ const now=dateOf(g.clock.min),year=now.getUTCFullYear(),month=now.getUTCMonth(),day=now.getUTCDate(),key=[year,month,day].join('-');
+ $('calendar-today').textContent=g.timeText().long+' · '+g.timeText().time;
+ if(calendarKey===key)return;calendarKey=key;
+ $('calendar-title').textContent=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(now);
+ const grid=$('calendar-grid');grid.textContent='';
+ const add=(text,cls='')=>{const e=document.createElement('span');e.className=cls;e.textContent=text;grid.append(e);return e;};
+ for(const d of ['S','M','T','W','T','F','S'])add(d,'dim');
+ const offset=new Date(Date.UTC(year,month,1)).getUTCDay(),days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+ for(let i=0;i<offset;i++)add('');
+ for(let i=1;i<=days;i++){const e=add(String(i),i===day?'today':'');if(i===day)e.setAttribute('aria-current','date');}
+}
+function setCalendar(open){$('calendar-panel').hidden=!open;$('clock').setAttribute('aria-expanded',String(open));if(open){calendarKey='';renderCalendar();}}
+$('clock').addEventListener('click',()=>{if(!os.g)return;const open=$('calendar-panel').hidden;if(open){setStart(false);setNoticePanel(false);showNetwork(false);}setCalendar(open);});
 function setStart(open) {
-  if(open){setNoticePanel(false);showNetwork(false);dismissTouchInput();}
+  if(open){setCalendar(false);setNoticePanel(false);showNetwork(false);dismissTouchInput();}
   else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
@@ -723,11 +740,13 @@ $('start-logout').addEventListener('click', async () => {
 $('os').addEventListener('contextmenu',e=>e.preventDefault());
 $('login').addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown', e => {
+  if(!$('calendar-panel').hidden&&!$('calendar-panel').contains(e.target)&&!$('clock').contains(e.target))setCalendar(false);
   if(!$('notice-panel').hidden&&!$('notice-panel').contains(e.target)&&!$('notice-button').contains(e.target))setNoticePanel(false);
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
 document.addEventListener('keydown', e => {
+  if(e.key==='Escape'&&!$('calendar-panel').hidden){setCalendar(false);$('clock').focus();return;}
   if(e.key==='Escape'&&!$('notice-panel').hidden){setNoticePanel(false);$('notice-button').focus();return;}
   if(e.key==='Escape'&&!$('network-flyout').hidden){showNetwork(false);$('network-tray').focus();return;}
   if (e.key === 'Escape' && !$('start-menu').hidden) {
