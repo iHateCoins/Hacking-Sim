@@ -144,7 +144,7 @@ const os = {
       const r=await transfer(g,(l,w,k)=>progressTask(entry,l,w,k,false,onProgress));
       if(r.ok){g.checkJobs();saveCurrent();}
       return r;
-    }catch(e){return {err:'Virtual transfer could not complete: '+e.message};}
+    }catch(e){return {err:'Transfer could not complete: '+e.message};}
     finally{entry.term.setBusy(false);refresh();}
   },
   browse(url) { const win = wm.open('browser'); if (url) win.app.goTo(url); },
@@ -566,7 +566,7 @@ async function saveCurrent() {
   const ok = await game.save();
   if(g!==game||mode!=='play')return ok;
   $('save-warning').hidden = ok;
-  if(!ok)$('start-saved').textContent='Unsaved progress';
+  if(!ok)$('start-saved').textContent='Unsaved session';
   if (ok) $('start-saved').textContent = 'Saved ' + new Date(g.s.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return ok;
 }
@@ -776,14 +776,14 @@ $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference
 $('start-desktop').addEventListener('click', () => { setStart(false); wm.showDesktop(); });
 $('save-retry').addEventListener('click',()=>saveCurrent());
 $('start-save').addEventListener('click', async () => {
-  $('start-error').textContent = await saveCurrent() ? 'Saved.' : 'Save failed. Browser storage may be full.';
+  $('start-error').textContent = await saveCurrent() ? 'Saved.' : 'Save failed. Local storage may be full.';
 });
 $('start-logout').addEventListener('click', async () => {
   if(mode!=='play')return;
   if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or MAD Studio before logging out.'; return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
-  if (!await g.save()) { mode='play'; $('save-warning').hidden=false; $('start-saved').textContent='Unsaved progress'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your progress.'; return; }
+  if (!await g.save()) { mode='play'; $('save-warning').hidden=false; $('start-saved').textContent='Unsaved progress'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your session.'; return; }
   mode = 'login';
   location.reload(); // discard all windows, sessions and pending UI state
 });
@@ -814,6 +814,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pageshow', () => { last = performance.now(); });
 
+$('writing-controls').hidden=!DEV;
 const phoneRender=mobileWritingDevice(navigator);
 let last = performance.now(),lastStatus=0;
 setInterval(() => {
