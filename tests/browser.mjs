@@ -558,6 +558,20 @@ try{
  check(liveScan.view.g.nodes.length===0,'M28 live scan clears while journal retains historical observations');liveScan.view.ro.disconnect();liveBody.remove();
  check(!mapApp.view.g.nodes.find(n=>n.id===scanNode.id).reachable,'M25.3 disconnected observations remain historical');
  mapApp.view.ro.disconnect();mapBody.remove();
+ // M28.2: actual browser transport with the real game bandwidth and task allocator.
+ boardOS.browserTransport=true;boardApp.go('198.51.100.73/work',true);
+ check(!boardApp.loadBar.hidden&&boardApp.content.inert&&play.resourceTasks.has('browser-page'),'M28.2 56k page has visible progress and real shared network task');
+ boardApp.go('help.pos.local',true);
+ check(boardApp.loadBar.hidden&&!boardApp.content.inert&&!play.resourceTasks.has('browser-page'),'M28.2 local Wiki cancels network task and remains immediate');
+ boardApp.onClosed();
+ const mentorApp=makeApps(boardOS).find(a=>a.id==='mail'),mentorBody=mount(mentorApp);
+ const mentorMessage=play.s.mail.find(m=>m.subject==='56k? Seriously?');
+ check(mentorMessage?.attachments?.length===3,'M28.2 benefactor delivered three virtual executables');
+ mentorApp.choose('notices');mentorApp.sel=mentorMessage;mentorApp.refresh();
+ check(mentorApp.view.querySelectorAll('button').length>=3,'M28.2 Mail exposes executable attachment actions');
+ button(mentorApp.view,'Save attachment').click();
+ check(getNode(play.homeNet.machines[1].fs,'/home/'+play.p.user+'/Downloads/scan')?.x===true,'M28.2 actual attachment saved to Downloads');
+ mentorBody.remove();
  await g.saveQueue;
  check(await Game.wipe(key),'temporary profile removed');key=null;
  const remaining=await Game.listSaves();
