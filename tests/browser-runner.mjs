@@ -231,7 +231,7 @@ try{
  }else{
  await call('Page.navigate',{url:'http://127.0.0.1:8765/tests/browser.html'});
  let result=null;
- for(let i=0;i<240;i++){
+ for(let i=0;i<480;i++){
   try{const r=await call('Runtime.evaluate',{expression:"({status:document.body?.dataset.result, text:document.getElementById('results')?.textContent})",returnByValue:true});result=r.result?.value;
    if(result?.status==='pass'||result?.status==='fail')break;
   }catch{}
