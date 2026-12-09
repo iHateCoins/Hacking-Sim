@@ -36,6 +36,8 @@ import { packageVersions } from './software-state.js';
 
 import { RENTAL_HOST, DISTRICTS } from './living.js';
 import { mortgageQuote } from './property.js';
+import {COMMANDS} from './commands.js';
+export const POS_WIKI_HOST = 'help.pos.local';
 export const SEARCH_HOST = 'webseek.net';
 export const DIR_HOST = 'citydirectory.net';
 export function newsHost(game) { return slug(game.world.sim.town) + '.news'; }
@@ -93,9 +95,59 @@ registerSite({
     return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available rentals</h1><p class="wdim">Weekly leases, daily rent. Check equipment and connectivity allowances before moving.</p>${notice}${req.query.message?'<p>'+esc(req.query.message)+'</p>':''}${sales}${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}`));},
   submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):action==='buyproperty'?game.propertyBuy(f.id,false):action==='mortgageproperty'?game.propertyBuy(f.id,true):action==='sellproperty'?game.propertySell(f.id):null;return {goto:RENTAL_HOST+(r?'?message='+encodeURIComponent(r.err||r.message):'')};}
 });
+// Local, bundled documentation: no internet, authentication, discovery or host
+// traffic. All references describe fictional Prestige OS features.
+const WIKI_TOPICS=Object.freeze({
+  'getting-started':{title:'Getting started',text:'Use the taskbar wireless icon to connect to coffee shop Wi-Fi. Browse Prestige Rentals for a garage, check the upfront and daily costs, and read your anonymous invitation in Mail. Choose an alias before accepting work. The Start menu Getting started section and terminal tutorial provide optional guidance.'},
+  'desktop':{title:'Prestige OS desktop',text:'Use Start to launch applications, pin shortcuts, save or log out. Desktop windows support minimize, maximize and close; the taskbar switches between them. Mobile uses touch-friendly window switching. File Explorer and Notepad respect the current virtual computer and account permissions.'},
+  'networking':{title:'Networking & sessions',text:'Living & Network and the wireless tray display available virtual connectivity. LinkLab analyzes fictional local signals; saved passes can reconnect when reception returns. The Network Map displays discovered computers and connections only. File-access and shell sessions have different permissions and capabilities; check the current terminal prompt.'},
+  'hardware':{title:'Hardware & performance',text:'Hardware shows component compatibility, condition and power requirements. CPU and GPU affect different virtual workloads, RAM limits simultaneous work, and connection speed affects transfers. Resource Monitor displays actual simulated resource allocations. Check component and property limits before buying equipment.'},
+  'property':{title:'Property & utilities',text:'Prestige Rentals lists accommodation and move-in costs. Rentals include stated service and power allowances. Owned property can have separate electricity and internet accounts. Review balances, daily charges and notices; interruptions can stop workloads. Restricted coffee shop Wi-Fi can help restore services.'},
+  'contracts':{title:'Contracts & investigations',text:'Accomplice and Contracts show available work, objectives and rewards. Starter assignments require ordinary tools. Security stars describe the target network, not guaranteed objective difficulty. Preserve evidence in local files and use Mail for investigation submissions. An accepted contract may become infeasible when the world changes; ordinary abandonment is available.'},
+  'security':{title:'Security & recovery',text:'Network & Security shows owned-device exposure, observed incidents and response policies. Maintenance, backups and monitoring are optional preparations. Backups restore selected owned home files without rolling back the world, funds or credentials. Review actual notices and current service status before restarting a quarantined service.'},
+  'terminal':{title:'Terminal reference',text:'Use help or help followed by a command name for a quick reference. Available commands depend on the current virtual session and installed tools. The catalogue below is generated from the same built-in command definitions.'},
+  'method':{title:'Method language',text:'Editable Method programs use the same fictional runtime as visual MAD Studio projects. The reference is generated from the actual language and instruction catalogue.'},
+  'madness':{title:'MAD Studio / Madness',text:'Open an example project in MAD Studio, run a test, inspect output, and save a copy to edit. Visual and Method text modes share one runtime. Use the built-in debug tools and build virtual packages when ready.'}
+});
+function wikiPath(id){return POS_WIKI_HOST+'/'+id;}
+function wikiArticleBody(id){
+  const q=WIKI_TOPICS[id];if(!q)return '';
+  let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
+  if(id==='terminal'){
+    const groups={files:'Files',system:'System',net:'Networking',game:'Work'};
+    for(const [group,label] of Object.entries(groups)){
+      body+='<h2>'+esc(label)+'</h2><table class="wtable"><tr><th>Syntax</th><th>Description</th></tr>'+Object.entries(COMMANDS).filter(([,cmd])=>cmd.group===group).map(([name,cmd])=>'<tr><td><code>'+esc(cmd.usage||name)+'</code></td><td>'+esc(cmd.help)+(cmd.item?' · Requires installed tool.':'')+'</td></tr>').join('')+'</table>';
+    }
+  }else if(id==='method'){
+    body+='<pre style="white-space:pre-wrap">'+esc(glsReference())+'</pre><h2>Related</h2><p>'+link(wikiPath('madness'),'MAD Studio / Madness')+'</p>';
+  }else if(id==='madness'){
+    body+='<pre style="white-space:pre-wrap">'+esc(madReference())+'</pre><h2>Example projects</h2>'+Object.keys(EXAMPLES).map(name=>'<p>'+esc(name)+'</p>').join('')+'<p>'+link(wikiPath('method'),'Method language reference')+'</p>';
+  }
+  return body;
+}
+function renderPosWiki(req){
+  const query=String(req.query.q||'').trim().slice(0,120);
+  const id=req.path.slice(1).replace(/\/$/,'');
+  const search='<form class="wform" data-action="wiki-search"><label>Search POS Wiki<input name="q" maxlength="120" value="'+esc(query)+'"></label><button type="submit">Search</button></form>';
+  let body='',title='POS Wiki',ok=true;
+  if(query){
+    const terms=query.toLowerCase().split(/\s+/);
+    const matches=Object.entries(WIKI_TOPICS).filter(([key,q])=>{
+      const extra=key==='terminal'?Object.entries(COMMANDS).map(([name,cmd])=>name+' '+cmd.usage+' '+cmd.help).join(' '):key==='method'?glsReference():key==='madness'?madReference():'';
+      const text=(q.title+' '+q.text+' '+extra).toLowerCase();return terms.every(t=>text.includes(t));
+    });
+    title='Wiki search';body='<h1>Search results</h1><p>'+esc(query)+'</p>'+ (matches.map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('')||'<p>No matching articles. Try a different term.</p>');
+  }else if(!id){
+    body='<h1>POS Wiki</h1><p>Official Prestige OS documentation. A superior computing experience.</p><h2>Contents</h2>'+Object.entries(WIKI_TOPICS).map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('');
+  }else if(Object.hasOwn(WIKI_TOPICS,id)){title=WIKI_TOPICS[id].title+' — POS Wiki';body=wikiArticleBody(id);}
+  else{title='Article not found';ok=false;body='<h1>Article not found</h1><p>'+link(POS_WIKI_HOST,'Return to contents')+'</p>';}
+  return page(req,title,chrome('POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
+}
+
 // ---- public router API ----
 export function resolve(game, url, sessions = {}) {
   const req = parseUrl(url);
+  if(req.host===POS_WIKI_HOST)return renderPosWiki(req);
   req.sessions = coffeeSessions(game,req.host,sessions);
   if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p>'),{bookmarkable:false,ok:false});
   if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')),{bookmarkable:false,ok:false});
@@ -111,6 +163,7 @@ export function resolve(game, url, sessions = {}) {
 }
 
 export function submit(game, host, action, fields, sessions = {}) {
+  if(host===POS_WIKI_HOST)return {goto:POS_WIKI_HOST+(action==='wiki-search'?'?q='+encodeURIComponent(String(fields?.q||'').trim().slice(0,120)):'')};
   if(!game.livingOnline()||game.livingRestricted?.()&&!coffeeAllowed(game,host))return {goto:host};
   sessions=coffeeSessions(game,host,sessions);
   const status=hostingStatus(game,host);if(!status.ok)return {goto:host};
