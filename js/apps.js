@@ -945,6 +945,9 @@ export function makeApps(os) {
       this.recent=el('select','field browser-recent');this.recent.setAttribute('aria-label','Recently visited websites');this.recent.onchange=()=>{if(this.recent.value)this.open(this.recent.value);this.recent.value='';};
       this.content = el('div', 'wcontent');this.loadBar=el('div','web-loading');this.loadBar.hidden=true;this.loadLabel=el('span','dim');this.loadProgress=el('progress');this.loadProgress.max=100;this.loadProgress.value=0;this.loadProgress.setAttribute('aria-label','Page download');this.loadBar.append(this.loadLabel,this.loadProgress);this.loadToken=0;
       body.append(this.tabBar,bar, this.bmBar,this.loadBar, this.content);this.renderTabs();
+      this.content.addEventListener('keydown',e=>{
+        if(e.key==='Enter'&&e.target.matches('a[role=link]')){e.preventDefault();e.target.click();}
+      });
       this.content.addEventListener('click', e => {
         const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); this.open(a.dataset.url); return; }
         const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
@@ -1002,6 +1005,9 @@ export function makeApps(os) {
       for(const [i,t] of this.tabs.entries()){
         const label=i===this.activeTab?(this.page?.title||this.cur()):(t.page?.title||t.history[t.hidx]);
         const b=btn((label||'New tab').slice(0,26),()=>this.switchTab(i),'wtb');b.setAttribute('aria-selected',String(i===this.activeTab));b.setAttribute('role','tab');
+        const icon=(i===this.activeTab?this.page:t.page)?.icon;
+        if(icon)b.insertAdjacentHTML('afterbegin',icon);
+        b.title=label||'New tab';
         const close=btn('×',()=>this.closeTab(i),'wtb');close.setAttribute('aria-label','Close tab '+(i+1));
         this.tabBar.append(row('wtab'+(i===this.activeTab?' active':''),b,close));
       }
@@ -1045,6 +1051,16 @@ export function makeApps(os) {
       if(pg.ok&&push&&!pg.local){const host=web.hostOf(landed);if(host&&host.length<=128){const past=os.g.p.recentWebsites||[];os.g.p.recentWebsites=[host,...past.filter(x=>x!==host)].slice(0,20);this.renderRecent();}}
       if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
+      web.drawStreetArt(this.content);
+      const sort=this.content.querySelector('[data-lease-sort]');
+      if(sort){
+        const grid=this.content.querySelector('.property-grid'),original=[...grid.children];
+        sort.onchange=()=>{
+          const key=sort.value,direction=key==='cost'?1:-1;
+          const cards=key==='default'?original:original.slice().sort((a,b)=>direction*(Number(a.dataset[key])-Number(b.dataset[key])));
+          grid.replaceChildren(...cards);
+        };
+      }
       for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
       this.content.scrollTop = 0;
       this.addr.value = landed;

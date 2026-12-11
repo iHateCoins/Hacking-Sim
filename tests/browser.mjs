@@ -1,6 +1,6 @@
 // Real browser, real Game, disposable save slot. Never touches existing profiles.
 import { Game } from '../js/game.js';
-import { resolve as webResolve } from '../js/web.js';
+import { resolve as webResolve,newsHost,drawStreetArt } from '../js/web.js';
 import { hostingStatus } from '../js/web-hosting.js';
 import { makeApps, makeExplorer, makeNotepad, makeWritingMonitor } from '../js/apps.js';
 import { localFileSession,downloadSessionFile } from '../js/file-access.js';
@@ -174,7 +174,29 @@ try{
  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));check(browserApp.cur()===wiki+'?q=LinkLab'&&browserApp.content.textContent.includes('Networking'),'M27 offline search through browser form');
  browserApp.toggleBookmark();check(browserApp.isBookmarked(),'M27 wiki bookmark');browserApp.toggleBookmark();check(!browserApp.isBookmarked(),'M27 wiki bookmark removal');
  g.livingOnline=()=>true;g.s.social.playerJoined=true;
+ // Load production CSS in isolation. Resize the page inside the workstation.
+ const siteHost=el('div'),siteRoot=siteHost.attachShadow({mode:'open'});
+ fixture.append(siteHost);
+ const siteStyle=el('link');siteStyle.rel='stylesheet';siteStyle.href='../css/style.css';
+ await new Promise((ok,fail)=>{siteStyle.onload=ok;siteStyle.onerror=fail;siteRoot.append(siteStyle);});
+ const surface=el('div','wcontent');siteRoot.append(surface);
+ const addresses=['webseek.net','citydirectory.net','statusphere.net','rentals.prestige',g.world.sim.orgs[g.p.bank].domain,'softwaredepot.net','rebyte.market','circuitdirect.shop','hushx.market',g.p.email.split('@')[1],newsHost(g)];
+ for(const address of addresses){
+   const pg=webResolve(g,address);
+   surface.dataset.siteTheme=pg.theme;surface.innerHTML=pg.body;drawStreetArt(surface);
+   for(const width of [340,880]){
+     surface.style.width=width+'px';
+     check(pg.ok&&surface.clientWidth===width&&surface.scrollWidth<=width+1,address+' fits '+width+'px');
+     if(pg.theme==='directory'||pg.theme==='bank'){
+       const layout=surface.querySelector('.city-index,.bank-entrance');
+       check(getComputedStyle(layout).gridTemplateColumns.split(' ').length===(width===340?1:2),'Responsive '+pg.theme+' columns at '+width);
+     }
+     if(pg.theme==='rentals')check(!!surface.querySelector('.street-art'),'Rental illustrations at '+width);
+   }
+ }
+ siteHost.remove();
  browserApp.go('statusphere.net',true);
+ check(!!browserApp.tabBar.querySelector('.wtab.active .site-mark'),'Active tab displays site icon');
  check(browserApp.content.dataset.siteTheme==='consensus','M28 site-specific design identity');
  const reaction=browserApp.content.querySelector('form[data-action="like"]');
  check(!!reaction,'Statusphere reaction form exists');

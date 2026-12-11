@@ -786,7 +786,6 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent[data-site-theme=mail]{--site-accent:#9fc9ff;--site-panel:#202c3d;--site-header:#2f4865}
 .wcontent[data-site-theme] .wsite{font-family:var(--ui-font)}
 .wcontent[data-site-theme] .wbar{background:var(--site-header);border-bottom:2px solid var(--site-accent);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:1.2em;letter-spacing:.025em}
-.wcontent[data-site-theme] .wbar::before{content:'';height:22px;width:22px;border:2px solid var(--site-accent);border-radius:6px;transform:rotate(12deg);flex:none}
 .wcontent[data-site-theme] .wbody{max-width:1080px;margin:auto;padding:18px;line-height:1.6}
 .wcontent[data-site-theme] .wbody h1{letter-spacing:-.035em;font-size:calc(25px * var(--ui-scale,1))}
 .wcontent[data-site-theme] .wbody h2{color:var(--site-accent);border-bottom:1px solid var(--line);padding-bottom:5px}
@@ -918,3 +917,160 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .bin-confirm{padding:14px;overflow-wrap:anywhere;font-family:var(--ui-font)}
 .bin-confirm .btn{margin:14px 8px 0 0}
 .bin-confirm .btn:last-child{color:var(--red)}
+
+/* M28.3 C — the page responds to the browser window, not the desktop. */
+.wcontent{container-type:inline-size;container-name:site}
+.site-brand{display:inline-flex;gap:9px;align-items:center;font-weight:750;letter-spacing:-.035em}
+.site-mark{flex:none;vertical-align:middle}
+.wtab .site-mark{width:16px;height:16px;margin-right:6px}
+.wcontent[data-site-theme] .wbar{justify-content:space-between;font-size:18px;line-height:1.3}
+.wcontent .wnav{font:600 13px/1.8 var(--ui-font)}
+.wcontent .wl:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wcontent .wsite{overflow-wrap:anywhere}
+.wcontent .wbody{font-size:calc(14px * var(--ui-scale,1))}
+.wcontent .wsearch input:not([type=hidden]){min-width:0;width:100px;flex:1}
+.wcontent .wform,.wcontent .wform :is(input,select,textarea){min-width:0;width:100%}
+.wcontent .winline{flex-wrap:wrap}
+.wcontent[data-site-theme] :is(.wform,.winline,.wsearch) button{height:auto;min-height:34px;line-height:1.3;white-space:normal;max-width:100%}
+.wcontent[data-site-theme] button:hover{filter:brightness(1.15)}
+.wcontent[data-site-theme] .wtable{display:block;overflow:auto}
+.wcontent .wtable tbody{display:table;width:100%}
+.wcontent .wtable :is(th,td){padding:8px;border-color:var(--line)}
+.wcontent .street-art{display:block;width:100%}
+.wcontent .wpad{padding:14px 20px}
+.wcontent .wsite:has(+.wpad){min-height:0}
+.wcontent .company-foot{border-top:1px solid var(--line);padding:16px 20px;font-size:12px;color:var(--dim)}
+.wcontent:is([data-site-theme=search],[data-site-theme=guest],[data-site-theme=rentals],[data-site-theme=directory],[data-site-theme=bank],[data-site-theme=consensus],[data-site-theme=mail],[data-site-theme=business],[data-site-theme="rebyte.market"]){
+ color-scheme:light;--white:#17263d;--ink:#24334b;--dim:#526078;--glass:white;--line:#cbd3dd;--cyan:var(--tone,#194fb6);--site-accent:var(--tone,#194fb6);--site-panel:white;--site-header:white;--red:#aa252b;--green:#11653f;--amber:#90420d;color:var(--ink);background:var(--paper,#f6f8fb)
+}
+.wcontent[data-site-theme] :is(.wform,.wsearch,.winline) :is(input,select,textarea){border-color:var(--line);font-family:var(--ui-font)}
+.wcontent[data-site-theme] .wsite :is(.wform,.winline,.wsearch) button{background:var(--tone,var(--site-panel));color:var(--button-ink,#fff);border:1px solid var(--tone,var(--site-accent));font:600 13px var(--ui-font)}
+.wcontent .wpos,.wcontent .wok{color:var(--green)}
+.wcontent .wneg{color:var(--red)}
+/* WebSeek */
+.wcontent[data-site-theme=search]{--tone:#244ec3;--paper:#fff}
+.wcontent[data-site-theme=search] .wbar{border-bottom:1px solid #e0e5ef;color:#21439a}
+.wcontent[data-site-theme=search] .wsite:has(.seek-home) .wbar{display:none}
+.wcontent[data-site-theme=search] .seek-home{max-width:656px;margin:clamp(20px,8cqw,86px) auto 0}
+.wcontent[data-site-theme=search] .wlogo{font:850 clamp(38px,9cqw,70px)/1 var(--ui-font);letter-spacing:-.075em;color:#172754;margin-bottom:25px}
+.seek-home .wlogo span{color:#315ae1}
+.wcontent[data-site-theme=search] .wsearch{max-width:680px;border-radius:32px;box-shadow:0 4px 16px #14327612;padding:5px}
+.wcontent[data-site-theme=search] .wsearch input{border:0;border-radius:22px}
+.wcontent[data-site-theme=search] .wsite .wsearch button{border-radius:24px;padding-inline:20px}
+.seek-home nav{display:grid;grid-template-columns:repeat(6,1fr);gap:16px 6px;margin-top:36px}
+.seek-home nav .wl{display:grid;justify-items:center;gap:8px;color:var(--ink);font-size:12px}
+.seek-home nav svg{width:38px;height:38px}
+.wcontent[data-site-theme=search] .wrtitle{font-size:18px}
+.wcontent[data-site-theme=search] .wrurl{color:#1e6a4e}
+.wcontent[data-site-theme=search] .wresults{max-width:680px}
+/* Access portal and rentals */
+.wcontent[data-site-theme=guest]{--tone:#794320;--paper:#fff6e6;background:repeating-linear-gradient(90deg,#f1dec3 0 2px,transparent 2px 32px),#f9ead3}
+.guest-pass{max-width:460px;margin:3cqw auto;background:#fffdf6;padding:clamp(18px,4cqw,36px);box-shadow:0 10px 28px #47200e17;border-top:5px solid #794320}
+.guest-pass small,.city-index small,.bank-front small{font-size:11px;font-weight:750;letter-spacing:.16em}
+.wcontent[data-site-theme=guest] .guest-pass h1{font:700 36px Georgia,serif;margin:8px 0}
+.guest-pass nav{display:grid;margin:20px 0;border-block:1px dashed #bca28a}
+.guest-pass nav a{display:flex;justify-content:space-between;padding:10px 0;font-weight:650}
+.guest-pass nav a::after{content:'→'}
+.wcontent[data-site-theme=rentals]{--tone:#993916;--paper:#fbf7f0;--line:#dfd7ca;--white:#34271f;--dim:#65594d}
+.wcontent[data-site-theme=rentals] .wbar{background:var(--paper);border-bottom:1px solid var(--line);color:#8c321a;font-family:Georgia,serif;font-size:21px}
+.property-grid,.parts-shelf,.package-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:16px}
+.wcontent[data-site-theme=rentals] .property-grid .wloan{margin:0;padding:16px;gap:4px;border:1px solid var(--line);border-radius:12px;overflow:hidden;align-content:start;box-shadow:0 3px 7px #42220009}
+.garage-listing .city-art{margin:-16px -16px 8px}
+.garage-listing .street-art{height:clamp(85px,12cqw,130px)}
+.lease-tools{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-bottom:15px}
+.lease-tools select{max-width:100%;font:inherit;background:white;color:var(--ink);border:1px solid var(--line);padding:6px;border-radius:4px}
+.city-index .city-art{height:100%}
+.lease-rate{padding-top:6px}
+.lease-rate strong{font-size:16px}
+.wcontent[data-site-theme=rentals] .winline button{width:100%}
+.wcontent[data-site-theme=rentals] .wbody>h1{font:700 31px Georgia,serif}
+.wcontent[data-site-theme=rentals] .rental-receipt{background:#fff;border-left:4px solid #993916}
+/* City records */
+.wcontent[data-site-theme=directory]{--tone:#10594e;--paper:#fcfaf1;--line:#c4cabc}
+.wcontent[data-site-theme=directory] .wbar{background:#164c46;--white:white;--cyan:#fff9df;border-bottom:5px solid #cc9e48}
+.city-index{display:grid;grid-template-columns:1fr 1fr;background:#e4eee5;align-items:end}
+.city-index>div{padding:24px}
+.wcontent[data-site-theme=directory] .city-index h1{font:700 clamp(28px,6cqw,50px) Georgia,serif;color:#184c45;margin:6px 0 18px}
+.city-index .street-art{height:100%;min-height:120px}
+.city-links{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.city-links div{padding:16px;border-block:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
+.city-links strong{font:26px Georgia,serif}
+.wcontent[data-site-theme=directory] tr:nth-child(even){background:#eeede5}
+/* Banking and webmail */
+.wcontent[data-site-theme=bank]{--tone:#135790;--paper:#edf2f6}
+.wcontent[data-site-theme=bank] .wbar{background:#112f51;--white:white;--cyan:#dfedff;border-bottom:4px solid #c8974e}
+.wcontent[data-site-theme=bank] .bank-entrance{margin:3cqw auto;display:grid;grid-template-columns:1fr 1fr;max-width:740px;background:white;padding:0;text-align:left;box-shadow:0 10px 30px #132d5515}
+.bank-front{background:#163e6b;display:flex;flex-direction:column;justify-content:space-between;color:#ffe6b7;padding-top:30px}
+.bank-front small,.bank-front .wlogo{padding-inline:24px}
+.bank-front .wlogo{font:700 32px/1.15 Georgia,serif;color:white;margin:14px 0 26px}
+.bank-entrance section{padding:24px}
+.wcontent[data-site-theme=bank] .bank-entrance h2{font-size:20px;margin-top:0}
+.wcontent[data-site-theme=mail]{--tone:#215ab2;--paper:#eef4fd}
+.wcontent[data-site-theme=mail] .whome{background:#fff;padding:24px;margin:3cqw auto;border-radius:16px;box-shadow:0 8px 20px #11396712}
+.wcontent[data-site-theme=mail] .wmrow{background:white}
+.wcontent[data-site-theme=mail] .wmrow:hover{background:#dbe8ff}
+/* The public feed */
+.wcontent[data-site-theme=consensus]{--tone:#6534b1;--paper:#f3effb;--line:#ded6ed}
+.wcontent[data-site-theme=consensus] .wbar{border:0;color:#552599;box-shadow:0 1px 4px #43226818}
+.wcontent[data-site-theme=consensus] .wbody{max-width:680px}
+.wcontent[data-site-theme=consensus] .whero{background:radial-gradient(circle at 86% 110%,#ffbc9e 0 12%,transparent 12.5%),radial-gradient(circle at 88% 110%,#f377ac 0 24%,transparent 24.5%),linear-gradient(110deg,#50238b,#9455de);border-radius:16px;padding:20px}
+.wcontent[data-site-theme=consensus] .wtag{font:850 29px/1.25 var(--ui-font);color:white;letter-spacing:-.055em}
+.wcontent[data-site-theme=consensus] .wart,.wcontent[data-site-theme=consensus] .wbody>.wform{background:white;border-radius:16px;padding:16px 20px;max-width:none;border:1px solid var(--line);box-shadow:0 3px 5px #34226206}
+.wcontent[data-site-theme=consensus] .wart p{margin:7px 0}
+.wcontent[data-site-theme=consensus] .wform[data-action=like]{display:inline-block;margin:0;width:auto}
+.wcontent[data-site-theme=consensus] .wart .wform button{border-radius:24px}
+.post-author{display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-weight:650}
+.post-author .wdim{font-size:12px;font-weight:400}
+.author-mark{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;color:white;background:#7138b4;font-size:13px}
+.author-mark.tone-1{background:#157368}.author-mark.tone-2{background:#ab3e60}.author-mark.tone-3{background:#305eab}
+/* Local commerce */
+.wcontent[data-site-theme=business]{--tone:#175e63;--paper:#f8faf8}
+.wcontent[data-site-theme=business] .whero{padding:clamp(16px,4cqw,44px);background:#dfeeea;border-left:6px solid var(--tone)}
+.wcontent[data-site-theme=business] .whero h1{font-size:clamp(28px,5cqw,50px);line-height:1.1;margin:12px 0}
+.wcontent[data-site-theme=business] .whero .wtag{color:var(--tone);font-weight:700;text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+.wcontent .wsite[data-family=editorial]{--tone:#72323b;--site-header:#faf4e6;background:#faf4e6;font:16px Georgia,serif}
+.wcontent .wsite[data-family=editorial] .wbar{border-bottom:4px double var(--tone);font-family:Georgia,serif}
+.wcontent .wsite[data-family=editorial] .wbody{max-width:720px;font:16px/1.65 Georgia,serif}
+.wcontent .wsite[data-family=editorial] .whero{text-align:center;background:none;border:0;border-bottom:1px solid var(--tone)}
+.wcontent .wsite[data-family=studio]{--tone:#4633bb;--site-header:#eceaff}
+.wcontent .wsite[data-family=studio] .whero{background:radial-gradient(#5049aa22 1px,transparent 1px) 0 0/12px 12px,#eeecff;border:0;border-radius:18px}
+.wcontent .wsite[data-family=store]{--tone:#943818;--site-header:#ffedc8}
+.wcontent .wsite[data-family=store] .wbar{display:block;border-block:5px solid var(--tone)}
+.wcontent .wsite[data-family=store] .wnav{display:block;margin-top:4px;text-decoration:underline}
+.wcontent .wsite[data-family=store] .whero{background:#fff6e6;border:1px solid #c79862;padding:18px}
+.wcontent[data-site-theme="rebyte.market"]{--tone:#864514;--paper:#fff9eb;--line:#dfcdab}
+.wcontent[data-site-theme="rebyte.market"] .nulcard{border:1px dashed #976024;border-radius:2px}
+.wcontent[data-site-theme="circuitdirect.shop"]{--site-accent:#ff8859;--site-header:#20232a;--site-panel:#1c2027;--tone:#af3718;--cyan:#ff9a71;background:#101215}
+.parts-shelf .nulcard{display:flex;flex-direction:column;min-width:0}
+.parts-shelf .nulcard .wform{margin:auto 0 0}
+.parts-shelf:empty{display:none}
+/* Software archive, private board and exchange */
+.wcontent[data-site-theme=packages]{--site-header:#22214c;--site-panel:#1e223c;--cyan:#c6caff;--tone:#4945bc;background:#101329}
+.package-shelf .wresult{display:grid;grid-template-columns:36px 1fr;align-items:center;border:1px solid #494d79;padding:16px;background:#1e223c;border-radius:9px;margin:0}
+.package-shelf .wresult::before{content:'◆';font-size:24px;color:#a79bff;grid-row:span 2}
+.package-shelf p{margin:0;color:var(--dim);font-size:12px}
+.wcontent[data-site-theme=relay]{--site-header:#171d14;--site-panel:#151c14;--cyan:#b3e785;--line:#41513b;background:#0b100c}
+.wcontent[data-site-theme=relay] .wbar{border-bottom:1px dashed var(--site-accent);font:700 14px var(--font)}
+.wcontent[data-site-theme=relay] .nulcard{border-radius:0;border:1px solid var(--line);border-left:3px solid #9bcc78}
+.wcontent[data-site-theme=exchange]{--site-header:#111e23;--site-panel:#14272a;--site-accent:#56e3ae;--cyan:#5cebb6;background:#0b1418;font-variant-numeric:tabular-nums}
+.wcontent[data-site-theme=exchange] .whome{background:linear-gradient(135deg,#192e30,#101c26);border-top:3px solid #56e3ae;padding:24px;margin:2cqw auto;text-align:left;max-width:390px}
+.wcontent[data-site-theme=exchange] .wlogo{color:#56e3ae;letter-spacing:-.05em}
+.wcontent[data-site-theme=exchange] .wsite .wform button{background:#56e3ae;color:#0b2017}
+@container site (max-width:580px){
+ .wcontent[data-site-theme] .wbody{padding:12px}
+ .wcontent[data-site-theme] .wbar{padding:10px 12px;gap:6px}
+ .seek-home nav{grid-template-columns:repeat(3,1fr);margin-top:22px}
+ .wcontent[data-site-theme=bank] .bank-entrance,.city-index,.city-links{grid-template-columns:1fr}
+ .bank-front{padding-top:14px}
+ .bank-front .wlogo{font-size:23px;margin:6px 0 14px}
+ .bank-front .street-art{height:64px}
+ .city-index>div{padding:14px}
+ .city-index .street-art{height:105px;min-height:0}
+ .city-links{gap:4px}
+ .city-links div{padding:10px}
+ .bank-entrance section{padding:16px}
+ .wcontent .wsearch{flex-wrap:nowrap}
+ .wcontent .wsearch input:not([type=hidden]){min-width:0}
+}
+:root[data-ui-contrast=high] .wcontent[data-site-theme] .wsite{--site-panel:var(--glass);--site-accent:var(--cyan);--site-header:var(--glass);--line:var(--dim)}
+:root[data-ui-contrast=high] .wcontent[data-site-theme] .wl{text-decoration:underline}

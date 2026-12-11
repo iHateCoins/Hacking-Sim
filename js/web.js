@@ -12,6 +12,7 @@
 // player must obtain in-game (e.g. by cracking the password). Nothing here
 // touches a real network — it is all fictional, in-memory routing.
 
+import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
 import { businessPublic, reviewAverage } from './business-public.js';
@@ -52,7 +53,7 @@ export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
-function link(url, text, cls) { return `<a class="wl${cls ? ' ' + cls : ''}" data-url="${esc(url)}">${esc(text)}</a>`; }
+function link(url, text, cls) { return `<a role="link" tabindex="0" class="wl${cls ? ' ' + cls : ''}" data-url="${esc(url)}">${esc(text)}</a>`; }
 
 function parseUrl(raw) {
   let s = String(raw || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '');
@@ -87,13 +88,14 @@ registerSite({
   index:()=>[{url:RENTAL_HOST,title:'Prestige Rentals',snippet:'Garage and housing rentals',text:'garage housing rent property'}],
   render(game,req){
     const homeless=game.s.living.housing==='street',garages=game.garageListings(),listings=homeless?[]:game.propertyListings();
-    const garageRows=garages.map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · 56 kbps included wired internet · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
-    const rentalRows=listings.map(q=>`<div class="wloan"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${money(4*q.daily)} move-in (four days prepaid) · ${money(q.daily)}/day · ${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div><form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
+    const garageRows=garages.map(q=>`<div class="wloan garage-listing" data-cost="${q.daily}" data-speed="0.056" data-capacity="0">${streetArt(q.id,true)}<b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(q.price)} move-in (four days prepaid)</div><div class="wdim">56 kbps included wired internet · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
+    const rentalRows=listings.map(q=>`<div class="wloan" data-cost="${q.daily}" data-speed="${q.speed}" data-capacity="${q.servers}"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(4*q.daily)} move-in (four days prepaid)</div><div class="wdim">${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div><form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
     const owned=game.propertyOwned?.(),mortgage=game.mortgageView?.();
     const current=owned?`<h2>Your property</h2><p>${esc(owned.name)} · equity ${money(mortgage.equity)} · outstanding ${money(mortgage.balance)}</p><p>Trade in your property toward another purchase or sell and relocate to a suitable rental.</p>`:'';
     const sales=homeless?'':current+`<h2>Properties for sale</h2><p class="wdim">Mortgages: 20% down, 15% annual interest, 120 days. Minimum credit score 620. Early principal payments allowed.</p>${game.propertyForSale().filter(q=>q.id!==owned?.id).map(q=>`<div class="wloan"><b>${esc(q.name)}</b><div>${money(q.price)} · ${q.power} W · ${q.servers} slots · ${q.kind==='ownedHouse'?'56 kbps included wired · owner upgrades available':'owner selects connectivity'}</div><form data-action="buyproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button name="mode" value="cash" type="submit">Buy cash</button></form><form data-action="mortgageproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Apply for mortgage · ${money(Math.round(q.price*.2))} down · ${money(mortgageQuote(q.price).payment)}/day</button></form></div>`).join('')}`;
     const lease=game.s.living.lease,notice=lease?.decision?.action==='nonrenew'&&!lease.decision.moved?`<p class="werr">Your lease will not renew. Move before ${esc(C.fmt(lease.nextAt).date)}.</p>`:'';
-    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available rentals</h1><p class="wdim">Weekly leases, daily rent. Check equipment and connectivity allowances before moving.</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}`));},
+    const compare='<div class="lease-tools"><label>Compare rentals <select data-lease-sort><option value="default">Listing order</option><option value="cost">Lowest daily rent</option><option value="speed">Fastest internet</option><option value="capacity">Most server slots</option></select></label><span class="wdim">Weekly leases · Four days prepaid</span></div>';
+    return page(req,'Prestige Rentals',chrome(req,'Prestige Rentals',`<h1>${homeless?'Available rentals':'Find a property'}</h1><p class="wdim">${homeless?'Weekly leases, daily rent. Four days prepaid.':'Check equipment and connectivity allowances before moving.'}</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${homeless?'':'<h2>Available rentals</h2>'+compare}<div class="property-grid">${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}</div>`));},
   submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):action==='buyproperty'?game.propertyBuy(f.id,false):action==='mortgageproperty'?game.propertyBuy(f.id,true):action==='sellproperty'?game.propertySell(f.id):null;return {goto:RENTAL_HOST,receipt:r?.err||r?.message};}
 });
 // Local, bundled documentation: no internet, authentication, discovery or host
@@ -169,24 +171,42 @@ function renderPosWiki(req){
   }else if(id.startsWith('lesson/')&&methodLesson(id.slice(7))){const l=methodLesson(id.slice(7)),p=lessonProject(l.id);title=l.title+' — POS Wiki';body='<h1>'+esc(l.title)+'</h1><p>'+esc(l.summary)+'</p><h2>Example</h2><pre style="white-space:pre-wrap">'+esc(p?.source||'')+'</pre><h2>Try it</h2><p>'+esc(l.exercise)+'</p><form data-action="wiki-lesson" class="wform"><input type="hidden" name="id" value="'+esc(l.id)+'"><button type="submit">Open editable lesson in MAD Studio</button></form><p>'+link(wikiPath('lessons'),'All lessons')+'</p>'; 
   }else if(Object.hasOwn(WIKI_TOPICS,id)){title=WIKI_TOPICS[id].title+' — POS Wiki';body=wikiArticleBody(id);}
   else{title='Article not found';ok=false;body='<h1>Article not found</h1><p>'+link(POS_WIKI_HOST,'Return to contents')+'</p>';}
-  return page(req,title,chrome('POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
+  return page(req,title,chrome(req,'POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
 }
 
 // ---- public router API ----
 export function resolve(game, url, sessions = {}, receipt = null) {
   const req = parseUrl(url);
-  if(req.host===POS_WIKI_HOST)return renderPosWiki(req);
+  if(req.host===POS_WIKI_HOST){
+    req.theme='wiki';
+    return {...renderPosWiki(req),icon:siteMark('wiki',req.host)};
+  }
   req.receipt = receipt;
   req.sessions = coffeeSessions(game,req.host,sessions);
-  if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p><p>'+link(POS_WIKI_HOST+'/networking','Read offline connection help')+'</p>'),{bookmarkable:false,ok:false});
-  if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')+' · '+link(POS_WIKI_HOST+'/getting-started','Read POS Wiki offline')),{bookmarkable:false,ok:false});
+  if(!game.livingOnline())return page(req,'Offline',chrome(req,'PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p><p>'+link(POS_WIKI_HOST+'/networking','Read offline connection help')+'</p>'),{bookmarkable:false,ok:false});
+  if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host)){
+    req.theme='guest';
+    const bank=game.world.sim.orgs[game.p.bank],mail=game.p.email?.split('@')[1];
+    const destinations=[link(RENTAL_HOST,'Browse rentals'),bank&&link(bank.domain,bank.name),mail&&link(mail,'Webmail')];
+    return page(req,'Guest access restricted',chrome(req,'Coffee shop Wi-Fi',
+      '<div class="guest-pass"><small>GUEST NETWORK</small><h1>Welcome in.</h1><p>Only rental listings, personal banking and mail are available.</p><nav>'+destinations.filter(Boolean).join('')+'</nav>'+link(POS_WIKI_HOST,'Read POS Wiki offline')+'</div>'),
+      {theme:'guest',icon:siteMark('guest',req.host),bookmarkable:false,ok:false});
+  }
   if (!req.host) return page(req, 'Bad Connection', `<div class="wpad"><p class="wdim">Type an address, or search.</p></div>`);
   const status=hostingStatus(game,req.host);
-  if(!status.ok)return offline(req);
+  if(!status.ok)return offline(req,status.managed);
   if(status.managed&&status.host!==req.host){req.host=status.host;req.url=status.host+(req.path==='/'?'':req.path)+(req.qs?'?'+req.qs:'');}
   for (const h of handlers) {
     const ctx = h.match(game, req.host);
-    if (ctx) { req.ctx = ctx; const p = h.render(game, req); p.host = req.host; p.url = req.url; p.theme=h.id; if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref&&ref.kind!=='status post')p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Statusphere')+'</div>';} return p; }
+    if (ctx) {
+      req.ctx=ctx;
+      req.theme=h.id;
+      const p=h.render(game,req);
+      p.host=req.host;
+      p.url=req.url;
+      p.theme=h.id;
+      p.icon=siteMark(h.id,ctx.org?.domain||req.host,ctx.org);
+      if(p.ok){recordWebVisit(game,status);const ref=publicReference(game,req.url);if(ref&&ref.kind!=='status post')p.body+='<div class="wpad">'+link(SOCIAL_HOST+'?share='+encodeURIComponent(ref.url),'Share on Statusphere')+'</div>';} return p; }
   }
   return offline(req);
 }
@@ -213,12 +233,72 @@ function searchIndex(game) {
 }
 
 function page(req, title, body, extra) { return { ok: true, title, body, host:req.host, url:req.url, bookmarkable: true, ...extra }; }
-function offline(req) {
+function offline(req,managed=false) {
+  if(managed)return page(req,'Service unavailable','<div class="wpad"><h1>Service unavailable</h1><p>'+esc(req.host)+' is offline. Try again later.</p></div>',{ok:false,bookmarkable:false});
   return { ok: false, title: 'Not found', host: req.host, url: req.url, bookmarkable: false,
     body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">${esc(req.host)} did not respond. The address may be wrong, or the site may no longer exist.</p></div>` };
 }
-function chrome(brand, inner, nav) {
-  return `<div class="wsite"><div class="wbar">${esc(brand)}${nav ? `<span class="wnav">${nav}</span>` : ''}</div><div class="wbody">${inner}</div></div>`;
+// Closed set of local vector marks. Neither the address nor a resident's
+// content can supply markup, styles or image URLs.
+const marks={
+ search:['#2354cb','M16 9a7 7 0 1 1-14 0 7 7 0 1 1 14 0M14 14l7 7M6 9h6M9 6v6'],
+ rentals:['#a44321','M2 11L12 3l10 8M5 10v11h14V10M9 21v-7h6v7'],
+ directory:['#166254','M2 21h20M5 17V9m5 8V9m4 8V9m5 8V9M2 6h20L12 2Z'],
+ bank:['#164674','M2 18L10 4l4 7m-5 7 7-13 6 13M3 21h18'],
+ news:['#292722','M5 4h16v15a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9h3v10M9 8h8M9 12h4v5H9ZM17 12v5'],
+ consensus:['#783acc','M20 12a8 8 0 1 1-8-8m5-2v6m-3-3h6M3 18c6 1 15-4 18-9'],
+ packages:['#4458c8','M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 5l10 5'],
+ mail:['#1e65b4','M2 5h20v14H2ZM3 6l9 7 9-7'],
+ exchange:['#146755','M3 6h12l4 4M21 18H9l-4-4M16 3l4 3-4 3M8 15l-4 3 4 3M8 12h8'],
+ relay:['#3f5433','M3 7h5v10H3M21 7h-5v10h5M6 12h12'],
+ 'rebyte.market':['#81522a','M20 9a8 8 0 1 0 0 6M20 3v6h-6M8 12h7'],
+ 'circuitdirect.shop':['#ad3515','M13 2 4 14h7l-1 8 10-13h-8Z'],
+ guest:['#78452d','M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 10h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2'],
+ wiki:['#32567c','M12 7Q7 3 2 5v14q5-2 10 2 5-4 10-2V5q-5-2-10 2v14']
+};
+const tradeMarks={
+ clinic:'M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z',
+ tech:'M8 5 2 12l6 7M16 5l6 7-6 7M14 3l-4 18',
+ logistics:'M2 6h13l7 6-7 6H2M6 12h14',
+ retail:'M4 8h16l1 13H3ZM8 10V7a4 4 0 0 1 8 0v3',
+ school:'M2 8l10-5 10 5-10 5ZM6 11v6l6 3 6-3v-6M22 8v8',
+ law:'M12 3v17M5 6h14M7 21h10M5 6l-3 8h6ZM19 6l-3 8h6Z',
+ utility:'M12 2C9 7 4 11 4 15a8 7 0 0 0 16 0c0-4-5-8-8-13ZM8 15l3 3',
+ news:marks.news[1]
+};
+function siteMark(theme,host,org){
+ const seed=hashStr(host);
+ const trade=org&&Object.hasOwn(tradeMarks,org.kind)?org.kind:'retail';
+ const [color,path]=Object.hasOwn(marks,theme)?marks[theme]:
+   [['#9b3825','#1c5563','#604080','#20588c','#835820','#295c40'][seed%6],tradeMarks[trade]];
+ return `<svg class="site-mark" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="${org?3+seed%13:9}" fill="${color}"/><path transform="translate(4 4)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg>`;
+}
+function chrome(req,brand,inner,nav){
+ const org=req.ctx?.org,theme=req.theme;
+ const family=org&&theme==='business'?(['school','law','news'].includes(org.kind)?'editorial':['clinic','utility'].includes(org.kind)?'service':org.kind==='tech'?'studio':'store'):'';
+ const badge=theme?siteMark(theme,org?.domain||req.host,org):'';
+ const footer=org?`<footer class="company-foot"><b>${esc(org.name)}</b> · ${esc(org.label)} · ${esc(org.domain)}${theme==='business'?' · '+link(org.domain+'/contact','Contact us'):''}</footer>`:'';
+ return `<div class="wsite" data-family="${family}"><div class="wbar"><span class="site-brand">${badge}${esc(brand)}</span>${nav?`<span class="wnav">${nav}</span>`:''}</div><div class="wbody">${inner}</div>${footer}</div>`;
+}
+
+// Small illustrated streetscapes use only fixed colours and seeded geometry.
+function streetArt(seed,garage=false){
+ return `<div class="city-art" data-skyline="${hashStr(String(seed))}" data-garage="${garage}" aria-hidden="true"></div>`;
+}
+// Scenery is drawn by the browser, keeping repeated vector markup off the wire.
+export function drawStreetArt(root){
+ for(const frame of root.querySelectorAll('[data-skyline]')){
+   frame.innerHTML=skyline(Number(frame.dataset.skyline)>>>0,frame.dataset.garage==='true');
+ }
+}
+function skyline(n,garage){
+ const [sky,far,near,wall]=[['#f4d1a0','#b97e61','#754737','#fff2d0'],['#c7e1dc','#76a6a4','#25505a','#ffefd2'],['#dbd8ec','#9990b9','#403968','#ffe3c8'],['#ffdfbe','#d19275','#813e30','#fff8e9']][n%4];
+ const buildings=Array.from({length:15},(_,i)=>{
+   const x=i*24-8,y=23+((n>>>(i%20))+i*17)%47;
+   return `<path d="M${x} 112V${y}h21V112Z" fill="${far}"/><path d="M${x+5} ${y+6}h10m-10 6h10m-10 6h10" stroke="${sky}" stroke-width="2"/>`;
+ }).join('');
+ const roof=garage?`<g transform="translate(${65+n%82} 0)"><path d="M0 110V61L65 30l65 31v49Z" fill="${wall}"/><path d="M-6 62 65 28l71 34M20 110V67h90v43" fill="none" stroke="${near}" stroke-width="6"/><path d="M25 75h80m-80 8h80m-80 8h80m-80 8h80" stroke="${far}" stroke-width="3"/><circle cx="65" cy="51" r="5" fill="${near}"/></g>`:'';
+ return `<svg class="street-art" viewBox="0 0 340 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="340" height="120" fill="${sky}"/><circle cx="${35+n%270}" cy="36" r="21" fill="#fff9de"/>${buildings}<path d="M0 90Q60 68 141 90T340 82V120H0" fill="${near}"/>${roof}<path d="M0 111h340" stroke="${near}" stroke-width="5"/></svg>`;
 }
 
 // ===================== search engine =====================
@@ -230,10 +310,14 @@ registerSite({
     const category=Object.hasOwn(SEARCH_CATEGORIES,req.query.category)?req.query.category:'all';
     const sort=req.query.sort==='recent'?'recent':'relevance';
     const url=(cat=category,order=sort,p=1)=>SEARCH_HOST+'?q='+encodeURIComponent(q)+'&category='+cat+'&sort='+order+'&page='+p;
-    const box='<form data-action="search" class="wsearch"><input name="q" value="'+esc(q)+'" maxlength="200" placeholder="Search the net" autocomplete="off"><input type="hidden" name="category" value="'+category+'"><input type="hidden" name="sort" value="'+sort+'"><button type="submit">Search</button></form>';
+    const box='<form data-action="search" class="wsearch"><input name="q" value="'+esc(q)+'" maxlength="200" aria-label="Search the net" placeholder="Search the net" autocomplete="off"><input type="hidden" name="category" value="'+category+'"><input type="hidden" name="sort" value="'+sort+'"><button type="submit">Search</button></form>';
     if(!q){
       const sites=[[DIR_HOST,'City Directory'],[SOCIAL_HOST,'Statusphere'],[REPOSITORY_HOST,'Software Depot'],[newsHost(game),'The Dispatch'],['rebyte.market','ReByte'],['circuitdirect.shop','CircuitDirect']];
-      return page(req,'WebSeek',chrome('WebSeek','<div class="whome"><div class="wlogo">WebSeek</div>'+box+'<p class="wdim">Search the public internet.</p><p>'+sites.map(([u,t])=>link(u,t)).join(' · ')+'</p><p class="wdim">Try a name, an exact phrase in quotes, or site:softwaredepot.net.</p></div>'));
+      const shortcuts=sites.map(([url,title],i)=>{
+        const theme=['directory','consensus','packages','news','rebyte.market','circuitdirect.shop'][i];
+        return '<a class="wl" role="link" tabindex="0" data-url="'+esc(url)+'">'+siteMark(theme,url)+esc(title)+'</a>';
+      }).join('');
+      return page(req,'WebSeek',chrome(req,'WebSeek','<div class="whome seek-home"><div class="wlogo">Web<span>Seek</span></div>'+box+'<p class="wdim">Try a name, an exact phrase in quotes, or site:softwaredepot.net.</p><nav>'+shortcuts+'</nav></div>'));
     }
     const found=rankSearch(searchIndex(game),q,{category,sort});
     const pages=Math.max(1,Math.ceil(found.total/SEARCH_PAGE_SIZE));
@@ -243,7 +327,7 @@ registerSite({
     const controls='<p>'+tabs+'</p><p class="wdim">Sort: '+(sort==='relevance'?'<strong>Relevance</strong>':link(url(category,'relevance'),'Relevance'))+' · '+(sort==='recent'?'<strong>Newest</strong>':link(url(category,'recent'),'Newest'))+'</p>';
     const rows=found.results.slice(from,from+SEARCH_PAGE_SIZE).map(e=>'<div class="wresult">'+link(e.url,e.title,'wrtitle')+'<div class="wrurl">'+esc(e.url)+'</div><div class="wdim">'+esc(SEARCH_CATEGORIES[e.category])+(Number.isFinite(e.minute)?' · '+esc(C.fmt(e.minute).long):'')+(e.complete?'':' · Partial match')+'</div><div class="wrsnip">'+esc(resultExcerpt(e,q))+'</div></div>').join('');
     const pagination=found.total?'<p class="wdim">Showing '+(from+1)+'–'+Math.min(from+SEARCH_PAGE_SIZE,found.total)+' of '+found.total+' results · Page '+current+' of '+pages+'</p><p>'+(current>1?link(url(category,sort,current-1),'Previous')+' · ':'')+(current<pages?link(url(category,sort,current+1),'Next'):'')+'</p>':'<p class="wdim">No results for "'+esc(q)+'". Try fewer terms, another category or a different site.</p>';
-    return page(req,q+' — WebSeek',chrome('WebSeek',box+controls+'<div class="wresults">'+rows+pagination+'</div>'));
+    return page(req,q+' — WebSeek',chrome(req,'WebSeek',box+controls+'<div class="wresults">'+rows+pagination+'</div>'));
   },
   submit(game,req,action,f){
     if(action!=='search')return {goto:SEARCH_HOST};
@@ -262,11 +346,11 @@ registerSite({
     const sim = game.world.sim;
     const brand = 'City Directory';
     const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents');
-    const search = `<form data-action="find" class="wsearch"><input name="q" placeholder="Search name" autocomplete="off"><button type="submit">Find</button></form>`;
+    const search = `<form data-action="find" class="wsearch"><input name="q" aria-label="Search name" placeholder="Search name" autocomplete="off"><button type="submit">Find</button></form>`;
     if (req.path === '/orgs') {
       const rows = Object.values(sim.orgs).sort((a, b) => a.name.localeCompare(b.name)).map(o =>
         `<tr><td>${link(o.domain, o.name)}</td><td>${esc(o.label)}</td><td class="wdim">${esc(o.domain)}</td></tr>`).join('');
-      return page(req, brand + ' — Businesses', chrome(brand, `${search}<table class="wtable"><tr><th>Business</th><th>Type</th><th>Site</th></tr>${rows}</table>`, nav));
+      return page(req, brand + ' — Businesses', chrome(req,brand, `${search}<table class="wtable"><tr><th>Business</th><th>Type</th><th>Site</th></tr>${rows}</table>`, nav));
     }
     if (req.path === '/people' || req.path === '/find') {
       const q = (req.query.q || '').trim().toLowerCase();
@@ -277,7 +361,7 @@ registerSite({
       const orgRows = orgs.map(o => `<div class="wresult">${link(o.domain, o.name, 'wrtitle')}<div class="wrsnip">${esc(o.label)}</div></div>`).join('');
       const rows = capped.map(p => `<tr><td>${link(DIR_HOST + '/person/' + p.id, p.full)}</td><td class="wdim">${esc(employerName(sim, p) || '—')}</td></tr>`).join('');
       const note = people.length > capped.length ? `<p class="wdim">Showing ${capped.length} of ${people.length}. Search to narrow.</p>` : '';
-      return page(req, brand + ' — Residents', chrome(brand, `${search}${orgRows ? `<h2>Businesses</h2>${orgRows}` : ''}<h2>Residents</h2><table class="wtable"><tr><th>Name</th><th>Works at</th></tr>${rows}</table>${note}`, nav));
+      return page(req, brand + ' — Residents', chrome(req,brand, `${search}${orgRows ? `<h2>Businesses</h2>${orgRows}` : ''}<h2>Residents</h2><table class="wtable"><tr><th>Name</th><th>Works at</th></tr>${rows}</table>${note}`, nav));
     }
     const m = req.path.match(/^\/person\/([\w-]+)/);
     if (m) {
@@ -290,9 +374,9 @@ registerSite({
         ['Email', link(mailUrl(p.email), p.email)],
         ...(socialProfile(game,p.id)?[['Statusphere',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
       ];
-      return page(req, brand + ' — ' + p.full, chrome(brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
+      return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
-    return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">City Directory</div><p>The public directory of ${esc(sim.town)}.</p>${search}<p>${link(DIR_HOST + '/orgs', 'Browse businesses')} · ${link(DIR_HOST + '/people', 'Browse residents')}</p></div>`, nav));
+    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>`, nav));
   },
   submit(game, req, action, f) { return { goto: DIR_HOST + '/find?q=' + encodeURIComponent((f.q || '').trim()) }; },
 });
@@ -316,14 +400,14 @@ registerSite({
       const selected=req.query.id?pub.news.filter(n=>String(n.id)===req.query.id):pub.news;
       if(req.query.id&&!selected.length)return offline(req);
       const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
-      return page(req,o.name+' — News',chrome(o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
+      return page(req,o.name+' — News',chrome(req,o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
     }
     if(req.path==='/reviews'){
       const rows=pub.reviews.map(r=>{
         const p=sim.people[r.author];
         return '<div class="wart"><h3>'+esc(stars(r.rating/5))+' · '+esc(r.product)+'</h3><p class="wdim">'+(p?link(DIR_HOST+'/person/'+p.id,p.full):'Resident')+' · '+esc(C.fmt(r.minute).long)+' · Verified purchase</p><p>'+esc(r.body)+'</p></div>';
       }).join('');
-      return page(req,o.name+' — Reviews',chrome(o.name,'<h1>Customer reviews</h1>'+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews are optional customer posts; the overall business reputation is calculated separately.</p>'+rows,nav));
+      return page(req,o.name+' — Reviews',chrome(req,o.name,'<h1>Customer reviews</h1>'+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews from verified customers.</p>'+rows,nav));
     }
     if (req.path === '/shop' && hasShop) {
       const listings = game.storeListings(o);
@@ -331,24 +415,28 @@ registerSite({
       const rows = listings.map(L => {
         const q = L.quality != null ? `<span class="wdim"> · ${stars(L.quality)}</span>` : '';
         const act = L.kind === 'info' ? '<span class="wdim">in store</span>' : `<form data-action="buy" class="winline"><input type="hidden" name="id" value="${esc(L.id)}"><button type="submit">Buy</button></form>`;
-        return `<tr><td>${esc(L.name)}<div class="wdim" style="font-size:12px">${esc(L.sub || '')}${q ? '' : ''}</div></td><td class="wnum">$${L.price.toLocaleString()}</td><td>${act}</td></tr>`;
+        return `<tr><td>${esc(L.name)}<div class="wdim" style="font-size:12px">${esc(L.sub || '')}${q}</div></td><td class="wnum">$${L.price.toLocaleString()}</td><td>${act}</td></tr>`;
       }).join('') || `<tr><td colspan="3" class="wdim">Nothing listed.</td></tr>`;
-      return page(req, o.name + ' — Shop', chrome(o.name, `<h1>${esc(o.name)} — shop</h1>${note}<table class="wtable"><tr><th>Item</th><th>Price</th><th></th></tr>${rows}</table><p class="wdim">${o.kind === 'tech' ? 'Hardware and tools ship to your rig on purchase.' : 'Catalogue and current prices.'}</p>`, nav), { bookmarkable: false });
+      return page(req, o.name + ' — Shop', chrome(req,o.name, `<h1>${esc(o.name)} — shop</h1>${note}<table class="wtable"><tr><th>Item</th><th>Price</th><th></th></tr>${rows}</table><p class="wdim">${o.kind === 'tech' ? 'Hardware and tools ship to your rig on purchase.' : 'Catalogue and current prices.'}</p>`, nav), { bookmarkable: false });
     }
     if (req.path === '/team') {
       const owner = o.ownerId != null ? sim.people[o.ownerId] : null;
       const staff = o.employees.map(id => sim.people[id]).filter(Boolean);
       const rows = staff.map(p => `<tr><td>${link(DIR_HOST + '/person/' + p.id, p.full)}</td><td class="wdim">${esc(roleName(p))}</td></tr>`).join('');
-      return page(req, o.name + ' — Team', chrome(o.name, `<h1>Our team</h1>${owner ? `<p>Owner: ${link(DIR_HOST + '/person/' + owner.id, owner.full)}</p>` : ''}<table class="wtable"><tr><th>Name</th><th>Role</th></tr>${rows}</table>`, nav));
+      return page(req, o.name + ' — Team', chrome(req,o.name, `<h1>Our team</h1>${owner ? `<p>Owner: ${link(DIR_HOST + '/person/' + owner.id, owner.full)}</p>` : ''}<table class="wtable"><tr><th>Name</th><th>Role</th></tr>${rows}</table>`, nav));
     }
     if (req.path === '/contact') {
       const admin = o.adminId != null ? sim.people[o.adminId] : null;
       const email = admin ? admin.email : `info@${o.domain}`;
-      return page(req, o.name + ' — Contact', chrome(o.name, `<h1>Contact ${esc(o.name)}</h1><table class="wtable"><tr><th>Web</th><td>${esc(o.domain)}</td></tr><tr><th>Enquiries</th><td>${admin ? link(mailUrl(email), email) : esc(email)}</td></tr>${admin ? `<tr><th>Administrator</th><td>${esc(admin.full)}</td></tr>` : ''}</table>`, nav));
+      return page(req, o.name + ' — Contact', chrome(req,o.name, `<h1>Contact ${esc(o.name)}</h1><table class="wtable"><tr><th>Web</th><td>${esc(o.domain)}</td></tr><tr><th>Enquiries</th><td>${admin ? link(mailUrl(email), email) : esc(email)}</td></tr>${admin ? `<tr><th>Administrator</th><td>${esc(admin.full)}</td></tr>` : ''}</table>`, nav));
     }
     const blurb = aboutBlurb(o, sim.town);
+    const partners=(o.suppliers||[]).map(id=>sim.orgs[id]).filter(partner=>partner?.domain&&partner!==o);
+    const suppliers=partners.length?'<h2>Our suppliers</h2><p>'+partners.map(x=>link(x.domain,x.name)).join(' · ')+'</p>':'';
+    const hiring=pub.news.filter(n=>n.source==='dispatch'&&n.body.includes('looking to hire')&&game.clock.min>=n.minute&&game.clock.min-n.minute<C.DAY);
+    const careers=hiring.length?'<p>'+link(o.domain+'/news?id='+hiring[0].id,'Hiring announcement')+'</p>':'';
     const rep = o.commerce ? `<p class="wdim">Business reputation: ${stars(o.commerce.reputation)}</p>` : '';
-    return page(req, o.name, chrome(o.name, `<div class="whero"><h1>${esc(o.name)}</h1><p class="wtag">${esc(o.label)}</p></div><p>${esc(blurb)}</p>${rep}${avg===null?'': '<p>'+link(o.domain+'/reviews',avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent customer reviews')+'</p>'}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+    return page(req, o.name, chrome(req,o.name, `<div class="whero"><p class="wtag">${esc(o.label)} · ${esc(sim.town)}</p><h1>${esc(o.name)}</h1><p>${esc(blurb)}</p></div>${careers}${suppliers}${rep}${avg===null?'': '<p>'+link(o.domain+'/reviews',avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent customer reviews')+'</p>'}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
   },
   submit(game, req, action, f) {
     const o = req.ctx.org;
@@ -381,7 +469,7 @@ function money(n) { return '$' + Math.round(n).toLocaleString(); }
 function acctLabel(game, id) { const a = game.acct(id); return a ? `${a.label || (a.type === 'savings' ? 'Savings' : 'Checking')} ${a.no}` : '—'; }
 function bankLogin(req, brand, err) {
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
-  return page(req, brand, chrome(brand, `<div class="whome"><div class="wlogo">${esc(brand)}</div><p class="wdim">Online banking. Sign in to your account.</p>${msg}<form data-action="login" class="wform"><label>Account no. or login<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
+  return page(req, brand, chrome(req,brand, `<div class="whome bank-entrance"><div class="bank-front"><small>PERSONAL BANKING</small><div class="wlogo">${esc(brand)}</div>${streetArt(req.host)}</div><section><h2>Online banking</h2><p class="wdim">Sign in to your account.</p>${msg}<form data-action="login" class="wform"><label>Account no. or login<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></section></div>`));
 }
 registerSite({
   id: 'bank',
@@ -396,22 +484,22 @@ registerSite({
     if (!sess) return bankLogin(req, brand, req.query.err ? 'Incorrect account or password.' : '');
     const holder = sess.player ? game.p.user : (game.world.sim.people[sess.personId] || {}).full;
     if (!holder) return bankLogin(req, brand, 'Session expired.');
-    const nav = link(bank.domain, 'Accounts') + ' · ' + link(bank.domain + '/transfer', 'Transfer') + ' · ' + link(bank.domain + '/loans', 'Loans') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    const nav = link(bank.domain, 'Accounts') + ' · ' + link(bank.domain + '/transfer', 'Transfer') + ' · ' + link(bank.domain + '/loans', 'Loans') + ' · ' + `<a role="link" tabindex="0" class="wl" data-action="logout">Sign out</a>`;
     const accts = sessAccounts(game, sess);
     // Single account statement
     const am = req.path.match(/^\/acct\/(a\d+)/);
     if (am) {
-      if (!accts.includes(am[1])) return page(req, brand, chrome(brand, `<p class="werr">Not authorised for that account.</p>`, nav), { bookmarkable: false });
+      if (!accts.includes(am[1])) return page(req, brand, chrome(req,brand, `<p class="werr">Not authorised for that account.</p>`, nav), { bookmarkable: false });
       const a = game.acct(am[1]);
       const hist = a.history.slice().reverse();
       const rows = hist.length ? hist.map(h => { const f = C.fmt(h.t); return `<tr><td class="wdim">${esc(f.date)}</td><td>${esc(h.desc)}</td><td class="wdim">${esc(h.other)}</td><td class="wnum ${h.amt < 0 ? 'wneg' : 'wpos'}">${h.amt < 0 ? '−' : '+'}${money(Math.abs(h.amt))}</td></tr>`; }).join('') : `<tr><td colspan="4" class="wdim">No transactions yet.</td></tr>`;
-      return page(req, `${brand} — ${a.no}`, chrome(brand, `<h1>${esc(a.label || (a.type === 'savings' ? 'Savings' : 'Checking'))} · ${esc(a.no)}</h1><p class="wbal">Balance ${money(game.acctBalance(a.id))}</p><table class="wtable"><tr><th>Date</th><th>Description</th><th>Counterparty</th><th>Amount</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+      return page(req, `${brand} — ${a.no}`, chrome(req,brand, `<h1>${esc(a.label || (a.type === 'savings' ? 'Savings' : 'Checking'))} · ${esc(a.no)}</h1><p class="wbal">Balance ${money(game.acctBalance(a.id))}</p><table class="wtable"><tr><th>Date</th><th>Description</th><th>Counterparty</th><th>Amount</th></tr>${rows}</table>`, nav), { bookmarkable: false });
     }
     // Transfer
     if (req.path === '/transfer') {
       const opts = accts.map(id => `<option value="${id}">${esc(acctLabel(game, id))} — ${money(game.acctBalance(id))}</option>`).join('');
       const note = req.query.ok ? `<p class="wok">Transfer complete.</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
-      return page(req, brand + ' — Transfer', chrome(brand, `<h1>Move money</h1>${note}<form data-action="transfer" class="wform"><label>From<select name="from">${opts}</select></label><label>To account no.<input name="to" autocomplete="off" placeholder="ACC…"></label><label>Amount<input name="amount" autocomplete="off" inputmode="numeric"></label><label>Memo<input name="memo" autocomplete="off" placeholder="optional"></label><button type="submit">Send</button></form><p class="wdim">Transfers between accounts are immediate and final.</p>`, nav), { bookmarkable: false });
+      return page(req, brand + ' — Transfer', chrome(req,brand, `<h1>Move money</h1>${note}<form data-action="transfer" class="wform"><label>From<select name="from">${opts}</select></label><label>To account no.<input name="to" autocomplete="off" placeholder="ACC…"></label><label>Amount<input name="amount" autocomplete="off" inputmode="numeric"></label><label>Memo<input name="memo" autocomplete="off" placeholder="optional"></label><button type="submit">Send</button></form><p class="wdim">Transfers between accounts are immediate and final.</p>`, nav), { bookmarkable: false });
     }
     // Loans
     if (req.path === '/loans') {
@@ -421,13 +509,13 @@ registerSite({
       const mortgage=sess.player?game.mortgageView?.():null;
        const mortgageRow=mortgage?`<div class="wloan"><b>${esc(mortgage.name)} · ${mortgage.balance?'Mortgage':'Owned outright'}</b><div>Balance ${money(mortgage.balance)} · equity ${money(mortgage.equity)} · daily payment ${money(mortgage.payment)} · overdue ${money(mortgage.arrears)}</div>${mortgage.balance?`<form data-action="paymortgage" class="winline"><input name="amount" inputmode="numeric" placeholder="Extra principal"><button type="submit">Pay principal</button></form>`:''}</div>`:'';
        const rows = loans.length ? loans.map(l => { const f = C.fmt(l.nextDue); return `<div class="wloan"><div><b>${esc(l.no)}</b> · ${esc(bank.name)}${l.status === 'default' ? ' · <span class="wneg">in default</span>' : ''}</div><div>Outstanding ${money(l.balance)} · ${(l.rate * 100).toFixed(1)}% APR · payment ${money(l.payment)} due ${esc(f.date)}</div><form data-action="payloan" class="winline"><input type="hidden" name="loan" value="${esc(l.id)}"><input name="amount" placeholder="${Math.round(l.payment)}" inputmode="numeric" autocomplete="off"><button type="submit">Pay</button></form></div>`; }).join('') : `<p class="wdim">No outstanding loans.</p>`;
-      return page(req, brand + ' — Loans', chrome(brand, `<h1>Loans</h1>${sess.player&&game.s.credit?'<p class="wdim">Civic Credit Registry score: '+game.creditScore()+'</p>':''}${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${mortgageRow}${rows}`, nav), { bookmarkable: false });
+      return page(req, brand + ' — Loans', chrome(req,brand, `<h1>Loans</h1>${sess.player&&game.s.credit?'<p class="wdim">Civic Credit Registry score: '+game.creditScore()+'</p>':''}${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${mortgageRow}${rows}`, nav), { bookmarkable: false });
     }
     // Dashboard
     const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.label || (a.type === 'savings' ? 'Savings' : 'Checking')) + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');
     const bills=sess.player?game.livingBills():null;
     const budget=bills?`<div class="wacct"><b>Daily housing &amp; internet</b><div>${money(bills.rate)} per day · outstanding ${money(bills.arrears)}</div><div class="wdim">${bills.runway==null?'No active recurring housing or internet charges':bills.runway.toFixed(1)+' days of checking reserves, excluding compute expenses'}</div></div>`:'';
-    return page(req, brand, chrome(brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div>${budget}<p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
+    return page(req, brand, chrome(req,brand, `<h1>${esc(bank.name)}</h1><p class="wdim">Signed in as ${esc(holder)}. Savings rate: ${(game.bankRates().savings * 100).toFixed(2)}% annually · central bank benchmark: ${(game.bankRates().base * 100).toFixed(2)}%.</p><div class="waccts">${cards || '<p class="wdim">No accounts.</p>'}</div>${budget}<p>${link(bank.domain + '/transfer', 'Move money')} · ${link(bank.domain + '/loans', 'Loans')}</p>`, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host, bank = req.ctx.org;
@@ -484,7 +572,7 @@ function nulSpark(hist) {
 }
 function nulLogin(req, err) {
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
-  return page(req, 'HushX', chrome('HushX', `<div class="whome"><div class="wlogo">HushX</div><p class="wdim">The HushCoin exchange. Sign in to trade.</p>${msg}<form data-action="login" class="wform"><label>Username<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
+  return page(req, 'HushX', chrome(req,'HushX', `<div class="whome"><div class="wlogo">HushX</div><p class="wdim">The HushCoin exchange. Sign in to trade.</p>${msg}<form data-action="login" class="wform"><label>Username<input name="user" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`));
 }
 registerSite({
   id: 'exchange',
@@ -494,22 +582,22 @@ registerSite({
     const host = req.host, cr = game.s.crypto;
     if (!req.sessions[host] || !req.sessions[host].player) return nulLogin(req, req.query.err ? 'Incorrect username or password.' : '');
     const price = cr.price;
-    const nav = link(host, 'Trade') + ' · ' + link(host + '/chart', 'Chart') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    const nav = link(host, 'Trade') + ' · ' + link(host + '/chart', 'Chart') + ' · ' + `<a role="link" tabindex="0" class="wl" data-action="logout">Sign out</a>`;
     const ex = game.wallet(cr.player.exWallet);
     const banner = `<div class="nulticker"><span class="wlogo" style="font-size:20px">HUSH</span> <b>$${price.toFixed(2)}</b> <span class="wdim">· your exchange balance ${game.fmtNul(ex.balance)} (~$${Math.round(game.fiatOf(ex.balance)).toLocaleString()})</span></div>`;
-    if (req.path === '/chart') return page(req, 'HushX — Chart', chrome('HushX', `${banner}<h2>HushCoin price</h2>${nulSpark(cr.history)}`, nav), { bookmarkable: false });
+    if (req.path === '/chart') return page(req, 'HushX — Chart', chrome(req,'HushX', `${banner}<h2>HushCoin price</h2>${nulSpark(cr.history)}`, nav), { bookmarkable: false });
     // Buy preview + confirm
     if (req.path === '/buy') {
       const amt = Math.max(0, Math.round(+req.query.amt || 0));
       const q = game.quoteBuy(amt);
-      return page(req, 'HushX — Buy', chrome('HushX', `${banner}<h2>Buy HUSH</h2><table class="wtable"><tr><th>Spend</th><td class="wnum">$${q.fiat.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.buyFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>You receive</th><td class="wnum wpos">${game.fmtNul(q.nulOut)} HUSH</td></tr></table><form data-action="buy" class="winline"><input type="hidden" name="amt" value="${q.fiat}"><button type="submit">Confirm purchase</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+      return page(req, 'HushX — Buy', chrome(req,'HushX', `${banner}<h2>Buy HUSH</h2><table class="wtable"><tr><th>Spend</th><td class="wnum">$${q.fiat.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.buyFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>You receive</th><td class="wnum wpos">${game.fmtNul(q.nulOut)} HUSH</td></tr></table><form data-action="buy" class="winline"><input type="hidden" name="amt" value="${q.fiat}"><button type="submit">Confirm purchase</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
     }
     // Sell preview + confirm
     if (req.path === '/sell') {
       const nul = Math.max(0, +req.query.amt || 0);
       const nits = game._nits(nul);
       const q = game.quoteSell(nits);
-      return page(req, 'HushX — Sell', chrome('HushX', `${banner}<h2>Sell HUSH</h2><table class="wtable"><tr><th>Sell</th><td class="wnum">${game.fmtNul(nits)} HUSH</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>Gross</th><td class="wnum">$${q.gross.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.sellFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>You receive</th><td class="wnum wpos">$${q.net.toLocaleString()}</td></tr></table><form data-action="sell" class="winline"><input type="hidden" name="amt" value="${nul}"><button type="submit">Confirm sale</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
+      return page(req, 'HushX — Sell', chrome(req,'HushX', `${banner}<h2>Sell HUSH</h2><table class="wtable"><tr><th>Sell</th><td class="wnum">${game.fmtNul(nits)} HUSH</td></tr><tr><th>Fill price</th><td class="wnum">$${q.execPrice.toFixed(2)}</td></tr><tr><th>Gross</th><td class="wnum">$${q.gross.toLocaleString()}</td></tr><tr><th>Fee (${Math.round(CRYPTO.sellFee * 100)}%)</th><td class="wnum">$${q.fee.toLocaleString()}</td></tr><tr><th>You receive</th><td class="wnum wpos">$${q.net.toLocaleString()}</td></tr></table><form data-action="sell" class="winline"><input type="hidden" name="amt" value="${nul}"><button type="submit">Confirm sale</button></form><div style="margin-top:8px">${link(host, '← Back')}</div>`, nav), { bookmarkable: false });
     }
     // Dashboard
     const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
@@ -525,7 +613,7 @@ registerSite({
       <p class="wdim">Deposit to the exchange by sending to ${esc(ex.addr)}. Withdraw by sending from here to one of your wallets.</p>
       <h3>Recent exchange activity</h3><table class="wtable"><tr><th>Date</th><th>Detail</th><th>Amount</th></tr>${hist}</table>
       <p class="wdim">Exchange reserves: ${game.fmtNul(cr.exchange.nulReserve)} HUSH · $${Math.round(game.acctBalance(cr.fiatAcct)).toLocaleString()} cash.</p>`;
-    return page(req, 'HushX', chrome('HushX', body, nav), { bookmarkable: false });
+    return page(req, 'HushX', chrome(req,'HushX', body, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host, cr = game.s.crypto;
@@ -556,37 +644,37 @@ registerSite({
     const brand = host + ' mail';
     const who = mailWho(game, sess);
     if (!who) return loginPage(req, host, req.query.err ? 'Incorrect email or password.' : '');
-    const nav = link(host + '/inbox', 'Inbox') + ' · ' + link(host + '/sent', 'Sent') + ' · ' + link(host + '/compose', 'Compose') + ' · ' + `<a class="wl" data-action="logout">Sign out</a>`;
+    const nav = link(host + '/inbox', 'Inbox') + ' · ' + link(host + '/sent', 'Sent') + ' · ' + link(host + '/compose', 'Compose') + ' · ' + `<a role="link" tabindex="0" class="wl" data-action="logout">Sign out</a>`;
     // Compose
     if (req.path === '/compose') {
       const to = req.query.to || '', subj = req.query.subj || '';
       const note = req.query.sent ? `<p class="wok">${esc(req.query.notice||"Message sent.")}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
-      if(who.player)return page(req,brand+' — compose',chrome(brand,`<h2>New message</h2>${note}<form data-action="compose" data-mail-compose class="wform wcompose">${composeMarkup(game,{to,subj})}<button type="submit">Send</button></form>`,nav),{bookmarkable:false});
-      return page(req, brand + ' — compose', chrome(brand, `<h2>New message</h2>${note}<form data-action="compose" class="wform wcompose"><label>To<input name="to" value="${esc(to)}" autocomplete="off" placeholder="name@provider"></label><label>Subject<input name="subj" value="${esc(subj)}" autocomplete="off"></label><label>Message<textarea name="body" rows="7"></textarea></label><button type="submit">Send</button></form>`, nav), { bookmarkable: false });
+      if(who.player)return page(req,brand+' — compose',chrome(req,brand,`<h2>New message</h2>${note}<form data-action="compose" data-mail-compose class="wform wcompose">${composeMarkup(game,{to,subj})}<button type="submit">Send</button></form>`,nav),{bookmarkable:false});
+      return page(req, brand + ' — compose', chrome(req,brand, `<h2>New message</h2>${note}<form data-action="compose" class="wform wcompose"><label>To<input name="to" value="${esc(to)}" autocomplete="off" placeholder="name@provider"></label><label>Subject<input name="subj" value="${esc(subj)}" autocomplete="off"></label><label>Message<textarea name="body" rows="7"></textarea></label><button type="submit">Send</button></form>`, nav), { bookmarkable: false });
     }
     // Sent box
     if (req.path === '/sent') {
       const box = (who.sent || []).slice().reverse();
       const rows = box.length ? box.map((msg,i) => `<tr class="wmrow"><td class="wdim">${esc(mailDate(msg))}</td><td>${esc(msg.to || '')}</td><td>${link(host+'/sent/'+(box.length-1-i),msg.subj)}</td></tr>`).join('') : `<tr><td colspan="3" class="wdim">No sent mail.</td></tr>`;
-      return page(req, who.email + ' — sent', chrome(brand, `<h2>Sent</h2><table class="wtable wmtable"><tr><th>Date</th><th>To</th><th>Subject</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+      return page(req, who.email + ' — sent', chrome(req,brand, `<h2>Sent</h2><table class="wtable wmtable"><tr><th>Date</th><th>To</th><th>Subject</th></tr>${rows}</table>`, nav), { bookmarkable: false });
     }
     // Single message (mark read)
     const mm = req.path.match(/^\/(inbox|sent)\/(\d+)$/);
     if (mm) {
       const msg = (who[mm[1]] || [])[+mm[2]];
-      if (!msg) return page(req, brand, chrome(brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
+      if (!msg) return page(req, brand, chrome(req,brand, `<p class="wdim">Message not found.</p>${link(host + '/inbox', 'Back to inbox')}`, nav));
       msg.read = true;
       const reviewStatus=who.player&&mm[1]==='sent'?mailReviewStatus(game,msg):null;
       const requestStatus=reviewStatus?'<p class="wdim">'+esc(reviewStatus)+'</p>':'';
       const attachments=(msg.attachments||[]).map((a,i)=>'<div class="wloan">'+esc(a.name)+' · '+(a.executable?'Binary file':a.content.length+' characters')+(who.player?'<form data-action="save-attachment" class="wform"><input type="hidden" name="box" value="'+mm[1]+'"><input type="hidden" name="index" value="'+mm[2]+'"><input type="hidden" name="attachment" value="'+i+'"><button type="submit">Save attachment</button></form>':'')+'</div>').join('');
       const reply = mm[1]==='sent'?'': `<form data-action="compose" class="wform wreply"><input type="hidden" name="to" value="${esc(msg.from)}"><input type="hidden" name="subj" value="re: ${esc(msg.subj)}"><label>Reply<textarea name="body" rows="4"></textarea></label><button type="submit">Send reply</button></form>`;
-      return page(req, msg.subj, chrome(brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(msg.to||who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${requestStatus}${attachments}${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
+      return page(req, msg.subj, chrome(req,brand, `<div class="wmsg"><div class="wmhead"><b>${esc(msg.subj)}</b><br><span class="wdim">From ${esc(msg.from)} · To ${esc(msg.to||who.email)} · ${esc(mailDate(msg))}</span></div><div class="wmbody">${esc(msg.body)}</div></div>${requestStatus}${attachments}${reply}<div style="margin-top:10px">${link(host + '/inbox', '← Inbox')}</div>`, nav), { bookmarkable: false });
     }
     // Inbox (newest first; links use the real array index)
     const mail = who.inbox || [];
     const rows = mail.length ? mail.map((msg, i) => ({ msg, i })).reverse().map(({ msg, i }) =>
       `<tr class="wmrow"><td>${msg.read ? '' : '<span class="wunread">●</span>'}</td><td>${link(host + '/inbox/' + i, msg.from)}</td><td>${link(host + '/inbox/' + i, msg.subj)}</td><td class="wdim">${esc(mailDate(msg))}</td></tr>`).join('') : `<tr><td colspan="4" class="wdim">Inbox empty.</td></tr>`;
-    return page(req, who.email + ' — inbox', chrome(brand, `<h2>${esc(who.email)}</h2><table class="wtable wmtable"><tr><th></th><th>From</th><th>Subject</th><th>Date</th></tr>${rows}</table>`, nav), { bookmarkable: false });
+    return page(req, who.email + ' — inbox', chrome(req,brand, `<h2>${esc(who.email)}</h2><table class="wtable wmtable"><tr><th></th><th>From</th><th>Subject</th><th>Date</th></tr>${rows}</table>`, nav), { bookmarkable: false });
   },
   submit(game, req, action, f) {
     const host = req.host;
@@ -636,7 +724,7 @@ function mailDate(msg) { if (msg.t == null) return ''; const f = C.fmt(msg.t); r
 function loginPage(req, host, err) {
   const brand = host + ' mail';
   const msg = err ? `<p class="werr">${esc(err)}</p>` : '';
-  return { ok: true, title: brand, bookmarkable: true, body: chrome(brand,
+  return { ok: true, title: brand, bookmarkable: true, body: chrome(req,brand,
     `<div class="whome"><div class="wlogo">${esc(host)}</div><p class="wdim">Sign in to your mailbox.</p>${msg}<form data-action="login" class="wform"><label>Email<input name="user" placeholder="name@${esc(host)}" autocomplete="off"></label><label>Password<input name="pass" type="password" autocomplete="off"></label><button type="submit">Sign in</button></form></div>`) };
 }
 
@@ -655,16 +743,16 @@ registerSite({
       const text=event?.text||archived?.b||retainedPublicReport(game,id)?.text;
       if(!text)return offline(req);
       observePublicReport(game,id,text);
-      return page(req,brand+' — '+id,chrome(brand,'<h2>Public event report</h2><p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p class="wdim">Use the reference when submitting independent findings through Mail; public reports alone may not establish a conclusion.</p><p>'+link(newsHost(game),'Recent editions')+'</p>'));
+      return page(req,brand+' — '+id,chrome(req,brand,'<h2>Public event report</h2><p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p class="wdim">Use the reference when submitting independent findings through Mail; public reports alone may not establish a conclusion.</p><p>'+link(newsHost(game),'Recent editions')+'</p>'));
     }
     const m = req.path.match(/^\/ed\/(\d+)/);
     const ed = m ? eds.find(e => e.idx === +m[1]) : eds[0];
-    if (!ed) return page(req, brand, chrome(brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">This edition is unavailable. New editions arrive daily at 5 a.m.</p>`));
+    if (!ed) return page(req, brand, chrome(req,brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">This edition is unavailable. New editions arrive daily at 5 a.m.</p>`));
     for(const it of ed.items)if(it.eventId)observePublicReport(game,it.eventId,it.b);
     if(!ed.read){ed.read=true;game.save?.();}
     const archive = eds.slice(0, 8).map(e => link(newsHost(game) + '/ed/' + e.idx, e.date)).join(' · ');
     const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div>${it.eventId?'<p class="wdim">Event reference: '+link(newsHost(game)+'/event/'+it.eventId,it.eventId)+'</p>':''}</div>`).join('');
-    return page(req, brand + ' — ' + ed.date, chrome(brand, `<div class="wmast">${esc(brand)}</div><div class="edition-date">${esc(ed.date)} · Morning edition</div><div class="dispatch-stories">${items}</div><div class="warch">Recent editions · ${archive}</div>`));
+    return page(req, brand + ' — ' + ed.date, chrome(req,brand, `<div class="wmast">${esc(brand)}</div><div class="edition-date">${esc(ed.date)} · Morning edition</div><div class="dispatch-stories">${items}</div><div class="warch">Recent editions · ${archive}</div>`));
   },
 });
 
@@ -689,8 +777,8 @@ registerSite({
   render(game,req){
     const u=game.s.underground,p=u.player,host=UNDERGROUND.host;
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':req.query.ok?'<p class="wpos">'+esc(req.query.ok)+'</p>':'';
-    if(!p.invited)return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
-    if(!p.joined)return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Accomplice.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Accomplice</button></form>'));
+    if(!p.invited)return page(req,'Accomplice',chrome(req,'ACCOMPLICE / PRIVATE', '<p class="wdim">Invitation required. No public registration.</p>'));
+    if(!p.joined)return page(req,'Accomplice',chrome(req,'ACCOMPLICE / PRIVATE',notice+'<h2>Choose an alias</h2><p class="wdim">Your invitation is valid. This is your persistent identity within Accomplice.</p><form class="wform" data-action="join"><label>Alias<input name="alias" maxlength="16" autocomplete="off"></label><button type="submit">Join Accomplice</button></form>'));
     const nav=[link(host,'Forum'),link(host+'/market','Market'),link(host+'/members','Members'),link(host+'/factions','Factions'),link(host+'/work','Contracts'),link(host+'/tools','Tools'),...(u.mentor?.invitation?[link(host+'/signal','Sealed signal')]:[])].join(' · ');
     let body='<p class="wdim">Signed in as '+esc(p.alias)+' · reputation '+p.rep+'</p>'+notice;
     if(req.path==='/signal'){
@@ -802,7 +890,7 @@ registerSite({
       body+='<h2>Accomplice discussion</h2><form class="wform" data-action="post"><label>Topic<input name="topic" maxlength="60"></label><label>Message<textarea name="body" maxlength="300" rows="3"></textarea></label><button type="submit">Post</button></form>';
       body+=u.posts.map(x=>'<div class="wart"><div class="warth">'+esc(x.topic)+'</div><p class="wdim">'+esc(x.alias)+' · '+esc(C.fmt(x.day*C.DAY).date)+'</p><div class="wartb">'+esc(x.body)+'</div></div>').join('');
     }
-    return page(req,'Accomplice',chrome('ACCOMPLICE / PRIVATE',body,nav));
+    return page(req,'Accomplice',chrome(req,'ACCOMPLICE / PRIVATE',body,nav));
   },
   submit(game,req,action,f){
     const host=UNDERGROUND.host;
@@ -840,17 +928,18 @@ for(const [host,used,name] of [['rebyte.market',true,'ReByte'],['circuitdirect.s
       body+='<p>Checking: $'+game.p.money.toLocaleString()+'</p>';
       const listings=game.rigListings(used);
       for(const slot of SLOTS){
-        body+='<h3>'+esc(slot.toUpperCase())+'</h3>';
+        body+='<h3>'+esc(slot.toUpperCase())+'</h3><div class="parts-shelf">';
         for(const p of listings.filter(p=>PARTS[p.model].slot===slot)){
           const m=PARTS[p.model],seller=p.seller&&game.world.sim.people[p.seller];
           body+='<div class="nulcard"><h3>'+esc(m.name)+'</h3><p>Condition '+(p.condition/100).toFixed(1)+'% · '+(m.supply?m.supply+' W rated':m.watts+' W')+(seller?' · Seller: '+esc(seller.full):'')+'</p><form data-action="part-buy" class="wform"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Buy $'+p.price+'</button></form></div>';
         }
+        body+='</div>';
       }
       if(used){
         body+='<h2>Component buyback</h2>';
         for(const p of Object.values(game.s.rig.parts).filter(p=>!Object.values(game.s.rig.installed).includes(p.id)))body+='<form data-action="part-sell" class="wform"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>'+esc(PARTS[p.model].name)+' · '+(p.condition/100).toFixed(1)+'%</label><button type="submit">Sell $'+game.rigResale(p.id)+'</button></form>';
       }
-      return page(req,name,chrome(name,body,link(used?'circuitdirect.shop':'rebyte.market',used?'New parts':'Used parts')));
+      return page(req,name,chrome(req,name,body,link(used?'circuitdirect.shop':'rebyte.market',used?'New parts':'Used parts')));
     },
     submit(game,req,action,f){
       const result=action==='part-buy'?game.rigBuy(used,f.id):used&&action==='part-sell'?game.rigSell(f.id):{err:'Unknown action.'};
@@ -871,7 +960,7 @@ registerSite({
   render(game,req){
     const s=game.s.social||{posts:[],following:[],playerJoined:false};
     const nav=link(SOCIAL_HOST,'Feed')+' · '+link(SOCIAL_HOST+'/people','People')+' · '+link(SOCIAL_HOST+'/following','Following')+' · '+link(SOCIAL_HOST+'/profile/self','My profile');
-    const header='<div class="whero"><h1>Statusphere</h1><p class="wtag">'+esc(SOCIAL_TAGLINE)+'</p></div>';
+    const header='<div class="whero"><p class="wtag">'+esc(SOCIAL_TAGLINE)+'</p></div>';
     const notice=req.query.err?'<p class="werr">'+esc(req.query.err)+'</p>':'';
     const form=(action,label,id,extra='')=>'<form class="wform" data-action="'+action+'">'+(id==null?'':'<input type="hidden" name="id" value="'+esc(id)+'">')+extra+'<button type="submit">'+esc(label)+'</button></form>';
     const textfield=(name,label,max,value='')=>'<label>'+esc(label)+'<textarea name="'+name+'" maxlength="'+max+'" rows="3">'+esc(value)+'</textarea></label>';
@@ -880,7 +969,9 @@ registerSite({
     const join=(ref=null)=>form('join','Create profile',null,(ref?'<p>Join to share '+link(ref.url,ref.title)+'</p><input type="hidden" name="reference" value="'+esc(ref.url)+'">':'')+textfield('bio','Public bio (optional)',160));
     const postCard=(p,detail=false)=>{
       const org=p.orgId&&game.world.sim.orgs[p.orgId];
-      let html='<div class="wart"><p>'+who(p.author)+' <span class="wdim">· '+stamp(p.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(p.body)+'</p>';
+      const name=socialProfile(game,p.author)?.name||'Member';
+      const initials=name.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+      let html='<div class="wart"><p class="post-author"><span aria-hidden="true" class="author-mark tone-'+hashStr(String(p.author))%4+'">'+esc(initials)+'</span>'+who(p.author)+' <span class="wdim">· '+stamp(p.minute)+'</span></p><p style="white-space:pre-wrap">'+esc(p.body)+'</p>';
       if(org)html+='<p>'+link(org.domain,org.name)+'</p>';
       if(p.reference){const ref=publicReference(game,p.reference.url);html+='<p>'+(ref?link(ref.url,ref.title):esc(p.reference.title)+' (currently unavailable)')+'</p>';}
       if(p.eventKey)html+='<p>'+link(newsHost(game),'The Dispatch')+'</p>';
@@ -922,7 +1013,7 @@ registerSite({
       const shareFields=req.query.share&&!shared?'<p class="wdim">The shared page is currently unavailable.</p>':shared?'<p>Sharing: '+link(shared.url,shared.title)+'</p><input type="hidden" name="reference" value="'+esc(shared.url)+'">':'';
       body='<h2>'+(following?'Following':'Public feed')+'</h2>'+(s.playerJoined?form('post','Publish',null,shareFields+textfield('body','Share an update',400)):join(shared))+(posts.slice(0,40).map(p=>postCard(p)).join('')||'<p class="wdim">No posts here yet.</p>');
     }else return offline(req);
-    return page(req,'Statusphere',chrome('Statusphere',header+notice+body,nav));
+    return page(req,'Statusphere',chrome(req,'Statusphere',header+notice+body,nav));
   },
   submit(game,req,action,f){
     if(action==='find')return {goto:SOCIAL_HOST+'/people?q='+encodeURIComponent(String(f.q||'').slice(0,100))};
@@ -945,7 +1036,7 @@ registerSite({
   if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
   const catalog=packageVersions(game);
   if(req.path==='/'){
-   body+=catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('');
+   body+='<div class="package-shelf">'+catalog.map(p=>'<div class="wresult">'+link(REPOSITORY_HOST+'/package/'+p.name,p.library,'wrtitle')+'<p>'+p.versions.length+' releases</p></div>').join('')+'</div>';
   }else if(req.path==='/investigations'){
    body='<h1>Investigation and Mail guide</h1><p>Read The Dispatch for public event references. Discover the appropriate client using ordinary research. Preserve supporting records as readable local text files in your home folder. Notes and hypotheses are not evidence unless they contain the actual supporting record.</p><h2>Independent findings</h2><p>Open Mail or sign into your own webmail. Enter the client email, select Investigation findings under Subject type, enter the event reference and conclusion, attach the relevant local files, and add any visited public event references. Optional comments do not determine the result. Send and wait for a reply; nothing is paid at send time.</p><h2>Accepted contracts</h2><p>Choose Investigation contract submission, enter the contract number and the client email from the contract description. Select supporting evidence, final findings, or limited findings. Request supporting documentation is available to trusted clients. Limited findings close the review at reduced pay. The board remains available for direct submissions near a deadline.</p><h2>Timing and attachments</h2><p>Allow 1–2 hours for residents and businesses during working hours; outside default weekday 08:00–17:00 hours, business replies arrive at the next opening. Attach up to six readable local files. Each is copied at send time. The optional Notebook can prefill a draft, but is never required.</p>';
   }else if(req.path==='/reference'){
@@ -961,7 +1052,7 @@ registerSite({
    const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
    body+='<h2>'+esc(p.library)+'</h2>'+p.notes.map(n=>'<div class="wart"><h3>'+esc(n.kind+' '+n.version)+'</h3><p>Day '+Math.floor(n.minute/1440)+' · '+esc(n.text)+'</p></div>').join('')+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
   }else return offline(req);
-  return page(req,'Software Depot',chrome('Software Depot',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')+' · '+link(REPOSITORY_HOST+'/reference','Method reference')+' · '+link(REPOSITORY_HOST+'/examples','MAD Studio examples')+' · '+link(REPOSITORY_HOST+'/investigations','Investigation guide')));
+  return page(req,'Software Depot',chrome(req,'Software Depot',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')+' · '+link(REPOSITORY_HOST+'/reference','Method reference')+' · '+link(REPOSITORY_HOST+'/examples','MAD Studio examples')+' · '+link(REPOSITORY_HOST+'/investigations','Investigation guide')));
  },
  submit(game,req,action,f){
   if(action==='utilitysource'){const r=downloadUtilitySource(game,f.id);if(r.ok)game.save();return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};}
