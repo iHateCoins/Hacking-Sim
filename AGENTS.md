@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A passed standard regression 48878866499. B desktop layout batch implemented for verification. Continue B file management, C–G and prior approved backlog. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A passed standard regression 48878866499. B desktop layout batch e44e287 deployed successfully in 48879265498. After a test-page fix, standard regression passed at 16d89d4 in 48879571777. Continue B file management, C–G and prior approved backlog. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
 
 ## Previous handoff — M28.2 native executables and starter connectivity candidate
 

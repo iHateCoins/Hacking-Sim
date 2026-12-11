@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A implemented for verification, B–F unfinished. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A and first desktop batch of B shipped at e44e287. Standard regression 48879571777 and deployment 48879265498 passed. Continue B file management, then C–G. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
