@@ -365,6 +365,7 @@ function connectionLabel(){
 function status() {
   if (!g || mode !== 'play') return;
   renderNotices();
+  $('connection-kind').textContent=g.livingAttachment()?.publicIp?'Public IP':'Network';
   $('s-ip').textContent = connectionLabel();
   $('s-ip').title=g.livingStatus();
   refreshNetworkTray();
@@ -591,7 +592,7 @@ async function saveCurrent() {
 function enterDesktop(game, fresh) {
   clearBackup();
   greyClipboard.clear();
-  g = game; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());mailToastPresenter=new MailToastPresenter(g);noticeKey='';playSound('startup');
+  g = game; g.showExactHeat=presentation.heat==='on'; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());mailToastPresenter=new MailToastPresenter(g);noticeKey='';playSound('startup');
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   dismissTouchInput($('login'));
   $('login').hidden = true; $('os').hidden = false;
@@ -642,11 +643,11 @@ function refreshNetworkTray(){
   const label=wired?(g.livingStarterLine()?'56 kbps included wired':(g.internetPlan()?.name||'Wired')+' · Ethernet'):l.link==='borrowed'?(ap?.name||'Borrowed')+' Wi-Fi · '+strength+'/4 signal · '+g.resourceNetworkCapacity().toFixed(1)+' Mbps':l.link==='shared'?'Rental Wi-Fi · Connected':l.link==='coffee'?'Coffee shop Wi-Fi · Restricted':'Wi-Fi · Not connected';
   tray.title=label;tray.setAttribute('aria-label',label+'; open connections');
   if($('network-flyout').hidden)return;
-  const aps=g.livingAccessPoints(),lab=g.linkStatus(),key=[g.livingToolsReady(),l.revision,l.link,l.wifi,l.district,l.location,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security+':'+a.signal)].join('|');
+  const aps=g.livingAccessPoints(),lab=g.linkStatus(),attachment=g.livingAttachment(),key=[attachment?.publicIp,attachment?.lan,g.livingToolsReady(),l.revision,l.link,l.wifi,l.district,l.location,selectedAP,lab?.stage,lab?.percent,...aps.map(a=>a.id+':'+a.security+':'+a.signal)].join('|');
   if(key===networkKey)return;networkKey=key;
   const cur=$('network-current'),list=$('network-list');cur.textContent='';list.textContent='';
   const current=netEl('div','net-row'),symbol=netEl('span','net-symbol');symbol.innerHTML=networkSvg(wired,strength);
-  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingRestricted()?'Restricted access · rentals, banking and mail':g.livingAttachment()?'Internet access · LAN '+g.livingAttachment().lan:'No internet access'));
+  const details=netEl('div','net-details');details.append(netEl('strong','',label),netEl('small','',g.livingRestricted()?'Restricted access · rentals, banking and mail':attachment?'Internet access · Public IP '+attachment.publicIp+' · LAN '+attachment.lan:'No internet access'));
   current.append(symbol,details);cur.append(current);
   if(l.housing==='street'&&l.m25Start){
     if(l.link!=='coffee'){const coffee=netEl('button','btn','Connect to coffee shop Wi-Fi');coffee.onclick=()=>networkAction(()=>g.livingCoffee());list.append(coffee);}
@@ -783,11 +784,14 @@ let presentationStorage=null;try{presentationStorage=window.localStorage;}catch{
 let presentation=applyUI(document.documentElement,readUI(presentationStorage));
 function syncPresentation(value,persist=false){
  presentation=applyUI(document.documentElement,value);
- for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).value=presentation[key];
+ $('bar').hidden=presentation.hud!=='on';
+ $('heat').hidden=presentation.heat!=='on';
+ if(g)g.showExactHeat=presentation.heat==='on';
+ for(const key of ['text','motion','contrast','wallpaper','hud','heat'])$('ui-'+key).value=presentation[key];
  if(persist)$('ui-feedback').textContent=writeUI(presentationStorage,presentation)?'Display settings saved on this device.':'Applied for this session; local storage unavailable.';
 }
 syncPresentation(presentation);
-for(const key of ['text','motion','contrast','wallpaper'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
+for(const key of ['text','motion','contrast','wallpaper','hud','heat'])$('ui-'+key).addEventListener('change',()=>syncPresentation({...presentation,[key]:$('ui-'+key).value},true));
 $('ui-reset').addEventListener('click',()=>syncPresentation(DEFAULT_UI,true));
 $('touch-preference').value=touchMode;
 $('touch-preference').addEventListener('change',()=>{const v=$('touch-preference').value;if(!TOUCH_MODES.includes(v))return;touchMode=v;try{localStorage.setItem(TOUCH_KEY,v);}catch{}refreshTouch();});

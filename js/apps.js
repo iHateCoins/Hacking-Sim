@@ -1378,14 +1378,14 @@ export function makeApps(os) {
   const justice={
     id:'justice',title:'Case Desk',glyph:GLYPHS.justice,size:[640,510],
     mount(body){body.classList.add('app');this.list=el('div','list cards');body.append(this.list);},
-    key(){const g=os.g;return [g.s.justice.revision,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
+    key(){const g=os.g;return [g.s.justice.revision,g.showExactHeat,g.p.heat,Math.floor(g.s.clock.min/60)].join(':');},
     liveUpdate(){if(os.g&&this.list&&this.key()!==this.lastKey)this.refresh();},
     refresh(){
       const g=os.g,j=g.s.justice,s=g.justiceStatus(),scroll=this.list.scrollTop;
       this.list.textContent='';
       const summary=el('div','card');
       summary.append(row('card-head',el('span','card-title','Civic case status'),el('span',s.restricted?'warn':j.phase==='inquiry'?'warn':'ok',s.label)));
-      summary.append(el('div','desc','Heat '+g.p.heat+'/10 · '+s.points+' unresolved evidence points'));
+      summary.append(el('div','desc',(g.showExactHeat?'Heat '+g.p.heat+'/10 · ':'')+s.points+' unresolved evidence points'));
       summary.append(el('div','desc',s.hours===null?'No scheduled decision.':s.hours+' hours until '+(j.phase==='restricted'?'restrictions lift':'scheduled review')));
       summary.append(el('div','desc','Heat and evidence are separate. Documented incidents may remain relevant after heat falls. Reviews resolve automatically at their scheduled times.'));
       if(g.s.busted)summary.append(el('div','warn','This account is closed. Its records are retained.'));

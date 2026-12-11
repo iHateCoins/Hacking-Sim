@@ -364,9 +364,9 @@ export const COMMANDS = {
     run(ctx) {
       const { g } = ctx;
       ctx.out(`Handle     ${g.p.user}`);
-      ctx.out(`Public IP  ${g.livingAttachment()?.publicIp||'(offline)'}`);
+      ctx.out(g.livingRestricted()?'Network    Restricted access':g.livingAttachment()?.publicIp?`Public IP  ${g.livingAttachment().publicIp}`:'Network    Offline');
       ctx.out(`Balance    $${g.p.money}`, 'ok');
-      ctx.out(`Heat       ${'#'.repeat(g.p.heat)}${'.'.repeat(10 - g.p.heat)} ${g.p.heat}/10`, g.p.heat >= 6 ? 'err' : '');
+      if(g.showExactHeat)ctx.out(`Heat       ${'#'.repeat(g.p.heat)}${'.'.repeat(10 - g.p.heat)} ${g.p.heat}/10`, g.p.heat >= 6 ? 'err' : '');
       const legal=g.justiceStatus();ctx.out('Case       '+legal.label+' · '+legal.points+' evidence points'+(legal.hours==null?'':' · '+legal.hours+' hours remaining'),legal.restricted?'warn':'dim');
       ctx.out(`Contracts  ${g.s.jobs.done} done, ${g.s.jobs.active.length} active`);
       const items = g.p.items.map(id => (D.SHOP_ITEMS.find(i => i.id === id) || {}).name).filter(Boolean);

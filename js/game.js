@@ -314,7 +314,7 @@ export class Game {
     if (this.p.heat >= HEAT_MAX) {
       for (const sh of this.shells) sh.disconnectAll();
     }
-    this.onMessage(`!! ${why} Heat +${n} (${this.p.heat}/${HEAT_MAX})`, 'err');
+    this.onMessage(`!! ${why}`+(this.showExactHeat?` Heat +${n} (${this.p.heat}/${HEAT_MAX})`:'')+(this.p.heat>=HEAT_MAX?' Remote sessions closed.':''), 'err');
   }
 
   // Timing rules (see README > Timing):

@@ -63,17 +63,17 @@
   <div id="save-warning" hidden role="alert">Session not saved. Keep this workstation open and retry. <button id="save-retry" type="button">Retry save</button></div>
   <section id="critical-notices" hidden aria-label="Critical notices"></section>
   <section id="brief-notice" hidden role="status"></section>
-  <header id="bar">
+  <header id="bar" hidden>
     <span class="logo"><span class="os-mark" aria-hidden="true">&gt;_</span> Prestige OS</span>
-    <span class="stat"><b>IP</b> <span id="s-ip">-</span></span>
+    <span class="stat"><b id="connection-kind">Network</b> <span id="s-ip">-</span></span>
     <span class="stat money"><span id="s-money">$0</span></span>
-    <span class="stat" id="heat"><b>HEAT</b> <span class="meter"><i id="s-heat"></i></span> <span id="s-heat-n">0</span></span>
+    <span class="stat" id="heat" hidden><b>HEAT</b> <span class="meter"><i id="s-heat"></i></span> <span id="s-heat-n">0</span></span>
     <span class="stat" id="mailstat"><b>MAIL</b> <span id="s-mail">none</span></span>
-    <span class="stat trace" id="trace" hidden><b>TRACE</b> <span class="meter"><i id="s-trace"></i></span> <span id="s-trace-n">0%</span></span>
     <span class="stat clock" id="s-date"></span>
     <span class="chain" id="s-chain"></span>
   </header>
 
+    <span class="stat trace" id="trace" hidden><b>TRACE</b> <span class="meter"><i id="s-trace"></i></span> <span id="s-trace-n">0%</span></span>
   <main id="desk">
     <div class="desktop-brand" aria-hidden="true"><span class="desktop-wordmark">Prestige <span>OS</span></span><span class="desktop-edition">4.2 / WORKSTATION EDITION</span></div>
     <div id="icons"></div>
@@ -96,6 +96,8 @@
         <label class="touch-setting" for="ui-motion">Motion<select id="ui-motion"><option value="system">Follow device</option><option value="reduced">Reduced</option></select></label>
         <label class="touch-setting" for="ui-contrast">Contrast<select id="ui-contrast"><option value="normal">Standard</option><option value="high">High contrast</option></select></label>
         <label class="touch-setting" for="ui-wallpaper">Wallpaper<select id="ui-wallpaper"><option value="classic">Prestige Classic</option><option value="midnight">Midnight</option><option value="aurora">Aurora</option><option value="graphite">Graphite</option></select></label>
+        <label class="touch-setting" for="ui-hud">Top status bar<select id="ui-hud"><option value="off">Hidden</option><option value="on">Visible</option></select></label>
+        <label class="touch-setting" for="ui-heat">Exact heat<select id="ui-heat"><option value="off">Hidden</option><option value="on">Visible</option></select></label>
         <button id="ui-reset" type="button">Reset display settings</button><p id="ui-feedback" role="status"></p>
       </details>
 

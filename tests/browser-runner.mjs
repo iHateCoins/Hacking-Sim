@@ -201,7 +201,8 @@ try{
   await until("document.getElementById('notice-mute').checked");
   console.log('M27 C/D: offline editable lesson launch and notice panel/mute UI passed');
   await evaluate("document.getElementById('notice-close').click();document.getElementById('start-button').click();document.getElementById('presentation-settings').open=true;true");
-  await evaluate("(()=>{for(const [id,v] of [['ui-text','larger'],['ui-motion','reduced'],['ui-contrast','high'],['ui-wallpaper','aurora']]){const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()");
+  await until("document.querySelector('#bar').getBoundingClientRect().height===0&&document.querySelector('#heat').hidden&&!document.querySelector('#bar').contains(document.querySelector('#trace'))");
+  await evaluate("(()=>{for(const [id,v] of [['ui-hud','on'],['ui-heat','on'],['ui-text','larger'],['ui-motion','reduced'],['ui-contrast','high'],['ui-wallpaper','aurora']]){const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()");
   await until("document.documentElement.dataset.uiText==='larger'&&document.documentElement.dataset.uiMotion==='reduced'&&document.documentElement.dataset.uiContrast==='high'&&document.documentElement.dataset.uiWallpaper==='aurora'");
   await evaluate("document.getElementById('start-button').click();true");
   await until("getComputedStyle(document.querySelector('.studio')).fontSize!=='13px'");
@@ -209,8 +210,10 @@ try{
   await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.documentElement.dataset.uiText==='larger'&&document.documentElement.dataset.uiMotion==='reduced'&&document.documentElement.dataset.uiContrast==='high'");
   await evaluate("document.querySelector('.profile-sign').click();true");
   await until("!document.getElementById('os').hidden");
+  await until("document.querySelector('#bar').offsetHeight>0&&document.querySelector('#heat').offsetWidth>0");
   await evaluate("document.getElementById('start-button').click();document.getElementById('presentation-settings').open=true;document.getElementById('ui-reset').click();true");
   await until("document.documentElement.dataset.uiText==='normal'&&document.documentElement.dataset.uiMotion==='system'&&document.documentElement.dataset.uiContrast==='normal'&&document.documentElement.dataset.uiWallpaper==='classic'");
+  await until("document.querySelector('#bar').offsetHeight===0&&document.querySelector('#heat').hidden");
   console.log('M27 E/F: actual offline UI preference changes, reload persistence and reset passed');
   await evaluate("document.getElementById('start-button').click();true");
   await until("document.getElementById('profile-root-password').type==='text'&&document.getElementById('profile-root-password').autocomplete==='off'&&document.getElementById('desk').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))===false");
