@@ -902,3 +902,19 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 }
 
 .icon.drop-target{background:#79c0ff25;outline:2px dashed var(--cyan);outline-offset:-2px}
+
+/* Files keeps item actions in the same menu at every window width. */
+.file-explorer .files-list > .card-head{align-items:center;flex-wrap:nowrap;gap:6px}
+.file-explorer .files-list > .card-head > .item{flex:1;min-width:0}
+.file-explorer .files-list > .card-head > .file-inline-action{display:none}
+.file-explorer .file-more{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.file-explorer .toolbar{max-height:36%;overflow:auto;overscroll-behavior:contain}
+.file-explorer .files-list{min-height:0}
+.file-explorer .files-list:focus-visible{outline:1px solid var(--cyan);outline-offset:-2px}
+.file-explorer .foot:last-child{white-space:normal;overflow:auto;max-height:22%}
+.bin-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 6px;border-bottom:1px solid var(--line)}
+.bin-info{flex:1 1 175px;min-width:0;overflow-wrap:anywhere;font-family:var(--ui-font)}
+.bin-info .dim{margin-top:4px}
+.bin-confirm{padding:14px;overflow-wrap:anywhere;font-family:var(--ui-font)}
+.bin-confirm .btn{margin:14px 8px 0 0}
+.bin-confirm .btn:last-child{color:var(--red)}

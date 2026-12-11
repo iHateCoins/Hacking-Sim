@@ -207,3 +207,56 @@ export async function explorerCopyTo(g,source,target,folder,{download,upload}={}
   if(s.local&&!target.local&&upload)return upload(target,p,folder,n);
   return {err:'Use a local folder as the intermediate destination between remote computers.'};
 }
+
+// Keep the bin on the disk, outside the browsable tree and synced home folder.
+export function hasRecycleBin(g,s){
+  return !!s?.local && sessionCanModify(g,s) && s.user===g.p.user;
+}
+export function recycleEntries(g,s){
+  return hasRecycleBin(g,s) ? s.m.fs.recycleBin || [] : [];
+}
+export function recycleItem(g,s,path,expected){
+  if(!hasRecycleBin(g,s)||!expected||readSessionNode(g,s,path)!==expected)return deny();
+  if(!writableParent(g,s,path))return {err:'The original folder is read-only.'};
+  const bin=recycleEntries(g,s);
+  const entry={path,node:expected,at:g.clock.min};
+  if(bin.length>=40||new TextEncoder().encode(JSON.stringify([...bin,entry])).length>1048576)
+    return {err:'Recycle Bin limit reached (40 items or 1 MiB). Nothing was deleted.'};
+  const r=deleteSessionNode(g,s,path,true,expected);
+  if(!r.ok)return r;
+  bin.unshift(entry);
+  s.m.fs.recycleBin=bin;
+  return {ok:true,message:'Moved to Recycle Bin.'};
+}
+export function restoreItem(g,s,entry){
+  const bin=recycleEntries(g,s),index=bin.indexOf(entry);
+  if(index<0)return deny();
+  const {path,node}=entry;
+  if(protectsAuthentication(path)||protectedInstitutionRecord(g,s,path,true)||!treeWritable(node,s.user))return deny();
+  const dest=writableParent(g,s,path);
+  if(!dest)return {err:'Original folder missing or read-only. Restore the folder first or check permissions.'};
+  if(Object.hasOwn(dest.parent.c,dest.name))return {err:'An item already exists there. Rename it first.'};
+  dest.parent.c[dest.name]=node;
+  markModified(dest.parent,g.clock.min);
+  bin.splice(index,1);
+  g.auditEvent?.(s,'mutation',path);
+  return {ok:true,message:'Restored '+path};
+}
+export function discardItems(g,s,entries){
+  const bin=recycleEntries(g,s);
+  if(!entries.length||!entries.every(entry=>bin.includes(entry)))return deny();
+  s.m.fs.recycleBin=bin.filter(entry=>!entries.includes(entry));
+  return {ok:true,message:'Permanently deleted '+entries.length+' item(s).'};
+}
+
+export function canMoveDrop(g,source,target){
+  const from=source?.session;
+  return source?.game===g && sessionCanModify(g,from) && sessionCanModify(g,target)
+    && from.m===target.m && from.user===target.user && canModifyNode(g,from,source.path)
+    && readSessionNode(g,from,source.path)===source.node;
+}
+export function moveDrop(g,source,target,folder){
+  if(!canMoveDrop(g,source,target)||readSessionNode(g,target,folder)?.t!=='d'||!canModifyNode(g,target,folder))return deny();
+  const r=copySessionNode(g,source.session,source.path,folder,true,source.node,false);
+  return r.ok?{ok:true,message:'Moved to '+folder}:r;
+}

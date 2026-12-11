@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {splitSnapshot,joinSnapshot} from '../js/save-codec.js';
+import {Game} from '../js/game.js';
+import {getNode,put,file,dir} from '../js/fs.js';
+import {localFileSession,explorerCopySource,moveDrop,recycleItem,recycleEntries,restoreItem,discardItems} from '../js/file-access.js';
+
+const g=Game.newGame('filetest','m28-files');
+g.saveDisabled=true;
+const s=localFileSession(g),fs=s.m.fs,home=s.cwd,path=home+'/demo',dest=home+'/other';
+const folder=put(fs,path,dir(s.user,false),g.clock.min);
+put(fs,dest,dir(s.user,false),g.clock.min);
+const doc=put(fs,path+'/notes.txt',file('hello',s.user,false),g.clock.min);
+const source=explorerCopySource(g,s,path);
+assert(moveDrop(g,source,s,path).err);
+assert(moveDrop(g,source,{...s,kind:'file'},dest).err);
+assert(moveDrop(g,source,s,dest).ok);
+assert.equal(getNode(fs,path),null);
+assert.equal(getNode(fs,dest+'/demo'),folder);
+assert(moveDrop(g,source,s,home).err);
+assert(recycleItem(g,s,dest+'/demo',doc).err);
+const locked=put(fs,dest+'/demo/locked',file('locked','root',false));
+assert(recycleItem(g,s,dest+'/demo',folder).err);
+assert.equal(getNode(fs,dest+'/demo/locked'),locked);
+delete folder.c.locked;
+assert(recycleItem(g,s,dest+'/demo',folder).ok);
+assert.equal(getNode(fs,dest+'/demo'),null);
+assert.equal(recycleEntries(g,{...s,local:false}).length,0);
+const saved=new Game(joinSnapshot(splitSnapshot(g.s)));
+saved.saveDisabled=true;
+const local=localFileSession(saved),disk=local.m.fs,[entry]=recycleEntries(saved,local);
+assert.equal(entry.node.c['notes.txt'].c,'hello');
+const other=put(disk,entry.path,file('replacement',local.user,false));
+assert(restoreItem(saved,local,entry).err);
+assert.equal(getNode(disk,entry.path),other);
+assert(recycleItem(saved,local,entry.path,other).ok);
+const [second]=recycleEntries(saved,local);
+assert(discardItems(saved,local,[second]).ok);
+assert(discardItems(saved,local,[second]).err);
+assert(restoreItem(saved,local,entry).ok);
+assert.equal(getNode(disk,entry.path+'/notes.txt').created,doc.created);
+assert.equal(recycleEntries(saved,local).length,0);
+assert(restoreItem(saved,local,entry).err);
+const big=put(fs,path,file('a'.repeat(1048576),s.user,false));
+assert(recycleItem(g,s,path,big).err);
+assert.equal(getNode(fs,path),big);
+assert.equal(recycleEntries(g,s).length,1);
+
+for(let i=1;i<40;i++){
+  const p=home+'/file'+i;
+  assert(recycleItem(g,s,p,put(fs,p,file('note',s.user,false))).ok);
+}
+const last=put(fs,path,file('keep me',s.user,false));
+assert(recycleItem(g,s,path,last).err);
+assert.equal(getNode(fs,path),last);
+assert.equal(recycleEntries(g,s).length,40);
+assert(discardItems(g,s,[...recycleEntries(g,s)]).ok);
+assert.equal(recycleEntries(g,s).length,0);
+console.log('M28.3 Files checks passed');

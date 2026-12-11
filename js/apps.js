@@ -11,7 +11,7 @@ import {composeMarkup,syncCompose,composeChange,composeValues} from './mail-comp
 import { makeDeveloperStudio } from './developer-studio.js';
 import { makeProgramManager } from './program-manager.js';
 import { getNode, canRead, canWrite, parentOf, normalize } from './fs.js';
-import { localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata, explorerCopySource, explorerCopyTo } from './file-access.js';
+import { hasRecycleBin, recycleEntries, recycleItem, restoreItem, discardItems, canMoveDrop, moveDrop, localFileSession, explorerError, readSessionNode, writeSessionFile, canEditSessionFile, canModifyNode, deleteSessionNode, createSessionNode, copySessionNode, sessionMetadata, explorerCopySource, explorerCopyTo } from './file-access.js';
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import {inboxMessages} from './notifications.js';
@@ -86,13 +86,20 @@ export function makeExplorer(os,id='files',session=null){
       this.transferPanel.setAttribute('role','status');this.transferPanel.append(this.transferLabel,this.transferMeter);
       body.append(this.bar,this.list,this.details,this.transferPanel,this.foot);
       this.bindDrop(this.list,()=>this.path);
+      this.list.tabIndex=0;
+      this.list.setAttribute('aria-label','Folder contents');
+      this.list.addEventListener('keydown',e=>{
+        if(e.target===this.list&&!this.inBin&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
+          e.preventDefault();this.openContext(e,this.folderActions(),this.list);
+        }
+      });
       this.list.addEventListener('contextmenu',e=>{
-        if(e.target.closest('.card-head'))return;
+        if(this.inBin||e.target.closest('.card-head'))return;
         e.preventDefault();this.openContext(e,this.folderActions());
       });
       body.addEventListener('keydown',e=>{
         if(!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
-        if(e.key.toLowerCase()==='v'){e.preventDefault();this.paste();}
+        if(!this.inBin&&e.key.toLowerCase()==='v'){e.preventDefault();this.paste();}
       });
     },
     onOpen(){
@@ -104,7 +111,47 @@ export function makeExplorer(os,id='files',session=null){
       }
       this.refresh();
     },
-    onClosed(){this.closeContext();},
+    onClosed(){this.closeContext();this.inBin=false;},
+    finishChange(result){
+      if(result.ok){os.g.checkJobs();os.g.save();os.refresh();this.refresh();}
+      this.foot.textContent=result.err||result.message;
+    },
+    showBin(){
+      const g=os.g,s=this.session,entries=recycleEntries(g,s);
+      this.toolbarPath=null;
+      this.details.textContent='';
+      this.transferPanel.hidden=true;
+      const leave=btn('Back to folder',()=>{this.inBin=false;this.refresh();this.list.focus();});
+      const discard=items=>{
+        const question=el('div','bin-confirm');
+        question.setAttribute('role','alert');
+        const cancel=btn('Cancel',()=>{this.refresh();this.list.focus();});
+        const confirm=btn('Delete permanently',()=>{
+          this.finishChange(discardItems(g,s,items));this.list.focus();
+        });
+        question.append(el('div','','Delete '+(items.length===1?items[0].path:items.length+' items')+'? This cannot be undone.'),cancel,confirm);
+        question.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cancel.click();}});
+        this.list.replaceChildren(question);
+        cancel.focus();
+      };
+      const empty=btn('Empty Recycle Bin',()=>discard([...entries]));
+      empty.disabled=!entries.length;
+      this.bar.replaceChildren(leave,empty);
+      this.list.replaceChildren();
+      if(!entries.length)this.list.append(el('div','empty','Recycle Bin is empty'));
+      for(const entry of entries){
+        const name=parentOf(entry.path)[1],date=fmt(entry.at);
+        const info=el('div','bin-info');
+        info.append(el('strong','',name),el('div','dim',entry.path+' · '+date.date+' '+date.time));
+        const restore=btn('Restore',()=>this.finishChange(restoreItem(g,s,entry)));
+        const remove=btn('Delete permanently',()=>discard([entry]),'btn ghost');
+        restore.setAttribute('aria-label','Restore '+entry.path);
+        remove.setAttribute('aria-label','Permanently delete '+entry.path);
+        this.list.append(row('bin-row',info,restore,remove));
+      }
+      this.foot.textContent=s.m.host+' · '+entries.length+' of 40 items · 1 MiB limit';
+      os.wm.setTitle(id,'Recycle Bin - '+s.m.host);
+    },
     closeContext(restore=false){
       this.menuEvents?.abort();this.menuEvents=null;
       this.contextMenu?.remove();this.contextMenu=null;
@@ -164,10 +211,25 @@ export function makeExplorer(os,id='files',session=null){
     },
     bindDrop(element,folder){
       const state=transferState(os);
-      const valid=e=>state.drag?.game===os.g&&!!state.drag&&Array.from(e.dataTransfer?.types||[]).includes('application/x-greyline-file')&&canModifyNode(os.g,this.session,folder());
-      element.addEventListener('dragover',e=>{if(!valid(e))return;e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';element.classList.add('file-drop-target');});
+      const internal=e=>!!state.drag&&state.drag.game===os.g&&Array.from(e.dataTransfer?.types||[]).includes('application/x-greyline-file');
+      const valid=e=>!this.inBin&&canModifyNode(os.g,this.session,folder())&&(!e.shiftKey||canMoveDrop(os.g,state.drag,this.session));
+      element.addEventListener('dragover',e=>{
+        if(!internal(e))return;
+        e.preventDefault();e.stopPropagation();
+        const allowed=valid(e);
+        e.dataTransfer.dropEffect=allowed?(e.shiftKey?'move':'copy'):'none';
+        element.classList.toggle('file-drop-target',allowed);
+      });
       element.addEventListener('dragleave',e=>{if(!element.contains(e.relatedTarget))element.classList.remove('file-drop-target');});
-      element.addEventListener('drop',e=>{element.classList.remove('file-drop-target');if(!valid(e))return;e.preventDefault();e.stopPropagation();const source=state.drag;state.drag=null;this.paste(source,folder());});
+      element.addEventListener('drop',e=>{
+        element.classList.remove('file-drop-target');
+        if(!internal(e))return;
+        e.preventDefault();e.stopPropagation();
+        const source=state.drag,allowed=valid(e);state.drag=null;
+        if(!allowed){this.foot.textContent='Drop unavailable. Check folder permissions or release Shift to copy.';return;}
+        if(e.shiftKey)this.finishChange(moveDrop(os.g,source,this.session,folder()));
+        else this.paste(source,folder());
+      });
     },
     navigate(path,record=true){
       const n=readSessionNode(os.g,this.session,path);
@@ -189,6 +251,8 @@ export function makeExplorer(os,id='files',session=null){
         this.foot.textContent=error;
         os.wm.setTitle(id,'Files - disconnected');return;
       }
+      if(this.inBin&&hasRecycleBin(g,s)){this.showBin();return;}
+      this.inBin=false;
       let node=readSessionNode(g,s,this.path);
       if(!node||node.t!=='d'){this.path='/';node=readSessionNode(g,s,'/');this.history=['/'];this.historyIndex=0;this.propertyPath=null;}
       if(!node){this.list.textContent='';this.foot.textContent='Folder access denied.';return;}
@@ -205,6 +269,9 @@ export function makeExplorer(os,id='files',session=null){
       const go=()=>{const target=normalize(address.value,this.path,home);address.blur();this.navigate(target);};
       address.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
       this.bar.append(back,forward,btn('Up',()=>this.navigate(parentOf(this.path)[0])),btn('Home',()=>this.navigate(home)),address,btn('Go',go));
+      if(hasRecycleBin(g,s))this.bar.append(btn('Recycle Bin',()=>{
+        this.inBin=true;this.refresh();this.list.focus();
+      }));
       if(s.local){
         const favorites=favoriteFolders(g),pinned=favorites.includes(this.path),pick=el('select','field');pick.setAttribute('aria-label','Favorite folders');
         const placeholder=el('option','','Favorite folders');placeholder.value='';pick.append(placeholder);
@@ -262,12 +329,14 @@ export function makeExplorer(os,id='files',session=null){
         if(ok){
           if(os.copyText)line.append(btn('Copy name',async()=>{const copied=await os.copyText(name);this.foot.textContent=copied?'Copied filename: '+name:'Filename saved to Prestige clipboard.';}));
           it.draggable=!explicitInputMode();
-          it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
+          it.title=name+' · Drag to copy, Shift-drag to move on this computer';
+          it.addEventListener('dragstart',e=>{const source=explorerCopySource(os.g,s,p);if(!source||source.node!==c){e.preventDefault();return;}state.drag=source;if(e.dataTransfer){e.dataTransfer.effectAllowed='copyMove';e.dataTransfer.setData('application/x-greyline-file','virtual-item');}it.classList.add('file-dragging');});
           it.addEventListener('dragend',()=>{state.drag=null;it.classList.remove('file-dragging');document.querySelectorAll('.file-drop-target').forEach(x=>x.classList.remove('file-drop-target'));});
           it.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();copy();}});
-          if(c.t==='d')this.bindDrop(it,()=>p);
+
           line.append(btn('Copy item',copy));
         }
+        if(c.t==='d')this.bindDrop(line,()=>p);
         const showProperties=()=>{
           const m=sessionMetadata(os.g,s,p);if(!m){this.details.textContent=name+' · Read denied · Write denied · Current account: '+s.user;return;}
           const date=v=>v==null?'Unknown (legacy)':fmt(v).long+' '+fmt(v).time;
@@ -303,10 +372,18 @@ export function makeExplorer(os,id='files',session=null){
           line.append(download);
         }
         if(canModifyNode(g,s,p))line.append(btn('Delete',()=>{
-          if(!window.confirm('Delete '+name+(c.t==='d'?' and its contents?':'?')))return;
+          if(hasRecycleBin(g,s)){
+            this.finishChange(recycleItem(g,s,p,c));return;
+          }
+          if(!window.confirm('Permanently delete '+name+(c.t==='d'?' and its contents':'')+' from '+s.m.host+'? This cannot be undone.'))return;
           const r=deleteSessionNode(g,s,p,c.t==='d',c);
           if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
         }));
+        it.addEventListener('keydown',e=>{
+          if(e.key!=='Delete'||e.repeat||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return;
+          const remove=[...line.querySelectorAll('.file-inline-action')].find(b=>b.textContent==='Delete');
+          if(remove){e.preventDefault();remove.click();this.list.focus();}
+        });
         const actions=()=>{
           const current=readSessionNode(os.g,s,p);
           if(current&&current!==c)return [];
