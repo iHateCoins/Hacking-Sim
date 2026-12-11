@@ -955,11 +955,11 @@ export function makeApps(os) {
         if(fraction>=1){this.stopLoading();return;}requestAnimationFrame(step);
       };requestAnimationFrame(step);
     },
-    go(url, push) {
+    go(url, push, receipt = null) {
       if (!os.g) return;this.stopLoading();
       url = (url == null ? '' : String(url));
       let pg;
-      try { pg = web.resolve(os.g, url, this.sessions); }
+      try { pg = web.resolve(os.g, url, this.sessions, receipt); }
       catch (e) { pg = { ok: false, title: 'Error', url: (url.split('?')[0] || url), body: `<div class="wpad"><h1>This page couldn't load</h1><p class="wdim">Something went wrong rendering that address. Check the address or use Reload to retry.</p></div>` }; }
       if (!pg || typeof pg.body !== 'string') pg = { ok: false, title: 'Not found', url, body: `<div class="wpad"><h1>This site can't be reached</h1><p class="wdim">The address may be malformed. Check it or use Back to return to the previous page.</p></div>` };
       const landed = pg.url || web.hostOf(url) || url;
@@ -1018,7 +1018,7 @@ export function makeApps(os) {
       }
       if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
       if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}
-      this.go(res.goto, true);
+      this.go(res.goto, true, res.receipt);
     },
     renderBookmarks() {
       this.bmBar.textContent = '';

@@ -25,6 +25,7 @@ export function accrueDailyBill(now,due,arrears,rate){
 export const districtOf=n=>DISTRICTS[hashStr('district:'+n.ip)%DISTRICTS.length];
 // A compact fictional district grid; no device coordinates or real Wi-Fi scanning.
 // Network addresses and ownership stay unchanged. Positions are stable across saves.
+export const TOOL_LETTER="Glad you found somewhere to work. That connection isn't going to get you very far. I've attached three binaries. Save them to Downloads and move them into /bin. You'll need administrator privileges. Check the Networking article in POS Wiki if you get stuck. LinkLab will help you find a better connection nearby. Keep scan and nmap handy for the jobs ahead.";
 export const LOCATIONS=Object.freeze(Array.from({length:16},(_,i)=>Object.freeze({id:i,name:['First','Second','Third','Fourth'][Math.floor(i/4)]+' Street · '+['West','Central West','Central East','East'][i%4],x:i%4,y:Math.floor(i/4)})));
 const wireless=n=>!!n&&!n.player&&!n.creditBureau&&n.type!=='hosting';
 export function accessPointPosition(n){
@@ -139,7 +140,7 @@ export const livingMethods={
     meter(now);
     if(u.arrears>0&&!u.suspended){
       if(this.utilityPay().ok)return;
-      if(u.grace==null){u.grace=now+DAY;this.mail('Electric utility','Payment overdue','Electricity will be disconnected in one game day unless arrears are paid.');}
+      if(u.grace==null){u.grace=now+DAY;this.mail('Electric utility','Payment overdue','Electricity will be disconnected in one day unless arrears are paid.');}
       else if(now>=u.grace){u.suspended=true;this.livingDisconnect();if(this.s.rig?.active==='desktop')this.rigUseLaptop(true);this.livingRefreshDevices();this.mail('Electric utility','Service disconnected','Use restricted coffee shop access to restore your electricity service. Workloads are stopped.');l.revision++;}
     }
   },
@@ -232,10 +233,15 @@ export const livingMethods={
   livingWirelessAllowed(){const l=this.s.living;return l.housing==='garage'||l.housing==='ownedHouse'||l.housing==='street'&&!l.m25Start;},
   livingToolsReady(){return !this.s.living.toolInstallLesson||!this.s.living.m25Start||INTRO_TOOLS.every(name=>nativeInstalled(this.homeNet.machines[1].fs,name,this.p.user));},
   livingToolMail(){const l=this.s.living;if(!l.toolInstallLesson||this.livingToolsReady()||l.toolMailSent&&this.s.mail.some(m=>m.subject==='56k? Seriously?'&&m.attachments?.length===3))return false;
-    this.mentorMail('56k? Seriously?',`Glad you found somewhere to work. That connection isn't going to get you very far. I've attached three binaries. Save them to Downloads and move them into /bin. You'll need administrator privileges. Check the Networking article in POS Wiki if you get stuck. LinkLab will help you find a better connection nearby. Keep scan and nmap handy for the jobs ahead. — Unknown`,INTRO_TOOLS.map(nativeAttachment));l.toolMailSent=true;return true;
+    this.mentorMail('56k? Seriously?',TOOL_LETTER,INTRO_TOOLS.map(nativeAttachment));l.toolMailSent=true;return true;
   },
   livingGuest(){const l=this.s.living;if(this.s.busted||l.utility?.suspended||!this.livingStarterLine()&&!(l.owned&&l.netUntil!=null))return {err:'No active personal wired service.'};if(l.link==='wired')return {ok:true};this.livingDisconnect();l.link='wired';l.revision++;this.livingInvite();this.livingRefreshDevices();this.syncHomeFirewall();return {ok:true,message:'Personal wired internet connected.'};},
-  livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray. — Unknown');}},
+  livingInvite(){const l=this.s.living;if(!l.firstConnected){l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;this.s.underground.player.invited=true;
+    // Installation mail arrives on move-in. The job lead follows independently.
+    if(l.toolInstallLesson)l.jobLeadAt=this.s.clock.min+8;
+    else this.livingJobLead();
+  }},
+  livingJobLead(){this.mentorMail('First steps','You have somewhere to work. Visit '+UNDERGROUND.host+' in your Browser, choose an alias and start with small jobs in Contracts. Nearby residential networks are visible in the wireless tray.');},
   livingOnline(){const l=this.s.living;return l?.link==='borrowed'?!!this.livingSignal(l.wifi)&&!!borrowedAddress(this.world.nets[l.wifi]):l?.link!=='offline';},
   livingAttachment(){
     if(!this.livingFullInternet())return null;
@@ -388,7 +394,7 @@ export const livingMethods={
     if(!l.firstConnected){
       l.firstConnected=true;l.mentor=this.mentorActor()?.id||null;
       this.s.underground.player.invited=true;
-      this.mentorMail('First steps','Not bad. You found a way onto the net. Visit '+UNDERGROUND.host+' in your Browser and choose an alias. Start with small jobs in Contracts and save for a studio. — Unknown');
+      this.mentorMail('First steps','Not bad. You found a way onto the net. Visit '+UNDERGROUND.host+' in your Browser and choose an alias. Start with small jobs in Contracts and save for a studio.');
     }return {ok:true,message:'Connected to '+this.livingAttachment().name+' · LAN '+this.livingAttachment().lan};
   },
   livingDisconnect(){
@@ -428,6 +434,10 @@ export const livingMethods={
   },
   livingTick(){
     const l=this.s.living,now=this.s.clock.min;if(!l||this.s.busted)return;
+    if(l.jobLeadAt!=null&&now>=l.jobLeadAt&&this.livingFullInternet()){
+      delete l.jobLeadAt;
+      if(!this.s.underground.player.joined)this.livingJobLead();
+    }
     this.linkTick();
     if(l.link==='borrowed'&&!this.livingOnline()){const id=l.wifi,name=this.world.nets[id]?.name||'Wi-Fi';this.livingDisconnect();if(!l.utility?.suspended&&(this.livingStarterLine()||l.owned&&l.netUntil!=null))this.livingGuest();if(l.housing==='garage'&&this.livingBaseSignal(id)>0)this.onMessage?.('\nWireless signal lost: '+name+'. Saved pass retained; reconnect when reception returns.','warn');else this.mail('Prestige OS Network','Connection unavailable','The borrowed access point is gone. Choose another nearby network.');}
     this.utilityTick?.();
@@ -448,7 +458,7 @@ export const livingMethods={
       if(b.days){l.netUntil=b.due;l.netArrears=b.arrears;l.revision++;}
       if(l.netArrears>0){
         if(this.p.money>=l.netArrears&&(this.internetPay?.(l.netArrears,'Daily internet: '+p.name)||!this.internetPay&&this.spend(l.netArrears,'Daily internet: '+p.name))){l.netArrears=0;l.netGraceUntil=null;l.revision++;}
-        else if(l.netGraceUntil==null){l.netGraceUntil=now+ECONOMIC_PROGRESSION.serviceGraceDays*DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One game day to cover outstanding internet charges.');}
+        else if(l.netGraceUntil==null){l.netGraceUntil=now+ECONOMIC_PROGRESSION.serviceGraceDays*DAY;l.revision++;this.mail('Prestige OS Network','Internet overdue','One day to cover outstanding internet charges.');}
         else if(now>=l.netGraceUntil){this.livingDisconnect();l.link=l.housing==='ownedHouse'?'wired':l.owned?'coffee':'shared';l.netUntil=null;l.netGraceUntil=null;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();l.revision++;this.mail('Prestige OS Network','Subscription suspended',l.housing==='ownedHouse'?'Included 56 kbps service remains available. Pay arrears to resubscribe.':l.owned?'Restricted coffee shop access remains available. Pay arrears to resubscribe.':'Shared Wi-Fi remains available. Pay the outstanding balance to resubscribe.');}
       }
     }

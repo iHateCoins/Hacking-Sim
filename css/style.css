@@ -13,7 +13,7 @@ LAYOUT: free windows on wide screens; on phones each window fills the desktop an
   --chrome: #20262e;
   --line: #333b45;
   --ink: #c9d1d9;
-  --dim: #6e7781;
+  --dim: #9ba8b7;
   --green: #7ee787;
   --cyan: #79c0ff;
   --amber: #e3b341;
@@ -863,3 +863,27 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .web-loading[hidden]{display:none}
 .web-loading progress{flex:1;height:8px;accent-color:var(--cyan)}
 .wcontent.is-loading{visibility:hidden}
+
+/* Keep the seven stock shortcuts clear of the initial terminal at 720p. */
+@media(min-width:901px) and (min-height:700px) and (max-height:775px){
+  #icons{grid-template-rows:repeat(auto-fill,78px);gap:4px;padding-block:10px}
+  .icon{padding-block:4px;gap:4px}
+}
+.mail-app .mail-item,.mail-app .reader{font-family:var(--ui-font)}
+.mail-app .reader .msg{font-size:calc(15px * var(--ui-scale,1));line-height:1.55;margin:14px 0}
+.mail-app .mail-preview,.mail-app .mail-row-header{font-size:calc(13px * var(--ui-scale,1))}
+.mail-app .mail-stamp{flex:none;font-size:calc(11px * var(--ui-scale,1))}
+.mail-app .reader .actions{margin-block:6px}
+.wcontent[data-site-theme=rentals] .rental-receipt{border-left:4px solid var(--site-accent);background:var(--site-panel);padding:12px}
+.wcontent[data-site-theme=news]{
+  --white:#182128;--ink:#25211c;--dim:#514f48;--amber:#8e301f;--cyan:#154b65;
+  --site-accent:#322e28;--site-header:#eee9dd;--line:#bcb3a2;color:var(--ink);background:#faf7ef;
+}
+.wcontent[data-site-theme=news] .wbar{padding:6px 18px;font:600 12px var(--ui-font);letter-spacing:.08em;text-transform:uppercase}
+.wcontent[data-site-theme=news] .wbar::before{display:none}
+.wcontent[data-site-theme=news] .wmast{text-align:center;font-size:clamp(26px,4vw,52px);line-height:1.1}
+.wcontent[data-site-theme=news] .edition-date{text-align:center;padding:6px;border-bottom:1px solid var(--line);color:var(--dim)}
+.dispatch-stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:0 24px}
+.dispatch-stories .wartb{font:calc(17px * var(--ui-scale,1))/1.5 Georgia,serif}
+.dispatch-stories .warth{font-weight:700;letter-spacing:.1em}
+.wcontent[data-site-theme=news] a{color:var(--cyan);text-decoration:underline}

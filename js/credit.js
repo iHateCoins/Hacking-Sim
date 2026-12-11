@@ -39,7 +39,7 @@ export const creditMethods={
  creditRefreshResidents(){const c=this.s.credit,m=this.world.nets[c?.ip]?.machines.find(x=>x.lan===c.lan);if(!m)return;const path='/srv/credit/residents.db',text=this.world.sim.order.map(id=>id+' '+this.npcCreditScore(id)).join('\n'),n=getNode(m.fs,path);if(n?.t==='f'){if(n.c!==text)updateContent(n,text,this.clock.min);}else put(m.fs,path,file(text,'root',false),this.clock.min);},
  creditNode(){const c=this.s.credit;return c?getNode(this.world.nets[c.ip]?.machines.find(m=>m.lan===c.lan)?.fs,c.path):null;},
  creditScore(){this.initCredit();const n=this.creditNode(),match=n?.t==='f'&&String(n.c).match(/^member=([^\n]+)\nscore=(\d{3})\s*$/);return match&&match[1]===this.p.user?clamp(Number(match[2])):300;},
- creditDeclined(){this.initCredit();const c=this.s.credit;if(!c||c.declined)return;c.declined=true;this.mentorMail('A door that stays closed','The lender uses Civic Credit Registry ('+CREDIT_HOST+'). Its public intake and internal records systems are separate. Your application reads the protected member record. You can also build a legitimate payment and work history, or buy outright. Your choice. — Unknown');},
+ creditDeclined(){this.initCredit();const c=this.s.credit;if(!c||c.declined)return;c.declined=true;this.mentorMail('A door that stays closed','The lender uses Civic Credit Registry ('+CREDIT_HOST+'). Its public intake and internal records systems are separate. Your application reads the protected member record. You can also build a legitimate payment and work history, or buy outright. Your choice.');},
  creditEnsureRecord(kind){
    const c=this.s.credit;if(!c)return null;
    const existing=registryRecord(this,'credit','player');if(existing)return existing;

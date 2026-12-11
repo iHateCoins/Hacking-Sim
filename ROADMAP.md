@@ -1,5 +1,7 @@
 # Bad Connection — Consolidated development roadmap
 
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A implemented for verification, B–F unfinished. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+
 Last reviewed December 8, 2026. Tested and published gameplay baseline `6040788` (M27).
 
 The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M27 are complete; M28 remains planned. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.

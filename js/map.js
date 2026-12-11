@@ -349,7 +349,7 @@ export class DiscoveredMapView extends MapView{
  setGraph(graph){
   const old=this.g,selected=old?.nodes[this.focus]?.id;
   this.g=graph;
-  this.meta.textContent=(graph.nodes.length-1)+' discovered devices · '+graph.edges.length+' observed links';
+  this.meta.textContent=(graph.nodes.length-1)+' remote devices · '+graph.edges.length+' observed links';
   this.focus=selected?graph.nodes.findIndex(n=>n.id===selected):null;
   if(this.focus===-1)this.focus=null;
   if(!old||old.nodes.length!==graph.nodes.length||old.edges.length!==graph.edges.length){this.resize();this.fit();}

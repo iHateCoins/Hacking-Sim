@@ -34,7 +34,7 @@ import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.j
 import { publicUtilities,downloadUtility,downloadUtilitySource } from './software-public.js';
 import { packageVersions } from './software-state.js';
 
-import { RENTAL_HOST, DISTRICTS } from './living.js';
+import { RENTAL_HOST, DISTRICTS, LOCATIONS } from './living.js';
 import { mortgageQuote } from './property.js';
 import {COMMANDS} from './commands.js';
 import {METHOD_LESSONS,methodLesson,lessonProject} from './method-lessons.js';
@@ -87,14 +87,14 @@ registerSite({
   index:()=>[{url:RENTAL_HOST,title:'Prestige Rentals',snippet:'Garage and housing rentals',text:'garage housing rent property'}],
   render(game,req){
     const homeless=game.s.living.housing==='street',garages=game.garageListings(),listings=homeless?[]:game.propertyListings();
-    const garageRows=garages.map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · 56 kbps included wired internet · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
+    const garageRows=garages.map(q=>`<div class="wloan"><b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div>${money(q.price)} move-in (four days prepaid) · ${money(q.daily)}/day · 56 kbps included wired internet · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
     const rentalRows=listings.map(q=>`<div class="wloan"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${money(4*q.daily)} move-in (four days prepaid) · ${money(q.daily)}/day · ${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div><form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
     const owned=game.propertyOwned?.(),mortgage=game.mortgageView?.();
     const current=owned?`<h2>Your property</h2><p>${esc(owned.name)} · equity ${money(mortgage.equity)} · outstanding ${money(mortgage.balance)}</p><p>Trade in your property toward another purchase or sell and relocate to a suitable rental.</p>`:'';
     const sales=homeless?'':current+`<h2>Properties for sale</h2><p class="wdim">Mortgages: 20% down, 15% annual interest, 120 days. Minimum credit score 620. Early principal payments allowed.</p>${game.propertyForSale().filter(q=>q.id!==owned?.id).map(q=>`<div class="wloan"><b>${esc(q.name)}</b><div>${money(q.price)} · ${q.power} W · ${q.servers} slots · ${q.kind==='ownedHouse'?'56 kbps included wired · owner upgrades available':'owner selects connectivity'}</div><form data-action="buyproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button name="mode" value="cash" type="submit">Buy cash</button></form><form data-action="mortgageproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Apply for mortgage · ${money(Math.round(q.price*.2))} down · ${money(mortgageQuote(q.price).payment)}/day</button></form></div>`).join('')}`;
     const lease=game.s.living.lease,notice=lease?.decision?.action==='nonrenew'&&!lease.decision.moved?`<p class="werr">Your lease will not renew. Move before ${esc(C.fmt(lease.nextAt).date)}.</p>`:'';
-    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available rentals</h1><p class="wdim">Weekly leases, daily rent. Check equipment and connectivity allowances before moving.</p>${notice}${req.query.message?'<p>'+esc(req.query.message)+'</p>':''}${sales}${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}`));},
-  submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):action==='buyproperty'?game.propertyBuy(f.id,false):action==='mortgageproperty'?game.propertyBuy(f.id,true):action==='sellproperty'?game.propertySell(f.id):null;return {goto:RENTAL_HOST+(r?'?message='+encodeURIComponent(r.err||r.message):'')};}
+    return page(req,'Prestige Rentals',chrome('Prestige Rentals',`<h1>Available rentals</h1><p class="wdim">Weekly leases, daily rent. Check equipment and connectivity allowances before moving.</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}`));},
+  submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):action==='buyproperty'?game.propertyBuy(f.id,false):action==='mortgageproperty'?game.propertyBuy(f.id,true):action==='sellproperty'?game.propertySell(f.id):null;return {goto:RENTAL_HOST,receipt:r?.err||r?.message};}
 });
 // Local, bundled documentation: no internet, authentication, discovery or host
 // traffic. All references describe fictional Prestige OS features.
@@ -173,9 +173,10 @@ function renderPosWiki(req){
 }
 
 // ---- public router API ----
-export function resolve(game, url, sessions = {}) {
+export function resolve(game, url, sessions = {}, receipt = null) {
   const req = parseUrl(url);
   if(req.host===POS_WIKI_HOST)return renderPosWiki(req);
+  req.receipt = receipt;
   req.sessions = coffeeSessions(game,req.host,sessions);
   if(!game.livingOnline())return page(req,'Offline',chrome('PRESTIGE OS / OFFLINE','<p>Click the wireless icon in the taskbar to establish an internet connection.</p><p>'+link(POS_WIKI_HOST+'/networking','Read offline connection help')+'</p>'),{bookmarkable:false,ok:false});
   if(game.livingRestricted?.()&&!coffeeAllowed(game,req.host))return page(req,'Guest access restricted',chrome('Coffee shop Wi-Fi','<p>Only rental listings, personal banking and mail are available.</p>'+link(RENTAL_HOST,'Browse rentals')+' · '+link(POS_WIKI_HOST+'/getting-started','Read POS Wiki offline')),{bookmarkable:false,ok:false});
@@ -658,12 +659,12 @@ registerSite({
     }
     const m = req.path.match(/^\/ed\/(\d+)/);
     const ed = m ? eds.find(e => e.idx === +m[1]) : eds[0];
-    if (!ed) return page(req, brand, chrome(brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">No editions yet. The first paper comes out at 5am.</p>`));
+    if (!ed) return page(req, brand, chrome(brand, `<div class="wlogo">${esc(brand)}</div><p class="wdim">This edition is unavailable. New editions arrive daily at 5 a.m.</p>`));
     for(const it of ed.items)if(it.eventId)observePublicReport(game,it.eventId,it.b);
     if(!ed.read){ed.read=true;game.save?.();}
     const archive = eds.slice(0, 8).map(e => link(newsHost(game) + '/ed/' + e.idx, e.date)).join(' · ');
     const items = ed.items.map(it => `<div class="wart"><div class="warth">${esc(it.h)}</div><div class="wartb">${esc(it.b)}</div>${it.eventId?'<p class="wdim">Event reference: '+link(newsHost(game)+'/event/'+it.eventId,it.eventId)+'</p>':''}</div>`).join('');
-    return page(req, brand + ' — ' + ed.date, chrome(brand, `<div class="wmast">${esc(brand)}</div><div class="wdim">${esc(ed.date)}</div>${items}<div class="warch">Recent: ${archive}</div>`));
+    return page(req, brand + ' — ' + ed.date, chrome(brand, `<div class="wmast">${esc(brand)}</div><div class="edition-date">${esc(ed.date)} · Morning edition</div><div class="dispatch-stories">${items}</div><div class="warch">Recent editions · ${archive}</div>`));
   },
 });
 

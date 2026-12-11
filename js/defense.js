@@ -44,7 +44,7 @@ export const defenseMethods = {
     }
     this.syncHomeFirewall();
     this.defenseLog('info','Network Security installed. Unsolicited inbound traffic is blocked by default.');
-    this.mail('Prestige OS Security','Your personal network','Open Network & Security from the desktop. Your firewall and monitoring are enabled. You can audit, patch, rotate credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
+    this.mail('Prestige OS Security','Your personal network','Open Start → Network & Security. Your firewall and monitoring are enabled. You can audit, patch, rotate credentials, create a local backup and add private servers. No additional purchase is required for basic protection.');
   },
   defenseLog(level,message){
     const d=this.s.defense;

@@ -344,10 +344,14 @@ function setNoticePanel(open){if(open){setStart(false);showNetwork(false);dismis
 $('notice-button').addEventListener('click',()=>setNoticePanel($('notice-panel').hidden));
 $('notice-close').addEventListener('click',()=>setNoticePanel(false));
 $('notice-mute').addEventListener('change',()=>{if(!g||mode!=='play')return;setNoticesMuted(g,$('notice-mute').checked);renderNotices();saveCurrent();});
+function connectionLabel(){
+  if(g.livingRestricted())return 'RESTRICTED';
+  return g.livingAttachment()?.publicIp || (g.livingOnline()?'CONNECTED':'OFFLINE');
+}
 function status() {
   if (!g || mode !== 'play') return;
   renderNotices();
-  $('s-ip').textContent = g.livingAttachment()?.publicIp||'OFFLINE';
+  $('s-ip').textContent = connectionLabel();
   $('s-ip').title=g.livingStatus();
   refreshNetworkTray();
   $('s-money').textContent = '$' + g.p.money.toLocaleString('en-US');
@@ -462,7 +466,7 @@ function welcome(entry, fresh) {
   const t = entry.term;
   t.out('');
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
-  t.out(g.livingOnline()?`Public IP ${g.livingAttachment()?.publicIp||'OFFLINE'}. ${g.unread()} unread mail.`:'Offline · worn laptop · no fixed address.');
+  t.out(`Network · ${connectionLabel()}   Mail · ${g.unread()} unread`);
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
   const intro=introGuidance(g);
   if(intro.automatic){t.out(intro.text,'dim');t.out('Type "tutorial" for help, "tutorial skip" to disable introductory guidance.','dim');}
@@ -567,7 +571,7 @@ async function saveCurrent() {
   if(g!==game||mode!=='play')return ok;
   $('save-warning').hidden = ok;
   if(!ok)$('start-saved').textContent='Unsaved session';
-  if (ok) $('start-saved').textContent = 'Saved ' + new Date(g.s.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (ok) $('start-saved').textContent = 'Session saved · ' + game.stamp();
   return ok;
 }
 function enterDesktop(game, fresh) {

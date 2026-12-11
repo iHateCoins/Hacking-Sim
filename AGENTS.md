@@ -1,6 +1,8 @@
 # AGENTS.md — Bad Connection development guide
 
-## Active handoff — M28.2 native executables and starter connectivity candidate
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A implemented for verification, B–F unfinished. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+
+## Previous handoff — M28.2 native executables and starter connectivity candidate
 
 M28 PT-001–007 verified; M28.1 desktop/browser and five-note retention verified and production passed. M28.2 sound correction verified 48409717820 and production 48409717949. Owner approved executable-backed commands and benefactor installation tutorial in addition to 56k included wired garage/Starter House; owner can upgrade. Read [M28.2-ROADMAP.md](M28.2-ROADMAP.md) for exact scope, all skips and verification. Candidate source 2c952ef3, test revision c5c2af59; native 48428742474 at 4903b60a passed (including M28.2 test), browser timed out after final save cleanup. Combined 48429259425 native/browser and production 48429241474 passed. Owner follow-up unified native Mail Inbox/Sent and removed immersion-breaking browser loading label; source fbeef2c7, regression 48430716178 and production 48430682637 both passed. Owner requested broad immersion copy audit, implemented through 100d5502. Standard regression 48433593601 running at last check (fixtures updated); latest source deployment 48433681612 pending. Verify before acceptance. Preserve actual virtual filesystem permissions, local-only command guards, recovery, optional nature of LinkLab and existing tutorial flow. No real network actions. Manual playtest/physical device and final M28 endurance remain. Remaining approved M28.1 and M28.2 items stay in scope; no unrelated expansions.
 

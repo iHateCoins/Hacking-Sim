@@ -130,7 +130,7 @@ export const financeMethods = {
     if(local<amount)this.tx(this.s.fin.extWorld,account,amount-local,'Opening reserve funding');
     if(!this.tx(account,this.p.accChk,amount,'Personal assistance'))throw Error('Benefactor funding failed');
     this.s.benefactor.owed=amount;this.s.benefactor.advances=1;
-    this.mentorMail('A little help','I transferred $120 to your checking account. Connect to coffee shop Wi-Fi and visit rentals.prestige for a garage. Pay me back from your first completed job. — Unknown');
+    this.mentorMail('A little help','Check your account. I put $120 in there.\n\nYou need a roof and a working outlet. The coffee shop Wi-Fi lets you reach rentals.prestige. Look for a garage. Four days up front will run you $40.\n\nPay me back from your first completed job.');
   },
   recoveryAdvance(){
     const l=this.s.living,b=this.s.benefactor;
@@ -146,14 +146,14 @@ export const financeMethods = {
     }
     reserve=this.acctBalance(account);if(reserve<floor||!this.tx(account,this.p.accChk,reserve,'Recovery assistance'))return 0;
     b.owed=floor;b.advances++;b.lastRecovery=l.collapses;
-    this.mentorMail('Back where we started','I heard you lost your place. I sent you $'+reserve.toLocaleString()+' to get back on your feet. Find another garage. Same arrangement as before. — Unknown');
+    this.mentorMail('Back where we started','I heard you lost your place. I sent you $'+reserve.toLocaleString()+' to get back on your feet. Find another garage. Same arrangement as before.');
     return reserve;
   },
   repayBenefactor(payout){
     const b=this.s.benefactor;if(!b||!b.owed||!Number.isSafeInteger(payout)||payout<=0)return 0;
     const amount=Math.min(b.owed,payout,Math.max(0,this.p.money));
     if(!amount||!this.tx(this.p.accChk,b.account,amount,'Advance repayment'))return 0;
-    b.owed-=amount;if(!b.owed)this.mentorMail('Square','We are even. Keep working. — Unknown');return amount;
+    b.owed-=amount;if(!b.owed)this.mentorMail('Square','We are even. Keep working.');return amount;
   },
   // ---- the one transaction primitive ----
   tx(srcId, dstId, amount, desc) {

@@ -1,5 +1,7 @@
 # Bad Connection
 
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. A implemented for verification, B–F unfinished. Check Actions on main before acceptance. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+
 *It's not who you know. It's who you can access.*
 
 A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the normal game shell can be served directly. V15 adds optional, entirely local NPC writing via a verified model pack.
