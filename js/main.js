@@ -151,6 +151,11 @@ const os = {
   openMethodLesson(id){const win=wm.open('developer');return win?.app.openLesson(id)===true;},
 };
 const launcherIds=new Set();
+wm.onIconOrder=ids=>{
+  if(!os.g)return;
+  desktopLayout(g).order=ids;
+  saveCurrent();
+};
 function syncDesktopLayout(){
  if(!os.g)return;
  const layout=desktopLayout(g);
@@ -161,6 +166,15 @@ function syncDesktopLayout(){
  const wanted=new Set(layout.websites.map(x=>x.id));
  for(const a of Object.values(wm.apps))if(a.websiteShortcut&&!wanted.has(a.id))wm.removeLauncher(a.id);
  for(const x of layout.websites)if(!wm.apps[x.id])wm.register({id:x.id,title:x.title,glyph:GLYPHS.browser,websiteShortcut:true,onLaunch:()=>os.browse(x.url)});
+ if(Array.isArray(layout.order)){
+  const icons=new Map([...$('icons').querySelectorAll('button.icon')].map(icon=>[icon.dataset.app,icon]));
+  let cursor=$('icons').firstElementChild;
+  for(const id of layout.order){
+   const icon=icons.get(id);if(!icon)continue;
+   if(cursor!==icon)$('icons').insertBefore(icon,cursor);
+   cursor=icon.nextElementSibling;icons.delete(id);
+  }
+ }
 }
 function renderStartApplications(){
  if(!os.g)return;syncDesktopLayout();

@@ -887,3 +887,18 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .dispatch-stories .wartb{font:calc(17px * var(--ui-scale,1))/1.5 Georgia,serif}
 .dispatch-stories .warth{font-weight:700;letter-spacing:.1em}
 .wcontent[data-site-theme=news] a{color:var(--cyan);text-decoration:underline}
+
+/* The normal window rectangle remains available for restoration. */
+.snap-preview{position:absolute;inset:3px;pointer-events:none;z-index:2147483646;border-radius:9px;border:2px solid var(--cyan);background:#79c0ff23}
+.snap-preview[data-edge=left]{right:50%}
+.snap-preview[data-edge=right]{left:50%}
+@media(min-width:701px){
+ .win[data-snap]{top:0!important;height:100%!important;width:50%!important;border-radius:5px}
+ .win[data-snap=left]{left:0!important}
+ .win[data-snap=right]{left:50%!important}
+}
+@media(pointer:coarse) and (max-width:1100px) and (max-height:600px){
+ .win[data-snap]{width:100%!important;left:0!important}
+}
+
+.icon.drop-target{background:#79c0ff25;outline:2px dashed var(--cyan);outline-offset:-2px}

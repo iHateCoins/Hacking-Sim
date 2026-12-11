@@ -36,6 +36,10 @@ export class WindowManager {
       if(i<0||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
       e.preventDefault();
       const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1,n=e.key==='Home'?0:e.key==='End'?icons.length-1:(i+delta+icons.length)%icons.length;
+      if(e.shiftKey&&this.onIconOrder){
+        if(e.key!=='Home'&&e.key!=='End'&&(i+delta<0||i+delta>=icons.length))return;
+        this.moveIcon(e.target,icons[n]);return;
+      }
       icons[n]?.focus({preventScroll:true});this.selectIcon(icons[n]);icons[n]?.scrollIntoView({block:'nearest',inline:'nearest'});
     });
     this.desk.addEventListener('pointerdown', e => {
@@ -56,6 +60,27 @@ export class WindowManager {
     const launch=()=>this.launch(id);
     const ic = el('button', 'icon');
     ic.dataset.app = app.id;
+    ic.title=app.title+' · Shift + arrows to reorder';
+    ic.draggable=true;
+    ic.addEventListener('dragstart',e=>{
+      if(!this.onIconOrder||this.mobile.matches){e.preventDefault();return;}
+      this.dragIcon=ic;e.dataTransfer.effectAllowed='move';
+      e.dataTransfer.setData('application/x-prestige-shortcut',app.id);
+    });
+    ic.addEventListener('dragover',e=>{
+      if(!this.dragIcon||ic===this.dragIcon)return;
+      e.preventDefault();e.dataTransfer.dropEffect='move';ic.classList.add('drop-target');
+    });
+    ic.addEventListener('dragleave',()=>ic.classList.remove('drop-target'));
+    ic.addEventListener('drop',e=>{
+      if(!this.dragIcon)return;
+      e.preventDefault();ic.classList.remove('drop-target');
+      const source=this.dragIcon;this.dragIcon=null;this.moveIcon(source,ic);
+    });
+    ic.addEventListener('dragend',()=>{
+      this.dragIcon=null;
+      for(const target of this.iconsEl.querySelectorAll('.drop-target'))target.classList.remove('drop-target');
+    });
     ic.innerHTML = app.glyph;
     ic.appendChild(el('span', 'icon-label', app.title));
     // Touch: single tap opens. Mouse: click selects, double-click opens.
@@ -67,6 +92,13 @@ export class WindowManager {
     // Native button keyboard activation already dispatches a click.
     ic.addEventListener('dblclick', e => { if (!this.mobile.matches && !e.sourceCapabilities?.firesTouchEvents) launch(); });
     this.iconsEl.appendChild(ic);return true;
+  }
+  moveIcon(icon,target){
+    if(!this.onIconOrder||icon===target||!this.iconsEl.contains(icon)||!this.iconsEl.contains(target))return;
+    const icons=[...this.iconsEl.querySelectorAll('button.icon')];
+    if(icons.indexOf(icon)<icons.indexOf(target))target.after(icon);else target.before(icon);
+    this.selectIcon(icon);icon.focus({preventScroll:true});icon.scrollIntoView({block:'nearest',inline:'nearest'});
+    this.onIconOrder([...this.iconsEl.querySelectorAll('button.icon')].map(b=>b.dataset.app));
   }
   unpinLauncher(id){for(const icon of this.iconsEl.querySelectorAll('.icon'))if(icon.dataset.app===id)icon.remove();}
 
@@ -116,7 +148,7 @@ export class WindowManager {
     };
     rect.x = st.x ?? Math.max(10, Math.min(D.width - rect.w - 10, 120 + n * 28));
     rect.y = st.y ?? Math.max(10, Math.min(D.height - rect.h - 10, 24 + n * 28));
-    const win = { app, w, bar, body, title, rect, max: !!st.max, open: false, min: false };
+    const win = { app, w, bar, body, title, rect, snap: ['left','right'].includes(st.snap)?st.snap:null, max: !!st.max, open: false, min: false };
     this.wins[app.id] = win;
     if (!this.mobile.matches) this.clamp(win);
     this.place(win);
@@ -125,6 +157,13 @@ export class WindowManager {
       if (this.active !== app.id) this.focus(app.id, false);
     }, true);
     bar.addEventListener('dblclick', e => { if (!this.mobile.matches && !e.target.closest('button')) this.toggleMax(app.id); });
+    const maximize=btns.querySelector('.b-max');
+    maximize.title='Drag the title bar to an edge, or focus this button and use arrow keys to tile, maximize or restore';
+    maximize.addEventListener('keydown',e=>{
+      const mode={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'max',ArrowDown:'restore'}[e.key];
+      if(!mode||this.mobile.matches||e.ctrlKey||e.altKey||e.metaKey)return;
+      e.preventDefault();e.stopPropagation();this.arrange(win,mode);
+    });
     this.dragger(win, bar, (r, dx, dy, s) => { r.x = s.x + dx; r.y = s.y + dy; });
     this.dragger(win, grip, (r, dx, dy, s) => { r.w = Math.max(280, s.w + dx); r.h = Math.max(180, s.h + dy); });
 
@@ -139,19 +178,51 @@ export class WindowManager {
       if (e.button !== 0 || e.target.closest('button') || this.mobile.matches || win.max) return;
       e.preventDefault();
       handle.setPointerCapture(e.pointerId);
-      const start = { ...win.rect }, sx = e.clientX, sy = e.clientY;
-      win.w.classList.add('moving');
-      const move = ev => { apply(win.rect, ev.clientX - sx, ev.clientY - sy, start); this.clamp(win); this.place(win); };
-      const up = () => {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        handle.removeEventListener('pointercancel', up);
-        win.w.classList.remove('moving');
-        this.persist();
+      const start={...win.rect}, original={...start}, snap=win.snap, sx=e.clientX, sy=e.clientY;
+      const bounds=this.desk.getBoundingClientRect(), moving=handle===win.bar;
+      let dragging=false, preview=null, edge=null;
+      const move=ev=>{
+        if(ev.pointerId!==e.pointerId)return;
+        const dx=ev.clientX-sx,dy=ev.clientY-sy;
+        if(!dragging){
+          if(Math.hypot(dx,dy)<5)return;
+          dragging=true;
+          win.w.classList.add('moving');
+          if(snap){
+            const box=win.w.getBoundingClientRect();
+            if(moving){
+              start.x=sx-bounds.left-start.w*(sx-box.left)/box.width;
+              start.y=box.top-bounds.top;
+            }else Object.assign(start,{x:box.left-bounds.left,y:box.top-bounds.top,w:box.width,h:box.height});
+            win.snap=null;
+          }
+        }
+        apply(win.rect,dx,dy,start);
+        this.clamp(win);this.place(win);
+        if(!moving)return;
+        edge=ev.clientY<=bounds.top+10?'max':ev.clientX<=bounds.left+12?'left':ev.clientX>=bounds.right-12?'right':null;
+        if(!edge){preview?.remove();preview=null;return;}
+        if(!preview){
+          preview=el('div','snap-preview');preview.setAttribute('aria-hidden','true');
+          this.desk.appendChild(preview);
+        }
+        preview.dataset.edge=edge;
       };
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      handle.addEventListener('pointercancel', up);
+      const up=ev=>{
+        if(ev.pointerId!==e.pointerId)return;
+        handle.removeEventListener('pointermove',move);
+        for(const type of endings)handle.removeEventListener(type,up);
+        preview?.remove();win.w.classList.remove('moving');
+        if(!dragging)return;
+        if(ev.type!=='pointerup'||this.mobile.matches||edge){
+          Object.assign(win.rect,original);win.snap=snap;
+          if(ev.type==='pointerup'&&!this.mobile.matches&&edge){this.arrange(win,edge);return;}
+        }
+        this.clamp(win);this.place(win);this.persist();
+      };
+      const endings=['pointerup','pointercancel','lostpointercapture'];
+      handle.addEventListener('pointermove',move);
+      for(const type of endings)handle.addEventListener(type,up);
     });
   }
 
@@ -164,10 +235,19 @@ export class WindowManager {
     r.y = Math.max(0, Math.min(D.height - r.h, r.y));
   }
 
+  arrange(win,mode){
+    if(this.mobile.matches)return;
+    win.max=mode==='max';
+    if(!win.max)win.snap=['left','right'].includes(mode)?mode:null;
+    this.place(win);this.persist();
+  }
+
   place(win) {
     const s = win.w.style, r = win.rect;
     s.left = r.x + 'px'; s.top = r.y + 'px'; s.width = r.w + 'px'; s.height = r.h + 'px';
     win.w.classList.toggle('max', win.max);
+    if(win.snap&&!win.max)win.w.dataset.snap=win.snap;
+    else delete win.w.dataset.snap;
   }
 
   open(id) {
@@ -293,9 +373,10 @@ export class WindowManager {
   }
 
   persist() {
-    const out = {};
-    for (const [id, w] of Object.entries(this.wins)) if(w.app.resourceKind!=='playerApp'&&!w.app.transient)out[id] = { ...w.rect, max: w.max, open: w.open };
+    const out = { ...this.saved };
+    for (const [id, w] of Object.entries(this.wins)) if(w.app.resourceKind!=='playerApp'&&!w.app.transient)out[id] = { ...w.rect, snap:w.snap, max: w.max, open: w.open };
     out._open = Object.values(this.wins).filter(w => w.open&&w.app.resourceKind!=='playerApp'&&!w.app.transient).map(w => w.app.id);
+    this.saved=out;
     try { localStorage.setItem(UI_KEY, JSON.stringify(out)); } catch {}
   }
 

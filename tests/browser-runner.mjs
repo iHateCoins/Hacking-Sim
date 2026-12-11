@@ -144,7 +144,7 @@ try{
    g.s.living.link=originalLink;Object.assign(g.s.underground.player,originalPlayer);
    document.querySelector('.win[aria-label="Browser"] .b-close').click();
    document.querySelector('#icons .icon[data-app="map"]').click();
-   check(document.querySelector('.map-meta').textContent.startsWith('0 discovered devices'),'Initial map exposes hidden topology');
+   check(document.querySelector('.map-meta').textContent.startsWith('0 remote devices · 0 observed links'),'Initial map exposes hidden topology');
    const sh=[...g.shells][0],net=Object.values(g.world.nets).find(n=>!n.player&&n.machines.some(m=>!m.isRouter&&g.devicePowered(n,m)&&m.services.some(s=>s.name==='ssh')));
    if(!sh||!net)throw Error('No virtual router/terminal fixture');
    const dest=net.machines.find(m=>!m.isRouter&&g.devicePowered(net,m)&&m.services.some(s=>s.name==='ssh')),port=dest.services.find(s=>s.name==='ssh').port,user=dest.users[0];

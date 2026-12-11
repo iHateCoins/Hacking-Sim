@@ -56,6 +56,16 @@ try{
  compactWM.minimize('one');check(!two.w.inert&&one.w.inert,'Minimize exposes next compact window');
  compactWM.showDesktop();check(one.w.inert&&two.w.inert,'Show Desktop removes background windows from navigation');
  compactWM.showDesktop();compactWM.mobile={matches:false};compactWM.syncWindowAccess();check(!one.w.inert&&!two.w.inert,'Desktop restores access to non-minimized windows');
+ let ordered=[];
+ compactWM.onIconOrder=ids=>ordered=ids;
+ shortcuts[1].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true,cancelable:true}));
+ check(ordered.join(',')==='shortcut-two,shortcut-one'&&testIcons.firstElementChild===shortcuts[1],'Reorder shortcuts via keyboard');
+ const originalBounds=JSON.stringify(one.rect);
+ const tile=key=>one.w.querySelector('.b-max').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ tile('ArrowLeft');check(one.w.dataset.snap==='left'&&!one.max,'Desktop tiles left');
+ tile('ArrowRight');check(one.w.dataset.snap==='right','Desktop tiles right');
+ tile('ArrowUp');check(one.max&&!one.w.dataset.snap,'Maximize suspends tiling');
+ tile('ArrowDown');check(!one.max&&!one.w.dataset.snap&&JSON.stringify(one.rect)===originalBounds,'Restore keeps floating geometry');
  testDesk.remove();testIcons.remove();testTasks.remove();
  g=Game.newGame('m17test','m17-browser');
  const existing=await Game.listSaves();
