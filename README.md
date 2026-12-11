@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. Blocks A and B shipped through d1b9ffb. Standard native and browser regression 48881181793 and production 48881181849 passed. Continue C website identities, then D–G. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. Blocks A through C shipped through f2c6de7. Standard native and browser regression 48894055158 and production 48894054995 passed. Continue with D, then E–G. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
