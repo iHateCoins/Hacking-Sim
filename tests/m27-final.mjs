@@ -12,7 +12,13 @@ import {NoticePresenter,MailToastPresenter,noticesMuted,setNoticesMuted,noticeLe
 const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 assert.deepEqual(readUI(storage),DEFAULT_UI);
 assert.deepEqual(normalizeUI({text:'garbage',motion:'no',contrast:42}),DEFAULT_UI);
-const settings={text:'larger',motion:'reduced',contrast:'high',wallpaper:'aurora'};
+const legacy={text:'larger',motion:'reduced',contrast:'high',wallpaper:'aurora'};
+assert.deepEqual(normalizeUI(legacy),{...legacy,hud:'off',heat:'off'});
+for(const hud of ['on','off'])for(const heat of ['on','off']){
+ const value={...legacy,hud,heat};
+ assert(writeUI(storage,value));assert.deepEqual(readUI(storage),value);
+}
+const settings={...legacy,hud:'on',heat:'off'};
 assert(writeUI(storage,settings));assert.deepEqual(readUI(storage),settings);
 assert.equal(store.size,1);assert(store.has(UI_PREFERENCE_KEY));
 const css=new Map(),root={dataset:{},style:{setProperty:(k,v)=>css.set(k,v)}};
