@@ -24,7 +24,7 @@ try{
   const msg=JSON.parse(event.data);
   if(msg.id&&pending.has(msg.id)){const {resolve,reject}=pending.get(msg.id);pending.delete(msg.id);if(msg.error)reject(Error(msg.error.message));else resolve(msg.result);}
   if(msg.method==='Runtime.exceptionThrown'){const d=msg.params.exceptionDetails;errors.push(d.exception?.description||d.text);}
-  if(msg.method==='Log.entryAdded'&&msg.params.entry.level==='error')errors.push(msg.params.entry.text);
+  if(msg.method==='Log.entryAdded'&&msg.params.entry.level==='error')errors.push([msg.params.entry.text,msg.params.entry.url].filter(Boolean).join(' '));
  });
  const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  await call('Runtime.enable');await call('Log.enable');await call('Page.enable');
