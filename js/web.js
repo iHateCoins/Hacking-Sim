@@ -145,6 +145,13 @@ function wikiArticleBody(id){
       '<pre style="white-space:pre-wrap">bulletin following | grep Catalogue</pre>';
     body+='<h2>Personal shortcuts</h2><p>Save a read-only command under a short name. Type alias to list shortcuts or unalias rent to remove one. Output files are chosen when you use the shortcut.</p>'+
       '<pre style="white-space:pre-wrap">alias rent="receipts | grep -i rent"\nrent &gt; ~/rent.txt\nwhich wc\ntype rent</pre>';
+    body+='<h2>Editing text and selecting fields</h2><p>Set a folder for this terminal. Enter the first two commands, then type the two rows in the editor. Save with Ctrl+S and close with Escape. Use Save a copy if another window changed the document.</p>'+
+      '<pre style="white-space:pre-wrap">export DIR="$HOME"\nedit "$DIR/stock.txt"</pre>'+
+      '<pre>oats,5\ncoffee,2</pre>'+
+      '<p>Print the first field in alphabetical order with line numbers.</p><pre style="white-space:pre-wrap">cat "$DIR/stock.txt" | cut -d , -f 1 | sort | nl</pre>'+
+      '<p>Use env to inspect values and unset DIR to forget one. Double quotes allow expansion. Single quotes keep the dollar sign literal. Variables last until this terminal closes and are separate for each user. Use variables with text commands, cd, stat and edit.</p>'+
+      '<h2>Memory and programs</h2><p>Use ps, free or top for a snapshot of this computer. Run programs to list Method runs. For a local run numbered 3, try programs pause 3 and programs resume 3. After it finishes, save the output with the following command.</p>'+
+      '<pre style="white-space:pre-wrap">output 3 &gt; ~/results.txt</pre>';
     const groups={files:'Files',system:'System',net:'Networking',game:'Work'};
     for(const [group,label] of Object.entries(groups)){
       body+='<h2>'+esc(label)+'</h2><table class="wtable"><tr><th>Syntax</th><th>Description</th></tr>'+Object.entries(COMMANDS).filter(([,cmd])=>cmd.group===group).map(([name,cmd])=>'<tr><td><code>'+esc(cmd.usage||name)+'</code></td><td>'+esc(cmd.help)+(cmd.item?' · Requires installed tool.':'')+'</td></tr>').join('')+'</table>';

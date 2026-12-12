@@ -2,14 +2,14 @@ import {linkDifficulty} from './living.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
 import {NoticePresenter,MailToastPresenter,acknowledgeNotice,noticesMuted,setNoticesMuted,normalizeSound,readSound,writeSound,soundEnabled} from './notifications.js';
 import {readUI,writeUI,applyUI,DEFAULT_UI} from './ui-preferences.js';
-import { Terminal, parse } from './terminal.js';
+import { Terminal, parse, terminalEditor } from './terminal.js';
 import { explicitInputMode, focusForTyping, dismissTouchInput } from './input-focus.js';
 import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
 import { foregroundDelta,dateOf,fmt } from './clock.js';
-import { COMMANDS, complete, resolveCommand, expandAlias, textPlan, runTextPlan } from './commands.js';
+import { COMMANDS, complete, resolveCommand, expandAlias, shellArgs, textPlan, runTextPlan } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
 import {NPC_PACKAGES as writingPackages} from './software.js';
@@ -276,6 +276,7 @@ function createTerminal() {
   wm.define({
     id, title: 'Terminal', glyph: GLYPHS.terminal, size: [720, 460], transient: true,
     canClose() {
+      if(entry.editor)return entry.editor.close();
       if (!term.busy) return true;
       term.out('A command is still running. Press Ctrl+C to cancel before closing.', 'warn');
       return false;
@@ -284,7 +285,7 @@ function createTerminal() {
     onFocus(win, focusInput = true) {
       activeTerm = entry;
       if (entry.shell) refresh();
-      if (focusInput && !explicitInputMode()) setTimeout(() => { if (entry.open && wm.active === id && !entry.dom.closest('.win')?.hidden) term.focus(); }, 0);
+      if (focusInput && !explicitInputMode()) setTimeout(() => { if (entry.open && wm.active === id && !entry.dom.closest('.win')?.hidden) entry.editor?entry.editor.focus():term.focus(); }, 0);
     },
     onClosed() {
       entry.open = false;
@@ -455,6 +456,9 @@ function makeCtx(entry) {
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
     history: entry.term.history,
+    openEditor:draft=>terminalEditor(entry,draft,path=>{
+      entry.term.out('Saved '+path,'dim');saveCurrent();refresh();
+    }),
     openApp: id => wm.launch(id),
     openExplorer: s=>os.openExplorer(s),
     openTerminal: () => createTerminal(),
@@ -466,10 +470,11 @@ function makeCtx(entry) {
 async function run(entry, line, expectedMapTarget=null) {
   const term = entry.term;
   if (mode !== 'play' || !g || !entry.shell) return;
+  if(entry.editor)return;
   line=expandAlias(g,entry.shell.sess,line);
   const words = parse(line);
   if (!words.length) return;
-  const [name, ...args] = words;
+  const [name] = words;
   const cmd = resolveCommand(g,entry.shell.sess,name);
   if(!cmd){if(Object.hasOwn(COMMANDS,name)&&!entry.shell.sess.local)return term.out(`${name}: unavailable in this session. Type help for permitted commands or exit to return to the previous session.`, 'err');return term.out(`${name}: command not found or executable unavailable. Check /bin, Mail or POS Wiki.`, 'err');}
   if(cmd.item&&!g.hasItem(cmd.item))return term.out(`${name}: required tool is not installed. Review available tools after joining Accomplice.`, 'err');
@@ -482,8 +487,8 @@ async function run(entry, line, expectedMapTarget=null) {
     const ctx=makeCtx(entry);
     ctx.line=line;
     ctx.expectedMapTarget=expectedMapTarget;
-    const plan=textPlan(line);
-    if(plan)runTextPlan(ctx,plan);else await cmd.run(ctx,args);
+    const plan=textPlan(line,entry.shell.sess);
+    if(plan)runTextPlan(ctx,plan);else await cmd.run(ctx,shellArgs(line,entry.shell.sess));
   }
   catch (e) { term.out('error: ' + e.message, 'err'); if(DEV)console.error(e); }
   term.setBusy(false);
@@ -825,6 +830,7 @@ $('start-save').addEventListener('click', async () => {
 $('start-logout').addEventListener('click', async () => {
   if(mode!=='play')return;
   if (g.programs.active) { $('start-error').textContent = 'Stop active programs in Program Manager or MAD Studio before logging out.'; return; }
+  if (terminals.some(t=>t.editor)) { $('start-error').textContent='Close the Terminal editor before logging out.';return; }
   if (terminals.some(t => t.term.busy)) { $('start-error').textContent = 'Wait for running commands or cancel them before logging out.'; return; }
   mode='logging-out'; // stop ticks before the final durable snapshot
   if (!await g.save()) { mode='play'; $('save-warning').hidden=false; $('start-saved').textContent='Unsaved progress'; $('start-error').textContent = 'Save failed. Log out cancelled to protect your session.'; return; }

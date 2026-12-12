@@ -169,3 +169,93 @@ export function parse(line) {
   while ((m = re.exec(line))) out.push(m[1] ?? m[2] ?? m[3]);
   return out;
 }
+
+// Occupy this Terminal only. The command remains busy while editing.
+export function terminalEditor(entry,draft,onSave){
+  return new Promise(resolve=>{
+    const panel=document.createElement('section');
+    panel.className='term-editor';
+    panel.setAttribute('aria-label','Terminal text editor');
+    panel.innerHTML=`
+      <header><strong>EDIT</strong><span class="ed-path"></span><span class="ed-mark"></span></header>
+      <div class="ed-actions">
+        <button type="button" data-edit="save" title="Ctrl+S">Save</button>
+        <button type="button" data-edit="copy">Save a copy</button>
+        <button type="button" data-edit="find" title="Ctrl+F">Find</button>
+        <button type="button" data-edit="close" title="Escape">Close</button>
+      </div>
+      <form class="ed-tool" hidden><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit"></button><button type="button" data-edit="cancel">Cancel</button></form>
+      <textarea aria-label="Document text" wrap="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+      <footer><span role="status"></span><span class="ed-pos"></span></footer>`;
+    const get=q=>panel.querySelector(q),area=get('textarea'),form=get('form'),field=get('input'),status=get('[role=status]');
+    let mode='',dirty=false;
+    area.value=draft.text;
+    let baseline=area.value;
+    function position(){
+      const prefix=area.value.slice(0,area.selectionStart);
+      get('.ed-pos').textContent='Ln '+prefix.split('\n').length+'  Col '+(prefix.length-prefix.lastIndexOf('\n'));
+    }
+    function show(message){
+      dirty=area.value!==baseline;
+      get('.ed-path').textContent=draft.path;
+      get('.ed-mark').textContent=dirty?'Modified':draft.fresh?'New':'';
+      status.textContent=message;
+      position();
+    }
+    function cancel(){mode='';form.hidden=true;area.focus();}
+    function save(copy=false){
+      try{
+        if(copy&&!field.value.trim())throw Error('Enter a new filename.');
+        const path=draft.save(area.value,copy?field.value:null);
+        baseline=area.value;cancel();show('Saved');onSave(path);
+      }catch(err){show(err.message);}
+    }
+    function tool(which){
+      mode=which;form.hidden=false;
+      const find=mode==='find',label=find?'Find text':'New filename';
+      field.value=find?area.value.slice(area.selectionStart,area.selectionEnd):draft.path;
+      field.placeholder=label;field.setAttribute('aria-label',label);
+      get('button[type=submit]').textContent=find?'Find next':'Save as';
+      field.focus();field.select();
+    }
+    function close(){
+      if(area.value!==baseline&&!window.confirm('Discard unsaved changes to '+draft.path+'?'))return false;
+      panel.remove();entry.dom.classList.remove('editing');entry.editor=null;
+      resolve();entry.term.focus();return true;
+    }
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(mode==='copy')return save(true);
+      if(!field.value)return;
+      const start=area.selectionEnd,text=area.value;
+      let i=text.indexOf(field.value,start);
+      if(i<0)i=text.indexOf(field.value);
+      if(i<0){show('No matches');return;}
+      area.focus();area.setSelectionRange(i,i+field.value.length);
+      const height=parseFloat(getComputedStyle(area).lineHeight);
+      area.scrollTop=Math.max(0,(text.slice(0,i).split('\n').length-2)*height);
+      show(i<start?'Wrapped to beginning':'Match found');
+    };
+    panel.onclick=e=>{
+      const action=e.target.dataset.edit;
+      if(action==='save')save();
+      if(action==='find'||action==='copy')tool(action);
+      if(action==='cancel')cancel();
+      if(action==='close')close();
+    };
+    panel.onkeydown=e=>{
+      if(e.isComposing)return;
+      const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
+      if(key==='escape'||ctrl&&['f','s'].includes(key)){
+        e.preventDefault();e.stopPropagation();
+        if(key==='escape')return mode?cancel():close();
+        if(key==='f')return tool('find');
+        return save(mode==='copy');
+      }
+    };
+    area.oninput=()=>show('');area.onkeyup=area.onclick=area.onselect=position;
+    entry.editor={close,focus:()=>{if(!panel.contains(document.activeElement))area.focus();}};
+    entry.dom.classList.add('editing');entry.dom.append(panel);
+    show('Ctrl+S save · Esc close');area.setSelectionRange(0,0);area.focus();
+  });
+}

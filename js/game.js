@@ -2,7 +2,7 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
-import {INTRO_TOOLS,BIN,TEXT_TOOLS,DISK_TOOLS,nativePayload} from './netgen.js';
+import {INTRO_TOOLS,BIN,TEXT_TOOLS,DISK_TOOLS,SHELL_TOOLS,nativePayload} from './netgen.js';
 import {registerDeviceCredentials,validGamePassword,deviceCredentials,passwordStrength,PASSWORD_WORK} from './credentials.js';
 import { getNode, put, file, mkdirp, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
@@ -101,14 +101,16 @@ export class Game {
       state.nativeCommandSchema=1;
     }
     // One-time addition on existing disks. Never replace a custom file or repair a deletion.
-    if(state.textToolsInstalled!==2){
-      const missing=state.textToolsInstalled?DISK_TOOLS:[...TEXT_TOOLS,...DISK_TOOLS];
+    if(!(state.textToolsInstalled>=3)){
+      const missing=[...SHELL_TOOLS];
+      if(!(state.textToolsInstalled>=2))missing.push(...DISK_TOOLS);
+      if(!state.textToolsInstalled)missing.push(...TEXT_TOOLS);
       for(const net of Object.values(state.world.nets))for(const m of net.machines){
         const bin=getNode(m.fs,'/bin');
         if(bin?.t==='d')for(const name of missing)if(!Object.hasOwn(bin.c,name))
           put(m.fs,'/bin/'+name,file(nativePayload(name),'root',true,true),state.clock.min);
       }
-      state.textToolsInstalled=2;
+      state.textToolsInstalled=3;
     }
     // Correct only the stock historical installer letter, never player/NPC-authored correspondence.
     for(const m of state.mail||[])if(m.subject==='56k? Seriously?'&&m.from==='Unknown'&&m.attachments?.length===3&&m.body?.startsWith('Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables')&&m.body.endsWith('You can still work on the included line. — Unknown'))m.body=TOOL_LETTER;

@@ -196,14 +196,157 @@ function editAlias(ctx,remove){
   saved[match[1]]=match[3];ctx.out(match[1]+' = '+match[3]);
 }
 
+// Session values are private to a terminal and user. Values are substituted
+// into arguments after parsing, so their contents never become operators.
+const environments=new WeakMap();
+function variables(s){
+  let users=environments.get(s);
+  if(!users){users=new Map();environments.set(s,users);}
+  if(!users.has(s.user))users.set(s.user,Object.create(null));
+  return users.get(s.user);
+}
+function defaults(s){
+  return {USER:s.user,HOSTNAME:s.m.host,HOME:s.user==='root'?'/root':'/home/'+s.user,PWD:s.cwd};
+}
+function expandWord(s,token){
+  const value=parse(token)[0];
+  if(!s?.local||token.startsWith("'")||!value.includes('$'))return value;
+  const values={...defaults(s),...variables(s)};
+  return value.replace(/\$(?:\{([A-Za-z_][\w]*)\}|([A-Za-z_][\w]*))/g,(_,a,b)=>{
+    const key=a||b;
+    if(!Object.hasOwn(values,key))throw Error('Unknown variable $'+key);
+    return values[key];
+  });
+}
+export function shellArgs(line,s){
+  const [name,...args]=parse(line);
+  if(!s.local||!line.includes('$')||!(SOURCES.includes(name)||['edit','cd','stat'].includes(name)))return args;
+  return line.match(/"[^"]*"|'[^']*'|\S+/g).slice(1).map(t=>expandWord(s,t));
+}
+function setVariable(ctx,remove){
+  const s=ctx.sh.sess,vars=variables(s),raw=ctx.line.trim().replace(/^\S+\s*/,'');
+  const match=remove?raw.match(/^([a-zA-Z_][\w]{0,31})$/):raw.match(/^([a-zA-Z_][\w]{0,31})=("[^"]*"|'[^']*'|[^\s"']*)$/);
+  if(!match)return ctx.out(remove?'usage: unset NAME':'usage: export NAME="value"','err');
+  const key=match[1];
+  if(Object.hasOwn(defaults(s),key)||key==='__proto__')return ctx.out(key+' is reserved.','err');
+  if(remove){delete vars[key];return;}
+  if(!Object.hasOwn(vars,key)&&Object.keys(vars).length>=32)return ctx.out('Unset a variable first (32 maximum).','err');
+  const value=match[2]?expandWord(s,match[2]):'';
+  if(value.length>512)return ctx.out('Values are limited to 512 characters.','err');
+  vars[key]=value;
+}
+
+function selectFields(ctx,args){
+  let delimiter='\t',fields=null;
+  while(args[0]==='-d'||args[0]==='-f'){
+    const [flag,value]=args;args=args.slice(2);
+    if(flag==='-d')delimiter=value;else fields=value;
+    if(!value)break;
+  }
+  if(!delimiter||[...delimiter].length!==1||!fields||!/^\d+(,\d+)*$/.test(fields)||fields.length>128)
+    return ctx.out('usage: cut [-d separator] -f 1,2 [file]','err');
+  const indices=[...new Set(fields.split(',').map(Number))];
+  if(indices.some(n=>n<1||n>2048))return ctx.out('Field numbers must be 1–2048.','err');
+  let input=ctx.stdin;
+  if(input===undefined&&args.length===1){
+    const r=readable(ctx,args[0]);if(!r)return;
+    if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+    input=r.n.c;
+  }else if(input===undefined||args.length)return ctx.out('Provide one file or pipe input.','err');
+  if(input.length>131072)return ctx.out('Text exceeds 128K characters.','err');
+  ctx.out(linesOf(input).map(line=>{
+    if(!line.includes(delimiter))return line;
+    const row=line.split(delimiter);
+    return indices.filter(i=>i<=row.length).map(i=>row[i-1]).join(delimiter);
+  }).join('\n'));
+}
+
+function localResources(ctx,mode){
+  const {g,sh}=ctx,s=sh.sess;
+  if(!localCommandContext(g,s)||!sessionLive(g,s))return ctx.out('Use your own desktop terminal.','err');
+  const q=g.resourceSnapshot(s.m.lan,false);
+  if(!q)return ctx.out('Resource Monitor unavailable.','err');
+  if(mode==='free'){
+    ctx.out('RAM (GB)   Total   Used   Available');
+    ctx.out('           '+[q.hardware.ram,q.ram,Math.max(0,q.hardware.ram-q.ram)].map(n=>pad(n.toFixed(2),7)).join(' '));return;
+  }
+  ctx.out('CPU '+q.cpu+'%   GPU '+q.gpu+'%   RAM '+q.ram.toFixed(2)+' / '+q.hardware.ram+' GB   Network '+q.net+' Mbps','hi');
+  ctx.out(pad('ID',20)+pad('CPU',8)+pad('GB',8)+'Activity','dim');
+  const rows=mode==='top'?[...q.rows].sort((a,b)=>b.cpuPct-a.cpuPct||b.ram-a.ram):q.rows;
+  for(const r of rows){
+    const job=r.id.startsWith('task:visual-program:')?g.programs.find(r.id.slice(5)):null;
+    const own=job&&!job.session;
+    ctx.out(pad(own?job.id:r.id,20)+pad(r.cpuPct+'%',8)+pad(r.ram.toFixed(2),8)+r.name+(own?' · '+job.status:''));
+  }
+}
+
+// An editor holds an exact disk, session, parent and file revision. Saving a
+// copy can recover a draft after another window changed the original.
+export function openDraft(ctx,name){
+  const {g,sh}=ctx,s=sh.sess,user=s.user,m=s.m,home=user==='root'?'/root':'/home/'+user;
+  const absolute=value=>normalize(value,s.cwd,home);
+  const check=path=>{
+    if(sh.sess!==s||s.user!==user||s.m!==m||!localCommandContext(g,s)||!sessionLive(g,s))
+      throw Error('The original desktop session is no longer available.');
+    if(!path.startsWith(home+'/'))throw Error('Choose a text file in your home folder.');
+    const [dir,leaf]=parentOf(path),folder=readSessionNode(g,s,dir);
+    if(folder?.t!=='d'||!leaf||!canModifyNode(g,s,dir))throw Error('Choose a writable folder.');
+    const node=readSessionNode(g,s,path);
+    if(Object.hasOwn(folder.c,leaf)&&(!node||node.t!=='f'||node.x||!canModifyNode(g,s,path)))
+      throw Error('Choose a writable text file.');
+    return {folder,node};
+  };
+  let path=absolute(name),{folder,node}=check(path),text=node?.c??'',modified=node?.modified;
+  if(text.length>131072)throw Error('Text exceeds 128K characters.');
+  return {
+    get path(){return path;},get text(){return text;},get fresh(){return !node;},
+    save(value,copyName=null){
+      if(value.length>131072)throw Error('Text exceeds 128K characters.');
+      const copy=copyName!==null,target=copy?absolute(copyName):path,now=check(target);
+      if(copy&&now.node)throw Error('That file exists. Choose a new name.');
+      if(!copy&&(now.folder!==folder||now.node!==node||(node&&(node.c!==text||node.modified!==modified))))
+        throw Error('File changed elsewhere. Save a copy under a new name.');
+      const ok=now.node?writeSessionFile(g,s,target,now.node,value):createSessionNode(g,s,target,'f',value).ok;
+      if(!ok)throw Error('Unable to save. Check the name and permissions.');
+      path=target;folder=now.folder;node=readSessionNode(g,s,path);modified=node.modified;text=value;
+      return path;
+    }
+  };
+}
+
 export const COMMANDS = {
+  export:{group:'system',usage:'export NAME="value"',help:'Set a text variable in this terminal. Example: export DIR="$HOME/Documents".',run(ctx){setVariable(ctx,false);}},
+  unset:{group:'system',usage:'unset NAME',help:'Forget a terminal variable.',run(ctx){setVariable(ctx,true);}},
+  cut:{group:'files',file:true,usage:'cut [-d separator] -f 1,2 [file]',help:'Select numbered fields. The default separator is a tab.',run:selectFields},
+  nl:{group:'files',file:true,usage:'nl [file]',help:'Number lines of text.',run(ctx,args){
+    let text=ctx.stdin;
+    if(text===undefined&&args.length===1){
+      const r=readable(ctx,args[0]);if(!r)return;
+      if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+      text=r.n.c;
+    }else if(text===undefined||args.length)return ctx.out('Provide one file or pipe input.','err');
+    if(text.length>131072)return ctx.out('Text exceeds 128K characters.','err');
+    ctx.out(linesOf(text).map((x,i)=>String(i+1).padStart(5)+'  '+x).join('\n'));
+  }},
+  free:{group:'system',usage:'free',help:'Show total, used and available memory.',run(ctx){localResources(ctx,'free');}},
+  top:{group:'system',usage:'top',help:'Take a snapshot of local processes sorted by CPU and memory.',run(ctx){localResources(ctx,'top');}},
+  output:{group:'system',usage:'output <program id>',help:'Print completed local Method output as text. Use programs for run IDs.',run(ctx,args){
+    const job=args.length===1&&ctx.g.programs.find(args[0]);
+    if(!job||job.session)return ctx.out('Use programs to find a local run.','err');
+    if(job.status!=='finished'||!job.result?.ok)return ctx.out('This run has no completed output.','err');
+    for(const line of job.result.output||[])ctx.out(String(line));
+  }},
+  edit:{group:'files',usage:'edit <path>',help:'Edit a text file in your home folder. Ctrl+S saves. Escape closes.',run(ctx,args){
+    if(args.length!==1||!args[0])return ctx.out('usage: edit <path>','err');
+    return ctx.openEditor(openDraft(ctx,args[0]));
+  }},
   alias:{group:'system',usage:'alias [name="text command"]',help:'Save a personal shortcut. Try alias rent="receipts | grep -i rent".',run(ctx){editAlias(ctx,false);}},
   unalias:{group:'system',usage:'unalias <name>',help:'Remove a saved shortcut.',run(ctx){editAlias(ctx,true);}},
   which:{group:'system',usage:'which <name>',file:true,help:'Locate an available command.',run(ctx,args){commandInfo(ctx,args,false);}},
   type:{group:'system',usage:'type <name>',file:true,help:'Show a command source, syntax and description.',run(ctx,args){commandInfo(ctx,args,true);}},
   env:{group:'system',usage:'env',file:true,help:'Print the current session environment.',run(ctx){
     const s=ctx.sh.sess;
-    ctx.out(['USER='+s.user,'HOSTNAME='+s.m.host,'HOME='+(s.user==='root'?'/root':'/home/'+s.user),'PWD='+s.cwd].join('\n'));
+    ctx.out(Object.entries({...defaults(s),...(s.local?variables(s):{})}).map(([k,v])=>k+'='+v).join('\n'));
   }},
   tree:{group:'files',usage:'tree [path]',file:true,help:'Display a readable folder tree.',run(ctx,args){diskSummary(ctx,args,true);}},
   du:{group:'files',usage:'du [path]',file:true,help:'Total bytes in readable files.',run(ctx,args){diskSummary(ctx,args,false);}},
@@ -255,11 +398,12 @@ export const COMMANDS = {
   pipes:{group:'system',usage:'pipes',help:'Combine text utilities on this computer. Type pipes for examples.',run(ctx){
     ctx.out(['Separate each operator with spaces. Quote literal symbols.',
       'Start with cat, ls, find, tree, du, file, diff, env, echo, pwd, date, bulletin, receipts, agenda or a text filter.',
-      'Filters: grep [-i] "text", sort [-r], uniq [-c], head or tail [-n count], wc [-l].',
+      'Filters: cut [-d separator] -f fields, nl, grep [-i] "text", sort [-r], uniq [-c], head or tail [-n count], wc [-l].',
       'Use > to replace a text file in your home folder or >> to append.',
       'receipts | grep -i rent > ~/rent.txt',
       'cat ~/rent.txt | wc -l',
       'agenda >> ~/notes.txt',
+      'ps | sort', 'output 3 > ~/results.txt',
       'bulletin following | grep Catalogue > ~/prices.txt'].join('\n'));
   }},
   help: {
@@ -530,6 +674,7 @@ export const COMMANDS = {
     run(ctx){
       const {g,sh}=ctx,s=sh.sess;
       if(!needShell(ctx))return;
+      if(s.local)return localResources(ctx,'ps');
       if(s.net.player)return ctx.out('Use the local Resource Monitor for your own computer.','dim');
       if(s.m.isRouter)return ctx.out('Router process overview is unavailable.','err');
       const npc=g.npcSnapshot(s.net,s.m),q=g.remoteResourceSnapshot?.(s)||npc;
@@ -1094,7 +1239,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['alias','unalias','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1110,9 +1255,9 @@ export function resolveCommand(g,s,name){
 
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
-const FILTERS=['grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'tree','du','diff','file','env','cat','ls','find','pwd','echo','date','bulletin','receipts','agenda'];
-export function textPlan(line){
+const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','bulletin','receipts','agenda'];
+export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;
   const tokens=line.match(/"[^"]*"|'[^']*'|\S+/g)||[];
@@ -1125,9 +1270,9 @@ export function textPlan(line){
       append=token==='>>';
       const next=tokens[idx+1];
       if(next&&['"',"'"].includes(next[0])&&(next.length<2||next.at(-1)!==next[0]))throw Error('Unclosed quote.');
-      if(idx+2!==tokens.length||['|','>','>>'].includes(next)||!(dest=parse(next)[0]))throw Error('Redirect to one file at the end.');
+      if(idx+2!==tokens.length||['|','>','>>'].includes(next)||!(dest=expandWord(s,next)))throw Error('Redirect to one file at the end.');
       break;
-    }else parts.at(-1).push(parse(token)[0]);
+    }else parts.at(-1).push(parts.at(-1).length?expandWord(s,token):parse(token)[0]);
   }
   if(parts.length===1&&dest===null)return null;
   if(!parts.at(-1).length)throw Error('Missing command after pipe.');

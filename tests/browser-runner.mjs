@@ -196,6 +196,34 @@ try{
     return true;})()`);
   await until("document.querySelector('.termwrap').textContent.includes('Saved /home/offlinesave/Documents/alias-count.txt')");
   console.log('M29: real offline terminal pipeline, alias and file redirection passed');
+  await evaluate(`(async()=>{
+    const input=document.querySelector('.termwrap input.cmd');
+    const enter=async line=>{
+      input.value=line;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      await Promise.resolve();
+    };
+    await enter('export DIR="$HOME/Documents"');
+    await enter('edit "$DIR/stock list.txt"');
+    const editor=document.querySelector('.term-editor'),area=editor.querySelector('textarea');
+    if(!area.clientHeight||!editor.clientWidth)throw Error('Editor has no space');
+    area.value='oats,5\\ncoffee,2';area.dispatchEvent(new Event('input'));
+    editor.querySelector('[data-edit=find]').click();
+    editor.querySelector('input').value='coffee';
+    editor.querySelector('form').dispatchEvent(new Event('submit',{cancelable:true}));
+    if(area.selectionStart!==7||area.selectionEnd!==13)throw Error('Editor search failed');
+    editor.querySelector('[data-edit=cancel]').click();
+    area.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true}));
+    if(editor.querySelector('[role=status]').textContent!=='Saved')throw Error('Editor save failed');
+    editor.querySelector('[data-edit=close]').click();await Promise.resolve();
+    await enter('cat "$DIR/stock list.txt" | cut -d , -f 1 | sort > "$DIR/items.txt"');
+    await enter('edit "$DIR/items.txt"');
+    const reopened=document.querySelector('.term-editor textarea');
+    if(reopened.value!=='coffee\\noats')throw Error('Edited pipeline result mismatch');
+    reopened.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    return true;
+  })()`);
+  await until("!document.querySelector('.term-editor')&&!document.querySelector('.termwrap .screen.busy')");
+  console.log('M29: offline editor, find, save, variables, selection, sort and reopen passed');
   await evaluate("document.querySelector('#icons .icon[data-app=pos-wiki]').click();true");
   await until("document.querySelector('.waddr')?.value==='help.pos.local'&&document.querySelector('.wcontent')?.textContent.includes('POS Wiki')");
   await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/method\\\"]').click();true");
