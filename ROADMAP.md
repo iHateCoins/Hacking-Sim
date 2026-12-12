@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 business pages and Statusphere referrals shipped in `3a2253d` and `cef21a4` following the shop and classifieds. Standard regression 48936488931 and production 48936488813 passed. Broader public services remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 Employment Desk and M34 first returning clients shipped in `cd1e498` and `48bafcd`. Standard regression 48939325791 and production 48939325706 passed. Next M34 work includes client introductions, hiring and payroll. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -34,6 +34,13 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
 - `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
 
+### M34 first returning clients
+
+- A paid PI client who received assistance can ask for employment leads. A successful placement uses the ordinary hiring operation, updates employment records and increases trust. Employers can fill positions before a lead is reviewed.
+- A placement can produce one return request after a matching payroll credit. The original fee is retained. The client must have funds plus a reserve and must authorize the new records. The player compares both net payments. The browser and terminal share the same records.
+- In five 18-day economy trials with immediate successful reports and the first matching lead selected, 24 leads produced 22 placements and 20 return requests by the cutoff. This is an optimistic scenario. Review frequency and difficulty during longer play.
+- Next M34 work includes introductions to other clients, player hiring and business payroll. The Employment Desk places residents with existing employers. It does not yet hire staff for the player.
+
 ### M33 first storefront and service classifieds
 
 - Players can publish and withdraw priced Planner checklists. Home browsing connects residents' goals to live listings. Purchases debit checking, preserve a cash reserve and deliver a private copy. The seller sees payments through `sales` and totals in the shop.
@@ -41,7 +48,7 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Automated checks cover discovery, buying, continued use after withdrawal, persistence, privacy, quote retention and single settlement. Browser checks cover editing and publishing both types of listing.
 - City Directory now hosts a player-authored business page with a stable address, live preview, three designs and optional sections. Publishing updates WebSeek, Businesses and Directory search. Only live offers are linked. Taking the page offline leaves those offers intact.
 - Statusphere posts can reference a live page. Registered residents with matching goals may arrive through recent public posts during ordinary home browsing. The existing once-per-day consideration, pricing, copy ownership and checking account rules apply across routes. Public posts retain a historical title when the link goes offline. No private case data travels with the link.
-- Broader public services remain open for M33. M34 can build repeat clients and referrals on settled work. Keep price and conversion tuning provisional. In a single `pi` seed trial sampling home browser routines every 15 game minutes, the first direct request arrived on day 3 at $20 and day 4 at $36. At $60 there were 27 visits and no requests in 12 days. That top rate requires prior trust.
+- The Employment Desk adds public listings, role and employer search and a pipeable `openings` command. Private leads are sent through the paid case only. Keep price and conversion tuning provisional. In a single `pi` seed trial sampling home browser routines every 15 game minutes, the first direct request arrived on day 3 at $20 and day 4 at $36. At $60 there were 27 visits and no requests in 12 days. That top rate requires prior trust.
 
 ### M32 employment and evidence
 

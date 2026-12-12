@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 business pages and Statusphere referrals shipped in `3a2253d` and `cef21a4` following the shop and classifieds. Standard regression 48936488931 and production 48936488813 passed. Broader public services remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 Employment Desk and M34 first returning clients shipped in `cd1e498` and `48bafcd`. Standard regression 48939325791 and production 48939325706 passed. Next M34 work includes client introductions, hiring and payroll. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Standing career scope
 

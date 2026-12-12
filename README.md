@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 business pages and Statusphere referrals shipped in `3a2253d` and `cef21a4` following the shop and classifieds. Standard regression 48936488931 and production 48936488813 passed. Broader public services remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 Employment Desk and M34 first returning clients shipped in `cd1e498` and `48bafcd`. Standard regression 48939325791 and production 48939325706 passed. Next M34 work includes client introductions, hiring and payroll. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,14 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Help a client find work
+
+Search **City Directory → Openings** by employer or role. In Terminal, try `openings nurse` or `openings | grep nurse`. The desk lists employers with positive cash and fewer staff than their current target. The roles describe work at each employer. Listings can change at the next hiring round.
+
+After a successful deposit investigation, a client still looking for work may ask for a lead in Mail. Open their paid case in **Private inquiries** within seven days. Compare employers, then send one matching lead. Your client gets the employer name and website. Their financial records stay private. Check Mail after the next hiring round. If a position closes, you can try again while the request is open.
+
+A client you helped place can return once their first pay arrives. Accept the new case to get both records. Report the new payment reference, source and take-home amount. Subtract the previous net assistance payment from the new net paycheck and include a minus sign for a decrease. This pays the same fee as the original case.
 
 ### Publish a business page
 
