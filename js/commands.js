@@ -161,14 +161,24 @@ function aliases(g,s){
   if(!localCommandContext(g,s)||s.user!==g.p.user)return Object.create(null);
   const map=Object.create(null);
   for(const [name,text] of Object.entries(g.p.textAliases||{}).slice(0,32)){
-    if(validAlias(name,text)&&!installedCommand(g,s,name))map[name]=text;
+    if(validAlias(name,text,g,s)&&!installedCommand(g,s,name))map[name]=text;
   }
   return map;
 }
-function validAlias(name,text){
+function validAlias(name,text,g,s){
   if(!/^[a-z][a-z0-9_-]{0,23}$/.test(name)||['constructor','prototype'].includes(name)||Object.hasOwn(COMMANDS,name)||typeof text!=='string'||text.length>256||/[>\r\n]/.test(text))return false;
   if(!SOURCES.includes(parse(text)[0]))return false;
-  try{return !textPlan(text)?.parts.slice(1).some(([cmd])=>!FILTERS.includes(cmd));}catch{return false;}
+  try{
+    for(const [cmd] of textPlan(text)?.parts.slice(1)||[]){
+      if(FILTERS.includes(cmd))continue;
+      if(Object.hasOwn(COMMANDS,cmd))return false;
+      const installed=installedCommand(g,s,cmd);
+      if(!installed)return false;
+      const pkg=readExecutable(g,installed.path,s);
+      if(!pkg.ok||filterProblem(pkg.program))return false;
+    }
+    return true;
+  }catch{return false;}
 }
 export function expandAlias(g,s,line){
   const first=line.match(/^\s*([a-z][a-z0-9_-]*)(?=\s|$)/);
@@ -191,7 +201,7 @@ function editAlias(ctx,remove){
     delete g.p.textAliases[spec];ctx.out('Removed '+spec);return;
   }
   const match=spec.match(/^([a-z][a-z0-9_-]*)=(["'])(.+)\2$/);
-  if(!match||!validAlias(match[1],match[3])||installedCommand(g,sh.sess,match[1]))
+  if(!match||!validAlias(match[1],match[3],g,sh.sess)||installedCommand(g,sh.sess,match[1]))
     return ctx.out('Use a free name and a read-only text command. Example: alias rent="receipts | grep -i rent"','err');
   const saved=g.p.textAliases??={};
   if(!Object.hasOwn(saved,match[1])&&Object.keys(saved).length>=32)return ctx.out('Remove an alias first (32 saved).','err');
@@ -234,8 +244,19 @@ function setVariable(ctx,remove){
   if(remove){delete vars[key];return;}
   if(!Object.hasOwn(vars,key)&&Object.keys(vars).length>=32)return ctx.out('Unset a variable first (32 maximum).','err');
   const value=match[2]?expandWord(s,match[2]):'';
+  if(key==='PROMPT'&&!['classic','compact','clock'].includes(value))return ctx.out('Use export PROMPT=classic, compact or clock.','err');
   if(value.length>512)return ctx.out('Values are limited to 512 characters.','err');
   vars[key]=value;
+}
+
+// Preserve the full identity for elevated and off-desktop sessions.
+export function terminalPrompt(g,sh){
+  const p=sh.prompt(),s=sh.sess;
+  if(!localCommandContext(g,s)||s.user!==g.p.user||p.kind==='file'||p.user==='root')return p;
+  const style=variables(s).PROMPT;
+  if(style==='compact')return {...p,compact:true};
+  if(style==='clock')return {...p,time:fmt(g.clock.min).time};
+  return p;
 }
 
 function selectFields(ctx,args){
@@ -317,7 +338,7 @@ export function openDraft(ctx,name){
 }
 
 export const COMMANDS = {
-  export:{group:'system',usage:'export NAME="value"',help:'Set a text variable in this terminal. Example: export DIR="$HOME/Documents".',run(ctx){setVariable(ctx,false);}},
+  export:{group:'system',usage:'export NAME="value"',help:'Set a text variable in this terminal. Try export DIR="$HOME/Documents" or export PROMPT=compact, clock or classic.',run(ctx){setVariable(ctx,false);}},
   unset:{group:'system',usage:'unset NAME',help:'Forget a terminal variable.',run(ctx){setVariable(ctx,true);}},
   cut:{group:'files',file:true,usage:'cut [-d separator] -f 1,2 [file]',help:'Select numbered fields. The default separator is a tab.',run:selectFields},
   nl:{group:'files',file:true,usage:'nl [file]',help:'Number lines of text.',run(ctx,args){
@@ -634,7 +655,7 @@ export const COMMANDS = {
         const r=(action==='update'?updateInstalledCommand:installCommand)(g,s,name,ctx.res(path));return ctx.out(r.ok?(action==='update'?'Updated ':'Installed ')+name:r.error,r.ok?'ok':'err');
       }
       if(action==='remove'){const r=removeCommand(g,s,name);return ctx.out(r.ok?'Removed '+name:r.error,r.ok?'ok':'err');}
-      ctx.out('usage: commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]','err');
+      ctx.out('usage: '+COMMANDS.commands.usage,'err');
     }
   },
   run: {

@@ -113,8 +113,11 @@ export class Terminal {
     el.textContent = '';
     const add = (t, c) => { const s = document.createElement('span'); s.className = c; s.textContent = t; el.appendChild(s); };
     if (p.kind === 'file') add('[file] ', 'warn');
-    add(`${p.user}@${p.host}`, p.user === 'root' ? 'p-root' : p.remote ? 'p-remote' : 'p-user');
-    add(':', 'dim');
+    if (p.time) add('['+p.time+'] ', 'dim');
+    if (!p.compact) {
+      add(p.user+'@'+p.host, p.user === 'root' ? 'p-root' : p.remote ? 'p-remote' : 'p-user');
+      add(':', 'dim');
+    }
     add(p.cwd, 'p-cwd');
     add(p.sym + ' ', 'dim');
   }

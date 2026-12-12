@@ -261,6 +261,14 @@ try{
   await terminalLine('commands install taglines ~/Applications/TagLines.pex','Installed taglines');
   await terminalLine('echo COFFEE | taglines | sort > ~/method-result.txt','Saved /home/offlinesave/method-result.txt');
   await terminalLine('cat ~/method-result.txt','- coffee');
+  await terminalLine('export PROMPT=clock','PROMPT=clock');
+  await until("document.querySelector('.termwrap .inline .prompt').textContent.startsWith('[')");
+  await terminalLine('export PROMPT=compact','PROMPT=compact');
+  await until("!document.querySelector('.termwrap .inline .prompt').textContent.includes('@')");
+  await terminalLine('unset PROMPT','unset PROMPT');
+  await until("document.querySelector('.termwrap .inline .prompt').textContent.includes('offlinesave@')");
+  await terminalLine('alias daily="echo DAILY | taglines"','daily = echo DAILY');
+  await terminalLine('daily | sort','- daily');
   console.log('M30: offline Studio lesson edit, build, install, native pipeline and file readback passed');
   await evaluate("document.getElementById('notice-button').click();true");
   await until("!document.getElementById('notice-panel').hidden");

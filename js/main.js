@@ -9,7 +9,7 @@ import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggesti
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
 import { foregroundDelta,dateOf,fmt } from './clock.js';
-import { COMMANDS, complete, resolveCommand, expandAlias, shellArgs, textPlan, runTextPlan } from './commands.js';
+import { COMMANDS, complete, resolveCommand, expandAlias, shellArgs, textPlan, runTextPlan, terminalPrompt } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
 import {NPC_PACKAGES as writingPackages} from './software.js';
@@ -437,7 +437,7 @@ function status() {
   for (const t of terminals) {
     if (!t.open || !t.shell) continue;
     t.terminalPanel?.refresh?.();
-    t.term.setPrompt(t.shell.prompt());
+    t.term.setPrompt(terminalPrompt(g,t.shell));
     t.touch?.refresh();
     wm.setTitle(t.id, `Terminal - ${t.shell.sess.user}@${t.shell.sess.m.host}`);
   }
