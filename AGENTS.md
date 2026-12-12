@@ -1,6 +1,10 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 returning clients, introductions and shopper memory shipped in `a41dfec`. Standard regression 48925922356 and production 48925922385 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 employment transitions, civilian PI and police evidence shipped in `696e5b7` and `66194d6`. Standard regression 48932205998 and production 48932206017 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+
+## Standing career scope
+
+Prioritize civilian private investigations, police evidence contracts and other digital work grounded in the existing game world. Keep physical hardware jobs, servicing and maintenance careers out of scope. The existing shop and computing capacity systems can remain. Deprioritize additional checkout puzzles. Keep the public and private evidence boundaries intact.
 
 ## Previous handoff — M28.2 native executables and starter connectivity candidate
 

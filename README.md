@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 returning clients, introductions and shopper memory shipped in `a41dfec`. Standard regression 48925922356 and production 48925922385 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 employment transitions, civilian PI and police evidence shipped in `696e5b7` and `66194d6`. Standard regression 48932205998 and production 48932206017 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,14 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Take an investigation through City Directory
+
+These civilian contracts require full internet access. They run independently of Accomplice. Availability depends on what happens in your city.
+
+**Private inquiries** at `citydirectory.net/inquiries` offer $36 to document a deposit following an employment change. Accept to receive two client-authorized extracts in Mail. Open either copy in the case, match the first credit after separation to a sender, then report the posting reference, source and amount after that posting’s tax. You have three game days from acceptance. Use `inquiries` in your desktop Terminal to find your case ID. For example, `inquiries PI-77 | sort` lists the records if PI-77 is active.
+
+**Police evidence** at `citydirectory.net/police` offers $55 to document an incident timeline. Follow the Dispatch archive link and open the article matching the reported place and time. Return to the desk with its event reference. Compare the displayed times across calendar dates. Use `none` if there is no administrative response. Report only what the records support. `inquiries police` lists incident reports you have read. Filing attaches a citation to the closed civic record and leaves its original finding intact.
 
 ### Reopen a shop’s checkout
 
