@@ -56,6 +56,9 @@ for(const world of [g,wait])step(world,2);
 const pending=openCheckout(wait);
 assert(pending&&pending.diverted>diverted);
 assert.equal(ticket.diverted,diverted);
+assert.equal(ticket.resumed,2*DAY);
+assert.match(resolve(g,host).body,/First sale after reopening/);
+assert(!pending.resumed);
 assert.equal(pending.rivals.reduce((sum,r)=>sum+r.count,0),pending.diverted);
 assert(merchant.commerce.day.cust>wait.world.sim.orgs[org].commerce.day.cust);
 assert(Object.values(wait.world.sim.people).some(p=>p.experience?.vendors?.some(v=>v.minute===2*DAY&&v.org!==org&&pending.rivals.some(r=>r.id===v.org))));
@@ -65,8 +68,25 @@ assert.match(reconcileCheckout(wait,id,ref,total),/closed/);
 assert.equal(wait.p.money,prior);
 step(wait,3);
 assert.equal(pending.resolution,'staff');
+assert.equal(pending.resumed,3*DAY);
 assert(!openCheckout(wait));
 assert(wait.world.sim.orgs[org].commerce.day.cust>0);
 assert(cityBulletin(wait,true).some(r=>r.text.includes('Store staff')));
 assert.equal(checkoutCases(wait).length,1);
 console.log('M31 · '+merchant.name+' · purchases diverted with intervention '+diverted+', without '+pending.diverted+' · ledger, recovery, work order, persistence passed');
+
+// Replay the same high-volume day against each repair. Staff's temporary
+// setting has expired. The contractor's setting still covers the rush.
+const {checkoutDay,recordCheckout}=await import('../js/business-public.js');
+for(const world of [g,wait]){
+  world.clock.min=11*DAY;
+  checkoutDay(world);
+  const shop=world.world.sim.orgs[org];
+  for(let i=0;i<18;i++){
+    const sale=world.tx(world.s.fin.extWorld,shop.accOp,42,'Retail stress fixture');
+    recordCheckout(world,shop,sale);
+  }
+}
+assert(!openCheckout(g));
+assert.equal(openCheckout(wait)?.org,org);
+console.log('M31 · seven-day staff and fourteen-day contractor repairs diverge under the same demand');

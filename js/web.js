@@ -385,8 +385,9 @@ registerSite({
         const rows=c.slips.map(s=>'<tr><td>'+esc(s.ref)+'</td><td class="wnum">$'+s.amount+'</td></tr>').join('');
         return '<article class="city-order"><header><small>'+esc(c.id)+' · '+status+'</small><h2>'+title+'</h2>Reported '+esc(when(c.opened))+'</header>'+
           '<p>One register slip was exported twice. No duplicate payment was taken.</p>'+
-          (live?'<p>Checkout is paused. Staff will take over on '+esc(when(c.deadline))+'. Find the repeated reference and add the amounts once per unique reference to reopen early.</p>':
+          (live?'<p>Checkout is paused. Staff will take over on '+esc(when(c.deadline))+'. Find the repeated reference and add the amounts once per unique reference. Your repair reopens checkout now and keeps the larger batch setting for 14 days. Staff can cover seven.</p>':
             '<p>'+esc(when(c.closed??c.deadline))+' · '+(c.resolution==='withdrawn'?'Listing withdrawn.':'Checkout reopened.')+'</p>')+
+          (c.resumed?'<p>First sale after reopening · '+esc(when(c.resumed))+'</p>':'')+
           '<h3>Purchases redirected · '+c.diverted+'</h3>'+(rivals?'<ul>'+rivals+'</ul>':'<p>No completed transfers to other shops.</p>')+
           (live?'<div class="order-audit"><table class="wtable"><thead><tr><th>Order</th><th class="wnum">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
           '<form class="wform" data-action="checkout-fix"><input type="hidden" name="id" value="'+esc(c.id)+'">'+

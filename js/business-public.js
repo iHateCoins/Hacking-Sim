@@ -155,16 +155,26 @@ export function checkoutDay(g){
       checkoutNews(g,c,'Checkout still on hold',c.diverted+' purchases have moved to other stores. The order batch still needs review.');
     }
   }
-  if(!c||c.opened<(day-3)*DAY)buffers.set(g,new Map());
+  if(!c||c.resolution&&c.closed<(day-1)*DAY)buffers.set(g,new Map());
 }
 export function recordCheckout(g,org,tx){
   if(org.kind!=='retail'||!org.domain||!tx?.id||tx.dst!==org.accOp||!org.employees?.length)return;
+  const history=checkoutCases(g);
+  const prior=history.find(c=>c.org===org.id);
+  if(prior?.resolution&&!prior.resumed&&prior.resolution!=='withdrawn'){
+    prior.resumed=g.clock.min;
+    checkoutNews(g,prior,'Orders moving again','The first purchase since reopening has cleared the register.');
+  }
   const tills=buffers.get(g);
   if(!tills||g.acctBalance(org.accOp)<250)return;
+  // A repaired till has extra headroom. A contractor's reconciliation
+  // preserves the larger batch setting for two weeks instead of one.
+  if(prior&&g.clock.min-prior.closed<(prior.resolution==='contract'?14:7)*DAY)return;
   const orders=tills.get(org.id)||[];
   orders.push(tx.amount);tills.set(org.id,orders);
   const day=Math.floor(g.clock.min/DAY),seed=g.s.seed+'|till|'+org.id+'|'+day;
-  if(orders.length<6+hash(seed)%5)return;
+  const capacity=history.length?10+Math.min(3,Math.floor(org.employees.length/3))+hash(seed)%6:6+hash(seed)%5;
+  if(orders.length<capacity)return;
   buffers.delete(g);
   // An overloaded register repeats one slip in the export, never the charge.
   const slips=orders.map((amount,i)=>({ref:'R'+(100+i),amount}));
