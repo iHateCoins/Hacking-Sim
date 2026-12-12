@@ -19,7 +19,8 @@ import { initDeviceSoftware } from './software-state.js';
 // Native Prestige executables are inert data, never host binaries or scripts.
 export const INTRO_TOOLS=Object.freeze(['scan','nmap','linklab']);
 export const TEXT_TOOLS=Object.freeze(['sort','uniq','wc']);
-export const BIN=Object.freeze([...TEXT_TOOLS,'ls','cat','rm','mv','cp','mkdir','touch','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','cypher','passwd','get','arp','linklab','stat','head','tail','grep','find','hostname','id','uname','ps','upload','wipelog']);
+export const DISK_TOOLS=Object.freeze(['du','tree','file','diff']);
+export const BIN=Object.freeze([...DISK_TOOLS,...TEXT_TOOLS,'ls','cat','rm','mv','cp','mkdir','touch','whoami','ifconfig','nmap','ping','whois','ssh','scan','exploit','decipher','cypher','passwd','get','arp','linklab','stat','head','tail','grep','find','hostname','id','uname','ps','upload','wipelog']);
 export const nativePayload=name=>'PRESTIGE-NATIVE/1:'+name;
 export function nativeInstalled(fs,name,user='root'){
  const n=getNode(fs,'/bin/'+name);

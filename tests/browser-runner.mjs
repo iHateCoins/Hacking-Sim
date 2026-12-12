@@ -188,7 +188,14 @@ try{
     input.value='cat Documents/budget.txt | grep Garage | wc -l > Documents/count.txt';
     input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()`);
   await until("document.querySelector('.termwrap').textContent.includes('Saved /home/offlinesave/Documents/count.txt')");
-  console.log('M29: real offline terminal pipeline and file redirection passed');
+  await evaluate(`(async()=>{const input=document.querySelector('.termwrap input.cmd');
+    for(const line of ['alias costs="cat Documents/budget.txt | grep Garage"','costs | wc -l > Documents/alias-count.txt']){
+      input.value=line;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      await Promise.resolve();
+    }
+    return true;})()`);
+  await until("document.querySelector('.termwrap').textContent.includes('Saved /home/offlinesave/Documents/alias-count.txt')");
+  console.log('M29: real offline terminal pipeline, alias and file redirection passed');
   await evaluate("document.querySelector('#icons .icon[data-app=pos-wiki]').click();true");
   await until("document.querySelector('.waddr')?.value==='help.pos.local'&&document.querySelector('.wcontent')?.textContent.includes('POS Wiki')");
   await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/method\\\"]').click();true");

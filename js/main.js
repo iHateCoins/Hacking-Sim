@@ -9,7 +9,7 @@ import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggesti
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
 import { foregroundDelta,dateOf,fmt } from './clock.js';
-import { COMMANDS, complete, resolveCommand, textPlan, runTextPlan } from './commands.js';
+import { COMMANDS, complete, resolveCommand, expandAlias, textPlan, runTextPlan } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
 import {NPC_PACKAGES as writingPackages} from './software.js';
@@ -466,6 +466,7 @@ function makeCtx(entry) {
 async function run(entry, line, expectedMapTarget=null) {
   const term = entry.term;
   if (mode !== 'play' || !g || !entry.shell) return;
+  line=expandAlias(g,entry.shell.sess,line);
   const words = parse(line);
   if (!words.length) return;
   const [name, ...args] = words;
@@ -479,6 +480,7 @@ async function run(entry, line, expectedMapTarget=null) {
   term.setBusy(true);
   try {
     const ctx=makeCtx(entry);
+    ctx.line=line;
     ctx.expectedMapTarget=expectedMapTarget;
     const plan=textPlan(line);
     if(plan)runTextPlan(ctx,plan);else await cmd.run(ctx,args);

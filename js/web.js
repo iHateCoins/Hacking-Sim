@@ -143,6 +143,8 @@ function wikiArticleBody(id){
       '<pre style="white-space:pre-wrap">receipts | grep -i rent &gt; ~/rent.txt\ncat ~/rent.txt | wc -l\nagenda &gt;&gt; ~/notes.txt</pre>'+
       '<h2>Following local businesses</h2><p>Open City Directory, choose Businesses, then Follow. Check Following for public reports, reviews and catalogue updates from the past week. With full internet access, try the following command.</p>'+
       '<pre style="white-space:pre-wrap">bulletin following | grep Catalogue</pre>';
+    body+='<h2>Personal shortcuts</h2><p>Save a read-only command under a short name. Type alias to list shortcuts or unalias rent to remove one. Output files are chosen when you use the shortcut.</p>'+
+      '<pre style="white-space:pre-wrap">alias rent="receipts | grep -i rent"\nrent &gt; ~/rent.txt\nwhich wc\ntype rent</pre>';
     const groups={files:'Files',system:'System',net:'Networking',game:'Work'};
     for(const [group,label] of Object.entries(groups)){
       body+='<h2>'+esc(label)+'</h2><table class="wtable"><tr><th>Syntax</th><th>Description</th></tr>'+Object.entries(COMMANDS).filter(([,cmd])=>cmd.group===group).map(([name,cmd])=>'<tr><td><code>'+esc(cmd.usage||name)+'</code></td><td>'+esc(cmd.help)+(cmd.item?' · Requires installed tool.':'')+'</td></tr>').join('')+'</table>';
