@@ -364,7 +364,7 @@ export function employmentRound(g,income){
    if(friend&&p.email&&g.personByEmail(p.email)?.personId===p.id)
     g.sendEmail(p.email,friend.email,'Looking for work','I finished at '+first.source+' today. If you hear of an opening, could you send it my way? I’m putting off big purchases for a bit.\n\n'+p.full);
   }
-  if(s.departures.length<16)s.departures.push({id:'PI-'+fact.id.slice(3),person,event:fact.id,first});
+  if(s.departures.length<16)s.departures.push({id:'PI-'+fact.id.slice(3),person,event:fact.id,first,formerRole:fact.data?.role,revision:fact.revision});
  }
 }
 export function payDocuments(c){
@@ -393,8 +393,53 @@ export function payAction(g,action,f){
  if(g.acctBalance(p.accChk)<c.fee||!g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id))return 'Client payment unavailable. The case remains open.';
  c.paid=g.clock.min;
  recordInvestigationImpression(g,p.id,true);
- g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.\n\n'+p.full);
+ const ask=!row.org&&!p.employer&&p.age>=20&&p.age<=67&&c.formerRole&&c.revision===p.employmentRevision;
+ if(ask)c.leadUntil=g.clock.min+7*DAY;
+ const invitation=ask?'\n\nI’m still looking for work as a '+c.formerRole+'. If you see a place hiring this week, send me a lead. Please keep my statement between us.\ncitydirectory.net/inquiries?id='+c.id:'';
+ g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.'+invitation+'\n\n'+p.full);
  return 'Finding accepted. $'+c.fee+' deposited into checking.';
+}
+
+// Public employer listings are independent of private requests and case records.
+export function jobOpenings(g){
+ return Object.values(g.world.sim.orgs).filter(o=>o.cash>0&&o.employees.length<o.sizeTarget&&Object.keys(o.roles||{}).length)
+  .map(o=>({id:o.id,name:o.name,domain:o.domain,roles:Object.keys(o.roles).sort()}))
+  .sort((a,b)=>a.name.localeCompare(b.name));
+}
+export function wantsLead(g,c){
+ const p=g.world.sim.people[c.person];
+ return !!(c.paid!=null&&c.leadUntil>g.clock.min&&p&&!p.employer&&p.employmentRevision===c.revision&&!c.application?.pending);
+}
+const fits=(c,o)=>o.id!==c.first.org&&o.roles.includes(c.formerRole);
+export function forwardOpening(g,f){
+ const c=payCases(g).find(x=>x.id===f.id);
+ if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!c||!wantsLead(g,c))return 'No open request for a lead.';
+ const o=jobOpenings(g).find(x=>x.id===f.org&&fits(c,x));
+ if(!o)return 'That employer is no longer a match. Check the latest openings.';
+ const p=g.world.sim.people[c.person];
+ if(g.personByEmail(p.email)?.personId!==p.id||
+   !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return 'Could not deliver this lead.';
+ c.application={org:o.id,name:o.name,sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
+ return 'Lead sent to '+p.full+'. Check Mail after the next hiring round.';
+}
+export function reviewOpenings(g){
+ for(const c of payCases(g)){
+  const a=c.application;
+  if(!a?.pending||Math.floor(a.sent/DAY)>=Math.floor(g.clock.min/DAY))continue;
+  a.pending=false;
+  const p=g.world.sim.people[c.person];
+  if(!p)continue;
+  const o=jobOpenings(g).find(x=>x.id===a.org&&fits(c,x));
+  if(p.employer||p.employmentRevision!==c.revision)a.status='My work situation changed before the interview.';
+  else if(!o)a.status='The opening at '+a.name+' closed before I could get in.';
+  else {
+   const r=new RNG(g.s.seed+':placement:'+c.id+':'+o.id);
+   const hired=g.employPerson(p,g.world.sim.orgs[o.id],r,c.formerRole);
+   a.status=hired?'I joined '+o.name+' as '+p.role+'. Thanks for the lead.':'I couldn’t take the position at '+o.name+'.';
+   if(hired)recordInvestigationImpression(g,p.id,true);
+  }
+  if(g.personByEmail(p.email)?.personId===p.id)g.sendEmail(p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
+ }
 }
 
 // Police records desk. A citation substantiates the public chronology only.

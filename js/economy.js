@@ -1,4 +1,4 @@
-import {employmentRound,recordFinancialObservation} from './investigations.js';
+import {reviewOpenings,employmentRound,recordFinancialObservation} from './investigations.js';
 import {educationStep} from './education.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
 // surplus, and live balances are written into the fictional ledgers. Mixed onto
@@ -221,6 +221,7 @@ export const economyMethods = {
     }
     educationStep(this); // actual adult education, before future hiring decisions
     this.socialStep(r); // the labour market and relationships move too
+    reviewOpenings(this);
     this.npcStep(days); // residents make their own decisions (incl. saving) and correspond
     // Keep the town's firm count near target: found eagerly when short, rarely when full.
     const orgCount = Object.keys(sim.orgs).length;

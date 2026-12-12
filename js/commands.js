@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {jobOpenings,discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -425,6 +425,14 @@ export const COMMANDS = {
       const d=fmt(r.minute);
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
+  }},
+  openings:{group:'system',usage:'openings [role or employer]',help:'Search the City Employment Desk. Example: openings | grep nurse',run(ctx,args=[]){
+    const g=ctx.g;
+    if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    const q=args.join(' ').trim().toLowerCase();
+    const rows=jobOpenings(g).filter(o=>[o.name,...o.roles].some(t=>t.toLowerCase().includes(q)));
+    for(const o of rows)ctx.out(o.name+'  '+o.domain+'  '+o.roles.join(', '));
+    if(!rows.length&&!ctx.piping)ctx.out('No matching employers today.','dim');
   }},
   inquiries:{group:'system',usage:'inquiries [case ID | police]',help:'Read private inquiry listings and accepted records. Accept and file at citydirectory.net/inquiries.',run(ctx,args=[]){
     const g=ctx.g;
@@ -1338,7 +1346,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1355,7 +1363,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','inquiries','tickets','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','openings','inquiries','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

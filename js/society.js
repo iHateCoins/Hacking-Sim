@@ -30,13 +30,13 @@ export const societyMethods = {
       net.admin = { name: a ? a.full : 'IT', email: a ? a.email : `it@${org.domain}` };
     }
   },
-  employPerson(person, org, r) {
+  employPerson(person, org, r, preferredRole=null) {
     // Hiring and departure are the authoritative employment mutation boundary.
     // Transfers use the existing depart-then-hire sequence.
     if(!person||!org||person.employer!=null||org.employees.includes(person.id)||
        resolveWorldIdentity(this,{type:'person',id:person.id})!==person||
        resolveWorldIdentity(this,{type:'org',id:org.id})!==org)return false;
-    const selected = r.pick(Object.keys(org.roles || { staff: 1 }));
+    const selected = preferredRole&&Object.hasOwn(org.roles||{},preferredRole)?preferredRole:r.pick(Object.keys(org.roles || { staff: 1 }));
     const {role,qualification}=educationHiringPreference(this,person,org,selected);
     person.employer = org.id; person.role = role;delete person.jobSearchUntil;
     person.salary = Math.round((payFor(role) * r.int(85, 120) / 100) / 500) * 500;

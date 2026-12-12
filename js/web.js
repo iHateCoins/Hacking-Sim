@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -393,12 +393,12 @@ function publisher(g,req){
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [...siteIndex(game),{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [...siteIndex(game),{url:DIR_HOST+'/openings',title:'City Employment Desk',snippet:'Local employers accepting applications',text:'jobs vacancies employment hiring openings careers'},{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/openings','Openings')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds');
     const site=game.s.businessSite;
     if(req.path==='/publisher')return page(req,'Business page',chrome(req,brand,publisher(game,req),nav));
     if(req.path.startsWith('/sites/')){
@@ -492,6 +492,17 @@ registerSite({
         (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(rows||'<p>No recent closed incidents need a citation. The records desk posts requests after civic review.</p>');
       return page(req,brand+' — Police evidence',chrome(req,brand,body,nav));
     }
+    if(req.path==='/openings'){
+      const all=jobOpenings(game),q=(req.query.q||'').trim().slice(0,60);
+      const rows=all.filter(o=>[o.name,...o.roles].some(t=>t.toLowerCase().includes(q.toLowerCase())));
+      const body='<section class="employment-head"><small>'+esc(sim.town)+' / Employment Desk</small><h1>Who’s hiring</h1>'+
+       '<p>Employers accepting applications today. Roles show the kinds of work each business offers. Positions can fill during the next hiring round.</p>'+
+       '<form class="wform" data-action="opening-search"><input aria-label="Role or employer" name="q" maxlength="60" placeholder="Role or employer" value="'+esc(q)+'"><button type="submit">Search</button></form></section>'+
+       '<p>'+rows.length+' of '+all.length+' employers · '+link(DIR_HOST+'/inquiries','Private client requests')+'</p>'+
+       '<div class="employment-list">'+rows.map(o=>'<article><h2>'+link(o.domain,o.name)+'</h2><p>'+esc(o.roles.join(' · '))+'</p></article>').join('')+'</div>'+
+       (q?link(DIR_HOST+'/openings','All employers'):'');
+      return page(req,'City Employment Desk',chrome(req,brand,body,nav));
+    }
     if(req.path==='/inquiries'){
       const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
@@ -503,6 +514,14 @@ registerSite({
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>Trace a deposit after a job change</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
+        if(wantsLead(game,c)){
+          const matches=jobOpenings(game).filter(o=>o.id!==c.first.org&&o.roles.includes(c.formerRole));
+          body+='<h2>Pass along an opening</h2><p>'+esc(sim.people[c.person].full)+' asked about '+esc(c.formerRole)+' work. Send a lead by '+esc(C.fmt(c.leadUntil).long+' '+C.fmt(c.leadUntil).time)+'. Only the employer’s name and website go to your client.</p>'+
+            (matches.length?'<form class="wform wloan" data-action="forward-opening">'+hidden+
+              '<label>Matching employers<select name="org">'+matches.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.name)+'</option>').join('')+'</select></label><button type="submit">Send lead</button></form>':'<p>No matching openings today.</p>')+
+            '<p>'+link(DIR_HOST+'/openings?q='+encodeURIComponent(c.formerRole),'Compare employers')+'</p>';
+        }
         if(c.direct)body+='<p>Direct request · '+esc(c.direct)+' · Quoted fee $'+c.fee+'</p>';
         if(state==='Available')body+='<p>A former employee needs to document a payment. Compare two records and identify the source and net amount. You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
         if(state==='Active')body+='<p>Find the first credit after separation. Match the reference across both records and subtract the tax on that posting. Copies are also in Mail.</p>'+
@@ -630,6 +649,12 @@ registerSite({
       const receipt=fileChronology(game,f);
       game.save();
       return {goto:DIR_HOST+'/police',receipt};
+    }
+    if(action==='opening-search')return {goto:DIR_HOST+'/openings?q='+encodeURIComponent(String(f.q||'').trim().slice(0,60))};
+    if(action==='forward-opening'){
+      const receipt=forwardOpening(game,f);
+      game.save();
+      return {goto:DIR_HOST+'/inquiries?id='+encodeURIComponent(f.id),receipt};
     }
     if(action==='pi-accept'||action==='pi-file'){
       const receipt=payAction(game,action,f);

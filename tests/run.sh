@@ -55,6 +55,7 @@ run_suite tests/m32-police.mjs
 run_suite tests/m33-shop.mjs
 run_suite tests/m33-practice.mjs
 run_suite tests/m33-site.mjs
+run_suite tests/m33-employment.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

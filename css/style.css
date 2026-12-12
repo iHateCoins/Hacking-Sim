@@ -1191,3 +1191,13 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .local-site h2,.wcontent .local-site .wl{font:600 1.12em/1.3 system-ui,sans-serif;color:inherit;border:0;margin:.4em 0}
 .wcontent .local-site .wl{text-decoration:underline;text-underline-offset:3px}
 .local-site [hidden]{display:none!important}
+
+.wcontent .employment-head{padding:20px;background:#183e50;color:#effaff;border-left:6px solid #ebba54}
+.wcontent .employment-head :is(small,h1,p){color:inherit;border:0}
+.wcontent .employment-head small{letter-spacing:.12em;text-transform:uppercase}
+.wcontent .employment-head .wform{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:0}
+.wcontent .employment-head input{min-width:0;flex:1 1 140px}
+.employment-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.wcontent .employment-list article{padding:12px 15px;background:#f4f8f9;border-top:3px solid #488275;overflow-wrap:anywhere}
+.wcontent .employment-list h2{font:600 17px/1.2 system-ui,sans-serif;margin:0;border:0}
+.wcontent .employment-list p{color:#364e59;line-height:1.5;margin:8px 0}

@@ -629,6 +629,12 @@ try{
   mount(app);app.go('citydirectory.net/inquiries',true);
   const send=f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
   const form=name=>app.content.querySelector('form[data-action="'+name+'"]');
+  app.go('citydirectory.net/openings',true);
+  const deskSearch=form('opening-search'),role=app.content.querySelector('.employment-list article p').textContent.split(' · ')[0];
+  deskSearch.elements.namedItem('q').value=role;
+  send(deskSearch);
+  check(app.content.querySelectorAll('.employment-list article').length>0&&[...app.content.querySelectorAll('.employment-list article')].every(a=>a.textContent.includes(role)),'M33 Employment Desk search');
+  app.go('citydirectory.net/inquiries',true);
   check(!!form('pi-accept')&&!form('pi-file'),'PI anonymous offer');
   send(form('pi-accept'));
   const docs=[...app.content.querySelectorAll('.city-order details pre')].map(x=>x.textContent);
