@@ -421,15 +421,23 @@ function marketRound(g,s){
  const sim=g.world.sim,remaining=[];
  for(const c of m.running){
   const p=sim.people[c.person],o=sim.orgs[c.org];
-  if(day<=c.end&&o&&o.domain===c.domain&&canReport(g,p,o)){
+  // Count observed consecutive service failures, never gaps in the game clock.
+  const eligible=o&&o.domain===c.domain&&day<=c.end;
+  const available=eligible&&canReport(g,p,o);
+  if(available){
    const before=c.paid;
    deliverCoverage(g,c,p);
    if(before!==c.paid&&before===0)marketNotice(g,c,'First report received',c.name+' received its first ratings report from '+p.full+'.');
   }
-  if(day>=c.end||!o||o.domain!==c.domain){
+  // The provider isn't accountable for client outages or insufficient funds.
+  const missed=eligible&&!available&&hostingStatus(g,o.domain).ok&&o.accOp&&g.acctBalance(o.accOp)>=c.fee&&recipient(g,o);
+  const released=!!missed&&c.missed===day-1&&day<c.end;
+  c.missed=missed?day:null;
+  if(released||day>=c.end||!o||o.domain!==c.domain){
    const reports=c.paid/c.fee;
-   marketNotice(g,c,'Agreement complete',c.name+' closed its agreement with '+c.by+' after '+reports+' reports.');
-   m.past.unshift({org:c.org,name:c.name,person:c.person,by:c.by,reports,closed:day});
+   if(released)marketNotice(g,c,'Provider change',c.name+' ended its agreement with '+c.by+' after two missed reports. Check the Review Desk for availability.');
+   else marketNotice(g,c,'Agreement complete',c.name+' closed its agreement with '+c.by+' after '+reports+' reports.');
+   m.past.unshift({org:c.org,name:c.name,person:c.person,by:c.by,reports,closed:day,released});
    m.past.length=Math.min(m.past.length,12);
   }else remaining.push(c);
  }
@@ -449,14 +457,14 @@ function marketRound(g,s){
  }
  m.pending=waiting;
  if(m.running.length+m.pending.length>=3||!hostingStatus(g,'citydirectory.net').ok)return;
- const q=open.find(x=>!x.bidder&&!m.past.some(y=>y.org===x.org&&y.closed===day));
+ const q=open.find(x=>!x.bidder&&!m.past.some(y=>y.org===x.org&&day-y.closed<(y.released?2:1)));
  if(!q)return;
  const o=sim.orgs[q.org],busy=new Set([...m.running,...m.pending].map(c=>c.person));
  // A small recurring pool of ambitious residents, with a preference for those seeking work.
  const ranked=sim.order.map(id=>sim.people[id]).filter(p=>p?.age>=20&&p.age<=67&&!busy.has(p.id)&&p.persona?.ambition>=.65)
   .map(p=>({p,score:p.persona.ambition+(p.employer?0:.15)+roll(g.s.seed+'|desk|'+p.id)*.25}))
   .sort((a,b)=>b.score-a.score);
- const p=ranked.find(x=>canReport(g,x.p,o))?.p;
+ const p=ranked.find(x=>canReport(g,x.p,o)&&!m.past.some(y=>y.released&&y.org===q.org&&y.person===x.p.id&&day-y.closed<7))?.p;
  if(!p)return;
  const decision=day+2;
  m.pending.push({...q,person:p.id,by:p.full,decision});

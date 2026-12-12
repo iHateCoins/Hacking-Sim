@@ -535,7 +535,7 @@ registerSite({
           (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+' '+followButton(sim.orgs[c.org])+'</article>').join('')+'</div>'+
         (offers.length?'':'<p>Check back after local businesses receive new reviews.</p>')+
         (awards?'<h2>Other providers</h2>'+awards:'')+
-        (s.market?.past?.length?'<details><summary>Past awards</summary>'+s.market.past.map(x=>'<p>'+esc(x.name)+' · '+competitor(x.person,x.by)+' · '+x.reports+' reports</p>').join('')+'</details>':'')+
+        (s.market?.past?.length?'<details><summary>Past awards</summary>'+s.market.past.map(x=>'<p>'+esc(x.name)+' · '+competitor(x.person,x.by)+' · '+x.reports+' reports'+(x.released?' · Ended early':'')+'</p>').join('')+'</details>':'')+
         (s.history.length?'<h2>Recent agreements</h2>'+s.history.map(c=>'<p>'+esc(c.name)+' · '+esc(c.reason)+' · $'+c.paid+' received</p>').join(''):'');
       return page(req,'Review desk',chrome(req,brand,body,nav));
     }
@@ -709,13 +709,19 @@ registerSite({
       const p = sim.people[m[1]];
       if (!p) return offline(req);
       const org = p.employer != null ? sim.orgs[p.employer] : null;
+      const current=coverageMarket(game).filter(c=>c.person===p.id);
+      const recent=(game.s.coverage?.market?.past||[]).filter(c=>c.person===p.id);
+      const record=current.length||recent.length?'<section class="provider-history"><h2>Review monitoring</h2>'+
+        current.map(c=>'<p><strong>Active</strong> · '+esc(c.name)+' · '+c.reports+'/7 delivered · Through '+esc(C.fmt(c.end*1440).date)+'</p>').join('')+
+        recent.map(c=>'<p>'+esc(C.fmt(c.closed*1440).date)+' · '+esc(c.name)+' · '+c.reports+'/7 delivered'+(c.released?' · Ended early':'')+'</p>').join('')+
+        link(DIR_HOST+'/coverage','View open agreements')+'</section>':'';
       const rows = [
         ['Name', esc(p.full)],
         ['Occupation', org ? `${esc(roleName(p))} at ${link(org.domain, org.name)}` : '<span class="wdim">not listed</span>'],
         ['Email', link(mailUrl(p.email), p.email)],
         ...(socialProfile(game,p.id)?[['Statusphere',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
       ];
-      return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
+      return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>${record}<p class="wdim">Public directory listing</p>`, nav));
     }
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
