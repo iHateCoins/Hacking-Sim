@@ -426,6 +426,11 @@ export const COMMANDS = {
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
   }},
+  payroll:{group:'system',usage:'payroll',help:'Show the latest 30 assistant payments. Manage staffing at citydirectory.net/staff.',run(ctx){
+    const rows=ctx.g.s.investigations?.office?.log||[];
+    if(!rows.length&&!ctx.piping)ctx.out('No payments yet. Open citydirectory.net/staff to hire an assistant.','dim');
+    for(const r of rows)ctx.out(fmt(r.minute).date+'  '+r.id+'  $'+r.amount+'  '+r.name+'  '+r.caseId+'  '+r.employer);
+  }},
   openings:{group:'system',usage:'openings [role or employer]',help:'Search the City Employment Desk. Example: openings | grep nurse',run(ctx,args=[]){
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
@@ -447,7 +452,7 @@ export const COMMANDS = {
     const list=payCases(g);
     if(!args.length){
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
-      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.repeat?'  Returning client':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
+      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.repeat?'  Returning client':c.referred?'  Referral':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
       return;
     }
     const c=list.find(x=>x.id===args[0].toUpperCase());
@@ -1346,7 +1351,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','payroll','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1363,7 +1368,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','openings','inquiries','tickets','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','payroll','openings','inquiries','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

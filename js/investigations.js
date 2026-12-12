@@ -327,6 +327,22 @@ export function payStatus(g,c){
  if(g.clock.min>=c.until||!g.world.sim.people[c.person])return 'Expired';
  return c.accepted!=null?'Active':'Available';
 }
+// Recommendations expire and are earned only by a settled private review.
+function recommend(g,s,p,pending,next){
+ const now=g.clock.min;
+ if(!s.recommendations?.length||s.payCases.some(c=>c.referred&&payStatus(g,c)==='Available'))return false;
+ const ref=s.recommendations.find(x=>x.person!==p.id&&x.paid<=now&&now<x.paid+30*DAY&&
+   (p.contacts||[]).includes(x.person)&&g.world.sim.people[x.person]&&(playerImpression(g,x.person)?.trust||0)>0);
+ if(!ref)return false;
+ const fee=s.practice?.live?s.practice.fee:ref.fee;
+ const budget=40+new RNG(g.s.seed+':referral:'+pending.id).int(0,20)-Math.round(4*(p.persona?.frugality??.5));
+ if(fee>budget||g.acctBalance(p.accChk)<fee+200)return false;
+ if(!g.sendEmail('requests@citydirectory.net',g.p.email,'Recommended review · '+pending.id,
+  'A previous client passed your name along. Their contact needs a deposit review and has agreed to $'+fee+'. Accept within three days to receive the records.\n\ncitydirectory.net/inquiries?id='+pending.id).ok)return false;
+ addCase(g,{...pending,next,fee,referred:true,until:now+3*DAY});
+ s.recommendations=s.recommendations.filter(x=>x!==ref);
+ return true;
+}
 export function employmentRound(g,income){
  const s=state(g),now=g.clock.min,sim=g.world.sim;
  if(s.payRound===now)return;
@@ -356,7 +372,8 @@ export function employmentRound(g,income){
     !p.email||g.personByEmail(p.email)?.personId!==p.id||g.acctBalance(p.accChk)<300)continue;
   if(list.some(c=>c.person===p.id))continue;
   if(list.filter(c=>payStatus(g,c)==='Active').length>=2)break;
-  if(list.some(c=>!c.direct&&!c.repeat&&payStatus(g,c)==='Available')){
+  if(list.some(c=>!c.direct&&!c.repeat&&!c.referred&&payStatus(g,c)==='Available')){
+   if(recommend(g,s,p,pending,next))continue;
    // Only unmatched residents can independently seek out an advertised service.
    if(ad?.live&&ad.leads.length<8&&!ad.leads.some(x=>x.person===p.id))
     ad.leads.push({...pending,next,until:now+4*DAY});
@@ -410,6 +427,8 @@ export function payAction(g,action,f){
  if(g.acctBalance(p.accChk)<c.fee||!g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id))return 'Client payment unavailable. The case remains open.';
  c.paid=g.clock.min;
  recordInvestigationImpression(g,p.id,true);
+ const s=state(g);
+ s.recommendations=[{person:p.id,paid:c.paid,fee:c.fee},...(s.recommendations||[]).filter(x=>x.person!==p.id&&c.paid-x.paid<30*DAY)].slice(0,32);
  const ask=!row.org&&!p.employer&&p.age>=20&&p.age<=67&&c.formerRole&&c.revision===p.employmentRevision;
  if(ask)c.leadUntil=g.clock.min+7*DAY;
  const invitation=ask?'\n\nI’m still looking for work as a '+c.formerRole+'. If you see a place hiring this week, send me a lead. Please keep my statement between us.\ncitydirectory.net/inquiries?id='+c.id:'';
@@ -433,11 +452,14 @@ export function forwardOpening(g,f){
  if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!c||!wantsLead(g,c))return 'No open request for a lead.';
  const o=jobOpenings(g).find(x=>x.id===f.org&&fits(c,x));
  if(!o)return 'That employer is no longer a match. Check the latest openings.';
+ return deliverLead(g,c,o)?'Lead sent to '+g.world.sim.people[c.person].full+'. Check Mail after the next hiring round.':'Could not deliver this lead.';
+}
+function deliverLead(g,c,o){
  const p=g.world.sim.people[c.person];
  if(g.personByEmail(p.email)?.personId!==p.id||
-   !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return 'Could not deliver this lead.';
+   !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return false;
  c.application={org:o.id,name:o.name,sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
- return 'Lead sent to '+p.full+'. Check Mail after the next hiring round.';
+ return true;
 }
 export function reviewOpenings(g){
  for(const c of payCases(g)){
@@ -460,6 +482,67 @@ export function reviewOpenings(g){
   }
   if(g.personByEmail(p.email)?.personId===p.id)g.sendEmail(p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
  }
+}
+
+// The assistant researches public roles on a per-delivery contract. A separate
+// practice rule routes the result to the client without sharing their records.
+export const leadRate=8;
+export function assistants(g){
+ const sim=g.world.sim;
+ return sim.order.map(id=>sim.people[id]).filter(p=>p.age>=20&&p.age<=67&&!p.employer&&p.accChk&&
+  p.email&&g.personByEmail(p.email)?.personId===p.id&&!payCases(g).some(c=>c.person===p.id)).slice(0,5);
+}
+export function staffingAction(g,action,f){
+ if(!g.livingFullInternet()||g.s.busted||g.saveDisabled)return 'Connect to City Directory first.';
+ const s=state(g),office=s.office??={version:0,log:[],total:0};
+ if(String(f.version)!==String(office.version))return 'Staffing changed. Refresh this page.';
+ if(action==='staff-end'&&office.worker){
+  office.version++;office.worker=null;office.left=0;
+  return office.status='Contract ended. Pending applications stay in review.';
+ }
+ const worker=assistants(g).find(p=>p.id===f.person),count=Number(f.count);
+ if(action!=='staff-hire'||office.worker||!worker||!Number.isInteger(count)||count<1||count>5)return 'Select an available assistant and one to five leads.';
+ if(g.acctBalance(g.p.accChk)<leadRate)return 'Checking cannot cover the first lead.';
+ office.version++;office.worker=worker.id;office.left=count;
+ office.start=Math.floor(g.clock.min/DAY);
+ return office.status=worker.full+' starts next day. Spending limit $'+count*leadRate+'.';
+}
+export function staffRound(g){
+ const office=g.s.investigations?.office,day=Math.floor(g.clock.min/DAY);
+ if(!office?.worker||g.s.busted||g.saveDisabled||day<=office.start||office.last===day)return;
+ office.last=day;
+ const p=g.world.sim.people[office.worker];
+ if(!p||!p.accChk||!g.s.fin.accounts[p.accChk]||p.accChk===g.p.accChk){
+  office.worker=null;office.left=0;office.version++;office.status='Assistant unavailable. Contract ended.';return;
+ }
+ const waiting=payCases(g).filter(c=>wantsLead(g,c)&&!c.assisted&&c.person!==p.id).sort((a,b)=>a.leadUntil-b.leadUntil);
+ if(!waiting.length){office.status='No outstanding requests. No charge.';return;}
+ const orgs=g.world.sim.orgs;
+ const room=o=>orgs[o.id].sizeTarget-orgs[o.id].employees.length;
+ const offers=jobOpenings(g).sort((a,b)=>room(b)-room(a));
+ for(const c of waiting){
+  const offer=offers.find(o=>fits(c,o)&&o.id!==c.application?.org);
+  if(!offer)continue;
+  if(g.acctBalance(g.p.accChk)<leadRate){office.status='Waiting for $'+leadRate+' in checking.';return;}
+  if(!Number.isSafeInteger(g.acctBalance(p.accChk)+leadRate)||!deliverLead(g,c,offer)){
+   office.status='Delivery unavailable. No charge.';return;
+  }
+  const tx=g.tx(g.p.accChk,p.accChk,leadRate,'Lead research · '+p.full);
+  if(!tx){
+   office.worker=null;office.left=0;office.version++;
+   office.status='Payment failed. Contract suspended.';return;
+  }
+  c.assisted=true;
+  office.log.unshift({id:tx.id,minute:tx.t,name:p.full,employer:offer.name,amount:tx.amount,caseId:c.id});
+  office.log.length=Math.min(office.log.length,30);
+  office.total+=tx.amount;office.left--;
+  office.status=p.full+' found an opening at '+offer.name+'. Lead delivered.';
+  if(!office.left){office.worker=null;office.version++;office.status+=' Spending limit reached.';}
+  g.sendEmail('requests@citydirectory.net',g.p.email,'Research desk · '+c.id,
+    office.status+' Checking charged $'+tx.amount+'. '+office.left+' authorized deliveries left.\n\ncitydirectory.net/staff');
+  return;
+ }
+ office.status='No matching openings today. No charge.';
 }
 
 // Police records desk. A citation substantiates the public chronology only.

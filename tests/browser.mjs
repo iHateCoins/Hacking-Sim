@@ -671,6 +671,13 @@ try{
    send('pi-file');
   };
   report(false);
+  app.go('citydirectory.net/staff',true);
+  const initialCash=city.p.money;
+  send('staff-hire');
+  check(!!form('staff-end')&&city.p.money===initialCash&&app.content.textContent.includes('Spending limit $8'),'M34 capped staffing contract');
+  send('staff-end');
+  check(!!form('staff-hire')&&app.content.textContent.includes('Contract ended'),'M34 staffing cancellation');
+  app.go(desk,true);
   send('forward-opening');
   check(!form('forward-opening')&&app.content.textContent.includes('Lead sent'),'M34 private lead delivered');
   day(8);day(9);

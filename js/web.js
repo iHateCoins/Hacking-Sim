@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {leadRate,assistants,staffingAction,jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -503,17 +503,42 @@ registerSite({
        (q?link(DIR_HOST+'/openings','All employers'):'');
       return page(req,'City Employment Desk',chrome(req,brand,body,nav));
     }
+    if(req.path==='/staff'){
+      const office=game.s.investigations?.office,person=sim.people[office?.worker];
+      const version='<input type="hidden" name="version" value="'+(office?.version||0)+'">';
+      const waiting=payCases(game).filter(c=>wantsLead(game,c)&&!c.assisted&&c.person!==person?.id);
+      let body='<section class="employment-head"><small>Private practice / Staffing</small><h1>Research desk</h1>'+
+        '<p>Hire an on-call assistant to look for work on behalf of your clients. They see the requested role only. Your practice sends the opening from your Mail account.</p>'+
+        '<p>$'+leadRate+' per delivered lead · '+waiting.length+' waiting · $'+(office?.total||0)+' paid to date</p></section>'+
+        '<p>'+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/openings','Employment Desk')+'</p>';
+      if(req.receipt||office?.status)body+='<p role="status">'+esc(req.receipt||office.status)+'</p>';
+      body+='<p>One lead per day, starting tomorrow. The oldest request goes first. Each case gets one assisted lead. You pay on delivery even if the position later fills. Idle days cost nothing.</p>';
+      if(person){
+        body+='<h2>'+esc(person.full)+'</h2><p>'+office.left+' deliveries left · Up to $'+office.left*leadRate+' remaining</p>'+
+          '<form class="wform" data-action="staff-end">'+version+'<button type="submit">End contract</button></form>';
+      }else{
+        const pool=assistants(game);
+        body+=pool.length?'<form class="wform wloan" data-action="staff-hire">'+version+
+          '<label>Available assistants<select name="person">'+pool.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.full)+'</option>').join('')+'</select></label>'+
+          '<label>Spending limit<select name="count">'+[1,2,3,4,5].map(n=>'<option value="'+n+'">$'+n*leadRate+' · '+n+(n===1?' lead':' leads')+'</option>').join('')+'</select></label>'+
+          '<button type="submit">Hire assistant</button></form>':'<p>No applicants today.</p>';
+      }
+      body+='<h2>Payroll</h2><p>Use <code>payroll</code> in Terminal for recent payments.</p>'+
+        ((office?.log||[]).map(x=>'<article class="city-report"><div>'+esc(C.fmt(x.minute).date)+' · $'+x.amount+'</div><div><strong>'+esc(x.name)+'</strong> · '+esc(x.employer)+' · '+link(DIR_HOST+'/inquiries?id='+x.caseId,x.caseId)+'</div></article>').join('')||'<p>No payments yet.</p>');
+      return page(req,'Practice staffing',chrome(req,brand,body,nav));
+    }
     if(req.path==='/inquiries'){
       const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
-      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.direct?' · Direct':''))+'</li>').join('');
-      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+'</p>';
+      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.referred?' · Referral':x.direct?' · Direct':''))+'</li>').join('');
+      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+' · '+link(DIR_HOST+'/staff','Staffing and payroll')+'</p>';
       if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        if(c.assisted)body+='<p>Research desk · One assisted lead delivered</p>';
         if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
         if(wantsLead(game,c)){
           const matches=jobOpenings(game).filter(o=>o.id!==c.first.org&&o.roles.includes(c.formerRole));
@@ -522,6 +547,7 @@ registerSite({
               '<label>Matching employers<select name="org">'+matches.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.name)+'</option>').join('')+'</select></label><button type="submit">Send lead</button></form>':'<p>No matching openings today.</p>')+
             '<p>'+link(DIR_HOST+'/openings?q='+encodeURIComponent(c.formerRole),'Compare employers')+'</p>';
         }
+        if(c.referred)body+='<p>Word of mouth · Recommended by a previous client · Agreed fee $'+c.fee+'</p>';
         if(c.direct)body+='<p>Direct request · '+esc(c.direct)+' · Quoted fee $'+c.fee+'</p>';
         if(state==='Available')body+='<p>'+(c.repeat?'A returning client wants to compare their first paycheck with a previous assistance payment.':'A former employee needs to document a payment. Compare two records and identify the source and net amount.')+' You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
         if(state==='Active')body+='<p>'+(c.repeat?'Report the new paycheck reference, sender and net amount. Subtract the earlier net payment from the new net payment. Use a minus sign for a decrease.':'Find the first credit after separation. Match the reference across both records and subtract the tax on that posting.')+' Copies are also in Mail.</p>'+
@@ -630,6 +656,11 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='staff-hire'||action==='staff-end'){
+      const receipt=staffingAction(game,action,f);
+      game.save();
+      return {goto:DIR_HOST+'/staff',receipt};
+    }
     if(action==='site-publish'||action==='site-close'){
       const err=updateSite(game,action,f);
       if(err)return {goto:siteEditor,receipt:err,planError:err};
