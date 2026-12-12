@@ -219,7 +219,7 @@ export class Game {
   }
   static async importBackup(text){
     const st=decodeBackup(text,SAVE_VER),raw=JSON.stringify(st);
-    const meta={version:SAVE_VER,user:st.player.user,savedAt:Number.isFinite(st.savedAt)?st.savedAt:Date.now(),town:String(st.world.sim.town||''),date:C.fmt(st.clock.min).date,done:st.jobs.done,busted:!!st.busted};
+    const meta={version:SAVE_VER,user:st.player.user,savedAt:Number.isFinite(st.savedAt)?st.savedAt:Date.now(),town:String(st.world.sim.town||''),date:C.fmt(st.clock.min).date,done:st.jobs.done,reviews:st.investigations?.books?.reviews||0,busted:!!st.busted};
     // Probe the same constructor used by load; persist the original snapshot, not the migrated probe.
     let probe;
     try{probe=new Game(st);if(!probe.homeNet||probe.p.user!==meta.user)throw Error('Invalid home');}
@@ -246,7 +246,7 @@ export class Game {
         try{
           this.cloudSync?.(true);
           const now=Date.now();this.s.savedAt=now;
-          const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,busted:!!this.s.busted};
+          const meta={version:SAVE_VER,user:this.p.user,savedAt:now,town:this.world.sim.town,date:C.fmt(this.s.clock.min).date,done:this.s.jobs.done,reviews:this.s.investigations?.books?.reviews||0,busted:!!this.s.busted};
           metrics=await writeProfile(key,this.s,meta);ok=true;
         }catch(error){this.s.savedAt=previousSavedAt;this.lastSaveError=String(error?.message||error);ok=false;}
         finally{

@@ -8,8 +8,8 @@ export function setGuidanceMode(g,action){
   return true;
 }
 export function introGuidance(g){
-  const l=g.s.living||{},done=(g.s.jobs?.done||0)>0;
-  const article={connect:'networking',rent:'property',invitation:'getting-started','first-job':'contracts',assignment:'contracts',reconnect:'networking','restore-power':'property','restore-service':'property',independent:'independent-operator',ended:'getting-started'};
+  const l=g.s.living||{},done=(g.s.jobs?.done||0)>0||g.s.investigations?.books?.income>0;
+  const article={connect:'networking',rent:'property',review:'getting-started',invitation:'getting-started','first-job':'contracts',assignment:'contracts',reconnect:'networking','restore-power':'property','restore-service':'property',independent:'independent-operator',ended:'getting-started'};
   const result=(stage,text)=>({stage,text,article:article[stage],complete:done,automatic:!done&&!g.s.busted&&guidanceMode(g)==='on'});
   if(g.s.busted)return result('ended','This profile has ended. Start > Log out to create another profile.');
   if(!g.livingOnline()){
@@ -21,8 +21,9 @@ export function introGuidance(g){
     if(l.housing==='street')return result('rent','Open Browser and visit rentals.prestige to choose an available garage. Check its move-in price and daily rent.');
     return result('restore-service','Coffee shop access is restricted. Check Living & Network, your utility account and Mail to restore full service.');
   }
-  if(!g.livingWorkReady())return result('invitation','Read the anonymous invitation in Mail, visit its address in Browser and choose an alias before accepting work.');
-  if(done)return result('independent','You have completed your first contract. Explore Contracts, hardware, housing and other opportunities at your own pace.');
+  if(done)return result('independent','Your first paid work is complete. Check City Directory for private inquiries and police requests, or read the anonymous invitation for contract work.');
+  if(g.s.rentReview?.accepted!=null&&g.clock.min<g.s.rentReview.until)return result('review','Read the rent extracts in Mail. File your finding at citydirectory.net/inquiries or type "help inquiries".');
+  if(!g.livingWorkReady())return result('invitation','Visit citydirectory.net/inquiries for private work or type "inquiries". For Accomplice contracts, read the anonymous invitation in Mail and choose an alias.');
   if(g.s.jobs?.active?.length)return result('assignment','Review your active contract in Contracts. Use tutorial <contract number> for contextual help.');
   return result('first-job','Open Contracts and choose a beginner assignment. Review the objective and requirements before accepting.');
 }

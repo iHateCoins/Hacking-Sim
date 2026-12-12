@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -151,7 +151,7 @@ function wikiArticleBody(id){
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
     body+='<h2>Sell a digital checklist</h2><p>Open '+link(shopURL+'/manage','Planner Shop')+', choose a category and publish three steps. Type sales to see recent purchases or sales | grep webseek to check referrals.</p>';
-    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p>';
+    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to check a garage advance or accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
@@ -592,7 +592,7 @@ registerSite({
       return page(req,'Practice staffing',chrome(req,brand,body,nav));
     }
     if(req.path==='/inquiries'){
-      const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
+      const list=inquiryList(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
       const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.referred?' · Referral':x.direct?' · Direct':''))+'</li>').join('');
       let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+' · '+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/books','Practice books')+'</p><p>'+list.filter(x=>status(x)==='Active').length+' active · Limit '+caseLimit(game)+'</p>';
@@ -600,7 +600,7 @@ registerSite({
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
-        body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
+        body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.rental?'Reconcile a garage advance':c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
         if(c.assisted)body+='<p>Research desk · One assisted lead delivered</p>';
         if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
@@ -613,14 +613,14 @@ registerSite({
         }
         if(c.referred)body+='<p>Word of mouth · Recommended by a previous client · Agreed fee $'+c.fee+'</p>';
         if(c.direct)body+='<p>Direct request · '+esc(c.direct)+' · Quoted fee $'+c.fee+'</p>';
-        if(state==='Available')body+='<p>'+(c.repeat?'A returning client wants to compare their first paycheck with a previous assistance payment.':'A former employee needs to document a payment. Compare two records and identify the source and net amount.')+' You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
-        if(state==='Active')body+='<p>'+(c.repeat?'Report the new paycheck reference, sender and net amount. Subtract the earlier net payment from the new net payment. Use a minus sign for a decrease.':'Find the first credit after separation. Match the reference across both records and subtract the tax on that posting.')+' Copies are also in Mail.</p>'+
+        if(state==='Available')body+='<p>'+(c.rental?'Your landlord needs the posting reference and prepaid term for your garage advance. File before the next rent charge.':(c.repeat?'A returning client wants to compare their first paycheck with a previous assistance payment.':'A former employee needs to document a payment. Compare two records and identify the source and net amount.')+' You have three days after accepting.')+'</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
+        if(state==='Active')body+='<p>'+(c.rental?'Match the garage on both records. Report the posting reference and number of days covered by the advance.':c.repeat?'Report the new paycheck reference, sender and net amount. Subtract the earlier net payment from the new net payment. Use a minus sign for a decrease.':'Find the first credit after separation. Match the reference across both records and subtract the tax on that posting.')+' Copies are also in Mail.</p>'+
             payDocuments(c).map(d=>'<details class="wart"><summary>'+esc(d.name)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.content)+'</pre></details>').join('')+
             '<form class="wform wloan" data-action="pi-file">'+hidden+
             '<label>Posting reference<input name="ref" required maxlength="32"></label>'+
-            '<label>Source<select name="finding" required><option value="">Choose a finding</option><option value="former">Former employer</option><option value="new">New employer</option><option value="assistance">Assistance</option></select></label>'+
+            (c.rental?'<label>Days prepaid<input name="days" required inputmode="numeric" maxlength="4"></label>':'<label>Source<select name="finding" required><option value="">Choose a finding</option><option value="former">Former employer</option><option value="new">New employer</option><option value="assistance">Assistance</option></select></label>'+
             '<label>Net amount ($)<input name="net" required inputmode="numeric" maxlength="12"></label>'+
-            (c.repeat?'<label>Change in take-home pay ($)<input name="change" required maxlength="12"></label>':'')+
+            (c.repeat?'<label>Change in take-home pay ($)<input name="change" required maxlength="12"></label>':''))+
             '<button type="submit">File finding</button></form>'+
             '<p>In Terminal use <code>inquiries '+c.id+' | sort</code> to compare the records.</p>';
         body+='</article>';
@@ -723,7 +723,7 @@ registerSite({
       ];
       return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>${record}<p class="wdim">Public directory listing</p>`, nav));
     }
-    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
+    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${inquiryList(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review payment records')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
     if(['coverage-start','coverage-end','coverage-first'].includes(action)){

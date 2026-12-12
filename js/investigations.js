@@ -323,6 +323,11 @@ function applyReviewConsequences(g,c){
 // an actual departure. No bank account numbers or other customers' records.
 // The book is a projection of successful bank transfers. Reserves and returns
 // are shown for reconciliation, but neither is revenue or earned payroll.
+function bookReview(g,tx,label){
+ book(g,tx,'income',label);
+ const books=state(g).books;
+ books.reviews=(books.reviews||0)+1;
+}
 export function book(g,tx,kind,label){
  const s=state(g),b=s.books??={income:0,wages:0,days:[],rows:[]};
  const day=Math.floor(tx.t/DAY);
@@ -340,6 +345,11 @@ export function practiceBooks(g){
  return {days,rows:b?.rows||[],income:b?.income||0,wages:b?.wages||0,held:s?.office?.coordinator?.held||0};
 }
 export function payCases(g){return g.s.investigations?.payCases||[];}
+// Rental reconciliation uses the same desk and capacity, but never enters payroll referrals.
+export function inquiryList(g){
+ const jobs=payCases(g),r=g.s.rentReview;
+ return r?[...jobs,r]:jobs;
+}
 export function payStatus(g,c){
  if(c.paid!=null)return 'Paid';
  if(g.clock.min>=c.until||!g.world.sim.people[c.person])return 'Expired';
@@ -418,6 +428,10 @@ export function employmentRound(g,income){
  }
 }
 export function payDocuments(c){
+ if(c.rental)return [
+  {name:'rent-posting.txt',content:fmt(c.minute).long+' '+fmt(c.minute).time+' | '+c.place+'\nGarage advance | '+c.ref+' | $'+c.amount},
+  {name:'rent-terms.txt',content:c.place+'\nDaily rent $'+c.daily+' | Electricity billed separately.\nDivide the posted advance by the daily rent to confirm the number of days covered.'}
+ ];
  const rows=[c.first,c.next];
  return [
   {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' '+fmt(x.minute).time+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
@@ -425,18 +439,33 @@ export function payDocuments(c){
  ];
 }
 export function payAction(g,action,f){
- const c=payCases(g).find(x=>x.id===f.id),p=c&&g.world.sim.people[c.person];
+ const c=inquiryList(g).find(x=>x.id===f.id),p=c&&g.world.sim.people[c.person];
  if(!p||g.s.busted||g.saveDisabled||!g.livingFullInternet()||g.personByEmail(p.email)?.personId!==p.id)return 'Case unavailable.';
  const status=payStatus(g,c);
  if(action==='pi-accept'&&status==='Available'){
-  if(payCases(g).filter(x=>payStatus(g,x)==='Active').length>=caseLimit(g))return 'Finish an active case before accepting another.';
+  if(inquiryList(g).filter(x=>payStatus(g,x)==='Active').length>=caseLimit(g))return 'Finish an active case before accepting another.';
   if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
+  if(c.rental){
+   if(!g.sendEmail(p.email,g.p.email,c.id+' · Rent reconciliation',
+    'I have your advance, but my ledger is missing the prepaid term. Please check the attached records and send the posting reference and days covered. You have my permission to use these extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
+   c.accepted=g.clock.min;
+   return 'Rental records delivered to Mail.';
+  }
   if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
     (c.repeat?'I need the difference between my first paycheck after tax and my earlier assistance deposit.':'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax.')+' I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
   c.accepted=g.clock.min;c.until=g.clock.min+3*DAY;
   return 'Client authorization and two records delivered to Mail.';
  }
  if(action!=='pi-file'||status!=='Active')return 'This request is no longer available.';
+ if(c.rental){
+  if(String(f.ref).trim().toLowerCase()!==c.ref||String(f.days??'').trim()!==String(c.amount/c.daily))return 'Check the posting reference and divide the advance by the daily rent.';
+  const tx=g.acctBalance(p.accChk)>=c.fee&&g.tx(p.accChk,g.p.accChk,c.fee,'Rent reconciliation '+c.id);
+  if(!tx)return 'Client payment unavailable. The case remains open.';
+  bookReview(g,tx,'Rent review '+c.id);
+  c.paid=g.clock.min;
+  recordInvestigationImpression(g,p.id,true);
+  return 'Ledger confirmed. $'+c.fee+' deposited in checking.';
+ }
  const row=c.next;
  const delta=row.amount-row.tax-(c.first.amount-c.first.tax);
  if(c.repeat&&String(f.change??'').trim()!==String(delta))return 'Check the difference. Subtract the earlier net payment from the new net payment.';
@@ -444,7 +473,7 @@ export function payAction(g,action,f){
   return 'The finding does not match the records. Check the date, sender and amount after tax.';
  const credit=g.acctBalance(p.accChk)>=c.fee&&g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id);
  if(!credit)return 'Client payment unavailable. The case remains open.';
- book(g,credit,'income',(c.repeat?'Return':c.referred?'Referral':c.direct?'Direct':'Review')+' '+c.id);
+ bookReview(g,credit,(c.repeat?'Return':c.referred?'Referral':c.direct?'Direct':'Review')+' '+c.id);
  c.paid=g.clock.min;
  recordInvestigationImpression(g,p.id,true);
  const s=state(g);
@@ -641,7 +670,7 @@ export function fileChronology(g,f){
  if(f.finding!=='unattributed')return 'The retained records do not identify a person.';
  const tx=g.tx(g.s.fin.extWorld,g.p.accChk,55,'Police records review '+c.source.id);
  if(!tx)return 'The civic payment could not be processed.';
- book(g,tx,'income','Police '+c.id);
+ bookReview(g,tx,'Police '+c.id);
  c.citation={minute:g.clock.min,report:id,response:c.response?.id||null,fee:tx.amount};
  g.recordEvent('review',0,'Police records desk accepted an incident chronology.',false,{org:c.org},c.id);
  return 'Citation filed. $55 deposited into checking. Attribution remains unresolved.';

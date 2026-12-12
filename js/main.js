@@ -474,6 +474,7 @@ async function run(entry, line, expectedMapTarget=null) {
   const term = entry.term;
   if (mode !== 'play' || !g || !entry.shell) return;
   if(entry.terminalPanel)return;
+  const typed=line;
   line=expandAlias(g,entry.shell.sess,line);
   const words = parse(line);
   if (!words.length) return;
@@ -489,6 +490,7 @@ async function run(entry, line, expectedMapTarget=null) {
   try {
     const ctx=makeCtx(entry);
     ctx.line=line;
+    ctx.viaAlias=typed!==line;
     ctx.expectedMapTarget=expectedMapTarget;
     const plan=textPlan(line,entry.shell.sess);
     if(plan){
@@ -560,7 +562,7 @@ async function renderLogin() {
     const info = document.createElement('span'); info.className = 'profile-info';
     const title = document.createElement('strong'); title.textContent = slot.user;
     const meta = document.createElement('small');
-    meta.textContent = slot.valid ? [slot.town, slot.date, slot.done + ' contracts', slot.busted ? 'Arrested' : ''].filter(Boolean).join(' · ') : 'Incompatible or unreadable save';
+    meta.textContent = slot.valid ? [slot.town, slot.date, slot.done + ' contracts', slot.reviews ? slot.reviews+' review'+(slot.reviews===1?'':'s') : '', slot.busted ? 'Arrested' : ''].filter(Boolean).join(' · ') : 'Incompatible or unreadable save';
     const saved = document.createElement('small');
     saved.textContent = slot.savedAt ? 'Last saved: ' + new Date(slot.savedAt).toLocaleString() : 'Original save';
     info.append(title, meta, saved); sign.append(avatar, info);
@@ -742,7 +744,14 @@ const introText=document.createElement('p');introText.className='dim';introText.
 const introToggle=document.createElement('button');introToggle.type='button';
 const introAction=document.createElement('button');introAction.type='button';
 const introWiki=document.createElement('button');introWiki.type='button';introWiki.textContent='Read in POS Wiki';
-introMenu.append(introSummary,introText,introAction,introWiki,introToggle);
+const introCases=document.createElement('button');introCases.type='button';introCases.textContent='Open private inquiries';
+introCases.addEventListener('click',()=>{
+  if(!g||mode!=='play')return;
+  setStart(false);
+  const r=g.s.rentReview;
+  os.browse('citydirectory.net/inquiries'+(r&&r.paid==null&&g.clock.min<r.until?'?id='+r.id:''));
+});
+introMenu.append(introSummary,introText,introCases,introAction,introWiki,introToggle);
 introWiki.addEventListener('click',()=>{if(!g||mode!=='play')return;const q=introGuidance(g);setStart(false);os.browse(POS_WIKI_HOST+'/'+q.article);});
 $('start-menu').insertBefore(introMenu,$('start-save'));
 function refreshIntroMenu(){
@@ -751,7 +760,8 @@ function refreshIntroMenu(){
   const label='Getting started'+(off?' · disabled':q.complete?' · complete':'');if(introSummary.textContent!==label)introSummary.textContent=label;
   if(introText.textContent!==q.text)introText.textContent=q.text;
   introToggle.textContent=off?'Enable introductory guidance':'Disable introductory guidance';
-  const action={connect:'Open network connections',rent:'Open Prestige Rentals',invitation:'Open Mail','first-job':'Open Contracts',assignment:'Open Contracts',reconnect:'Open network connections','restore-power':'Open network connections','restore-service':'Open Living & Network'}[q.stage];
+  const action={connect:'Open network connections',rent:'Open Prestige Rentals',invitation:'Open Mail',review:'Open Mail','first-job':'Open Contracts',assignment:'Open Contracts',reconnect:'Open network connections','restore-power':'Open network connections','restore-service':'Open Living & Network'}[q.stage];
+  introCases.hidden=!['invitation','review','first-job','assignment','independent'].includes(q.stage);
   introAction.hidden=!action;introAction.textContent=action||'';
 }
 introToggle.addEventListener('click',()=>{if(!g||mode!=='play')return;setGuidanceMode(g,guidanceMode(g)==='off'?'resume':'skip');refreshIntroMenu();saveCurrent();});
@@ -760,7 +770,7 @@ introAction.addEventListener('click',()=>{
   const stage=introGuidance(g).stage;setStart(false);
   if(['connect','reconnect','restore-power'].includes(stage))showNetwork(true);
   else if(stage==='rent')os.browse('rentals.prestige');
-  else if(stage==='invitation')wm.open('mail');
+  else if(stage==='invitation'||stage==='review')wm.open('mail');
   else if(['first-job','assignment'].includes(stage))wm.open('jobs');
   else if(stage==='restore-service')wm.open('living');
 });

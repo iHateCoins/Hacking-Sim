@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {practiceBooks,jobOpenings,discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {practiceBooks,jobOpenings,discoveredReports,inquiryList,payAction,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -170,7 +170,8 @@ function aliases(g,s){
 }
 function validAlias(name,text,g,s){
   if(!/^[a-z][a-z0-9_-]{0,23}$/.test(name)||['constructor','prototype'].includes(name)||Object.hasOwn(COMMANDS,name)||typeof text!=='string'||text.length>256||/[>\r\n]/.test(text))return false;
-  if(!SOURCES.includes(parse(text)[0]))return false;
+  const [source,verb]=parse(text);
+  if(!SOURCES.includes(source)||source==='inquiries'&&['file','accept'].includes(verb))return false;
   try{
     for(const [cmd] of textPlan(text)?.parts.slice(1)||[]){
       if(FILTERS.includes(cmd))continue;
@@ -469,7 +470,7 @@ export const COMMANDS = {
     for(const o of rows)ctx.out(o.name+'  '+o.domain+'  '+o.roles.join(', '));
     if(!rows.length&&!ctx.piping)ctx.out('No matching employers today.','dim');
   }},
-  inquiries:{group:'system',usage:'inquiries [case ID | police]',help:'Read private inquiry listings and accepted records. Accept and file at citydirectory.net/inquiries.',run(ctx,args=[]){
+  inquiries:{group:'system',usage:'inquiries [ID | police | accept ID | file ID ref days | file ID ref new|assistance net [change]]',help:'List cases or read accepted records. File rent with days prepaid, deposits with sender and net amount. Include the signed difference for repeat clients.',run(ctx,args=[]){
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
     if(args.length===1&&args[0]==='police'){
@@ -479,14 +480,24 @@ export const COMMANDS = {
       for(const x of rows)ctx.out(x.id+'  '+fmt(x.minute).long+' '+fmt(x.minute).time+'  '+x.text);
       return;
     }
-    const list=payCases(g);
+    const list=inquiryList(g);
+    if(['accept','file'].includes(args[0])){
+      if(ctx.piping||ctx.viaAlias)return ctx.out('Accept or file outside a pipeline or alias.','err');
+      const [verb,key,ref,finding,net,change]=args,c=list.find(x=>x.id===key?.toUpperCase());
+      if(!c)return ctx.out('Choose a listed case ID.','err');
+      const accept=verb==='accept';
+      if(args.length!==(accept?2:c.rental?4:c.repeat?6:5))
+        return ctx.out('Usage: inquiries '+verb+' '+c.id+(accept?'':c.rental?' ref days':' ref new|assistance net'+(c.repeat?' change':'')),'err');
+      const message=payAction(g,accept?'pi-accept':'pi-file',{id:c.id,ref,days:finding,finding,net,change});
+      return ctx.out(message);
+    }
     if(!args.length){
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
-      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.repeat?'  Returning client':c.referred?'  Referral':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
+      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.rental?'  Garage advance':c.repeat?'  Returning client':c.referred?'  Referral':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
       return;
     }
     const c=list.find(x=>x.id===args[0].toUpperCase());
-    if(args.length!==1||!c||payStatus(g,c)!=='Active')return ctx.out('Choose an active inquiry. Accept requests at citydirectory.net/inquiries.','err');
+    if(args.length!==1||!c||payStatus(g,c)!=='Active')return ctx.out('Choose an active inquiry. Use inquiries accept ID to request records.','err');
     for(const d of payDocuments(c))for(const line of d.content.split('\n'))ctx.out(line);
   }},
   tickets:{group:'system',usage:'tickets [order ID]',help:'List City Directory work orders or read anonymous register slips. Try tickets Q1 | sort | uniq -c.',run(ctx,args=[]){
