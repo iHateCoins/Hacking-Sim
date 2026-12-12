@@ -32,12 +32,12 @@ import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-m
 import {composeMarkup} from './mail-composer.js';
 import { PARTS, SLOTS } from './rig.js';
 import { REPOSITORY_HOST,release,downloadRelease } from './software-repository.js';
-import { publicUtilities,downloadUtility,downloadUtilitySource } from './software-public.js';
+import { communityReleases,downloadUtility,downloadUtilitySource } from './software-public.js';
 import { packageVersions } from './software-state.js';
 
 import { RENTAL_HOST, DISTRICTS, LOCATIONS } from './living.js';
 import { mortgageQuote } from './property.js';
-import {COMMANDS} from './commands.js';
+import {COMMANDS,releaseFilter,installDepotFilter} from './commands.js';
 import {METHOD_LESSONS,methodLesson,lessonProject} from './method-lessons.js';
 export const POS_WIKI_HOST = 'help.pos.local';
 export const SEARCH_HOST = 'webseek.net';
@@ -139,6 +139,7 @@ function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
+    body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
     body+='<h2>Working with text</h2><p>On your desktop, combine commands with a pipe. Put spaces around each operator. Use &gt; to replace a text file in your home folder or &gt;&gt; to append. Type pipes for more examples.</p>'+
@@ -1074,7 +1075,7 @@ registerSite({
 
 registerSite({
  id:'packages',match:(game,host)=>host===REPOSITORY_HOST?{}:null,
- index(game){return [{url:REPOSITORY_HOST,title:'Software Depot — Official release archive',text:'software packages libraries historical versions download installation'},{url:REPOSITORY_HOST+'/investigations',title:'Investigation and Mail guide — Software Depot',text:'How to submit evidence reports by Mail, event reference, attachments, investigation contracts',category:'technical'},{url:REPOSITORY_HOST+'/reference',title:'Method language reference — Software Depot',text:glsReference(),category:'technical'},{url:REPOSITORY_HOST+'/examples',title:'MAD Studio examples — Software Depot',text:madReference(),category:'technical'},...Object.entries(SYSTEM_INSTRUCTIONS).map(([id,item])=>({url:REPOSITORY_HOST+'/reference/'+id,title:item.label+' — Software Depot',text:item.description+' '+item.fields,category:'technical'})),...packageVersions(game).map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — Software Depot',text:p.versions.join(' ')+' '+p.notes.map(n=>n.kind+' '+n.version+' '+n.text).join(' ')})),...publicUtilities(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
+ index(game){return [{url:REPOSITORY_HOST,title:'Software Depot — Official release archive',text:'software packages libraries historical versions download installation'},{url:REPOSITORY_HOST+'/investigations',title:'Investigation and Mail guide — Software Depot',text:'How to submit evidence reports by Mail, event reference, attachments, investigation contracts',category:'technical'},{url:REPOSITORY_HOST+'/reference',title:'Method language reference — Software Depot',text:glsReference(),category:'technical'},{url:REPOSITORY_HOST+'/examples',title:'MAD Studio examples — Software Depot',text:madReference(),category:'technical'},...Object.entries(SYSTEM_INSTRUCTIONS).map(([id,item])=>({url:REPOSITORY_HOST+'/reference/'+id,title:item.label+' — Software Depot',text:item.description+' '+item.fields,category:'technical'})),...packageVersions(game).map(p=>({url:REPOSITORY_HOST+'/package/'+p.name,title:p.library+' — Software Depot',text:p.versions.join(' ')+' '+p.notes.map(n=>n.kind+' '+n.version+' '+n.text).join(' ')})),...communityReleases(game).map(p=>({url:REPOSITORY_HOST+'/community?id='+encodeURIComponent(p.id),title:p.title+' by '+p.author,text:'Community utility '+(p.description||'application')}))];},
  render(game,req){
   let body='<h1>Software Depot</h1><p>Official release archive. Downloaded packages are saved to your Prestige OS Downloads folder. Install them using Software Center on your own computers.</p>';
   if(req.query.message)body+='<p>'+esc(req.query.message)+'</p>';
@@ -1091,7 +1092,23 @@ registerSite({
   }else if(req.path==='/examples'){
    body='<h1>MAD Studio starter projects</h1><pre style="white-space:pre-wrap">'+esc(madReference())+'</pre>'+Object.values(EXAMPLES).map(name=>'<h3>'+esc(name)+'</h3>').join('')+'<p>'+link(REPOSITORY_HOST+'/community','Download available utility source')+'</p>';
   }else if(req.path==='/community'){
-   body+='<h2>Community utilities</h2><p>Community-published utilities, separate from official releases. Downloads are Prestige OS applications and never launch automatically.</p>'+ (publicUtilities(game).map(p=>'<div class="wart"><h3>'+esc(p.title)+'</h3><p>'+esc(p.author)+' · revision '+esc(p.revision||1)+' · '+(p.source?'Open source':'Executable only')+'</p><p>'+esc(p.description||'')+'</p><form class="wform" data-action="utility"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download utility</button></form>'+(p.source?'<form class="wform" data-action="utilitysource"><input type="hidden" name="id" value="'+esc(p.id)+'"><button type="submit">Download source</button></form>':'')+'</div>').join('')||'<p>No published utilities yet.</p>');
+   const rows=communityReleases(game).map(p=>({p,info:releaseFilter(game,p)}));
+   const filters=rows.filter(x=>x.info),apps=rows.filter(x=>!x.info);
+   const shelf=items=>'<div class="depot-grid">'+items.map(({p,info})=>{
+    const id='<input type="hidden" name="id" value="'+esc(p.id)+'">';
+    const form=(action,label,extra='')=>'<form class="wform" data-action="'+action+'">'+id+extra+'<button type="submit">'+label+'</button></form>';
+    const name=info&&esc(info.suggested);
+    const install=!info?'':info.problem?'<p>'+esc(info.problem)+'</p>':form('getfilter','Install filter','<input name="name" aria-label="Command name for '+esc(p.title)+'" required maxlength="32" value="'+name+'">');
+    return '<article class="depot-entry"><small>'+esc(p.author)+' · '+(p.source?'Open source':'Executable only')+'</small>'+
+      '<h3>'+esc(p.title)+' <small>r'+esc(p.revision||1)+'</small></h3><p>'+esc(p.description||'')+'</p>'+
+      (info?'<code>'+esc('commands get '+info.suggested+' '+p.id+'\necho coffee | '+info.suggested)+(info.defaults?'\n'+esc('Defaults · '+info.defaults):'')+'</code>':'')+
+      '<div class="depot-actions">'+install+form('utility','Download utility')+(p.source?form('utilitysource','Download source'):'')+'</div></article>';
+   }).join('')+'</div>';
+   const chosen=rows.find(x=>x.p.id===req.query.id);
+   body='<h1>Community utilities</h1><p>Install a filter under a name of your choice or download a copy for later. Nothing runs on download.</p>'+
+    (req.query.message?'<p role="status">'+esc(req.query.message)+'</p>':'')+
+    (chosen?shelf([chosen])+link(REPOSITORY_HOST+'/community','Browse all releases'):
+     '<h2>Terminal filters · '+filters.length+'</h2>'+shelf(filters)+(apps.length?'<h2>Applications · '+apps.length+'</h2>'+shelf(apps):''));
   }else if(req.path.startsWith('/package/')){
    const p=catalog.find(x=>x.name===req.path.slice(9));if(!p)return offline(req);
    body+='<h2>'+esc(p.library)+'</h2>'+p.notes.map(n=>'<div class="wart"><h3>'+esc(n.kind+' '+n.version)+'</h3><p>Day '+Math.floor(n.minute/1440)+' · '+esc(n.text)+'</p></div>').join('')+p.versions.slice().reverse().map(v=>'<div class="wart"><h3>'+esc(v)+'</h3><form class="wform" data-action="download"><input type="hidden" name="name" value="'+esc(p.name)+'"><input type="hidden" name="version" value="'+esc(v)+'"><button type="submit">Download package</button></form></div>').join('');
@@ -1099,6 +1116,11 @@ registerSite({
   return page(req,'Software Depot',chrome(req,'Software Depot',body,link(REPOSITORY_HOST,'Catalogue')+' · '+link(REPOSITORY_HOST+'/community','Community utilities')+' · '+link(REPOSITORY_HOST+'/reference','Method reference')+' · '+link(REPOSITORY_HOST+'/examples','MAD Studio examples')+' · '+link(REPOSITORY_HOST+'/investigations','Investigation guide')));
  },
  submit(game,req,action,f){
+  if(action==='getfilter'){
+   const r=installDepotFilter(game,f.name,f.id);
+   if(r.ok)game.save();
+   return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};
+  }
   if(action==='utilitysource'){const r=downloadUtilitySource(game,f.id);if(r.ok)game.save();return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};}
   if(action==='utility'){const r=downloadUtility(game,f.id);if(r.ok)game.save();return {goto:REPOSITORY_HOST+'/community?message='+encodeURIComponent(r.err||r.message)};}
   if(action!=='download')return {goto:REPOSITORY_HOST};

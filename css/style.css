@@ -1128,3 +1128,14 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
  .tm-rows :is(th,td):first-child{width:31%}
  .term-monitor button{padding:5px;min-height:36px}
 }
+
+/* Software Depot community shelf */
+.depot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin:14px 0}
+.depot-entry{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;padding:16px;border:1px solid #494d79;border-radius:10px;background:#1e223c}
+.depot-entry small{color:#c6caff;font-size:12px;font-weight:500}
+.depot-entry h3{margin:8px 0 0}
+.depot-entry code{display:block;background:#101329;color:#aae9d4;border-left:3px solid #78cfbc;padding:10px;white-space:pre-wrap;font:13px/1.65 monospace;margin:0 0 14px}
+.depot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.depot-actions .wform{display:flex;flex-wrap:wrap;gap:6px;margin:0;min-width:0}
+.depot-actions .wform[data-action=getfilter]{flex-basis:100%}
+.depot-actions .wform input[name=name]{flex:1;min-width:80px;width:100px}

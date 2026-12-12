@@ -1,3 +1,6 @@
+import {communityReleases,depotOnline,downloadUtility} from './software-public.js';
+import {parseExecutable,executableDependencies} from './program-package.js';
+import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
 import {cityBulletin} from './business-public.js';
 import {parse} from './terminal.js';
@@ -645,10 +648,10 @@ export const COMMANDS = {
     }
   },
   commands: {
-    group:'system',usage:'commands [list | filters | build <package> <source.meth> | source <name> [new.meth] | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this computer.',
+    group:'system',usage:'commands [list | filters | depot | get <name> <id> | upgrade <name> <id> | build <package> <source.meth> | source <name> [new.meth] | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this computer.',
     run(ctx,[action='list',name,path]){
       const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
-      if(['filters','source','build'].includes(action))return filterTools(ctx,action,name,path);
+      if(['depot','get','upgrade','filters','source','build'].includes(action))return filterTools(ctx,action,name,path);
       if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
       if(action==='install'||action==='update'){
         if(!name||!path||Object.hasOwn(COMMANDS,name))return ctx.out('Choose a non-built-in command name and executable path.','err');
@@ -1349,13 +1352,59 @@ function filterCommands(g,s){
     return pkg.ok&&!filterProblem(pkg.program);
   });
 }
+// Classify the actual executable, not the author's description or category.
+export function releaseFilter(g,entry){
+  const pkg=parseExecutable(entry.text);
+  if(!pkg.ok||pkg.name!==entry.title||pkg.revision!==entry.revision||filterProblem(pkg.program))return null;
+  const defaults=pkg.program.inputs.filter(x=>x.name!=='stdin').map(x=>x.name+'='+JSON.stringify(x.default)).join(' ');
+  const name=pkg.name.toLowerCase().replace(/[^a-z0-9_-]+/g,'-').slice(0,32);
+  const suggested=/^[a-z]/.test(name)&&!Object.hasOwn(COMMANDS,name)&&!['prototype','constructor'].includes(name)?name:'myfilter';
+  const deps=executableDependencies(g,localFileSession(g),pkg);
+  return {suggested,defaults,problem:deps.ok?'':deps.error};
+}
+export function installDepotFilter(g,name,id,upgrade=false){
+  const fail=err=>({err});
+  if(!depotOnline(g))return fail('Software Depot unavailable. Check internet access.');
+  if(!/^[a-z][a-z0-9_-]{0,31}$/.test(name||'')||['prototype','constructor'].includes(name)||Object.hasOwn(COMMANDS,name)||Object.hasOwn(g.p.textAliases||{},name))
+    return fail('Choose a free lowercase command name (1–32 characters).');
+  const releases=communityReleases(g),entry=releases.find(x=>x.id===id);
+  const info=entry&&releaseFilter(g,entry);
+  if(!info)return fail('Choose a Terminal filter ID from commands depot.');
+  if(info.problem)return fail(info.problem);
+  const s=localFileSession(g),installed=installedCommand(g,s,name);
+  if(upgrade){
+    const current=installed&&readExecutable(g,installed.path,s);
+    if(!current?.ok||!releases.some(x=>x.text===current.text&&x.author===entry.author&&x.owner===entry.owner&&x.title===entry.title))
+      return fail('Choose a command from the same publisher and title.');
+    if(current.revision>=entry.revision)return fail('Choose a newer release.');
+  }else if(installed)return fail('Command already installed. Choose another name or use commands upgrade.');
+  const file=downloadUtility(g,id);
+  if(!file.ok)return file;
+  const result=(upgrade?updateInstalledCommand:installCommand)(g,s,name,file.path);
+  if(!result.ok)return fail(result.error);
+  return {ok:true,message:(upgrade?'Updated ':'Installed ')+name+' · revision '+entry.revision+' · Try echo coffee | '+name};
+}
 function filterTools(ctx,action,name,path){
   const {g,sh}=ctx,s=sh.sess;
   if(!localCommandContext(g,s)||s.user!==g.p.user)return ctx.out('Use your desktop account.','err');
   const fail=t=>ctx.out(t,'err');
+  if(action==='depot'){
+    if(!depotOnline(g))return fail('Software Depot unavailable. Check internet access.');
+    ctx.out('Software Depot · Terminal filters','hi');
+    for(const entry of communityReleases(g)){
+      const info=releaseFilter(g,entry);if(!info)continue;
+      ctx.out(entry.id+' · '+entry.title+' r'+entry.revision+' · '+entry.author+' · '+(entry.source?'Open source':'Executable only'));
+      ctx.out([entry.description,info.defaults,info.problem||'commands get '+info.suggested+' '+entry.id].filter(Boolean).join(' · '),'dim');
+    }
+    return;
+  }
+  if(action==='get'||action==='upgrade'){
+    const r=installDepotFilter(g,name,path,action==='upgrade');
+    return r.ok?ctx.out(r.message,'ok'):fail(r.err);
+  }
   if(action==='filters'){
     const list=filterCommands(g,s);
-    if(!list.length)return ctx.out('No text filters installed. Open lesson 13 in POS Wiki.','dim');
+    if(!list.length)return ctx.out('No text filters installed. Try commands depot or lesson 13 in POS Wiki.','dim');
     for(const x of list){
       const pkg=readExecutable(g,x.path,s);
       const args=pkg.program.inputs.filter(i=>i.name!=='stdin').map(i=>i.name+'='+JSON.stringify(i.default));

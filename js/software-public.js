@@ -1,3 +1,4 @@
+import {compileGLS} from './gls-compiler.js';
 // Voluntary publication of a resident-authored, generated utility. The public
 // copy is rebuilt from its known template, never copied from private files.
 import {taskBoardPackage,TASK_BOARD,recognizedCommunityUtility} from './npc-software.js';
@@ -32,12 +33,33 @@ export function publishNpcUtility(g,net,m,snap,minute){
 // Public release snapshots are immutable and explicitly confirmed by the player.
 const online=g=>!g.s.busted&&!g.saveDisabled&&g.livingOnline()&&hostingStatus(g,REPOSITORY_HOST).ok;
 const sourceFor=program=>{const e=exportGLS(program);return e.ok?writeGLSProject(e.source,e.metadata):e;};
+// The Depot ships two editable utilities without copying them into every save.
+let starters;
+function starterFilters(){
+ if(starters)return starters;
+ const specs=[
+  ['tidy','Tidy','Trim each row and drop blank lines.',{},'clean = text.trim(row)\n    if clean != "" then\n        print(clean)\n    end if'],
+  ['swap','Swap','Replace a phrase on each line.',{find:'coffee',with:'tea'},'print(text.replace(row, find, with))']
+ ];
+ starters=specs.map(([id,title,description,options,body])=>{
+  const inputs=Object.entries({stdin:'',...options}).map(([name,value])=>({name,type:'string',default:value}));
+  const r=compileGLS('for row in text.split(stdin, "\\n")\n    '+body+'\nend for',{inputs});
+  if(!r.ok)throw Error(title+' '+r.error);
+  const source=sourceFor(r.program);
+  if(!source.ok)throw Error(source.error);
+  const text=JSON.stringify({format:'greyline.executable',version:1,name:title,revision:1,program:r.program});
+  return Object.freeze({id,title,description,author:'Depot Workshop',owner:'workshop',revision:1,text,source:source.text});
+ });
+ return starters;
+}
+export const communityReleases=g=>[...publicUtilities(g).reverse(),...starterFilters()];
+export const depotOnline=g=>online(g)&&(!g.livingFullInternet||g.livingFullInternet());
 export function publishPlayerUtility(g,path,description='',openSource=false){
  if(!online(g))return {err:'Repository unavailable.'};
  if(typeof description!=='string'||description.length>240||typeof openSource!=='boolean')return {err:'Invalid release description.'};
  const r=readExecutable(g,path),s=localFileSession(g);if(!r.ok||r.node.o!==s.user)return {err:'Choose an executable owned by this civilian account.'};
  const entries=g.s.softwarePublic??=[],prior=entries.filter(x=>x?.owner==='player');
- if(entries.some(x=>x?.owner!=='player'&&x.text===r.text))return {err:'This resident release cannot be republished as your own work.'};
+ if(communityReleases(g).some(x=>x?.owner!=='player'&&x.text===r.text))return {err:'This community release cannot be republished as your own work.'};
  if(prior.length>=PLAYER_CAP)return {err:'Community publication limit reached (16 player releases).'};
  if(prior.some(x=>x.title===r.name&&x.revision>=r.revision))return {err:'Publish a higher executable revision for this title.'};
  let source=null;
@@ -62,8 +84,9 @@ export function downloadExampleSource(g,id){
 }
 export function downloadUtilitySource(g,id){
  if(!online(g))return {err:'Repository unavailable.'};
- const entry=publicUtilities(g).find(x=>x.id===id);
- if(!entry||entry.owner!=='player'||typeof entry.source!=='string')return {err:'Source not published.'};
+ const entry=communityReleases(g).find(x=>x.id===id);
+ if(entry?.owner==='workshop'&&!depotOnline(g))return {err:'Full internet access required.'};
+ if(!entry||!['player','workshop'].includes(entry.owner)||typeof entry.source!=='string')return {err:'Source not published.'};
  const r=parseExecutable(entry.text),generated=sourceFor(r.program);
  if(!generated.ok||generated.text!==entry.source)return {err:'Published source unavailable or inconsistent.'};
  const result=saveSource(g,entry.id,entry.source);
@@ -72,7 +95,8 @@ export function downloadUtilitySource(g,id){
 }
 export function downloadUtility(g,id){
  if(!online(g))return {err:'Repository unavailable.'};
- const entry=publicUtilities(g).find(x=>x.id===id);
+ const entry=communityReleases(g).find(x=>x.id===id);
+ if(entry?.owner==='workshop'&&!depotOnline(g))return {err:'Full internet access required.'};
  if(!entry)return {err:'Unknown published utility.'};
  const s=localFileSession(g),folder=s.cwd+'/Applications',path=folder+'/'+entry.id+'.pex';
  if(!readSessionNode(g,s,folder)){const r=createSessionNode(g,s,folder,'d');if(!r.ok)return r;}

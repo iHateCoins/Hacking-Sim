@@ -1,9 +1,10 @@
+import {releaseFilter,installDepotFilter} from './commands.js';
 import { el } from './wm.js';
 import { serviceHealth,stagedService,serviceMode } from './software-state.js';
 import { downloadRelease,localReleases } from './software-repository.js';
 import { SERVICES } from './data.js';
 import {listExecutables} from './program-package.js';
-import {publicUtilities,publishPlayerUtility,downloadUtility,downloadUtilitySource,sourceExamples,downloadExampleSource} from './software-public.js';
+import {communityReleases,publishPlayerUtility,downloadUtility,downloadUtilitySource,sourceExamples,downloadExampleSource} from './software-public.js';
 export function makeSoftwareApp(os,glyph){
  const btn=(label,fn)=>{const b=el('button','btn',label);b.onclick=fn;return b;};
  const card=(title,desc)=>{const c=el('div','card');c.append(el('div','card-title',title),el('div','desc',desc));return c;};
@@ -32,11 +33,24 @@ export function makeSoftwareApp(os,glyph){
     if(files.some(f=>f.path===this.communityDraft.path))selected.value=this.communityDraft.path;
     selected.onchange=()=>{this.communityDraft.path=selected.value;};
     const desc=el('input','field');desc.maxLength=240;desc.placeholder='Release description';desc.setAttribute('aria-label','Release description');desc.value=this.communityDraft.description;desc.oninput=()=>{this.communityDraft.description=desc.value;};
-    const open=el('input');open.type='checkbox';open.checked=this.communityDraft.open;open.onchange=()=>{this.communityDraft.open=open.checked;};const label=el('label','desc','Publish editable source (canonical Method) ');label.append(open);
+    const open=el('input');open.type='checkbox';open.checked=this.communityDraft.open;open.onchange=()=>{this.communityDraft.open=open.checked;};const label=el('label','desc','Include editable Method source (compiled code remains inspectable) ');label.append(open);
     const publish=btn('Publish free release',()=>{if(!selected.value)return;if(!window.confirm('Publish this executable'+(open.checked?' and its editable source':'')+' to the civilian community repository?'))return;const r=publishPlayerUtility(g,selected.value,desc.value,open.checked);this.foot.textContent=r.err||r.message;if(r.ok){this.communityDraft={path:selected.value,description:'',open:false};g.save();this.refresh();}});
-    this.list.append(card('Publish application','Releases are immutable; rebuild to publish a higher revision.'),selected,desc,label,publish);
-    for(const e of publicUtilities(g).slice().reverse()){
+    this.list.append(card('Publish application','Rebuild to publish a newer revision. Compatible text utilities appear under Terminal filters.'),selected,desc,label,publish);
+    for(const e of communityReleases(g)){
      const c=card(e.title+' · revision '+(e.revision||1),e.author+' · '+(e.source?'Open source':'Executable only')+(e.description?' · '+e.description:''));
+     const filter=releaseFilter(g,e);
+     if(filter){
+      c.append(el('div','desc','Terminal filter · '+e.id+(filter.defaults?' · '+filter.defaults:'')));
+      if(filter.problem)c.append(el('div','warn',filter.problem));
+      else{
+       const name=el('input','field');name.value=filter.suggested;name.maxLength=32;name.setAttribute('aria-label','Command name for '+e.title);
+       c.append(name,btn('Install filter',()=>{
+        const r=installDepotFilter(g,name.value,e.id);
+        this.foot.textContent=r.err||r.message;
+        if(r.ok){g.save();this.refresh();}
+       }));
+      }
+     }
      c.append(btn('Download utility',()=>{const r=downloadUtility(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok)g.save();}));
      if(e.source)c.append(btn('Download source',()=>{const r=downloadUtilitySource(g,e.id);this.foot.textContent=r.err||r.message;if(r.ok)g.save();}));
      this.list.append(c);

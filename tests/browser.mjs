@@ -529,6 +529,8 @@ try{
 
  button(softwareBody,'Community').click();const publicationDraft=softwareBody.querySelector('[aria-label="Release description"]');publicationDraft.value='Draft fixture';publicationDraft.dispatchEvent(new Event('input'));software.refresh();
  check(softwareBody.querySelector('[aria-label="Release description"]')===publicationDraft&&publicationDraft.value==='Draft fixture','community refresh preserves publishing draft');
+ const tidyName=softwareBody.querySelector('[aria-label="Command name for Tidy"]');
+ check(tidyName?.value==='tidy'&&!!button(tidyName.closest('.card'),'Install filter'),'Depot filter shows a command name and install action');
  button(softwareBody,'Source examples').click();check(softwareBody.textContent.includes('Example Task Board'),'Software Center shows editable utility examples');
  button(softwareBody,'Installed').click();
  const netscope=apps.find(a=>a.id==='netscope'),netBody=mount(netscope);
