@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · D and parts of E–G shipped alongside the first M29 utilities. The owner approved M29–M36. Keep M28.1 and M28.2 open items, preserve permissions, economics and offline support. Current gameplay revision `4e2b473`. Native and browser regression 48908430676 and production 48908430654 passed for `4e2b473`. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M29 now includes a local editor, variables, live process controls and completed Method output. Current gameplay revision `6855667`. Native and browser regression 48910496101 and production 48910495949 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -23,7 +23,11 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Local text pipelines support up to eight stages, 128K characters per stage, quoted literals, and final home-folder overwrite or append. Operators require surrounding spaces. Dispatch checks the installed utility on each stage. Keep money, service changes and arbitrary programs out of text pipelines.
 - `receipts`, `agenda` and `bulletin following` read recorded payments, the billing calendar and public City Directory updates. Personal read-only aliases persist per profile. Command history search stays within the current terminal.
 - Existing disks get missing text and disk utilities once per migration. Preserve deleted tools on later loads and never replace custom files. Test coverage lives in `tests/m29-desktop.mjs` and the offline browser runner.
-- Next terminal work includes user variables, text selection and editing, process controls, Method stream integration and richer error reporting. Current `env` prints session details. Current `diff` compares corresponding line numbers.
+- M29 editor and shell work in `659a01c` passed regression 48910250299 and publish 48910250363. The live monitor followed in `6855667`. Use `edit` for home-folder text, `export` and `unset` for per-terminal variables, `cut` and `nl` for fields and numbering, and `output` for a completed local Method run. Values expand after tokenization. They never create syntax.
+- `free`, `ps`, `top` and `top -w` read Resource Monitor data. The live view uses the existing visible desktop update loop, refreshes at most once a second and can pause or resume active local Method jobs. The offline browser test exercises editing, finding, saving, selecting columns, reopening and returning from the monitor.
+- Loading a version 2 utility save installs missing version 3 tools without replacing files. A previous-build city retained a custom file, deleted utility, checking balance and receipts after upgrade. Three initial city samples (west, central, east) grew 5.57–5.59% by serialized section size, with no changed sections on the next load. Watch the cost of adding utilities to every disk, especially on mobile.
+- Next up is the M29/M30 transition. Test an editable Method utility with bounded text input and output against the same report as a native command. Keep current output capture limited to completed local runs. Preserve permission checks, cancellation, resource accounting and failed-write safeguards. A full programmable shell and simultaneous streaming remain open. The current `diff` compares corresponding line numbers.
+
 - Keep gameplay inside Prestige OS. Use real state changes as the source of consequential events, with no invented transactions or private information in public feeds. Optional local writing supplies voice only.
 
 ## Historical milestone baseline

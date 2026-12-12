@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · D and parts of E–G shipped alongside the first M29 utilities. The owner approved M29–M36. Keep M28.1 and M28.2 open items, preserve permissions, economics and offline support. Current gameplay revision `4e2b473`. Native and browser regression 48908430676 and production 48908430654 passed for `4e2b473`. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M29 now includes a local editor, variables, live process controls and completed Method output. Current gameplay revision `6855667`. Native and browser regression 48910496101 and production 48910495949 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -23,6 +23,28 @@ agenda
 ```
 
 Open the reports in Files. After another day, run `bulletin following > ~/today.txt` and `diff ~/city.txt ~/today.txt`. Type `pipes` or browse the Terminal reference in POS Wiki for details. Use new filenames if you want to keep earlier reports. The `>` operator replaces existing text and `>>` appends.
+
+### Edit and filter a report
+
+Try these in your own Terminal. Choose unused filenames to keep earlier reports.
+
+```sh
+export DIR="$HOME"
+edit "$DIR/stock.txt"
+```
+
+Enter two lines, `oats,5` and `coffee,2`. Press Ctrl+S and Escape, or use Save and Close. If another window changed your file, Save a copy lets you continue in a fresh file.
+
+```sh
+cat "$DIR/stock.txt" | cut -d , -f 1 | sort | nl > "$DIR/list.txt"
+edit "$DIR/list.txt"
+```
+
+The list should show coffee first and oats second. Variables belong to this terminal and user. Use `env` to check them and `unset DIR` to remove one. Single quotes preserve literal dollar signs.
+
+### Watch a Method run
+
+Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
 
 ## Previous development checkpoints
 

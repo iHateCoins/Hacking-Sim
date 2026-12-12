@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · D and parts of E–G shipped alongside the first M29 utilities. The owner approved M29–M36. Keep M28.1 and M28.2 open items, preserve permissions, economics and offline support. Current gameplay revision `4e2b473`. Native and browser regression 48908430676 and production 48908430654 passed for `4e2b473`. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M29 now includes a local editor, variables, live process controls and completed Method output. Current gameplay revision `6855667`. Native and browser regression 48910496101 and production 48910495949 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 ## Previous handoff — M28.2 native executables and starter connectivity candidate
 
