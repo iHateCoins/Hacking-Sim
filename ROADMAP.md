@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 employment transitions, civilian PI and police evidence shipped in `696e5b7` and `66194d6`. Standard regression 48932205998 and production 48932206017 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 digital storefronts and investigator classifieds shipped in `1fd1105` and `c49f803`. Standard regression 48933995024 and production 48933995070 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -33,6 +33,13 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - `b27cf17` adds per-terminal compact and city clock prompts and saved aliases for compatible filters. Keep prompts explicit on remote and privileged shells. Validate aliases again after command changes.
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
 - `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
+
+### M33 first storefront and service classifieds
+
+- Players can publish and withdraw priced Planner checklists. Home browsing connects residents' goals to live listings. Purchases debit checking, preserve a cash reserve and deliver a private copy. The seller sees payments through `sales` and totals in the shop.
+- Classifieds also accepts a PI service ad. The public queue has first claim on qualifying employment transitions. Additional residents can request a review through Mail based on trust, frugality, price and funds. A request preserves its quote and discloses records only on acceptance.
+- Automated checks cover discovery, buying, continued use after withdrawal, persistence, privacy, quote retention and single settlement. Browser checks cover editing and publishing both types of listing.
+- Still open for M33 are broader public services and player-authored sites. M34 can build repeat clients and referrals on settled work. Keep price and conversion tuning provisional. In a single `pi` seed trial sampling home browser routines every 15 game minutes, the first direct request arrived on day 3 at $20 and day 4 at $36. At $60 there were 27 visits and no requests in 12 days. That top rate requires prior trust.
 
 ### M32 employment and evidence
 

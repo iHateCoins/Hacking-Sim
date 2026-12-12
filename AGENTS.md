@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 employment transitions, civilian PI and police evidence shipped in `696e5b7` and `66194d6`. Standard regression 48932205998 and production 48932206017 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 digital storefronts and investigator classifieds shipped in `1fd1105` and `c49f803`. Standard regression 48933995024 and production 48933995070 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Standing career scope
 

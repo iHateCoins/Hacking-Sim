@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 employment transitions, civilian PI and police evidence shipped in `696e5b7` and `66194d6`. Standard regression 48932205998 and production 48932206017 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 digital storefronts and investigator classifieds shipped in `1fd1105` and `c49f803`. Standard regression 48933995024 and production 48933995070 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,12 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Open a shop or advertise a practice
+
+Open **City Directory → Classifieds**. Choose **Sell a checklist** to publish a three-step plan for saving, paying down debt, finding work or preparing for promotion. Set a whole-dollar price from $1 to $20. Residents can discover it through WebSeek or City Directory while pursuing a matching goal. Each buyer keeps a desktop copy that Personal Planner can use even after you withdraw the listing. Run `sales` on your own terminal for the latest 30 payments.
+
+Choose **Advertise your services** to name an investigative practice and quote $20–$60 per deposit review. The default fee is $36. The highest rate requires a resident who already trusts you. Check the ad for views and requests. A resident who can afford the fee may contact you through Mail. Open **Private inquiries** within three game days to accept a direct request and receive the authorized records. The quoted fee stays fixed if you edit or withdraw the ad. Public reviews still pay $36 and require no ad.
 
 ### Take an investigation through City Directory
 
