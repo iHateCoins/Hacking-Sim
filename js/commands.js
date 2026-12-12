@@ -1,3 +1,4 @@
+import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
 import {introGuidance,guidanceMode,setGuidanceMode} from './onboarding.js';
@@ -79,13 +80,75 @@ function readable(ctx, path) {
 function showLines(ctx,args,tail){
  let count=10,path=args[0];
  if(args[0]==='-n'){count=Number(args[1]);path=args[2];}
+ if(ctx.stdin!==undefined){
+   if(args.length!==(args[0]==='-n'?2:0)||!Number.isInteger(count)||count<1||count>200)return ctx.out('Expected [-n 1–200].','err');
+   const lines=linesOf(ctx.stdin);return ctx.out((tail?lines.slice(-count):lines.slice(0,count)).join('\n'));
+ }
  if(!path||!Number.isInteger(count)||count<1||count>200)return ctx.out('usage: '+(tail?'tail':'head')+' [-n 1–200] <file>','err');
  const r=readable(ctx,path);if(!r)return;
  if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
  const lines=r.n.c.split('\n');ctx.out((tail?lines.slice(-count):lines.slice(0,count)).join('\n'));
 }
 
+// Text filters share their implementation for files and pipe input.
+// Keep blank lines, excluding a final newline terminator.
+function linesOf(text){
+  return text===''?[]:text.replace(/\r?\n$/,'').split(/\r?\n/);
+}
+function textFilter(name,flag,help){
+  const usage=name+' ['+flag+'] <file>';
+  return {group:'files',file:true,usage,help,run(ctx,args){
+    const option=args[0]===flag;
+    if(option)args=args.slice(1);
+    let input=ctx.stdin;
+    if(input===undefined){
+      if(args.length!==1)return ctx.out('usage: '+usage,'err');
+      const r=readable(ctx,args[0]);if(!r)return;
+      if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+      input=r.n.c;
+    }else if(args.length)return ctx.out('usage: '+name+' ['+flag+']','err');
+    if(input.length>131072)return ctx.out('Text exceeds the 128K character limit.','err');
+    const lines=linesOf(input);
+    if(name==='wc')return ctx.out(option?String(lines.length):[lines.length,input.match(/\S+/g)?.length||0,new TextEncoder().encode(input).length].join('  '));
+    if(name==='sort'){
+      lines.sort();if(option)lines.reverse();
+      return ctx.out(lines.join('\n'));
+    }
+    const output=[];
+    for(let i=0;i<lines.length;){
+      let end=i+1;while(end<lines.length&&lines[end]===lines[i])end++;
+      output.push((option?(end-i)+'  ':'')+lines[i]);i=end;
+    }
+    ctx.out(output.join('\n'));
+  }};
+}
+
 export const COMMANDS = {
+  sort:textFilter('sort','-r','Sort lines alphabetically. Use -r to reverse.'),
+  uniq:textFilter('uniq','-c','Collapse adjacent duplicate lines. Use -c for counts.'),
+  wc:textFilter('wc','-l','Count lines, words and bytes. Use -l for lines only.'),
+  receipts:{group:'system',usage:'receipts [search]',help:'Show the latest 40 recorded rent, electricity and shop payments.',run(ctx,args){
+    const query=args.join(' ').toLowerCase();
+    const rows=(ctx.g.p.receipts||[]).map(x=>{
+      const d=fmt(x.minute);return d.date+' '+d.time+'  $'+x.amount+'  '+x.merchant+'  '+x.item;
+    }).filter(line=>line.toLowerCase().includes(query));
+    if(!rows.length&&!ctx.piping)return ctx.out('No matching receipts.','dim');
+    for(const line of rows)ctx.out(line);
+  }},
+  agenda:{group:'system',usage:'agenda',help:'Show upcoming bills and lease dates from the calendar.',run(ctx){
+    const rows=ctx.g.billingAgenda();
+    if(!rows.length&&!ctx.piping)return ctx.out('No upcoming bills.','dim');
+    for(const item of rows){const d=fmt(item.at);ctx.out(d.date+' '+d.time+'  '+item.label,item.urgent?'warn':'');}
+  }},
+  pipes:{group:'system',usage:'pipes',help:'Combine text utilities on this computer. Type pipes for examples.',run(ctx){
+    ctx.out(['Separate each operator with spaces. Quote literal symbols.',
+      'Start with cat, ls, find, echo, pwd, date, receipts, agenda or a text filter.',
+      'Filters: grep [-i] "text", sort [-r], uniq [-c], head or tail [-n count], wc [-l].',
+      'Use > to replace a text file in your home folder or >> to append.',
+      'receipts | grep -i rent > ~/rent.txt',
+      'cat ~/rent.txt | wc -l',
+      'agenda >> ~/notes.txt'].join('\n'));
+  }},
   help: {
     group: 'system', usage: 'help [command]', file: true,
     help: 'Lists commands, or explains one.',
@@ -222,8 +285,12 @@ export const COMMANDS = {
   },
 
   history: {
-    group: 'system', usage: 'history', file: true, help: 'Shows commands you have typed.',
-    run(ctx) { ctx.history.slice(-30).forEach((h, i) => ctx.out(`${pad(i + 1, 4)}${h}`, 'dim')); },
+    group: 'system', usage: 'history [search]', file: true, help: 'Search recent commands.',
+    run(ctx,args=[]) {
+      const q=args.join(' ').toLowerCase();
+      ctx.history.map((h,i)=>({h,i})).filter(x=>x.h.toLowerCase().includes(q)).slice(-30)
+        .forEach(({h,i})=>ctx.out(pad(i+1,4)+h,'dim'));
+    },
   },
 
   hostname: {group:'system',usage:'hostname',file:true,help:'Prints the current computer name.',run(ctx){ctx.out(describeExecutionSession(ctx.sh.sess).host);}},
@@ -410,7 +477,8 @@ export const COMMANDS = {
       if (!r) return;
       if (r.n.t === 'f') return ctx.out(p);
       const names = Object.keys(r.n.c).sort();
-      if (!names.length) return ctx.out('(empty)', 'dim');
+      if(ctx.piping&&!long)return ctx.out(names.map(k=>k+(r.n.c[k].t==='d'?'/':'')).join('\n'));
+      if (!names.length) return ctx.piping?undefined:ctx.out('(empty)', 'dim');
       if (long) {
         for (const k of names) {
           const n = r.n.c[k];
@@ -442,6 +510,7 @@ export const COMMANDS = {
       const r = readable(ctx, p);
       if (!r) return;
       if (r.n.t === 'd') return ctx.out(`${p}: is a folder`, 'err');
+      if(ctx.piping)return r.n.x?ctx.out('Readable text files only.','err'):ctx.out(r.n.c);
       if (r.n.x) return ctx.out('(binary file)', 'dim');
       ctx.out(r.n.c || '(empty)', r.n.c ? '' : 'dim');
     },
@@ -453,6 +522,17 @@ export const COMMANDS = {
     group:'files',usage:'grep [-i] <literal> <file>',file:true,help:'Finds literal matching lines in a readable text file.',
     run(ctx,args){
       const insensitive=args[0]==='-i';if(insensitive)args=args.slice(1);
+      if(ctx.piping){
+        if(!args[0]||args.length!==(ctx.stdin===undefined?2:1))return ctx.out('Expected a search term and one input.','err');
+        let input=ctx.stdin;
+        if(input===undefined){
+          const r=readable(ctx,args[1]);if(!r)return;
+          if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
+          input=r.n.c;
+        }
+        const fold=x=>insensitive?x.toLowerCase():x,q=fold(args[0]);
+        return ctx.out(linesOf(input).filter(line=>fold(line).includes(q)).join('\n'));
+      }
       const [needle,path]=args;if(!needle||!path)return ctx.out('usage: grep [-i] <literal> <file>','err');
       const r=readable(ctx,path);if(!r)return;
       if(r.n.t!=='f'||r.n.x)return ctx.out('Readable text files only.','err');
@@ -901,7 +981,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -915,19 +995,76 @@ export function resolveCommand(g,s,name){
  return {group:'system',usage:name+' [name=value ...]',help:'Installed Prestige OS utility (revision '+custom.revision+').',run(ctx,args){return COMMANDS.run.run(ctx,[custom.path,...args]);}};
 }
 
+// Keep traditional single-command parsing unchanged. Only standalone,
+// unquoted operators in a supported text command opt into composition.
+const FILTERS=['grep','head','tail','sort','uniq','wc'];
+const SOURCES=[...FILTERS,'cat','ls','find','pwd','echo','date','receipts','agenda'];
+export function textPlan(line){
+  if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
+  const parts=[[]];let dest=null,append=false;
+  const tokens=line.match(/"[^"]*"|'[^']*'|\S+/g)||[];
+  for(const [idx,token] of tokens.entries()){
+    if((token.startsWith('"')||token.startsWith("'"))&&(token.length<2||token.at(-1)!==token[0]))throw Error('Unclosed quote.');
+    if(token==='|'){
+      if(!parts.at(-1).length||parts.length>=8)throw Error('Expected 1–8 commands. Type pipes for examples.');
+      parts.push([]);
+    }else if(token==='>'||token==='>>'){
+      append=token==='>>';
+      const next=tokens[idx+1];
+      if(next&&['"',"'"].includes(next[0])&&(next.length<2||next.at(-1)!==next[0]))throw Error('Unclosed quote.');
+      if(idx+2!==tokens.length||['|','>','>>'].includes(next)||!(dest=parse(next)[0]))throw Error('Redirect to one file at the end.');
+      break;
+    }else parts.at(-1).push(parse(token)[0]);
+  }
+  if(parts.length===1&&dest===null)return null;
+  if(!parts.at(-1).length)throw Error('Missing command after pipe.');
+  return {parts,dest,append};
+}
+
+export function runTextPlan(ctx,plan){
+  const {g,sh}=ctx,s=sh.sess;
+  if(!localCommandContext(g,s)||!sessionLive(g,s))throw Error('Pipes require your own desktop shell.');
+  let input;
+  for(const [i,[name,...args]] of plan.parts.entries()){
+    if(!(i?FILTERS:SOURCES).includes(name)||!commandAvailable(g,s,name))
+      throw Error(name+': unavailable in a pipeline. Type pipes for examples.');
+    const rows=[];let size=0;
+    const out=(value,cls)=>{
+      const text=String(value);
+      if(cls==='err')throw Error(text);
+      size+=text.length+(rows.length?1:0);
+      if(size>131072)throw Error('Pipeline exceeds 128K characters.');
+      rows.push(text);
+    };
+    COMMANDS[name].run({...ctx,piping:true,stdin:input,out},args);
+    input=rows.join('\n');
+  }
+  if(plan.dest===null){if(input)ctx.out(input);return;}
+  const path=ctx.res(plan.dest),home=s.user==='root'?'/root':'/home/'+s.user;
+  if(!path.startsWith(home+'/'))throw Error('Save output in your own home folder.');
+  const node=readSessionNode(g,s,path);
+  if(node&&(node.t!=='f'||node.x))throw Error('Output must be a text file.');
+  const old=plan.append&&node?node.c:'';
+  const data=old+(old&&input&&!old.endsWith('\n')?'\n':'')+input;
+  if(data.length>131072)throw Error('Destination exceeds 128K characters.');
+  const ok=node?writeSessionFile(g,s,path,node,data):createSessionNode(g,s,path,'f',data).ok;
+  if(!ok)throw Error('Cannot write '+path+'. Check the folder and permissions.');
+  ctx.out('Saved '+path,'dim');
+}
+
 // Tab completion: commands for the first word, paths after.
 export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
-  if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => commandAvailable(g,shell.sess,c)&&(!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
+  if(parts.at(-2)==='|'&&localCommandContext(g,shell.sess)&&SOURCES.includes(parts[0]))options=FILTERS.filter(name=>commandAvailable(g,shell.sess,name));
+  else if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => commandAvailable(g,shell.sess,c)&&(!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
   else {
     const s = shell.sess;
     const slash = last.lastIndexOf('/');
     const dpart = slash >= 0 ? last.slice(0, slash + 1) : '';
-    const base = dpart ? (dpart.startsWith('/') ? dpart : s.cwd + '/' + dpart) : s.cwd;
     const home = s.user==='root'?'/root':`/home/${s.user}`;
-    const abs = base.replace(/^~/, home).replace(/\/+/g, '/');
+    const abs = normalize(dpart||'.',s.cwd,home);
     const n = readSessionNode(g,s,abs.length > 1 ? abs.replace(/\/$/, '') : abs);
     options = n && n.t === 'd' ? Object.entries(n.c).map(([k, v]) => dpart + k + (v.t === 'd' ? '/' : '')) : [];
   }
@@ -936,5 +1073,5 @@ export function complete(g, shell, line) {
   let common = hits[0];
   for (const h of hits) while (!h.startsWith(common)) common = common.slice(0, -1);
   parts[parts.length - 1] = hits.length === 1 && !common.endsWith('/') ? common + ' ' : common;
-  return { line: parts.join(' '), hits };
+  return { line: line.slice(0,line.length-last.length)+parts.at(-1), hits };
 }

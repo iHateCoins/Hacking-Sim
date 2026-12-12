@@ -2,9 +2,9 @@
 // Commands (commands.js) call into this; the terminal never touches state directly.
 
 import { fakeHash, hashStr } from './rng.js';
-import {INTRO_TOOLS,BIN,nativePayload} from './netgen.js';
+import {INTRO_TOOLS,BIN,TEXT_TOOLS,nativePayload} from './netgen.js';
 import {registerDeviceCredentials,validGamePassword,deviceCredentials,passwordStrength,PASSWORD_WORK} from './credentials.js';
-import { getNode, put, file, parentOf, stampTree, updateContent } from './fs.js';
+import { getNode, put, file, mkdirp, parentOf, stampTree, updateContent } from './fs.js';
 import * as W from './world.js';
 import * as D from './data.js';
 import { Shell } from './shell.js';
@@ -100,6 +100,15 @@ export class Game {
       }
       state.nativeCommandSchema=1;
     }
+    // One-time addition on existing disks. Never replace a custom file or repair a deletion.
+    if(!state.textToolsInstalled){
+      for(const net of Object.values(state.world.nets))for(const m of net.machines){
+        const bin=getNode(m.fs,'/bin');
+        if(bin?.t==='d')for(const name of TEXT_TOOLS)if(!Object.hasOwn(bin.c,name))
+          put(m.fs,'/bin/'+name,file(nativePayload(name),'root',true,true),state.clock.min);
+      }
+      state.textToolsInstalled=true;
+    }
     // Correct only the stock historical installer letter, never player/NPC-authored correspondence.
     for(const m of state.mail||[])if(m.subject==='56k? Seriously?'&&m.from==='Unknown'&&m.attachments?.length===3&&m.body?.startsWith('Glad you found somewhere to work. That connection is slow. Save the three attached Prestige executables')&&m.body.endsWith('You can still work on the included line. — Unknown'))m.body=TOOL_LETTER;
     this.initLiving();
@@ -156,6 +165,28 @@ export class Game {
       const f=C.fmt(priorMail.get(m.subject));
       m.t=f.date+' '+f.time;
     }
+    // Old laptop, first boot only. Keep the player's identity and past open.
+    const docs='/home/'+user+'/Documents';
+    mkdirp(home.machine.fs,docs,user,false,-5*C.DAY+1090);
+    put(home.machine.fs,docs+'/packing.txt',file([
+      'Leave the key on the counter. Pull the door shut hard.',
+      '', 'In the bag', '  laptop', '  power cord (check the outlet behind the chair)',
+      '  envelope with the deposit slip', '', 'Everything else can wait.'
+    ].join('\n'),user,false),-5*C.DAY+1090);
+    put(home.machine.fs,docs+'/budget.txt',file([
+      'What I need up front', '', 'Garage  $10 a day', 'Garage  $40 for four days',
+      'Electricity  billed separately', 'Internet  included', '',
+      'Ask about the outlet before I sign. Battery lasted eleven minutes today.'
+    ].join('\n'),user,false),-C.DAY+1264);
+    g.p.recentWebsites=['rentals.prestige','citydirectory.net','webseek.net'];
+    g.mail('Prestige Rentals','Re: Is there power overnight?',[
+      'Yes, the outlets stay on overnight. Electricity is metered separately.',
+      'The wired connection is included. Bring your own cable if you have one.',
+      '', 'We cannot hold a garage without the first four days of rent.',
+      '', '> Can I leave the laptop plugged in overnight? The battery is about done.'
+    ].join('\n'));
+    const reply=C.fmt(-C.DAY+1235);
+    Object.assign(state.mail[0],{read:true,t:reply.date+' '+reply.time});
     g.initBenefactor();
     if(!state.news.length)g.publishPaper(state.econ.paperIdx);
     put(home.machine.fs,'/home/'+user+'/README.txt',file('Prestige OS offline. Connect to coffee shop Wi-Fi from the wireless tray, then visit rentals.prestige to rent a garage. Read Mail for instructions. Your root password is available in Security; use su root <password> and exit to return to your account.',user,false),g.clock.min);

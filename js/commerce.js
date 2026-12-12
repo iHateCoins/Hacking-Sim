@@ -177,7 +177,10 @@ export const commerceMethods = {
     if (L.kind === 'info') return { err: 'That is sold in person, not online.' };
     if(!this.livingWorkReady())return {err:'Join Relay to access specialist tools.'};
     if (this.p.money < L.price) return { err: `Not enough money. ${L.name} costs $${L.price}.` };
-    this.tx(this.p.accChk, org.accOp, L.price, `${L.kind === 'hw' ? 'Hardware' : 'Tool'}: ${L.name}`);
+    const sale=this.tx(this.p.accChk, org.accOp, L.price, `${L.kind === 'hw' ? 'Hardware' : 'Tool'}: ${L.name}`);
+    if(!sale)return {err:'Payment declined.'};
+    const receipt=this.recordReceipt(org.name,L.name,L.price);
+    Object.assign(receipt,{org:org.id,sale:sale.id});
     this._recordSale(org, L.price, 0.7, 0.4);
     this.p.items.push(L.id.slice(5));
     return { ok: `Bought ${L.name} from ${org.name}. Balance $${this.p.money}.` };

@@ -8,8 +8,8 @@ import { installMobileViewport } from './mobile-viewport.js';
 import { TouchAssistant, GreyClipboard, TOUCH_MODES, touchEnabled, touchSuggestions, commandArgument } from './touch-terminal.js';
 import { Game } from './game.js';
 import { developerSession } from './deployment.js';
-import { foregroundDelta,dateOf } from './clock.js';
-import { COMMANDS, complete, resolveCommand } from './commands.js';
+import { foregroundDelta,dateOf,fmt } from './clock.js';
+import { COMMANDS, complete, resolveCommand, textPlan, runTextPlan } from './commands.js';
 import { normalize } from './fs.js';
 import * as writingFS from './fs.js';
 import {NPC_PACKAGES as writingPackages} from './software.js';
@@ -334,6 +334,12 @@ function renderNotices(){
   const text=document.createElement('p');text.textContent=full?r.body:r.from;
   const open=document.createElement('button');open.type='button';open.textContent='Open Mail';open.onclick=()=>{setNoticePanel(false);const win=wm.open('mail'),message=g.s.mail.find(m=>r.ids.includes(m.id));if(message)win.app.openMessage(message);};
   card.append(title,text,open);
+  if(['Rental office','Electric utility','Prestige OS Network'].includes(r.from)||r.from==='Civic Office'){
+    const action=document.createElement('button'),civic=r.from==='Civic Office';
+    action.type='button';action.textContent=civic?'Case Desk':'Living & Network';
+    action.onclick=()=>{setNoticePanel(false);wm.open(civic?'justice':'living');};
+    card.append(action);
+  }
   if(r.unread){const ack=document.createElement('button');ack.type='button';ack.textContent='Mark read';ack.onclick=()=>{acknowledgeNotice(g,r.id);renderNotices();saveCurrent();};card.append(ack);}
   return card;
  };
@@ -471,8 +477,13 @@ async function run(entry, line, expectedMapTarget=null) {
   if(['jobs','submit','shop'].includes(name)&&!g.livingWorkReady())return term.out('Connect and join Accomplice using the address in your anonymous invitation. Read Mail or open POS Wiki for guidance.','err');
   if (entry.shell.sess.kind === 'file' && !cmd.file) return term.out(`${name}: unavailable in file-access mode. Use exit to return to your previous session; no second terminal needed. Type tutorial for contract help.`, 'err');
   term.setBusy(true);
-  try { const ctx=makeCtx(entry);ctx.expectedMapTarget=expectedMapTarget;await cmd.run(ctx,args); }
-  catch (e) { term.out('error: ' + e.message, 'err'); console.error(e); }
+  try {
+    const ctx=makeCtx(entry);
+    ctx.expectedMapTarget=expectedMapTarget;
+    const plan=textPlan(line);
+    if(plan)runTextPlan(ctx,plan);else await cmd.run(ctx,args);
+  }
+  catch (e) { term.out('error: ' + e.message, 'err'); if(DEV)console.error(e); }
   term.setBusy(false);
   if (mode === 'play' && g && !g.saveDisabled) { g.checkJobs(); saveCurrent(); refresh(); }
 }
@@ -743,16 +754,25 @@ introAction.addEventListener('click',()=>{
 let calendarKey='';
 function renderCalendar(){
  if(!os.g||$('calendar-panel').hidden)return;
- const now=dateOf(g.clock.min),year=now.getUTCFullYear(),month=now.getUTCMonth(),day=now.getUTCDate(),key=[year,month,day].join('-');
+ const now=dateOf(g.clock.min),year=now.getUTCFullYear(),month=now.getUTCMonth(),day=now.getUTCDate(),agenda=g.billingAgenda(),key=JSON.stringify([year,month,day,agenda]);
  $('calendar-today').textContent=g.timeText().long+' · '+g.timeText().time;
  if(calendarKey===key)return;calendarKey=key;
  $('calendar-title').textContent=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(now);
+ const list=$('calendar-agenda');list.replaceChildren();
+ const dates=new Set();
+ for(const item of agenda){
+   const d=fmt(item.at),button=document.createElement('button');
+   dates.add(d.date);button.type='button';button.classList.toggle('warn',item.urgent);
+   button.textContent=d.date+' · '+d.time+'  '+item.label;
+   button.onclick=()=>{setCalendar(false);wm.open('living');};
+   list.append(button);
+ }
  const grid=$('calendar-grid');grid.textContent='';
  const add=(text,cls='')=>{const e=document.createElement('span');e.className=cls;e.textContent=text;grid.append(e);return e;};
  for(const d of ['S','M','T','W','T','F','S'])add(d,'dim');
  const offset=new Date(Date.UTC(year,month,1)).getUTCDay(),days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  for(let i=0;i<offset;i++)add('');
- for(let i=1;i<=days;i++){const e=add(String(i),i===day?'today':'');if(i===day)e.setAttribute('aria-current','date');}
+ for(let i=1;i<=days;i++){const e=add(String(i),i===day?'today':'');if(i===day)e.setAttribute('aria-current','date');if(dates.has(fmt(g.clock.min+(i-day)*1440).date))e.classList.add('due');}
 }
 function setCalendar(open){$('calendar-panel').hidden=!open;$('clock').setAttribute('aria-expanded',String(open));if(open){calendarKey='';renderCalendar();}}
 $('clock').addEventListener('click',()=>{if(!os.g)return;const open=$('calendar-panel').hidden;if(open){setStart(false);setNoticePanel(false);showNetwork(false);}setCalendar(open);});

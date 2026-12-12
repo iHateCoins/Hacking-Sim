@@ -832,6 +832,9 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 @container (max-width:520px){.mail-app .mail-pane{grid-template-columns:minmax(130px,42%) minmax(0,1fr)}}
 
 #calendar-panel{position:absolute;right:8px;bottom:calc(100% + 6px);width:min(285px,calc(100vw - 16px));padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 12px 30px #0007;color:var(--ink)}
+#calendar-panel{max-height:calc(100dvh - 80px);overflow:auto}
+#calendar-grid .due{text-decoration:underline 2px;text-underline-offset:3px}
+#calendar-agenda button{display:block;width:100%;white-space:normal;text-align:left;margin-top:6px;padding:8px;font:12px/1.45 var(--ui-font)}
 #calendar-panel[hidden]{display:none}
 #calendar-title{font:600 16px var(--ui-font);margin-bottom:10px;color:var(--white)}
 #calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}

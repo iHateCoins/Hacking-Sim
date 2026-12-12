@@ -42,6 +42,22 @@ export function recordPublicReview(g,buyer,org,product,satisfaction,tx){
   state.reviews.unshift({id:g.s.businessPublic.nextId++,author:buyer.id,product:clean(product?.name,80),rating,body:choices[hash(key+'|text')%choices.length],minute:g.clock.min});
   if(state.reviews.length>MAX_REVIEWS)state.reviews.length=MAX_REVIEWS;
 }
+// A review consumes a settled storefront receipt once. The public record
+// contains no account, receipt ID or customer identity.
+export function reviewPurchase(g,org,fields){
+  const receipt=g.p.receipts?.find(x=>x.org===org.id&&x.sale&&x.sale===fields.sale&&!x.reviewed);
+  if(!receipt||org.kind!=='tech'||!org.commerce)return 'That purchase is unavailable or already reviewed.';
+  const rating=Number(fields.rating),body=clean(fields.body,240);
+  if(!Number.isInteger(rating)||rating<1||rating>5||!body)return 'Choose a rating and write a short review.';
+  const state=stateFor(g,org.id);
+  receipt.reviewed=true;
+  state.reviews.unshift({id:g.s.businessPublic.nextId++,author:null,product:receipt.item,rating,body,minute:g.clock.min});
+  if(state.reviews.length>MAX_REVIEWS)state.reviews.length=MAX_REVIEWS;
+  // A single customer has a modest effect. Reputation follows the normal daily update.
+  const c=org.commerce;
+  c.satisfaction=c.satisfaction*.95+(rating-1)/4*.05;
+  return 'Your review has been published.';
+}
 export function businessPublicStep(g){
   initBusinessPublic(g);
   const s=g.s.businessPublic,day=Math.floor(g.clock.min/DAY);

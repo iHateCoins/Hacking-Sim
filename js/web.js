@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { businessPublic, reviewAverage } from './business-public.js';
+import { businessPublic, reviewAverage, reviewPurchase } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -403,15 +403,23 @@ registerSite({
       return page(req,o.name+' — News',chrome(req,o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
     }
     if(req.path==='/reviews'){
+      const pending=(game.p.receipts||[]).filter(x=>x.sale&&x.org===o.id&&!x.reviewed);
+      const form=pending.length?`<form data-action="review-purchase" class="wloan wform">
+        <h2>Review a purchase</h2><label>Purchase <select name="sale">${pending.map(x=>'<option value="'+esc(x.sale)+'">'+esc(x.item+' · '+C.fmt(x.minute).date)+'</option>').join('')}</select></label>
+        <label>Rating <select name="rating" required><option value="">Choose stars</option>${[5,4,3,2,1].map(n=>'<option value="'+n+'">'+'★'.repeat(n)+'</option>').join('')}</select></label>
+        <label>Public review <textarea name="body" rows="3" maxlength="240" required></textarea></label>
+        <p class="wdim">Published anonymously. One review per purchase.</p><button type="submit">Publish review</button></form>`:'';
+      const feedback=req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'';
       const rows=pub.reviews.map(r=>{
         const p=sim.people[r.author];
         return '<div class="wart"><h3>'+esc(stars(r.rating/5))+' · '+esc(r.product)+'</h3><p class="wdim">'+(p?link(DIR_HOST+'/person/'+p.id,p.full):'Resident')+' · '+esc(C.fmt(r.minute).long)+' · Verified purchase</p><p>'+esc(r.body)+'</p></div>';
       }).join('');
-      return page(req,o.name+' — Reviews',chrome(req,o.name,'<h1>Customer reviews</h1>'+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews from verified customers.</p>'+rows,nav));
+      return page(req,o.name+' — Reviews',chrome(req,o.name,'<h1>Customer reviews</h1>'+feedback+form+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews from verified customers.</p>'+rows,nav));
     }
     if (req.path === '/shop' && hasShop) {
       const listings = game.storeListings(o);
-      const note = req.query.ok ? `<p class="wok">${esc(req.query.ok)}</p>` : (req.query.err ? `<p class="werr">${esc(req.query.err)}</p>` : '');
+      const pending=game.p.receipts?.some(x=>x.sale&&x.org===o.id&&!x.reviewed);
+      const note=(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(pending?'<p>'+link(o.domain+'/reviews','Review your purchase')+'</p>':'');
       const rows = listings.map(L => {
         const q = L.quality != null ? `<span class="wdim"> · ${stars(L.quality)}</span>` : '';
         const act = L.kind === 'info' ? '<span class="wdim">in store</span>' : `<form data-action="buy" class="winline"><input type="hidden" name="id" value="${esc(L.id)}"><button type="submit">Buy</button></form>`;
@@ -440,9 +448,10 @@ registerSite({
   },
   submit(game, req, action, f) {
     const o = req.ctx.org;
+    if(action==='review-purchase')return {goto:o.domain+'/reviews',receipt:reviewPurchase(game,o,f)};
     if (action === 'buy') {
       const res = game.buyFromStore(o.id, f.id);
-      return { goto: o.domain + '/shop?' + (res.ok ? 'ok=' + encodeURIComponent(res.ok) : 'err=' + encodeURIComponent(res.err)) };
+      return {goto:o.domain+'/shop',receipt:res.ok||res.err};
     }
     return { goto: o.domain };
   },
