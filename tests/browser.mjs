@@ -600,6 +600,8 @@ try{
   submitForm(pub);
   app.go('citydirectory.net/sites/river-studio',true);
   check(app.content.textContent.includes('Bluebell planner')&&app.content.textContent.includes('Riverstudio'),'M33 live business page');
+  const share=app.content.querySelector('[data-url^="statusphere.net?share="]');
+  check(share&&decodeURIComponent(share.dataset.url).endsWith('citydirectory.net/sites/river-studio'),'M33 share permanent address');
   app.go('citydirectory.net/publisher',true);
   submitForm(app.content.querySelector('[data-action="site-close"]'));
   app.go('citydirectory.net/sites/river-studio',true);

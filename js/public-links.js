@@ -18,6 +18,9 @@ export function publicReference(g,url){
  const slash=url.indexOf('/');if(slash<0)return null;
  const host=url.slice(0,slash),path=url.slice(slash);
  if(!hostingStatus(g,host).ok)return null;
+ const site=g.s.businessSite;
+ if(site?.live&&url==='citydirectory.net/sites/'+site.slug)
+  return {url,title:site.title,kind:'business page',minute:site.posted};
  if(host===STATUS_HOST){const match=path.match(/^\/post\/(\d+)$/);const p=match&&g.s.social?.posts?.find(p=>String(p.id)===match[1]);return p?statusRef(g,p):null;}
  const n=path.match(/^\/news\?id=(\d+)$/);
  if(!n)return null;

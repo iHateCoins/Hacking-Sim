@@ -294,6 +294,8 @@ export const npcActivityMethods={
     const targets=[...new Set(candidates)].map(id=>sim.orgs[id]?.domain).filter(Boolean);
     const focused=purpose?purposeHosts(p,minute,sim).map(available).filter(Boolean):[];
     const directed=focused.length>0&&r.chance(.8);
+    if(!directed&&purpose&&this.s.businessSite?.live&&this.s.planShop&&this.s.social?.profiles?.[p.id]&&
+       visitPlanShop(this,net,m,p,minute,'statusphere.net'))return;
     const existing=directed?focused:targets.map(available).filter(Boolean);
     if(!existing.length)return;
     const dest=r.pick(existing),id=this.npcEventId(minute,net.ip+':'+m.lan+':browser');

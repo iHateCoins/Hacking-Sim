@@ -377,7 +377,7 @@ function publisher(g,req){
  const options=(k,items)=>Object.entries(items).map(([value,label])=>'<option value="'+value+'"'+(s[k]===value?' selected':'')+'>'+label+'</option>').join('');
  const version='<input type="hidden" name="version" value="'+(s.version||0)+'">';
  return '<h1>Business page</h1>'+(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
-  (s.version?'<p>'+(s.live?link(siteURL(s),siteURL(s)):'Offline')+' · This edition · '+s.visits+' visits · '+s.sales+' sales · '+s.requests+' requests</p>':'')+
+  (s.version?'<p>'+(s.live?link(siteURL(s),siteURL(s)):'Offline')+' · This edition · '+s.visits+' visits ('+(s.socialVisits||0)+' via Statusphere) · '+s.sales+' sales · '+s.requests+' requests</p>':'')+
   '<div class="local-layout"><form class="wform local-editor" data-action="site-publish">'+version+
   '<label>Permanent address · citydirectory.net/sites/<input required name="slug" maxlength="30" placeholder="river-studio" value="'+esc(s.slug||'')+'"'+(s.slug?' readonly':'')+'></label>'+
   '<label>Name<input required name="title" maxlength="48" value="'+esc(s.version?s.title:'')+'"></label>'+
@@ -576,10 +576,11 @@ registerSite({
         '<p>'+link(DIR_HOST+'/orgs','Find businesses to follow')+'</p><h2>Last seven days</h2>'+feed(only,30),nav));
     }
     const search = `<form data-action="find" class="wsearch"><input name="q" aria-label="Search name" placeholder="Search name" autocomplete="off"><button type="submit">Find</button></form>`;
+    const local=site?.live?'<div class="wresult">'+link(siteURL(site),site.title,'wrtitle')+'<div class="wrsnip">'+esc(site.intro)+'</div></div>':'';
     if (req.path === '/orgs') {
       const rows = Object.values(sim.orgs).sort((a, b) => a.name.localeCompare(b.name)).map(o =>
         `<tr><td>${link(o.domain, o.name)}</td><td>${esc(o.label)}</td><td class="wdim">${esc(o.domain)}${followButton(o)}</td></tr>`).join('');
-      return page(req, brand + ' — Businesses', chrome(req,brand, `${search}<table class="wtable"><tr><th>Business</th><th>Type</th><th>Site</th></tr>${rows}</table>`, nav));
+      return page(req, brand + ' — Businesses', chrome(req,brand, `${search}${local}<table class="wtable"><tr><th>Business</th><th>Type</th><th>Site</th></tr>${rows}</table>`, nav));
     }
     if (req.path === '/people' || req.path === '/find') {
       const q = (req.query.q || '').trim().toLowerCase();
@@ -587,7 +588,7 @@ registerSite({
       if (q) people = people.filter(p => p.full.toLowerCase().includes(q) || p.login.includes(q));
       const orgs = q ? Object.values(sim.orgs).filter(o => o.name.toLowerCase().includes(q)) : [];
       const capped = people.slice(0, 60);
-      const orgRows = orgs.map(o => `<div class="wresult">${link(o.domain, o.name, 'wrtitle')}<div class="wrsnip">${esc(o.label)}</div></div>`).join('');
+      const orgRows = (q&&local&&(site.title+' '+site.intro).toLowerCase().includes(q)?local:'')+orgs.map(o => `<div class="wresult">${link(o.domain, o.name, 'wrtitle')}<div class="wrsnip">${esc(o.label)}</div></div>`).join('');
       const rows = capped.map(p => `<tr><td>${link(DIR_HOST + '/person/' + p.id, p.full)}</td><td class="wdim">${esc(employerName(sim, p) || '—')}</td></tr>`).join('');
       const note = people.length > capped.length ? `<p class="wdim">Showing ${capped.length} of ${people.length}. Search to narrow.</p>` : '';
       return page(req, brand + ' — Residents', chrome(req,brand, `${search}${orgRows ? `<h2>Businesses</h2>${orgRows}` : ''}<h2>Residents</h2><table class="wtable"><tr><th>Name</th><th>Works at</th></tr>${rows}</table>${note}`, nav));

@@ -69,7 +69,7 @@ export function updateSite(g,action,f){
  if(!title||title.length>48||!intro||intro.length>140||note.length>600||/[\x00-\x1f]/.test(title+intro)||/[\x00-\x09\x0b\x0c\x0e-\x1f]/.test(note))return 'Enter a name and short introduction. Use up to 600 characters for the update.';
  if(!['grove','press','dusk'].includes(f.theme)||!['all','plans','practice','none'].includes(f.show))return 'Choose a design and a section.';
  g.s.businessSite={slug,title,intro,note,theme:f.theme,show:f.show,version:(old?.version||0)+1,
-  posted:g.clock.min,live:true,visits:0,sales:0,requests:0};
+  posted:g.clock.min,live:true,visits:0,socialVisits:0,sales:0,requests:0};
  return '';
 }
 export function siteShows(s,kind,minute){
@@ -101,16 +101,28 @@ export function visitPlanShop(g,net,m,p,minute,via){
  const shop=g.s.planShop;
  if(!shop||g.s.busted||g.saveDisabled||net.player||m.role!=='home'||m.powered===false||!p||p.age<18||
    p.id!==m.personId||!m.users.includes(p.login)||!m.environment?.packages?.includes('Personal Planner')||
-   Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!['webseek.net','citydirectory.net'].includes(via))return false;
+   Math.floor(minute/60)!==Math.floor(g.clock.min/60)||!['webseek.net','citydirectory.net','statusphere.net'].includes(via))return false;
  const topic=activePurpose(p,minute)?.kind;
  const item=shop.offers[topic];
  if(!item?.live||item.posted>minute||p.plansOwned?.[topic]||!hostingStatus(g,'citydirectory.net').ok)return false;
  const day=Math.floor(minute/DAY);
  if(p.planVisit?.day===day)return false;
+ const site=g.s.businessSite;
+ const social=via==='statusphere.net';
+ if(social){
+  const feed=g.s.social;
+  if(!siteShows(site,'plans',minute)||!feed?.profiles?.[p.id]||!hostingStatus(g,via).ok)return false;
+  const url=siteURL(site);
+  const post=feed.posts.slice(0,40).find(x=>x.minute<=minute&&x.minute>=minute-3*DAY&&x.reference?.url===url);
+  if(!post)return false;
+  const id=g.npcEventId(minute,net.ip+':'+m.lan+':feed');
+  g.npcRoutineRecord(net,m,'Browser opened '+via+'/post/'+post.id,id,minute);
+  g.npcNetworkRecord?.(net,m.lan,via,'Statusphere post',id,minute);
+  site.socialVisits=(site.socialVisits||0)+1;
+ }
  p.planVisit={day,topic};
  item.views++;
- const site=g.s.businessSite;
- if(siteShows(site,'plans',minute)&&via==='webseek.net'){
+ if(siteShows(site,'plans',minute)&&(social||via==='webseek.net')){
   site.visits++;
   const page=siteURL(site);
   g.npcRoutineRecord(net,m,'Browser opened '+page+' via '+via,g.npcEventId(minute,net.ip+':'+m.lan+':site'),minute);
@@ -133,7 +145,7 @@ export function visitPlanShop(g,net,m,p,minute,via){
  (p.plansOwned??={})[topic]={path,hash:hashStr(content),bought:g.clock.min};
  if(site&&via===siteURL(site))site.sales++;
  item.units++;shop.units++;shop.revenue+=price;
- shop.sales.unshift({id:tx.id,title:item.title,topic,price,minute:g.clock.min,via});
+ shop.sales.unshift({id:tx.id,title:item.title,topic,price,minute:g.clock.min,via:social?'statusphere.net → '+via:via});
  if(shop.sales.length>30)shop.sales.length=30;
  g.npcRoutineRecord(net,m,'Personal Planner saved '+path,event,minute);
  return true;

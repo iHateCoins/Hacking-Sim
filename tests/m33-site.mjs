@@ -28,9 +28,17 @@ assert(!resolve(g,url).body.includes('Compare prices'));
 assert.match(resolve(g,'webseek.net?q=Riverink').body,/sites\/river-ink/);
 const s=g.s.businessSite;
 assert.equal(s.visits,0);
+assert.match(resolve(g,DIR_HOST+'/orgs').body,/Riverink/);
+assert.match(resolve(g,DIR_HOST+'/find?q=riverink').body,/Riverink/);
+assert.match(resolve(g,url).body,/Share on Statusphere/);
+const social='statusphere.net';
+submit(g,social,'join',{bio:'Guides'});
+const post=submit(g,social,'post',{body:'Read the new guides',reference:url});
+assert.match(post.goto,/post\//);
+assert.match(resolve(g,post.goto).body,/Riverink/);
 const pcs=Object.values(g.world.nets).filter(n=>!n.player).flatMap(net=>net.machines.filter(m=>m.role==='home').map(m=>[net,m]));
 
-for(let day=1;day<=6&&!s.sales;day++){
+for(let day=1;day<=3&&(!s.sales||!s.socialVisits);day++){
  g.clock.min=day*1440;g.economicStep(1);g.s.econ.day=day;
  for(let t=0;t<1440;t+=15){
   g.clock.min=day*1440+t;
@@ -40,6 +48,7 @@ for(let day=1;day<=6&&!s.sales;day++){
   }
  }
 }
+assert(s.socialVisits>0);
 assert(s.visits>=s.sales&&s.sales>0);
 assert(g.s.planShop.sales.some(x=>x.via===url));
 assert.match(edit({version:1,show:'none',title:'Riverhouse'}),/published/);
@@ -50,6 +59,8 @@ assert.equal(g.s.businessSite.visits,0);
 assert.match(edit({version:2},'site-close'),/offline/);
 assert(!resolve(g,'webseek.net?q=Riverhouse').body.includes('sites/river-ink'));
 assert.match(resolve(g,url).body,/offline/);
+assert.match(resolve(g,post.goto).body,/currently unavailable/);
+assert.match(submit(g,social,'post',{body:'Closed',reference:url}).goto,/err=/);
 assert.match(resolve(g,'webseek.net?q=Bluebell').body,/Bluebell save/);
 assert.match(edit({version:3}),/published/);
 const restored=new Game(JSON.parse(JSON.stringify(g.s)));
