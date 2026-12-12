@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M31 retail checkout disruption and recovery shipped in `0472045` and `dffaaa0`. Standard regression 48922692269 and production 48922692307 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 returning clients, introductions and shopper memory shipped in `a41dfec`. Standard regression 48925922356 and production 48925922385 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -59,6 +59,16 @@ tickets Q1 | sort | uniq -c
 The first column is the number of copies. Find the reference with a count of two and add the dollar amounts once per distinct reference. Two different orders can have the same amount. Enter the repeated reference and corrected total in the form, or use `reconcile <order ID> <reference> <total>` with your actual values.
 
 A correct submission reopens checkout immediately and transfers $24 from the shop to checking. The shop keeps the expanded batch setting for 14 game days. If you leave it alone, staff reopen at the posted deadline with a seven-day fix. The next settled individual purchase confirms that orders are moving again. The Directory keeps the latest six cases.
+
+### Turn a repair into a client relationship
+
+After a successful checkout repair, check Mail and **City Directory → Work orders → Private requests**. If the owner stays in place and four more individual sales clear within five game days, the owner can offer a $12 batch check. Submit the largest dollar amount and the sum of all four sales within three days. Equal amounts still represent separate sales.
+
+You can also use `tickets` in Terminal. For example, if `tickets Q1A` lists $42, $60, $42 and $42, enter `reconcile Q1A 60 186`. Use your actual ID and amounts. This extends the original shop’s protection from 14 to 21 days after the repair.
+
+After payment, open the completed private request within three days. If another retailer picked up diverted purchases, choose one eligible shop and select **Request introduction**. The original client shares your in-game civilian address with that owner. If four new sales clear, you can earn $18 checking the new shop’s batch. That shop receives seven days of preventive cover. Each repair allows one introduction.
+
+A resident who had a good experience at a substitute shop can return there more often. Check the original order for a Statusphere discussion when a shopper posts about switching stores.
 
 ### Try a filter from Software Depot
 

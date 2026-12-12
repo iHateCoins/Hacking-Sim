@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M31 retail checkout disruption and recovery shipped in `0472045` and `dffaaa0`. Standard regression 48922692269 and production 48922692307 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 returning clients, introductions and shopper memory shipped in `a41dfec`. Standard regression 48925922356 and production 48925922385 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Previous handoff — M28.2 native executables and starter connectivity candidate
 

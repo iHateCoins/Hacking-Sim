@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M31 retail checkout disruption and recovery shipped in `0472045` and `dffaaa0`. Standard regression 48922692269 and production 48922692307 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M32 returning clients, introductions and shopper memory shipped in `a41dfec`. Standard regression 48925922356 and production 48925922385 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -33,6 +33,14 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - `b27cf17` adds per-terminal compact and city clock prompts and saved aliases for compatible filters. Keep prompts explicit on remote and privileged shells. Validate aliases again after command changes.
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
 - `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
+
+### M32 first playable scenario
+
+- `a41dfec` adds returning clients, optional introductions, shopping preferences and customer posts to the M31 scenario. A successful repair enters the existing civilian relationship system. The same owner can send an offer after four new settled sales. A paid follow-up unlocks one introduction to a different owner whose store actually received diverted business. A referral only produces a request after its own new batch clears.
+- Keep offers on the six retained cases. Check owner identity, deadlines, connectivity, funds and settlement on submission. Mail uses the civilian address. Public stories require an affected Statusphere member and omit contractor identity, private correspondence and receipts. Positive substitute experiences add up to 16% to the base vendor weight, fading over 30 days. Poor later experiences end the bonus.
+- `tests/m32-clients.mjs` exercises the staff alternative, client mail, settlement, repeated submissions, expiry, referral eligibility, customer memory and public evidence. The browser suite submits both checks and requests an introduction. Three 20-day economic samples with prompt repairs and introductions produced 13 repairs, 12 repeat checks, 6 referral checks and 6 customer posts. These samples skip other daily systems and are separate from endurance testing.
+- Remaining M32 work includes household and employment changes that affect correspondence, daily routines and purchases, as well as longer personal histories and device-specific behavior.
+
 
 ### M31 first playable scenario
 
