@@ -14,7 +14,7 @@ import { getNode, put, file, updateContent, nodeMetadata, markModified } from '.
 import { RNG, hashStr } from './rng.js';
 import { DAY, fmt } from './clock.js';
 import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
-import { npcPlannerActivity,visitPlanShop } from './npc-planner.js';
+import { npcPlannerActivity,visitPlanShop,siteShows,siteURL } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
 import { publishNpcUtility } from './software-public.js';
@@ -272,7 +272,15 @@ export const npcActivityMethods={
     // Do not retrospectively use today's objectives during catch-up.
     const purpose=m.role==='home'&&Math.floor(minute/60)===Math.floor(this.clock.min/60)?activePurpose(p,minute):null;
     if(!r.chance(purpose ? .75 : .3))return;
-    if(m.role==='home'&&this.s.investigations?.practice?.live&&hostingStatus(this,'citydirectory.net').ok&&considerPractice(this,p,minute)){
+    const practice=this.s.investigations?.practice;
+    const requests=practice?.requests;
+    if(m.role==='home'&&practice?.live&&practice.leads.length&&hostingStatus(this,'citydirectory.net').ok&&considerPractice(this,p,minute)){
+      const site=this.s.businessSite;
+      if(siteShows(site,'practice',minute)){
+        site.visits++;
+        if(practice.requests>requests)site.requests++;
+        this.npcRoutineRecord(net,m,'Browser opened '+siteURL(site)+' via City Directory',this.npcEventId(minute,net.ip+':'+m.lan+':site'),minute);
+      }
       const event=this.npcEventId(minute,net.ip+':'+m.lan+':classified');
       this.npcRoutineRecord(net,m,'Browser opened citydirectory.net/classifieds',event,minute);
       this.npcNetworkRecord?.(net,m.lan,'citydirectory.net','Classifieds',event,minute);

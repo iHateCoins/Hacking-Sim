@@ -1170,3 +1170,24 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .plan-card{border-top:6px solid #548371}
 .wcontent .plan-card[data-cover=ink]{background:#1e334d;color:#f3f5ff;border-color:#7591c1;box-shadow:0 3px 0 #7591c1}
 .wcontent .plan-card[data-cover=clay]{background:#ffdfce;color:#602c25;border-color:#c47755;box-shadow:0 3px 0 #c47755}
+
+/* City Directory independent business pages */
+.local-layout,.local-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:14px;align-items:start}
+.wcontent .local-editor,.local-editor label{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.wcontent .local-editor :is(input,textarea,select){min-width:0;width:100%;box-sizing:border-box}
+.wcontent .local-site{--paper:#f5f3e7;--print:#163d32;--accent:#b4d883;--head:#144535;--light:#fbffe8;background:var(--paper);color:var(--print);overflow-wrap:anywhere;font:15px/1.55 system-ui,sans-serif}
+.wcontent .local-site[data-design=press]{--paper:#fcf9f4;--print:#382019;--accent:#c6492d;--head:#f0e2d3;--light:#2b1c1b;font-family:Georgia,serif}
+.wcontent .local-site[data-design=dusk]{--paper:#1c1e38;--print:#eef0ff;--accent:#e6a3ff;--head:#342659;--light:#fff1ff}
+.wcontent .local-site header{display:block;padding:9% 7%;background:radial-gradient(circle at 95% 0%,transparent 15%,var(--accent) 15.2% 15.7%,transparent 16% 21%,var(--accent) 21.2% 21.6%,transparent 22%) var(--head);color:var(--light);border-bottom:5px solid var(--accent)}
+.wcontent .local-site h1{font:500 2.6em/1.04 Georgia,serif;letter-spacing:-.035em;color:inherit;margin:.6em 0 .35em;max-width:85%;border:0}
+.wcontent .local-site[data-design=dusk] h1{font-family:system-ui,sans-serif;font-weight:800}
+.wcontent .local-site[data-design=press] header{background:var(--head);border-top:6px double currentColor;text-align:center}
+.wcontent .local-site[data-design=press] h1{margin-inline:auto;font-style:italic}
+.wcontent .local-site small{font:700 11px/1.5 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.11em;color:inherit}
+.wcontent .local-site p{color:inherit;margin:.6em 0 0;white-space:pre-wrap}
+.local-site .local-update{padding:5% 7% 0}
+.local-site .local-offers{padding:6% 7%}
+.local-site .local-offers section{border-top:2px solid var(--accent);padding-top:12px}
+.wcontent .local-site h2,.wcontent .local-site .wl{font:600 1.12em/1.3 system-ui,sans-serif;color:inherit;border:0;margin:.4em 0}
+.wcontent .local-site .wl{text-decoration:underline;text-underline-offset:3px}
+.local-site [hidden]{display:none!important}

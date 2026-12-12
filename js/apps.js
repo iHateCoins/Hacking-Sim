@@ -1052,6 +1052,19 @@ export function makeApps(os) {
       if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
       web.drawStreetArt(this.content);
+      const publisher=this.content.querySelector('.local-editor');
+      if(publisher){
+        const preview=this.content.querySelector('.local-site');
+        publisher.oninput=()=>{
+          const val=k=>publisher.elements.namedItem(k).value.trim();
+          preview.dataset.design=val('theme');
+          preview.querySelector('h1').textContent=val('title')||'Your business';
+          preview.querySelector('header p').textContent=val('intro')||'Introduce your work';
+          preview.querySelector('.local-update').hidden=!val('note');
+          preview.querySelector('.local-update p').textContent=val('note');
+          for(const offer of preview.querySelectorAll('[data-offer]'))offer.hidden=!['all',offer.dataset.offer].includes(val('show'));
+        };
+      }
       const editor=this.content.querySelector('.plan-editor');
       if(editor){
         const card=this.content.querySelector('.plan-card');

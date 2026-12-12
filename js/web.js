@@ -26,7 +26,7 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
-import {planTopics,planListings,managePlans,shopURL} from './npc-planner.js';
+import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
 import {updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
@@ -356,16 +356,55 @@ registerSite({
   }
 });
 
+const siteEditor=DIR_HOST+'/publisher';
+function siteIndex(g){
+ const s=g.s.businessSite;
+ return s?.live?[{url:siteURL(s),title:s.title,snippet:s.intro,text:s.title+' '+s.intro+' '+s.note+' local business',minute:s.posted}]:[];
+}
+function businessPage(g,s,preview=false){
+ const ad=g.s.investigations?.practice;
+ const plans=planListings(g).filter(x=>x.live&&(preview||siteShows(s,'plans',g.clock.min)));
+ return '<article class="local-site" data-design="'+esc(s.theme)+'">'+
+  '<header><small>'+esc(g.world.sim.town)+' / Independent</small><h1>'+esc(s.title)+'</h1><p>'+esc(s.intro)+'</p></header>'+
+  '<section class="local-update"'+(s.note?'':' hidden')+'><small>From the desk</small><p>'+esc(s.note)+'</p></section>'+
+  '<div class="local-offers">'+
+  (ad?.live&&(preview||siteShows(s,'practice',g.clock.min))?'<section data-offer="practice"'+(siteShows(s,'practice',g.clock.min)?'':' hidden')+'><small>Investigations</small><h2>'+link(DIR_HOST+'/classifieds',ad.name)+'</h2><p>Deposit verification · $'+ad.fee+' per review</p></section>':'')+
+  plans.map(x=>'<section data-offer="plans"'+(siteShows(s,'plans',g.clock.min)?'':' hidden')+'><small>'+esc(planTopics[x.topic])+' / $'+x.price+'</small><h2>'+link(shopURL+'?topic='+x.topic,x.title)+'</h2><p>'+esc(x.steps[0])+'</p></section>').join('')+
+  '</div></article>';
+}
+function publisher(g,req){
+ const s=g.s.businessSite||{theme:'grove',show:'all',title:'Your business',intro:'Introduce your work',note:'',live:true,posted:g.clock.min};
+ const options=(k,items)=>Object.entries(items).map(([value,label])=>'<option value="'+value+'"'+(s[k]===value?' selected':'')+'>'+label+'</option>').join('');
+ const version='<input type="hidden" name="version" value="'+(s.version||0)+'">';
+ return '<h1>Business page</h1>'+(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
+  (s.version?'<p>'+(s.live?link(siteURL(s),siteURL(s)):'Offline')+' · This edition · '+s.visits+' visits · '+s.sales+' sales · '+s.requests+' requests</p>':'')+
+  '<div class="local-layout"><form class="wform local-editor" data-action="site-publish">'+version+
+  '<label>Permanent address · citydirectory.net/sites/<input required name="slug" maxlength="30" placeholder="river-studio" value="'+esc(s.slug||'')+'"'+(s.slug?' readonly':'')+'></label>'+
+  '<label>Name<input required name="title" maxlength="48" value="'+esc(s.version?s.title:'')+'"></label>'+
+  '<label>Introduction<input required name="intro" maxlength="140" value="'+esc(s.version?s.intro:'')+'"></label>'+
+  '<label>Update<textarea rows="4" name="note" maxlength="600">'+esc(s.note)+'</textarea></label>'+
+  '<label>Design<select name="theme">'+options('theme',{grove:'Grove',press:'Press',dusk:'Dusk'})+'</select></label>'+
+  '<label>Feature live offers<select name="show">'+options('show',{all:'All offers',plans:'Planner Shop',practice:'Investigations',none:'No offers'})+'</select></label>'+
+  '<button type="submit">Publish edition</button></form><div><small>Preview</small>'+businessPage(g,{...s,live:true},true)+'</div></div>'+
+  '<p>Each edition starts new visit and referral counts. Manage your offers in '+link(DIR_HOST+'/classifieds','Classifieds')+'.</p>'+
+  (s.version&&s.live?'<form class="wform" data-action="site-close">'+version+'<button type="submit">Take page offline</button> Listings stay active.</form>':'');
+}
 // ===================== directory (white pages) =====================
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [...siteIndex(game),{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
     const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds');
+    const site=game.s.businessSite;
+    if(req.path==='/publisher')return page(req,'Business page',chrome(req,brand,publisher(game,req),nav));
+    if(req.path.startsWith('/sites/')){
+      if(!site?.live||siteURL(site)!==DIR_HOST+req.path)return page(req,'Page unavailable',chrome(req,brand,'<p>This business page is offline.</p>',nav));
+      return page(req,site.title,businessPage(game,site)+'<p>'+link(DIR_HOST,'City Directory')+' · '+link(siteEditor,'Edit page')+'</p>');
+    }
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -390,6 +429,7 @@ registerSite({
          (ad?.live?'<p>Current ad · '+ad.views+' visits · '+ad.requests+' requests</p><form class="wform" data-action="practice-close">'+version+'<button type="submit">Withdraw ad</button></form>':'')+
          '<p>'+link(DIR_HOST+'/classifieds','Public listings')+' · '+link(DIR_HOST+'/inquiries','Case history')+'</p>';
       }else{
+        body+='<p>'+(site?.live?link(siteURL(site),site.title)+' · ':'')+link(siteEditor,site?'Manage business page':'Create business page')+'</p>';
         body+='<section class="plan-hero"><small>LOCAL SERVICES / INVESTIGATIONS</small><h2>'+esc(ad?.live?ad.name:'Private investigations')+'</h2><p>'+
           (ad?.live?'Employment records and deposit verification · $'+ad.fee+' per review':'No active service ads')+'</p>'+
           link(DIR_HOST+'/classifieds/manage',ad?.live?'Manage my ad':'Advertise your services')+'</section>'+
@@ -568,6 +608,12 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='site-publish'||action==='site-close'){
+      const err=updateSite(game,action,f);
+      if(err)return {goto:siteEditor,receipt:err,planError:err};
+      game.save();
+      return {goto:siteEditor,receipt:action==='site-close'?'Page offline.':'Edition published.'};
+    }
     if(action==='practice-list'||action==='practice-close'){
       const r=updatePractice(game,action,f);
       if(r.err)return {goto:DIR_HOST+'/classifieds/manage',receipt:r.err,planError:r.err};

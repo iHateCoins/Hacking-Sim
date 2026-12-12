@@ -592,6 +592,18 @@ try{
   check(app.content.textContent.includes('Published Bluebell planner'),'M33 listing published');
   app.go('webseek.net?q=Bluebell',true);
   check(app.content.textContent.includes('Bluebell planner'),'M33 WebSeek indexes listing');
+  app.go('citydirectory.net/publisher',true);
+  const pub=app.content.querySelector('.local-editor');
+  for(const [key,value] of Object.entries({slug:'river-studio',title:'Riverstudio',intro:'Local plans',theme:'dusk',note:'<b>Open daily</b>'}))pub.elements.namedItem(key).value=value;
+  pub.dispatchEvent(new Event('input',{bubbles:true}));
+  check(app.content.querySelector('.local-site').dataset.design==='dusk'&&app.content.querySelector('.local-update p').textContent==='<b>Open daily</b>','M33 safe page preview');
+  submitForm(pub);
+  app.go('citydirectory.net/sites/river-studio',true);
+  check(app.content.textContent.includes('Bluebell planner')&&app.content.textContent.includes('Riverstudio'),'M33 live business page');
+  app.go('citydirectory.net/publisher',true);
+  submitForm(app.content.querySelector('[data-action="site-close"]'));
+  app.go('citydirectory.net/sites/river-studio',true);
+  check(app.content.textContent.includes('offline'),'M33 business page offline');
   app.go('citydirectory.net/studio/manage',true);
   submitForm(app.content.querySelector('[data-action="plan-retire"]'));
   check(app.content.textContent.includes('Listing withdrawn'),'M33 listing withdrawn');

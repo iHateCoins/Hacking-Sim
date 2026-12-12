@@ -10,6 +10,7 @@ assert.match(ad({...offer,fee:0}),/whole fee/);
 assert.match(ad(offer),/Published/);
 assert.match(ad(offer),/changed/);
 assert(resolve(g,'webseek.net?q=Tamarack').body.includes('Tamarack PI'));
+assert.match(submit(g,DIR_HOST,'site-publish',{slug:'tamarack',title:'Tamarack',intro:'Reviews',theme:'dusk',show:'practice'}).receipt,/published/);
 const pcs=Object.values(g.world.nets).filter(n=>!n.player).flatMap(net=>net.machines.filter(m=>m.role==='home').map(m=>[net,m]));
 for(let d=1;d<=12;d++){
  g.clock.min=d*1440;g.economicStep(1);g.s.econ.day=d;
@@ -26,6 +27,8 @@ for(let d=1;d<=12;d++){
 const c=payCases(g).find(x=>x.direct);
 assert(c&&payCases(g).some(x=>!x.direct&&x.person!==c.person));
 assert.equal(g.s.investigations.practice.requests,1);
+assert.equal(g.s.businessSite.requests,1);
+assert(g.s.businessSite.visits>=1);
 const client=g.world.sim.people[c.person];
 const request=g.p.mail.filter(x=>x.subj==='Private request · '+c.id);
 assert.equal(request.length,1);
@@ -35,6 +38,7 @@ assert(!publicPage.includes(c.id)&&!publicPage.includes(client.full));
 assert.match(ad({...offer,version:1,fee:59}),/Published/);
 assert.match(ad({version:2},'practice-close'),/withdrawn/);
 assert(!resolve(g,'webseek.net?q=Tamarack').body.includes('Tamarack PI'));
+assert(!resolve(g,DIR_HOST+'/sites/tamarack').body.includes('Tamarack PI'));
 const restored=new Game(JSON.parse(JSON.stringify(g.s)));
 const base=DIR_HOST+'/inquiries?id='+c.id;
 assert.match(resolve(restored,base).body,/Quoted fee \$20/);

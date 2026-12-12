@@ -53,6 +53,28 @@ export function npcPlannerActivity(g,net,m,snap,minute){
 // Customers own their copy even if the seller later retires the listing.
 export const planTopics=Object.freeze({save:'Savings',payoff:'Debt repayment',employment:'Job search',promotion:'Career development'});
 export const shopURL='citydirectory.net/studio';
+export const siteURL=s=>'citydirectory.net/sites/'+s.slug;
+export function updateSite(g,action,f){
+ const old=g.s.businessSite;
+ if(g.saveDisabled||g.s.busted||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'Connect to City Directory first.';
+ if(String(f.version||'0')!==String(old?.version||0))return 'Page changed. Reopen the editor.';
+ if(action==='site-close'){
+  if(!old?.live)return 'Page already offline.';
+  old.live=false;old.version++;
+  return '';
+ }
+ const slug=String(f.slug||'').trim().toLowerCase(),title=String(f.title||'').trim();
+ const intro=String(f.intro||'').trim(),note=String(f.note||'').trim();
+ if(!/^[a-z][a-z0-9-]{2,29}$/.test(slug)||slug.endsWith('-')||old&&old.slug!==slug)return 'Use 3–30 letters, numbers or hyphens. Start with a letter. Published addresses are permanent.';
+ if(!title||title.length>48||!intro||intro.length>140||note.length>600||/[\x00-\x1f]/.test(title+intro)||/[\x00-\x09\x0b\x0c\x0e-\x1f]/.test(note))return 'Enter a name and short introduction. Use up to 600 characters for the update.';
+ if(!['grove','press','dusk'].includes(f.theme)||!['all','plans','practice','none'].includes(f.show))return 'Choose a design and a section.';
+ g.s.businessSite={slug,title,intro,note,theme:f.theme,show:f.show,version:(old?.version||0)+1,
+  posted:g.clock.min,live:true,visits:0,sales:0,requests:0};
+ return '';
+}
+export function siteShows(s,kind,minute){
+ return !!s?.live&&s.posted<=minute&&(s.show==='all'||s.show===kind);
+}
 export function planListings(g){return Object.values(g.s.planShop?.offers||{});}
 export function managePlans(g,action,f){
  if(g.saveDisabled||g.s.busted||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'Connect to City Directory first.';
@@ -87,6 +109,13 @@ export function visitPlanShop(g,net,m,p,minute,via){
  if(p.planVisit?.day===day)return false;
  p.planVisit={day,topic};
  item.views++;
+ const site=g.s.businessSite;
+ if(siteShows(site,'plans',minute)&&via==='webseek.net'){
+  site.visits++;
+  const page=siteURL(site);
+  g.npcRoutineRecord(net,m,'Browser opened '+page+' via '+via,g.npcEventId(minute,net.ip+':'+m.lan+':site'),minute);
+  via=page;
+ }
  const event=g.npcEventId(minute,net.ip+':'+m.lan+':market');
  g.npcRoutineRecord(net,m,'Browser opened '+shopURL+'?topic='+topic+' via '+via,event,minute);
  g.npcNetworkRecord?.(net,m.lan,'citydirectory.net','Planner listing',event,minute);
@@ -102,6 +131,7 @@ export function visitPlanShop(g,net,m,p,minute,via){
  if(!tx)return true;
  put(m.fs,path,file(content,p.login,false),g.clock.min);
  (p.plansOwned??={})[topic]={path,hash:hashStr(content),bought:g.clock.min};
+ if(site&&via===siteURL(site))site.sales++;
  item.units++;shop.units++;shop.revenue+=price;
  shop.sales.unshift({id:tx.id,title:item.title,topic,price,minute:g.clock.min,via});
  if(shop.sales.length>30)shop.sales.length=30;
