@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M29 now includes a local editor, variables, live process controls and completed Method output. Current gameplay revision `6855667`. Native and browser regression 48910496101 and production 48910495949 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 is underway. Editable Method filters, saved filter aliases and per-terminal prompt styles shipped in `6a23183` and `b27cf17`. Standard regression 48914370907 and production 48914370852 passed. Long endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,26 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Build a Terminal filter in MAD Studio
+
+In POS Wiki, open Method lesson 13. Open the editable example in MAD Studio and choose **Build app**. In your desktop Terminal, enter these commands.
+
+```sh
+commands install taglines ~/Applications/TagLines.pex
+commands filters
+echo coffee | taglines prefix=order- | sort
+alias report="receipts | head -n 5 | taglines"
+report > ~/report.txt
+```
+
+The first pipeline prints `order-COFFEE`. The shortcut reads the current receipts each time. Try replacing `text.upper` with `text.lower` in Studio, choose **Rebuild app**, then run `commands update taglines ~/Applications/TagLines.pex`. Rerun the coffee example to see the change. A shortcut that needs a missing or incompatible filter stays inactive until the filter is available again. Use `unalias report` to remove it.
+
+For a Terminal-only project, use `edit ~/upper.meth`, type `print(text.upper(stdin))`, save and close the editor. Run `commands build Upper ~/upper.meth`, then `commands install upper ~/Applications/Upper.pex`. Plain source with no declared inputs gets a text input called `stdin`. Use `commands source upper` to inspect the reconstructed program or `commands source upper ~/copy.meth` to save a new copy. Original comments and formatting may differ.
+
+Start a pipeline with a native text command. Each Method filter receives the previous stage’s finished text, up to 4,096 characters, and can print up to 100 times within the usual Method limits. Filters run on the active desktop and consume CPU and RAM. Use Ctrl+C to cancel. Programs with windows, prompts, waits or system instructions run separately.
+
+Try `export PROMPT=compact` on a narrow screen or `export PROMPT=clock` to include city time. Use `unset PROMPT` to restore the original prompt. Each window keeps its own setting for the session. Remote and privileged prompts retain their full identity.
 
 ## Previous development checkpoints
 

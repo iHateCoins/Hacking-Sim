@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M29 now includes a local editor, variables, live process controls and completed Method output. Current gameplay revision `6855667`. Native and browser regression 48910496101 and production 48910495949 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 is underway. Editable Method filters, saved filter aliases and per-terminal prompt styles shipped in `6a23183` and `b27cf17`. Standard regression 48914370907 and production 48914370852 passed. Long endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -26,7 +26,13 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - M29 editor and shell work in `659a01c` passed regression 48910250299 and publish 48910250363. The live monitor followed in `6855667`. Use `edit` for home-folder text, `export` and `unset` for per-terminal variables, `cut` and `nl` for fields and numbering, and `output` for a completed local Method run. Values expand after tokenization. They never create syntax.
 - `free`, `ps`, `top` and `top -w` read Resource Monitor data. The live view uses the existing visible desktop update loop, refreshes at most once a second and can pause or resume active local Method jobs. The offline browser test exercises editing, finding, saving, selecting columns, reopening and returning from the monitor.
 - Loading a version 2 utility save installs missing version 3 tools without replacing files. A previous-build city retained a custom file, deleted utility, checking balance and receipts after upgrade. Three initial city samples (west, central, east) grew 5.57–5.59% by serialized section size, with no changed sections on the next load. Watch the cost of adding utilities to every disk, especially on mobile.
-- Next up is the M29/M30 transition. Test an editable Method utility with bounded text input and output against the same report as a native command. Keep current output capture limited to completed local runs. Preserve permission checks, cancellation, resource accounting and failed-write safeguards. A full programmable shell and simultaneous streaming remain open. The current `diff` compares corresponding line numbers.
+
+### M30 implementation checkpoint
+
+- `6a23183` introduced local Method filters, editable lesson 13, filter discovery and completion, Terminal builds and source reconstruction. Standard regression 48914154070 passed. The offline browser case edits the lesson in Studio, packages it, installs it, pipes its output through sort and reads back the saved file.
+- `b27cf17` adds per-terminal compact and city clock prompts and saved aliases for compatible filters. Keep prompts explicit on remote and privileged shells. Validate aliases again after command changes.
+- Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
+- Next M30 work covers publishing and installing filters through the existing community catalogue, including how to recognize compatible revisions and choose whether to share editable source. Larger streams and concurrent stages remain open. The current `diff` compares corresponding line numbers.
 
 - Keep gameplay inside Prestige OS. Use real state changes as the source of consequential events, with no invented transactions or private information in public feeds. Optional local writing supplies voice only.
 
