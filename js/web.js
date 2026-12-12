@@ -26,6 +26,7 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
+import {planTopics,planListings,managePlans,shopURL} from './npc-planner.js';
 import {policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
@@ -139,6 +140,7 @@ function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
+    body+='<h2>Sell a digital checklist</h2><p>Open '+link(shopURL+'/manage','Planner Shop')+', choose a category and publish three steps. Type sales to see recent purchases or sales | grep webseek to check referrals.</p>';
     body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
@@ -358,12 +360,12 @@ registerSite({
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(shopURL,'Planner Shop');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -375,6 +377,41 @@ registerSite({
       const d=C.fmt(row.minute);
       return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
     }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/studio'||req.path==='/studio/manage'){
+      const manage=req.path==='/studio/manage',shop=game.s.planShop;
+      const topic=Object.hasOwn(planTopics,req.query.topic)?req.query.topic:'save';
+      const current=shop?.offers?.[topic],list=planListings(game).filter(x=>x.live);
+      const examples={
+        save:['The Sunday reset','Check the next seven days of bills','Choose one expense to skip','Set aside the difference'],
+        payoff:['Payday review','List upcoming payment dates','Check the largest outstanding balance','Schedule an extra payment if affordable'],
+        employment:['Job search log','Shortlist three openings','Tailor a cover letter','Follow up with one contact'],
+        promotion:['Review prep','Collect examples of recent work','Ask a colleague for feedback','Set a goal for the next quarter']
+      };
+      const sample=examples[topic];
+      const top='<section class="plan-hero"><small>CITY DIRECTORY / DIGITAL GOODS</small><h1>'+esc(game.p.user)+'’s Planner Shop</h1><p>Three-step checklists for Personal Planner</p>'+
+        link(shopURL+(manage?'':'/manage'),manage?'View storefront':'Manage my shop')+'</section>';
+      const card=x=>'<article class="plan-card" data-cover="'+esc(x.cover||'sage')+'"><small>'+esc(planTopics[x.topic])+'</small><h2>'+esc(x.title)+'</h2><p>'+esc(x.steps[0])+'</p><footer><strong>$'+x.price+'</strong> · Instant desktop copy</footer></article>';
+      let body=top+(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'');
+      if(!manage){
+        const ordered=list.sort((a,b)=>Number(b.topic===req.query.topic)-Number(a.topic===req.query.topic));
+        body+='<div class="plan-grid">'+ordered.map(card).join('')+'</div>'+(list.length?'':'<p>No editions on sale. '+link(shopURL+'/manage','Create a listing')+'</p>');
+      }else{
+        const x=current||{title:sample[0],steps:sample.slice(1),price:5,version:0};
+        const hidden='<input type="hidden" name="topic" value="'+topic+'"><input type="hidden" name="version" value="'+x.version+'">';
+        body+='<p>Shop totals · '+(shop?.units||0)+' copies · $'+(shop?.revenue||0)+' earned</p><nav class="plan-tabs">'+Object.entries(planTopics).map(([k,v])=>k===topic?'<strong>'+v+'</strong>':link(shopURL+'/manage?topic='+k,v)).join('')+'</nav>'+
+          '<div class="plan-grid"><form class="wform plan-editor" data-action="plan-publish">'+hidden+
+          '<label>Title<input required name="title" maxlength="48" value="'+esc(x.title)+'"></label>'+
+          '<label>Three steps · one per line<textarea name="steps" rows="6" required maxlength="274">'+esc(x.steps.join('\n'))+'</textarea></label>'+
+          '<label>Cover<select name="cover">'+['sage','ink','clay'].map(k=>'<option value="'+k+'"'+(x.cover===k?' selected':'')+'>'+k.toUpperCase()+'</option>').join('')+'</select></label>'+
+          '<label>Price ($1–20)<input name="price" type="number" min="1" max="20" required value="'+x.price+'"></label>'+
+          '<button type="submit">'+(x.live?'Publish new edition':'Publish listing')+'</button></form>'+
+          '<section><small>LISTING PREVIEW</small>'+card({...x,topic})+'<p>'+(current?(x.live?'On sale':'Withdrawn')+' · '+x.views+' visits · '+x.units+' sold':'Sample edition')+'</p>'+
+          (x.live?'<form class="wform" data-action="plan-retire">'+hidden+'<button type="submit">Withdraw listing</button></form>':'')+
+          '<p>Residents browse for their current goals. Prices affect demand. Each customer buys once per category. Publishing replaces the listing and resets its counters. Sold copies stay with buyers.</p></section></div>'+
+          '<h2>Recent sales</h2>'+((shop?.sales||[]).map(r=>'<div class="city-report"><div>'+esc(C.fmt(r.minute).date+' '+C.fmt(r.minute).time)+'</div><div><strong>'+esc(r.title)+' · $'+r.price+'</strong><br>'+esc(r.via)+' · '+esc(r.id)+'</div></div>').join('')||'<p>No sales yet.</p>');
+      }
+      return page(req,brand+' — Planner Shop',chrome(req,brand,body,nav));
+    }
     if(req.path==='/police'){
       const entries=policeDocket(game);
       const rows=entries.map(c=>{
@@ -509,6 +546,12 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='plan-publish'||action==='plan-retire'){
+      const receipt=managePlans(game,action,f);
+      if(!receipt.startsWith('Published ')&&!receipt.startsWith('Listing withdrawn'))return {planError:receipt,goto:shopURL+'/manage',receipt};
+      game.save();
+      return {goto:shopURL+'/manage?topic='+encodeURIComponent(f.topic),receipt};
+    }
     if(action==='police-file'){
       const receipt=fileChronology(game,f);
       game.save();

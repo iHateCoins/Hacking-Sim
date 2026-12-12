@@ -1052,6 +1052,17 @@ export function makeApps(os) {
       if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
       web.drawStreetArt(this.content);
+      const editor=this.content.querySelector('.plan-editor');
+      if(editor){
+        const card=this.content.querySelector('.plan-card');
+        editor.oninput=()=>{
+          const value=k=>editor.elements.namedItem(k).value.trim();
+          card.dataset.cover=value('cover');
+          card.querySelector('h2').textContent=value('title')||'Untitled';
+          card.querySelector('p').textContent=value('steps').split('\n')[0];
+          card.querySelector('strong').textContent='$'+value('price');
+        };
+      }
       const sort=this.content.querySelector('[data-lease-sort]');
       if(sort){
         const grid=this.content.querySelector('.property-grid'),original=[...grid.children];
@@ -1108,6 +1119,11 @@ export function makeApps(os) {
       if(res.reaction&&form){
         const card=form.closest('.wart'),counter=card?.querySelector('[data-like-count]'),button=form.querySelector('button[type=submit]');
         if(counter&&button){counter.textContent=res.reaction.count+' likes';button.textContent=res.reaction.liked?'Unlike':'Like';form.querySelector('.werr')?.remove();return;}
+      }
+      if(res.planError&&form){
+        let msg=form.querySelector('.werr');
+        if(!msg){msg=el('p','werr');msg.setAttribute('role','alert');form.prepend(msg);}
+        msg.textContent=res.planError;return;
       }
       if(res.mailError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('p','werr');form.prepend(msg);}msg.textContent=res.mailError;return;}
       if(res.reactionError&&form){let msg=form.querySelector('.werr');if(!msg){msg=el('span','werr');form.append(msg);}msg.textContent=res.reactionError;return;}

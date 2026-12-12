@@ -13,7 +13,7 @@ import { getNode, put, file, updateContent, nodeMetadata, markModified } from '.
 import { RNG, hashStr } from './rng.js';
 import { DAY, fmt } from './clock.js';
 import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
-import { npcPlannerActivity } from './npc-planner.js';
+import { npcPlannerActivity,visitPlanShop } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
 import { developNpcSoftware,adoptNpcSoftware,useNpcSoftware } from './npc-software.js';
 import { publishNpcUtility } from './software-public.js';
@@ -287,6 +287,7 @@ export const npcActivityMethods={
     if(dest.net!==net)this.npcNetworkRecord?.(dest.net,net.ip,dest.host,'Public web request',id,minute);
     const host=hostingStatus(this,dest.host);
     if(host.managed&&host.ok&&host.m)this.npcRoutineRecord(host.net,host.m,'HTTP page served · '+dest.host,id,minute);
+    if(directed&&this.s.planShop)visitPlanShop(this,net,m,p,minute,dest.host);
     if(directed){rememberResearch(p,minute,dest.host);purposefulParticipation(this,p,dest.host,minute);}
   },
   npcActivityStep(){

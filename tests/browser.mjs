@@ -574,6 +574,28 @@ try{
   check(imported?.s.v===5&&imported.p.user===g.p.user&&getNode(imported.homeNet.machines[1].fs,path)?.c==='another change','Current-schema backup imports as a distinct valid profile');
   check((await Game.listSaves()).some(x=>x.key===key)&&importedKey!==key,'Import preserves original profile');
  }finally{await Game.wipe(importedKey);}
+ // Publish and withdraw a digital product using real Directory and WebSeek pages.
+ {
+  const city=Game.newGame('quill','m33');city.save=async()=>true;
+  city.livingCoffee();city.livingGarage(city.garageListings()[0].id);
+  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  mount(app);app.go('citydirectory.net/studio/manage',true);
+  const submitForm=f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  const editor=app.content.querySelector('.plan-editor');
+  const title=editor.elements.namedItem('title');
+  title.value='Bluebell planner';title.dispatchEvent(new Event('input',{bubbles:true}));
+  check(app.content.querySelector('.plan-card h2').textContent===title.value,'M33 live storefront preview');
+  const steps=editor.elements.namedItem('steps'),sample=steps.value;
+  steps.value='Incomplete';submitForm(editor);
+  check(editor.isConnected&&!!editor.querySelector('.werr')&&title.value==='Bluebell planner','M33 invalid draft retained');
+  steps.value=sample;submitForm(editor);
+  check(app.content.textContent.includes('Published Bluebell planner'),'M33 listing published');
+  app.go('webseek.net?q=Bluebell',true);
+  check(app.content.textContent.includes('Bluebell planner'),'M33 WebSeek indexes listing');
+  app.go('citydirectory.net/studio/manage',true);
+  submitForm(app.content.querySelector('[data-action="plan-retire"]'));
+  check(app.content.textContent.includes('Listing withdrawn'),'M33 listing withdrawn');
+ }
  // Exercise a real client authorization and a finding using rendered records.
  {
   const city=Game.newGame('quill','pi');city.save=async()=>true;

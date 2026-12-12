@@ -1152,3 +1152,21 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .order-audit .wform input{min-width:0;width:100%;box-sizing:border-box}
 .order-audit .wform p{margin:0}
 .order-audit code{white-space:pre-wrap}
+
+/* City Directory · digital stationery */
+.plan-hero,.plan-card{padding:20px;border-radius:8px;overflow-wrap:anywhere}
+.wcontent .plan-hero{background:#133e3c;color:#f3fae9;border-bottom:4px solid #d6eb82}
+.wcontent .plan-hero h1,.wcontent .plan-hero p{color:inherit}
+.wcontent .plan-hero .wl{color:#d6eb82;font-weight:700}
+.plan-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));margin:18px 0}
+.plan-grid>*{min-width:0}
+.wcontent .plan-card{background:repeating-linear-gradient(#fff9e7 0 27px,#ebe6d3 27px 28px);color:#163a34;border:1px solid #cfc6a6;box-shadow:0 3px 0 #cfc6a6}
+.wcontent .plan-card h2,.wcontent .plan-card p{color:inherit;font-family:Georgia,serif;line-height:1.45}
+.plan-card small,.plan-hero small{letter-spacing:.12em;font-weight:bold;text-transform:uppercase}
+.plan-card footer{border-top:1px solid #95a593;padding-top:10px}
+.plan-tabs{display:flex;flex-wrap:wrap;gap:12px}
+.wcontent .plan-editor,.plan-editor label{display:grid;gap:8px;min-width:0;align-content:start}
+.plan-editor input,.plan-editor textarea{box-sizing:border-box;min-width:0;width:100%}
+.wcontent .plan-card{border-top:6px solid #548371}
+.wcontent .plan-card[data-cover=ink]{background:#1e334d;color:#f3f5ff;border-color:#7591c1;box-shadow:0 3px 0 #7591c1}
+.wcontent .plan-card[data-cover=clay]{background:#ffdfce;color:#602c25;border-color:#c47755;box-shadow:0 3px 0 #c47755}
