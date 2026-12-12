@@ -447,7 +447,7 @@ export const COMMANDS = {
     const list=payCases(g);
     if(!args.length){
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
-      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
+      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.repeat?'  Returning client':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
       return;
     }
     const c=list.find(x=>x.id===args[0].toUpperCase());

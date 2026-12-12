@@ -332,6 +332,21 @@ export function employmentRound(g,income){
  if(s.payRound===now)return;
  s.payRound=now;
  const list=s.payCases??=[];
+ // Placement precedes the next payroll. Only the first matching credit can
+ // prompt this client to return. Never infer a paycheck from salary alone.
+ for(const prior of list.slice()){
+  const a=prior.application;
+  if(!a?.awaitingPay||now<=a.started)continue;
+  const next=income.get(prior.person),p=sim.people[prior.person];
+  if(!next&&now<a.started+3*DAY)continue;
+  a.awaitingPay=false;
+  if(!p||next?.org!==a.org||next.minute<=a.started||g.acctBalance(p.accChk)<prior.fee+120||
+     g.personByEmail(p.email)?.personId!==p.id)continue;
+  const id=prior.id+'-R';
+  if(!g.sendEmail(p.email,g.p.email,id+' · My first paycheck',
+   'That lead worked out. Could you compare my new take-home pay with the assistance payment you checked for me? I can pay the same $'+prior.fee+' fee. I’ll send both records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full).ok)continue;
+  addCase(g,{id,person:p.id,repeat:prior.id,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
+ }
  const ad=s.practice;
  if(ad)ad.leads=ad.leads.filter(x=>x.until>now);
  // Match a later actual deposit, even if the client has changed jobs again.
@@ -341,7 +356,7 @@ export function employmentRound(g,income){
     !p.email||g.personByEmail(p.email)?.personId!==p.id||g.acctBalance(p.accChk)<300)continue;
   if(list.some(c=>c.person===p.id))continue;
   if(list.filter(c=>payStatus(g,c)==='Active').length>=2)break;
-  if(list.some(c=>!c.direct&&payStatus(g,c)==='Available')){
+  if(list.some(c=>!c.direct&&!c.repeat&&payStatus(g,c)==='Available')){
    // Only unmatched residents can independently seek out an advertised service.
    if(ad?.live&&ad.leads.length<8&&!ad.leads.some(x=>x.person===p.id))
     ad.leads.push({...pending,next,until:now+4*DAY});
@@ -371,7 +386,7 @@ export function payDocuments(c){
  const rows=[c.first,c.next];
  return [
   {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' '+fmt(x.minute).time+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
-  {name:c.id+'-employment.txt',content:'Separation '+c.event+' | '+fmt(c.first.minute).long+' '+fmt(c.first.minute).time+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
+  {name:c.id+'-employment.txt',content:(c.repeat?'Previous review '+c.repeat:'Separation '+c.event)+' | '+fmt(c.first.minute).long+' '+fmt(c.first.minute).time+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
  ];
 }
 export function payAction(g,action,f){
@@ -382,12 +397,14 @@ export function payAction(g,action,f){
   if(payCases(g).filter(x=>payStatus(g,x)==='Active').length>=2)return 'Finish an active case before accepting another.';
   if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
   if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
-    'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax. I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
+    (c.repeat?'I need the difference between my first paycheck after tax and my earlier assistance deposit.':'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax.')+' I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
   c.accepted=g.clock.min;c.until=g.clock.min+3*DAY;
   return 'Client authorization and two records delivered to Mail.';
  }
  if(action!=='pi-file'||status!=='Active')return 'This request is no longer available.';
  const row=c.next;
+ const delta=row.amount-row.tax-(c.first.amount-c.first.tax);
+ if(c.repeat&&String(f.change??'').trim()!==String(delta))return 'Check the difference. Subtract the earlier net payment from the new net payment.';
  if(String(f.ref).trim().toLowerCase()!==row.ref.toLowerCase()||f.finding!==(row.org?'new':'assistance')||String(f.net).trim()!==String(row.amount-row.tax))
   return 'The finding does not match the records. Check the date, sender and amount after tax.';
  if(g.acctBalance(p.accChk)<c.fee||!g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id))return 'Client payment unavailable. The case remains open.';
@@ -436,7 +453,10 @@ export function reviewOpenings(g){
    const r=new RNG(g.s.seed+':placement:'+c.id+':'+o.id);
    const hired=g.employPerson(p,g.world.sim.orgs[o.id],r,c.formerRole);
    a.status=hired?'I joined '+o.name+' as '+p.role+'. Thanks for the lead.':'I couldn’t take the position at '+o.name+'.';
-   if(hired)recordInvestigationImpression(g,p.id,true);
+   if(hired){
+    a.started=g.clock.min;a.awaitingPay=true;
+    recordInvestigationImpression(g,p.id,true);
+   }
   }
   if(g.personByEmail(p.email)?.personId===p.id)g.sendEmail(p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
  }
@@ -474,7 +494,15 @@ export function fileChronology(g,f){
 function addCase(g,c){
  const list=state(g).payCases??=[];
  list.unshift(c);
- if(list.length>10)list.splice(list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))),1);
+ if(list.length>10){
+  const i=list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))&&!x.application?.pending&&!x.application?.awaitingPay&&!wantsLead(g,x));
+  if(i>=0)list.splice(i,1);
+  // Allow a short overflow for open leads, never displace a queued interview.
+  else if(list.length>20){
+   const closed=list.findLastIndex(x=>x.paid!=null&&!x.application?.pending&&!x.application?.awaitingPay);
+   if(closed>=0)list.splice(closed,1);
+  }
+ }
 }
 export function updatePractice(g,action,f){
  if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return {err:'Full internet access required.'};

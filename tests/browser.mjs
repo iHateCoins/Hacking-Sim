@@ -648,6 +648,36 @@ try{
   send(f);
   check(!form('pi-file')&&city.p.money===balance+36&&app.content.textContent.includes('Finding accepted'),'PI evidence settlement and closed report');
  }
+ // Complete the referral and return visit from the records the player sees.
+ {
+  const city=Game.newGame('quill','pi');city.save=async()=>true;
+  city.livingCoffee();city.livingGarage(city.garageListings()[0].id);
+  const day=d=>{city.clock.min=d*1440;city.economicStep(1);city.s.econ.day=d;};
+  for(let d=1;d<=7;d++)day(d);
+  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  mount(app);
+  const desk='citydirectory.net/inquiries';
+  const form=name=>app.content.querySelector('form[data-action="'+name+'"]');
+  const send=name=>form(name).dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  const report=(repeat)=>{
+   app.go(desk,true);send('pi-accept');
+   const statement=app.content.querySelector('.city-order details pre').textContent;
+   const [prev,now]=statement.split('\n').slice(1).map(line=>line.split(' | '));
+   const net=row=>Number(row[2].slice(1))-Number(row[3].slice(1));
+   const field=k=>form('pi-file').elements.namedItem(k);
+   field('ref').value=now[1];field('finding').value=repeat?'new':'assistance';
+   field('net').value=String(net(now));
+   if(repeat)field('change').value=String(net(now)-net(prev));
+   send('pi-file');
+  };
+  report(false);
+  send('forward-opening');
+  check(!form('forward-opening')&&app.content.textContent.includes('Lead sent'),'M34 private lead delivered');
+  day(8);day(9);
+  const before=city.p.money;
+  report(true);
+  check(city.p.money===before+36&&app.content.textContent.includes('Finding accepted'),'M34 first paycheck comparison paid');
+ }
  // Read the public citation and both timestamps from rendered pages.
  {
   const {civicReviewStep}=await import('../js/civic-records.js');

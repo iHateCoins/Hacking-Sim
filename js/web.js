@@ -506,13 +506,13 @@ registerSite({
     if(req.path==='/inquiries'){
       const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
-      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.direct?' · Direct':''))+'</li>').join('');
+      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.direct?' · Direct':''))+'</li>').join('');
       let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+'</p>';
       if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
-        body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>Trace a deposit after a job change</h2>'+
+        body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
         if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
         if(wantsLead(game,c)){
@@ -523,13 +523,15 @@ registerSite({
             '<p>'+link(DIR_HOST+'/openings?q='+encodeURIComponent(c.formerRole),'Compare employers')+'</p>';
         }
         if(c.direct)body+='<p>Direct request · '+esc(c.direct)+' · Quoted fee $'+c.fee+'</p>';
-        if(state==='Available')body+='<p>A former employee needs to document a payment. Compare two records and identify the source and net amount. You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
-        if(state==='Active')body+='<p>Find the first credit after separation. Match the reference across both records and subtract the tax on that posting. Copies are also in Mail.</p>'+
+        if(state==='Available')body+='<p>'+(c.repeat?'A returning client wants to compare their first paycheck with a previous assistance payment.':'A former employee needs to document a payment. Compare two records and identify the source and net amount.')+' You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
+        if(state==='Active')body+='<p>'+(c.repeat?'Report the new paycheck reference, sender and net amount. Subtract the earlier net payment from the new net payment. Use a minus sign for a decrease.':'Find the first credit after separation. Match the reference across both records and subtract the tax on that posting.')+' Copies are also in Mail.</p>'+
             payDocuments(c).map(d=>'<details class="wart"><summary>'+esc(d.name)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.content)+'</pre></details>').join('')+
             '<form class="wform wloan" data-action="pi-file">'+hidden+
             '<label>Posting reference<input name="ref" required maxlength="32"></label>'+
             '<label>Source<select name="finding" required><option value="">Choose a finding</option><option value="former">Former employer</option><option value="new">New employer</option><option value="assistance">Assistance</option></select></label>'+
-            '<label>Net amount ($)<input name="net" required inputmode="numeric" maxlength="12"></label><button type="submit">File finding</button></form>'+
+            '<label>Net amount ($)<input name="net" required inputmode="numeric" maxlength="12"></label>'+
+            (c.repeat?'<label>Change in take-home pay ($)<input name="change" required maxlength="12"></label>':'')+
+            '<button type="submit">File finding</button></form>'+
             '<p>In Terminal use <code>inquiries '+c.id+' | sort</code> to compare the records.</p>';
         body+='</article>';
       }
