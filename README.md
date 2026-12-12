@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 community filters shipped in `528fb46`. Standard regression 48920045101 and production 48920045005 passed. Next planned block is M31 business disruptions and recovery. Larger streams, endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M31 retail checkout disruption and recovery shipped in `0472045` and `dffaaa0`. Standard regression 48922692269 and production 48922692307 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,20 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Reopen a shop’s checkout
+
+After the daily shopping round, look in **City Directory → Work orders** at `citydirectory.net/work`. A busy retailer can pause checkout when its register exports a duplicate order slip. Residents who can afford another seller may switch shops. The order lists the businesses that actually received those purchases. Following the retailer also puts its checkout notices on your bulletin.
+
+Use the Directory form or type `tickets` on a desktop with full internet access. If your open order is Q1, inspect its batch with the following command.
+
+```sh
+tickets Q1 | sort | uniq -c
+```
+
+The first column is the number of copies. Find the reference with a count of two and add the dollar amounts once per distinct reference. Two different orders can have the same amount. Enter the repeated reference and corrected total in the form, or use `reconcile <order ID> <reference> <total>` with your actual values.
+
+A correct submission reopens checkout immediately and transfers $24 from the shop to checking. The shop keeps the expanded batch setting for 14 game days. If you leave it alone, staff reopen at the posted deadline with a seven-day fix. The next settled individual purchase confirms that orders are moving again. The Directory keeps the latest six cases.
 
 ### Try a filter from Software Depot
 

@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 community filters shipped in `528fb46`. Standard regression 48920045101 and production 48920045005 passed. Next planned block is M31 business disruptions and recovery. Larger streams, endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M31 retail checkout disruption and recovery shipped in `0472045` and `dffaaa0`. Standard regression 48922692269 and production 48922692307 passed. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -33,7 +33,13 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - `b27cf17` adds per-terminal compact and city clock prompts and saved aliases for compatible filters. Keep prompts explicit on remote and privileged shells. Validate aliases again after command changes.
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
 - `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
-- Next planned world work is M31. Follow one business disruption through changes to customer activity, repair work and recovery, comparing outcomes with and without intervention. Larger streams and concurrent stages remain open. The current `diff` compares corresponding line numbers.
+
+### M31 first playable scenario
+
+- `0472045` connects actual retail orders to a duplicate register export, lost purchases, competing stores, paid reconciliation and staff recovery. Only settled individual purchases are eligible. The duplicate is an export fault and never duplicates a charge. Keep aggregate revenue, other sectors and the shared random sequence separate from the alternative seller draw.
+- `dffaaa0` varies subsequent incidents by demand and staffing. After a repair the same shop gets 14 days of protection for contractor work or seven for staff work. The first settled purchase after reopening is reported separately. Three 28-day economic simulations produced 7, 4 and 6 cases in west, central and east. These are tuning samples. They do not cover long-duration whole-game performance.
+- `tests/m31-checkout.mjs` branches the same seeded city. Pine Outfitters redirected one purchase with early repair versus seven without it. It checks payment, repeat submissions, save restoration, competition, staff resolution, resumed purchases and repeat pressure. The browser suite submits the form through City Directory.
+- Follow-up opportunities include more causes for business interruptions and owner decisions after losing customers. Keep the distinctions between actual redirects, estimated trade, and sales after recovery. Earlier M30 items still open include larger streams and concurrent stages. The current `diff` compares corresponding line numbers.
 
 - Keep gameplay inside Prestige OS. Use real state changes as the source of consequential events, with no invented transactions or private information in public feeds. Optional local writing supplies voice only.
 
