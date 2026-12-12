@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 referrals and on-call staffing shipped in `d50813d`. Standard regression 49004866734 and production 49004866756 passed. Practice finances and longer-term employment remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 practice books and seven-day case coordination shipped in `e0c1aac`. Standard regression 49011155369 and production 49011155313 passed. Full-time employment remains open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -53,6 +53,18 @@ After you settle a private inquiry, a satisfied client can pass your name to a c
 Open **Private inquiries → Staffing and payroll** to hire a resident for one to five leads at $8 each. Starting the next day, the assistant researches openings for clients who asked for help. The practice forwards a match from your Mail account. A single delivery uses one authorization, even if the position later fills. The assistant receives no financial records. You can still send leads yourself.
 
 Idle days cost nothing. An underfunded contract waits for money in checking. End the contract to prevent further charges. Run `payroll` to see the latest 30 payments or `payroll | grep PI-103` to find a specific case. The assistant works on call and may also hold a regular job.
+
+### Manage deadlines and check the books
+
+In **Staffing and payroll**, you can also hire a part-time case coordinator. The practice reserves $21 from checking. Starting the next day the coordinator earns $3 per day for seven days, even when the desk is quiet. The two staff roles can run together with different residents.
+
+On a paid shift you can carry three active private reviews. Mail lists deadlines for open cases in order. The coordinator sees no financial extracts. When the term ends the limit returns to two, and you can finish any work you already accepted. End early to return unused funds to checking. Terms do not renew automatically.
+
+**Private inquiries → Practice books** shows the last seven calendar days, recorded totals and money still reserved. Fees include private reviews and police citations. Net is fees less wages earned by both staff roles. The reserve and refunds move cash without changing net earnings. The statement excludes personal spending and Planner Shop sales. Recording begins with this update.
+
+- `books` lists up to 40 recent entries and totals.
+- `books week` shows daily fees, wages and net earnings.
+- `books | grep wages` filters the journal. Use `payroll` for the people paid.
 
 ### Help a client find work
 

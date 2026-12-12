@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 referrals and on-call staffing shipped in `d50813d`. Standard regression 49004866734 and production 49004866756 passed. Practice finances and longer-term employment remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 practice books and seven-day case coordination shipped in `e0c1aac`. Standard regression 49011155369 and production 49011155313 passed. Full-time employment remains open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -44,7 +44,12 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - A settled review can generate one recommendation over the next 30 days. The prospect must be a current contact, the prior client must still trust the player, and the agreed fee must fit the prospect's budget. The public intake slot remains separate.
 - The first hire is an on-call assistant. The practice pays $8 from checking to the resident's account per delivered opening. Each contract allows one to five deliveries, one per day and one per case. The assistant researches a role. The practice routes the result to the requesting client. This does not change the assistant's primary employer.
 - In five 30-day economic trials with immediate successful reports and staffing renewed at each limit, 38 of 231 paid reviews came from recommendations. Assistants delivered 67 leads for $536. There were 61 placements and 58 paid return reviews by the cutoff. These are optimistic balance probes.
-- Next business ownership work can address practice finances, employee specialization and longer-term employment. Formal salaried positions and multiple employees remain open.
+### M34 practice books and coordination
+
+- Practice books capture successful PI, police and staff transfers, with separate entries for reserving and returning funds. Track recorded totals, seven calendar days and the 40 most recent entries. The browser and Terminal share the same figures.
+- A seven-day part-time coordinator works alongside the on-call researcher. Reserve $21, release $3 per shift, and return unused funds on cancellation. The shift adds one active private case slot and a deadline summary. Existing work survives cancellation. Neither role replaces a resident's primary job.
+- Five 30-day economy trials with both roles and one-day report delays reached three concurrent cases on 13–17 days per city. Recorded receipts and wages reconciled in every trial. The sample does not establish final pricing.
+- Open work includes full-time employment, automatic renewals if desired, and broader business ownership. M35 property and infrastructure progression remains separate.
 
 ### M33 first storefront and service classifieds
 
