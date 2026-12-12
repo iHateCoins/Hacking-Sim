@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 is underway. Editable Method filters, saved filter aliases and per-terminal prompt styles shipped in `6a23183` and `b27cf17`. Standard regression 48914370907 and production 48914370852 passed. Long endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 community filters shipped in `528fb46`. Standard regression 48920045101 and production 48920045005 passed. Next planned block is M31 business disruptions and recovery. Larger streams, endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 ## Previous handoff — M28.2 native executables and starter connectivity candidate
 

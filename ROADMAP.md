@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 is underway. Editable Method filters, saved filter aliases and per-terminal prompt styles shipped in `6a23183` and `b27cf17`. Standard regression 48914370907 and production 48914370852 passed. Long endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 community filters shipped in `528fb46`. Standard regression 48920045101 and production 48920045005 passed. Next planned block is M31 business disruptions and recovery. Larger streams, endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -32,7 +32,8 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - `6a23183` introduced local Method filters, editable lesson 13, filter discovery and completion, Terminal builds and source reconstruction. Standard regression 48914154070 passed. The offline browser case edits the lesson in Studio, packages it, installs it, pipes its output through sort and reads back the saved file.
 - `b27cf17` adds per-terminal compact and city clock prompts and saved aliases for compatible filters. Keep prompts explicit on remote and privileged shells. Validate aliases again after command changes.
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
-- Next M30 work covers publishing and installing filters through the existing community catalogue, including how to recognize compatible revisions and choose whether to share editable source. Larger streams and concurrent stages remain open. The current `diff` compares corresponding line numbers.
+- `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
+- Next planned world work is M31. Follow one business disruption through changes to customer activity, repair work and recovery, comparing outcomes with and without intervention. Larger streams and concurrent stages remain open. The current `diff` compares corresponding line numbers.
 
 - Keep gameplay inside Prestige OS. Use real state changes as the source of consequential events, with no invented transactions or private information in public feeds. Optional local writing supplies voice only.
 

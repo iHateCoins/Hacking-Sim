@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 is underway. Editable Method filters, saved filter aliases and per-terminal prompt styles shipped in `6a23183` and `b27cf17`. Standard regression 48914370907 and production 48914370852 passed. Long endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M30 community filters shipped in `528fb46`. Standard regression 48920045101 and production 48920045005 passed. Next planned block is M31 business disruptions and recovery. Larger streams, endurance and physical phone checks remain open. The owner approved M29–M36. Preserve outstanding M28.1–M28.3 work and offline support. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,21 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Try a filter from Software Depot
+
+With full internet access, visit `softwaredepot.net/community` in the Prestige OS browser or open **Software Center → Community**. Choose a short command name and click **Install filter**. In a fresh city you can also use the desktop Terminal.
+
+```sh
+commands depot
+commands get tidy tidy
+commands get swap swap
+echo coffee | tidy | swap find=coffee with=tea
+```
+
+The result is `tea`. The first argument after `get` is your command name and the second is the release ID. Tidy trims rows and removes empty ones. Swap replaces text. Both remain available after disconnecting. Download source to explore their Method projects in MAD Studio.
+
+To publish, build an app and select its executable in Software Center → Community. Add a description, choose whether to include a ready-to-edit project and confirm publication. Compiled programs can still be inspected. Releases are immutable and belong to the current save. A new revision leaves existing installations unchanged. Run `commands depot` to find the new release ID and `commands upgrade mytool player-utility-2` if that ID corresponds to the newer release of your installed tool. Upgrades check the current published copy, author, title and revision. Standalone applications remain available as downloads.
 
 ### Build a Terminal filter in MAD Studio
 
