@@ -1,3 +1,4 @@
+import {considerPractice} from './investigations.js';
 import {personalPriority} from './npc-goals.js';
 import {npcAdminRoutine,residentMaintenance,platformMaintenance} from './npc-admin.js';
 import { applicationAvailable } from './application-state.js';
@@ -271,6 +272,12 @@ export const npcActivityMethods={
     // Do not retrospectively use today's objectives during catch-up.
     const purpose=m.role==='home'&&Math.floor(minute/60)===Math.floor(this.clock.min/60)?activePurpose(p,minute):null;
     if(!r.chance(purpose ? .75 : .3))return;
+    if(m.role==='home'&&this.s.investigations?.practice?.live&&hostingStatus(this,'citydirectory.net').ok&&considerPractice(this,p,minute)){
+      const event=this.npcEventId(minute,net.ip+':'+m.lan+':classified');
+      this.npcRoutineRecord(net,m,'Browser opened citydirectory.net/classifieds',event,minute);
+      this.npcNetworkRecord?.(net,m.lan,'citydirectory.net','Classifieds',event,minute);
+      return;
+    }
     const candidates=[p.employer,p.bank,...(p.contacts||[]).map(id=>sim.people[id]?.employer)];
     const available=host=>{
       const target=this.world.nets[this.world.domains?.[host]];

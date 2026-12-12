@@ -332,16 +332,23 @@ export function employmentRound(g,income){
  if(s.payRound===now)return;
  s.payRound=now;
  const list=s.payCases??=[];
+ const ad=s.practice;
+ if(ad)ad.leads=ad.leads.filter(x=>x.until>now);
  // Match a later actual deposit, even if the client has changed jobs again.
  for(const pending of s.departures||[]){
   const p=sim.people[pending.person],next=income.get(pending.person);
   if(!p||!next||next.minute<=pending.first.minute||next.org===pending.first.org||
     !p.email||g.personByEmail(p.email)?.personId!==p.id||g.acctBalance(p.accChk)<300)continue;
-  if(list.some(c=>c.person===p.id||payStatus(g,c)==='Available'))continue;
+  if(list.some(c=>c.person===p.id))continue;
   if(list.filter(c=>payStatus(g,c)==='Active').length>=2)break;
-  list.unshift({...pending,next,fee:36,until:now+4*DAY});
-  if(list.length>10)list.splice(list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))),1);
-  break;
+  if(list.some(c=>!c.direct&&payStatus(g,c)==='Available')){
+   // Only unmatched residents can independently seek out an advertised service.
+   if(ad?.live&&ad.leads.length<8&&!ad.leads.some(x=>x.person===p.id))
+    ad.leads.push({...pending,next,until:now+4*DAY});
+   continue;
+  }
+  if(ad)ad.leads=ad.leads.filter(x=>x.person!==p.id);
+  addCase(g,{...pending,next,fee:36,until:now+4*DAY});
  }
  s.departures=[];
  const facts=g.s.worldEvents?.facts||[];
@@ -372,6 +379,7 @@ export function payAction(g,action,f){
  if(!p||g.s.busted||g.saveDisabled||!g.livingFullInternet()||g.personByEmail(p.email)?.personId!==p.id)return 'Case unavailable.';
  const status=payStatus(g,c);
  if(action==='pi-accept'&&status==='Available'){
+  if(payCases(g).filter(x=>payStatus(g,x)==='Active').length>=2)return 'Finish an active case before accepting another.';
   if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
   if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
     'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax. I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
@@ -416,3 +424,44 @@ export function fileChronology(g,f){
  return 'Citation filed. $55 deposited into checking. Attribution remains unresolved.';
 }
 
+
+// A classified is a standing offer. No client evidence appears on the ad.
+function addCase(g,c){
+ const list=state(g).payCases??=[];
+ list.unshift(c);
+ if(list.length>10)list.splice(list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))),1);
+}
+export function updatePractice(g,action,f){
+ if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return {err:'Full internet access required.'};
+ const s=state(g),old=s.practice;
+ if(String(f.version||'0')!==String(old?.version||0))return {err:'Listing changed. Open it again.'};
+ if(action==='practice-close'){
+  if(!old?.live)return {err:'Listing already closed.'};
+  old.live=false;old.version++;old.leads=[];
+  return {message:'Ad withdrawn. Current quotes remain valid.'};
+ }
+ const name=String(f.name||'').trim(),fee=Number(f.fee);
+ if(!name||name.length>48||/[\x00-\x1f]/.test(name)||!Number.isInteger(fee)||fee<20||fee>60)
+  return {err:'Use a business name and a whole fee of $20–60.'};
+ s.practice={name,fee,live:true,posted:g.clock.min,version:(old?.version||0)+1,leads:old?.leads||[],views:0,requests:0};
+ return {message:'Published '+name+' on City Directory.'};
+}
+export function considerPractice(g,p,minute){
+ const ad=g.s.investigations?.practice;
+ if(!ad?.live||!ad.leads.length||ad.posted>minute||g.s.busted||g.saveDisabled||
+   Math.floor(minute/60)!==Math.floor(g.clock.min/60))return false;
+ const x=ad.leads.find(q=>q.person===p.id&&q.until>g.clock.min);
+ if(!x||g.personByEmail(p.email)?.personId!==p.id)return false;
+ const day=Math.floor(minute/DAY),list=payCases(g);
+ if(x.seen===day||list.some(c=>c.person===p.id||c.direct&&payStatus(g,c)==='Available')||
+    list.filter(c=>payStatus(g,c)==='Active').length>=2)return false;
+ x.seen=day;ad.views++;
+ const trust=playerImpression(g,p.id)?.trust||0;
+ const budget=28+new RNG(g.s.seed+':quote:'+x.id).int(0,31)-Math.round(10*(p.persona?.frugality??.5))+Math.min(8,trust);
+ if(ad.fee>budget||g.acctBalance(p.accChk)<ad.fee+200)return true;
+ const message='A resident requested a deposit review through '+ad.name+' at your listed fee of $'+ad.fee+'. Accept to receive authorized records.\n\ncitydirectory.net/inquiries?id='+x.id;
+ if(!g.sendEmail('requests@citydirectory.net',g.p.email,'Private request · '+x.id,message).ok)return true;
+ ad.leads=ad.leads.filter(q=>q!==x);ad.requests++;
+ addCase(g,{...x,direct:ad.name,fee:ad.fee,until:g.clock.min+3*DAY});
+ return true;
+}

@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL} from './npc-planner.js';
-import {policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {updatePractice,policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -360,12 +360,12 @@ registerSite({
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(shopURL,'Planner Shop');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -377,6 +377,27 @@ registerSite({
       const d=C.fmt(row.minute);
       return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
     }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/classifieds'||req.path==='/classifieds/manage'){
+      const ad=game.s.investigations?.practice,edit=req.path.endsWith('/manage');
+      const version='<input type="hidden" name="version" value="'+(ad?.version||0)+'">';
+      let body='<h1>Local classifieds</h1>'+(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'');
+      if(edit){
+        body+='<h2>List your investigation practice</h2><p>Offer private deposit reviews. Residents with a recent employment change can contact you through Mail. Higher fees narrow your audience. Each quote stays valid for three days.</p>'+
+         '<form class="wform wloan" data-action="practice-list">'+version+
+         '<label>Business name<input name="name" required maxlength="48" value="'+esc(ad?.name||'')+'"></label>'+
+         '<label>Review fee ($20–60)<input type="number" name="fee" min="20" max="60" required value="'+(ad?.fee||36)+'"></label>'+
+         '<button type="submit">Publish ad</button></form>'+
+         (ad?.live?'<p>Current ad · '+ad.views+' visits · '+ad.requests+' requests</p><form class="wform" data-action="practice-close">'+version+'<button type="submit">Withdraw ad</button></form>':'')+
+         '<p>'+link(DIR_HOST+'/classifieds','Public listings')+' · '+link(DIR_HOST+'/inquiries','Case history')+'</p>';
+      }else{
+        body+='<section class="plan-hero"><small>LOCAL SERVICES / INVESTIGATIONS</small><h2>'+esc(ad?.live?ad.name:'Private investigations')+'</h2><p>'+
+          (ad?.live?'Employment records and deposit verification · $'+ad.fee+' per review':'No active service ads')+'</p>'+
+          link(DIR_HOST+'/classifieds/manage',ad?.live?'Manage my ad':'Advertise your services')+'</section>'+
+          '<h2>Digital goods</h2><p>'+link(shopURL,'Planner Shop')+' · '+link(shopURL+'/manage','Sell a checklist')+'</p>'+
+          planListings(game).filter(x=>x.live).map(x=>'<p>'+link(shopURL+'?topic='+x.topic,x.title)+' · $'+x.price+'</p>').join('');
+      }
+      return page(req,brand+' — Classifieds',chrome(req,brand,body,nav));
+    }
     if(req.path==='/studio'||req.path==='/studio/manage'){
       const manage=req.path==='/studio/manage',shop=game.s.planShop;
       const topic=Object.hasOwn(planTopics,req.query.topic)?req.query.topic:'save';
@@ -434,14 +455,15 @@ registerSite({
     if(req.path==='/inquiries'){
       const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
-      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x))+'</li>').join('');
-      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p>';
+      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.direct?' · Direct':''))+'</li>').join('');
+      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+'</p>';
       if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>Trace a deposit after a job change</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        if(c.direct)body+='<p>Direct request · '+esc(c.direct)+' · Quoted fee $'+c.fee+'</p>';
         if(state==='Available')body+='<p>A former employee needs to document a payment. Compare two records and identify the source and net amount. You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
         if(state==='Active')body+='<p>Find the first credit after separation. Match the reference across both records and subtract the tax on that posting. Copies are also in Mail.</p>'+
             payDocuments(c).map(d=>'<details class="wart"><summary>'+esc(d.name)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.content)+'</pre></details>').join('')+
@@ -546,6 +568,11 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='practice-list'||action==='practice-close'){
+      const r=updatePractice(game,action,f);
+      if(r.err)return {goto:DIR_HOST+'/classifieds/manage',receipt:r.err,planError:r.err};
+      game.save();return {goto:DIR_HOST+'/classifieds/manage',receipt:r.message};
+    }
     if(action==='plan-publish'||action==='plan-retire'){
       const receipt=managePlans(game,action,f);
       if(!receipt.startsWith('Published ')&&!receipt.startsWith('Listing withdrawn'))return {planError:receipt,goto:shopURL+'/manage',receipt};

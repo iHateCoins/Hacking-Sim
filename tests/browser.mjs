@@ -595,6 +595,16 @@ try{
   app.go('citydirectory.net/studio/manage',true);
   submitForm(app.content.querySelector('[data-action="plan-retire"]'));
   check(app.content.textContent.includes('Listing withdrawn'),'M33 listing withdrawn');
+  app.go('citydirectory.net/classifieds/manage',true);
+  const ad=app.content.querySelector('[data-action="practice-list"]');
+  ad.elements.namedItem('name').value='Tamarack PI';
+  ad.elements.namedItem('fee').value='32';
+  submitForm(ad);
+  app.go('citydirectory.net/classifieds',true);
+  check(app.content.textContent.includes('Tamarack PI')&&app.content.textContent.includes('$32 per review'),'M33 public practice ad with quoted rate');
+  app.go('citydirectory.net/classifieds/manage',true);
+  submitForm(app.content.querySelector('[data-action="practice-close"]'));
+  check(app.content.textContent.includes('Ad withdrawn'),'M33 practice closes to new requests');
  }
  // Exercise a real client authorization and a finding using rendered records.
  {
