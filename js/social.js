@@ -92,7 +92,7 @@ export function socialStep(game){
     if(i<3&&post.comments.length<12){
       const c=pick('comment-author-'+i,members.filter(p=>p.id!==post.author&&!post.comments.some(x=>x.author===p.id)),p=>active(p)*relationshipWeight(game,p.id,post.author));
       if(c){
-        const body=post.eventKey?'I will be interested to see how this develops.':post.orgId?'Thanks for sharing the website.':trait(c,'frugality')>.6?'I tend to look for practical, affordable options.':'Interested to hear other perspectives on this.';
+        const body=post.checkout?'Good to know. I’ll check the shop’s updates before I go.':post.eventKey?'I will be interested to see how this develops.':post.orgId?'Thanks for sharing the website.':trait(c,'frugality')>.6?'I tend to look for practical, affordable options.':'Interested to hear other perspectives on this.';
         post.comments.push({author:c.id,body,minute});
         recordRelationshipContact(game,c.id,post.author,'comment');
       }
@@ -202,4 +202,21 @@ export function publishResidentWriting(g,{id,kind,postId=null,body}){
  const post=s.posts.find(x=>x.id===postId),q=post&&g.world.sim.people[post.author];
  if(!post||!q||q.age<18||post.author===id||!own(s.profiles,post.author)||post.minute>minute||post.minute<minute-7*DAY||post.comments.length>=12||post.comments.some(c=>c.author===id))return false;
  post.comments.push({author:id,body,minute});recordRelationshipContact(g,id,post.author,'comment');return true;
+}
+
+// A checkout story belongs to a shopper who actually changed stores. Never
+// include their receipt, spending, correspondence or the contractor's name.
+export function shareCheckout(g,c,buyer,shop,satisfaction){
+  if(c.story||!socialProfile(g,buyer.id)||buyer.employer===shop.id||buyer.employer===c.org)return;
+  const s=g.s.social;
+  if(s.posts.some(p=>p.author===buyer.id&&p.minute>=g.clock.min-DAY))return;
+  const replies=satisfaction>=.6?
+    ['I might stick with them.','That worked out better than I expected.']:
+    satisfaction<.4?['I’ll probably go back when the register is working.','Still looking for a better option.']:
+    ['It saved me another trip.','Anyone know when checkout will be back?'];
+  const body=hash(c.id+buyer.id)%2?
+    'Checkout was down at '+c.name+', so I tried '+shop.name+' instead. ':
+    'Ended up at '+shop.name+' today. The register at '+c.name+' was on hold. ';
+  const post=append(s,buyer.id,body+replies[hash(shop.id+c.id)%2],g.clock.min,{checkout:c.id});
+  c.story=post.id;
 }

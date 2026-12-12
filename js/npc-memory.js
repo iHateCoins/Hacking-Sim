@@ -39,7 +39,7 @@ export function experienceUtility(p,id,utility,minute){
  const decay=clamp(1-(minute-latest.minute)/RETRY_TTL,0,1);
  return Math.max(0,utility-.08*decay);
 }
-export function rememberPurchase(p,org,satisfaction,minute,tx){
+export function rememberPurchase(p,org,satisfaction,minute,tx,switched=false){
  if(!p?.id||!org?.id||!tx?.id||!Number.isFinite(satisfaction)||!Number.isFinite(minute))return;
  if(['clinic','law','bank'].includes(org.kind))return;
  const s=state(p);
@@ -51,14 +51,19 @@ export function rememberPurchase(p,org,satisfaction,minute,tx){
  const sat=clamp(satisfaction,0,1);
  // Recency-weighted satisfaction, bounded count and least-recent eviction.
  const score=old?old.score*.65+sat*.35:sat;
- s.vendors.push({org:org.id,score,count:Math.min(255,(old?.count||0)+1),minute});
+ const v={org:org.id,score,count:Math.min(255,(old?.count||0)+1),minute};
+ // A good substitute can become a habit. A later poor purchase breaks it.
+ if(switched&&sat>=.6)v.discovered=minute;
+ else if(sat>=.4&&old?.discovered!=null&&minute-old.discovered<PREFERENCE_TTL)v.discovered=old.discovered;
+ s.vendors.push(v);
  if(s.vendors.length>VENDOR_CAP)s.vendors.splice(0,s.vendors.length-VENDOR_CAP);
 }
 export function vendorAffinity(p,org,minute){
  const v=p.experience?.vendors?.find(x=>x.org===org.id);
  if(!v||v.minute>minute)return 1;
  const decay=clamp(1-(minute-v.minute)/PREFERENCE_TTL,0,1);
- return 1+(clamp(v.score,0,1)-.5)*.24*decay;
+ const loyalty=v.discovered!=null&&minute>=v.discovered ? .16*clamp(1-(minute-v.discovered)/PREFERENCE_TTL,0,1):0;
+ return 1+(clamp(v.score,0,1)-.5)*.24*decay+loyalty;
 }
 const notes={lostJob:'Adjust plans following the loss of my job.',foundJob:'Settle into the new position.',changedJob:'Get organized after changing jobs.',raise:'Revisit my budget following the pay increase.',financialStrain:'Review expenses after a difficult financial period.',financialRecovery:'Keep the budget on track after recent financial strain.'};
 const achievements={save:'Reached my savings target.',payoff:'Finished paying off outstanding loans.',employment:'Found employment.',promotion:'Reached my salary target.',contact:'Caught up with existing contacts.',upgradeCondition:'Improved my home computer reliability.',upgradeRam:'Reached my computer memory target.'};

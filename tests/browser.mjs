@@ -593,6 +593,18 @@ try{
   form.elements.namedItem('total').value=String([...orders.values()].reduce((a,b)=>a+b,0));
   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
   check(city.p.money===before+24&&directory.content.textContent.includes('deposited into checking')&&!directory.content.querySelector('.order-audit'),'M31 register reconciliation settles and closes in the browser');
+  city.s.econ.day=1;city.clock.min=2880;city.economicStep(1);city.s.econ.day=2;
+  directory.go('citydirectory.net/work',true);
+  const batch=directory.content.querySelector('form[data-action="checkout-fix"]');
+  const sales=[...directory.content.querySelectorAll('.order-audit tbody tr')].map(row=>Number(row.cells[1].textContent.slice(1)));
+  check(sales.length===4&&!!batch,'M32 returning client sends four settled sales');
+  batch.elements.namedItem('ref').value=String(Math.max(...sales));
+  batch.elements.namedItem('total').value=String(sales.reduce((x,y)=>x+y,0));
+  batch.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  const intro=directory.content.querySelector('form[data-action="checkout-intro"]');
+  check(city.p.money===before+36&&!!intro,'M32 paid batch offers optional introduction');
+  intro.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  check(directory.content.textContent.includes('Introduction sent to Delta Goods')&&!directory.content.querySelector('form[data-action="checkout-intro"]'),'M32 introduction reaches the chosen business once');
  }
  // Separate fresh profile: reproduce the Accomplice board staying open during a transfer.
  const play=Game.newGame('boardcheck','m25.1-board');play.saveDisabled=true;

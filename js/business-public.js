@@ -1,3 +1,5 @@
+import {shareCheckout} from './social.js';
+import {recordPlayerContact} from './relationships.js';
 // Public business news and optional purchase-backed customer reviews.
 // Published reports omit private balances, correspondence and ledger history.
 import { DAY } from './clock.js';
@@ -165,6 +167,8 @@ export function recordCheckout(g,org,tx){
     prior.resumed=g.clock.min;
     checkoutNews(g,prior,'Orders moving again','The first purchase since reopening has cleared the register.');
   }
+  sampleSales(g,org,tx,history);
+  if(org.checkedUntil>g.clock.min)return;
   const tills=buffers.get(g);
   if(!tills||g.acctBalance(org.accOp)<250)return;
   // A repaired till has extra headroom. A contractor's reconciliation
@@ -186,17 +190,20 @@ export function recordCheckout(g,org,tx){
   cases.unshift(c);if(cases.length>6)cases.length=6;
   checkoutNews(g,c,'Checkout on hold','A duplicate order slip has paused checkout. We’re offering $'+c.fee+' to reconcile the batch before staff take over. No customer was charged twice.');
 }
-export function recordDiversion(g,c,org,tx){
+export function recordDiversion(g,c,org,tx,buyer,satisfaction){
   if(!tx?.id||tx.dst!==org.accOp||c!==openCheckout(g)||org.id===c.org)return;
   c.diverted++;
+  if(buyer&&tx.src===buyer.accChk&&g.world.sim.people[buyer.id]===buyer)shareCheckout(g,c,buyer,org,satisfaction);
   let rival=c.rivals.find(r=>r.id===org.id);
   if(!rival&&c.rivals.length<16){rival={id:org.id,name:org.name,count:0};c.rivals.push(rival);}
   if(rival)rival.count++;
 }
 export function reconcileCheckout(g,id,ref,total){
+  if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return 'Connect to the city network to submit work.';
+  const task=clientOrders(g).find(a=>a.id===id);
+  if(task)return settleAudit(g,task,ref,total);
   const c=openCheckout(g);
   if(!c||c.id!==id||g.clock.min>=c.deadline)return 'This work order is closed.';
-  if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return 'Connect to the city network to submit work.';
   const unique=new Map();let repeated;
   for(const slip of c.slips){
     if(unique.has(slip.ref))repeated=slip.ref;
@@ -209,5 +216,83 @@ export function reconcileCheckout(g,id,ref,total){
   if(!org.accOp||g.acctBalance(org.accOp)<c.fee||!g.tx(org.accOp,g.p.accChk,c.fee,'Checkout reconciliation · '+org.name))
     return 'Payment unavailable. The work order remains open.';
   closeCheckout(g,c,'contract');
+  const audit=beginAudit(g,c,org);
+  if(audit){
+    c.audit=audit;
+    recordPlayerContact(g,audit.client,'commerce','received');
+  }
   return 'Checkout reopened at '+org.name+'. $'+c.fee+' deposited into checking.';
+}
+
+// Private client work stays with its originating case. New batches contain
+// only local reference numbers and amounts from settled individual sales.
+function client(g,order){
+  const org=g.world.sim.orgs[order.org],owner=g.world.sim.people[order.client];
+  if(!org||!owner?.email||org.ownerId!==owner.id||g.personByEmail(owner.email)?.personId!==owner.id)return null;
+  return owner;
+}
+function beginAudit(g,c,org,introduction=false){
+  const a={id:c.id+(introduction?'B':'A'),org:org.id,name:org.name,client:org.ownerId,
+    fee:introduction?18:12,requested:g.clock.min,slips:[],introduced:introduction};
+  if(client(g,a))return a;
+}
+export function clientOrders(g){
+  return checkoutCases(g).flatMap(c=>[c.intro,c.audit].filter(a=>a?.opened!=null));
+}
+export function auditStatus(g,a){
+  if(a.paid!=null)return 'Paid';
+  if(!client(g,a)||g.clock.min>=a.deadline)return 'Closed';
+  return 'Open';
+}
+function sampleSales(g,org,tx,history){
+  for(const c of history){
+    for(const a of [c.audit,c.intro]){
+      if(!a||a.org!==org.id||a.opened!=null||g.clock.min-a.requested>=5*DAY)continue;
+      const owner=client(g,a);
+      if(!owner||a.slips.length>=4||g.acctBalance(org.accOp)<a.fee)continue;
+      a.slips.push({ref:'S'+(101+a.slips.length),amount:tx.amount});
+      if(a.slips.length!==4)continue;
+      const start=a.introduced?c.audit.by+' recommended you after the register trouble at '+c.name+'.':
+        'We’re taking orders again at '+a.name+'. Thanks for getting us through that.';
+      const body=start+'\n\nCould you check the first four sales in this batch? Send the largest amount and the combined total within three days. I can pay $'+a.fee+'.\n\ncitydirectory.net/work?id='+a.id+'\n\n'+owner.full;
+      if(g.sendEmail(owner.email,g.p.email,a.name+' · Batch check '+a.id,body).ok){
+        a.opened=g.clock.min;a.deadline=a.opened+3*DAY;a.by=owner.full;
+        recordPlayerContact(g,owner.id,'commerce','answered');
+      }
+    }
+  }
+}
+export function referralChoices(g,c){
+  if(c.audit?.paid==null||c.intro||!client(g,c.audit)||g.clock.min>=c.audit.paid+3*DAY)return [];
+  return c.rivals.filter(r=>{
+    const o=g.world.sim.orgs[r.id];
+    return o&&o.ownerId!==c.audit.client&&client(g,{org:o.id,client:o.ownerId})&&r.count>0;
+  });
+}
+export function requestIntroduction(g,id,target){
+  const c=checkoutCases(g).find(x=>x.audit?.id===id);
+  if(!c||g.s.busted||g.saveDisabled||!g.livingFullInternet()||!referralChoices(g,c).some(r=>r.id===target))return 'Introduction unavailable.';
+  const a=beginAudit(g,c,g.world.sim.orgs[target],true);
+  const sender=client(g,c.audit),recipient=client(g,a);
+  if(!g.sendEmail(sender.email,recipient.email,'Register checks at '+c.name,
+    'Our register is back in service. The contractor who fixed it also checked our first batch. If you need a second pair of eyes, contact '+g.p.email+'.\n\n'+sender.full).ok)return 'Introduction could not be delivered.';
+  c.intro=a;
+  recordPlayerContact(g,a.client,'commerce','received');
+  return 'Introduction sent to '+a.name+'. Watch Mail for a request once four new purchases clear.';
+}
+function settleAudit(g,a,largest,total){
+  if(auditStatus(g,a)!=='Open')return 'This batch is closed.';
+  const amounts=a.slips.map(s=>s.amount);
+  if(String(largest).trim()!==String(Math.max(...amounts))||String(total).trim()!==String(amounts.reduce((x,y)=>x+y,0)))
+    return 'Check the largest amount and the sum of all four sales.';
+  const org=g.world.sim.orgs[a.org];
+  if(!org.accOp||g.acctBalance(org.accOp)<a.fee||!g.tx(org.accOp,g.p.accChk,a.fee,'Batch check · '+org.name))
+    return 'Payment unavailable. The batch remains open.';
+  a.paid=g.clock.min;
+  recordPlayerContact(g,a.client,'commerce','received');
+  // Extend the original repair by a week. A referral gets its own week
+  // of preventive cover. Never shorten a longer existing setting.
+  const base=a.introduced?g.clock.min:Math.max(g.clock.min,a.requested+14*DAY);
+  org.checkedUntil=Math.max(org.checkedUntil||0,base+7*DAY);
+  return 'Batch verified. $'+a.fee+' deposited into checking. '+(a.introduced?'Preventive cover is active for seven days.':'The original repair now covers 21 days.');
 }

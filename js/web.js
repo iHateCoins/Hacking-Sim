@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout } from './business-public.js';
+import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -361,7 +361,8 @@ registerSite({
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',openCheckout(game)?'Work orders (1)':'Work orders');
+    const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -377,6 +378,27 @@ registerSite({
       const cases=checkoutCases(game),active=openCheckout(game);
       const shown=req.query.id?cases.find(c=>c.id===req.query.id):active||cases[0];
       const when=m=>{const d=C.fmt(m);return d.date+' '+d.time;};
+      const privateJobs=clientOrders(game);
+      const privateDetail=a=>{
+        const c=cases.find(x=>x.audit===a||x.intro===a),state=auditStatus(game,a);
+        const options=referralChoices(game,c);
+        const rows=a.slips.map(x=>'<tr><td>'+esc(x.ref)+'</td><td class="wnum">$'+x.amount+'</td></tr>').join('');
+        const intro=a===c.audit&&options.length?'<form data-action="checkout-intro" class="wform"><h3>Ask for an introduction</h3>'+
+          '<p>Choose one shop that picked up business during the outage. '+esc(a.by)+' will share your civilian email address with its owner. Ask by '+when(a.paid+3*C.DAY)+'.</p>'+
+          '<input type="hidden" name="id" value="'+esc(a.id)+'"><select name="target" aria-label="Shop for introduction">'+options.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+' · '+r.count+' redirected</option>').join('')+'</select>'+
+          '<button type="submit">Request introduction</button></form>':'';
+        return '<article class="city-order"><header><small>'+esc(a.id)+' · '+state+' · $'+a.fee+'</small><h2>'+esc(a.name)+'</h2>'+esc(a.by)+' · '+(a.introduced?'Referred by '+esc(c.audit.by):'Returning client')+'</header>'+
+          '<p>'+link(DIR_HOST+'/work?id='+c.id,'Original repair · '+c.id)+'</p>'+
+          (state==='Open'?'<p>Verify four settled sales by '+when(a.deadline)+'. Enter the largest dollar amount and the total. Count all four, even if amounts match. '+(a.introduced?'This gives the shop seven days of preventive cover.':'This extends your original repair to 21 days.')+'</p>'+
+            '<div class="order-audit"><table class="wtable"><thead><tr><th>Sale</th><th class="wnum">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+            '<form class="wform" data-action="checkout-fix"><input type="hidden" name="id" value="'+esc(a.id)+'">'+
+            '<label>Largest sale ($)<input required inputmode="numeric" name="ref" maxlength="8"></label>'+
+            '<label>Total ($)<input required inputmode="numeric" name="total" maxlength="8"></label>'+
+            '<button type="submit">Verify batch</button><code>tickets '+esc(a.id)+'</code></form></div>':'')+
+          (a===c.audit&&c.intro?'<p>Introduction sent to '+esc(c.intro.name)+'.</p>':'')+intro+'</article>';
+      };
+      const job=req.query.id?privateJobs.find(a=>a.id===req.query.id):!active&&privateJobs.find(a=>auditStatus(game,a)==='Open');
+      const privateList=privateJobs.map(a=>'<p>'+link(DIR_HOST+'/work?id='+a.id,a.id+' · '+a.name)+' · '+auditStatus(game,a)+' · $'+a.fee+'</p>').join('');
       const detail=c=>{
         const live=c===active;
         const shop=sim.orgs[c.org],title=shop?link(shop.domain+'/shop',c.name):esc(c.name);
@@ -388,6 +410,7 @@ registerSite({
           (live?'<p>Checkout is paused. Staff will take over on '+esc(when(c.deadline))+'. Find the repeated reference and add the amounts once per unique reference. Your repair reopens checkout now and keeps the larger batch setting for 14 days. Staff can cover seven.</p>':
             '<p>'+esc(when(c.closed??c.deadline))+' · '+(c.resolution==='withdrawn'?'Listing withdrawn.':'Checkout reopened.')+'</p>')+
           (c.resumed?'<p>First sale after reopening · '+esc(when(c.resumed))+'</p>':'')+
+          (c.story&&game.s.social?.posts.some(x=>x.id===c.story)?'<p>'+link(SOCIAL_HOST+'/post/'+c.story,'Customer discussion on Statusphere')+'</p>':'')+
           '<h3>Purchases redirected · '+c.diverted+'</h3>'+(rivals?'<ul>'+rivals+'</ul>':'<p>No completed transfers to other shops.</p>')+
           (live?'<div class="order-audit"><table class="wtable"><thead><tr><th>Order</th><th class="wnum">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
           '<form class="wform" data-action="checkout-fix"><input type="hidden" name="id" value="'+esc(c.id)+'">'+
@@ -398,8 +421,8 @@ registerSite({
       const links=cases.map(c=>'<p>'+link(DIR_HOST+'/work?id='+c.id,c.id+' · '+c.name)+' · '+(c===active?'Open':'Closed')+'</p>').join('');
       return page(req,brand+' — Work orders',chrome(req,brand,'<h1>Work orders</h1>'+
         (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
-        (!active?'<p>No open orders. Retailers post here when checkout batches fail to balance.</p>':'')+
-        (shown?detail(shown):req.query.id?'<p>This order is no longer listed.</p>':'')+(links?'<h2>Recent orders</h2>'+links:''),nav));
+        (!active&&!privateJobs.some(a=>auditStatus(game,a)==='Open')?'<p>No open orders. Retailers post here when checkout batches fail to balance.</p>':'')+
+        (job?privateDetail(job):shown?detail(shown):req.query.id?'<p>This order is no longer listed.</p>':'')+(privateList?'<h2>Private requests</h2>'+privateList:'')+(links?'<h2>Recent orders</h2>'+links:''),nav));
     }
     if(req.path==='/following'||req.path==='/bulletin'){
       const only=req.path==='/following';
@@ -443,9 +466,14 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='checkout-intro'){
+      const receipt=requestIntroduction(game,f.id,f.target);
+      game.save();
+      return {goto:DIR_HOST+'/work?id='+encodeURIComponent(f.id),receipt};
+    }
     if(action==='checkout-fix'){
-      const current=openCheckout(game),receipt=reconcileCheckout(game,f.id,f.ref,f.total);
-      if(current&&current!==openCheckout(game))game.save();
+      const receipt=reconcileCheckout(game,f.id,f.ref,f.total);
+      game.save();
       return {goto:DIR_HOST+'/work?id='+encodeURIComponent(f.id),receipt};
     }
     if(action==='directory-follow')return {goto:DIR_HOST+'/following',receipt:followBusiness(game,f.id,f.follow==='yes')};

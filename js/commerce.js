@@ -105,8 +105,8 @@ export const commerceMethods = {
       const tx = this.tx(buyer.accChk, pick.org.accOp, pick.price, `Purchase: ${pick.prod.name}`);
       if(!tx)continue;
       const satisfaction=this._recordSale(pick.org, pick.price, pick.prod.quality, frugality);
-      if(this.world.sim.people[buyer.id]===buyer)rememberPurchase(buyer,pick.org,satisfaction,this.s.clock.min,tx);
-      if(diverted)recordDiversion(this,hold,pick.org,tx);
+      if(this.world.sim.people[buyer.id]===buyer)rememberPurchase(buyer,pick.org,satisfaction,this.s.clock.min,tx,!!diverted);
+      if(diverted)recordDiversion(this,hold,pick.org,tx,buyer,satisfaction);
       recordCheckout(this,pick.org,tx);
       recordPublicReview(this,buyer,pick.org,pick.prod,satisfaction,tx);
       spent += pick.price; buys++;

@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {cityBulletin,checkoutCases,openCheckout,reconcileCheckout} from './business-public.js';
+import {cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -421,17 +421,18 @@ export const COMMANDS = {
   tickets:{group:'system',usage:'tickets [order ID]',help:'List City Directory work orders or read anonymous register slips. Try tickets Q1 | sort | uniq -c.',run(ctx,args=[]){
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
-    const list=checkoutCases(g),active=openCheckout(g);
+    const list=checkoutCases(g),active=openCheckout(g),privateJobs=clientOrders(g);
     if(args.length){
-      const c=list.find(x=>x.id===args[0].toUpperCase());
+      const c=[...list,...privateJobs].find(x=>x.id===args[0].toUpperCase());
       if(args.length!==1||!c)return ctx.out('Choose an order ID from tickets.','err');
       for(const row of c.slips)ctx.out(row.ref+' '+row.amount);
       return;
     }
+    for(const a of privateJobs)ctx.out(a.id+'  '+a.name+'  Private · '+auditStatus(g,a)+' $'+a.fee+' · largest sale and total · citydirectory.net/work?id='+a.id);
     if(!list.length&&!ctx.piping)ctx.out('No work orders yet. Retailers post checkout issues here.','dim');
     for(const c of list)ctx.out(c.id+'  '+c.name+'  '+(active===c?'Open $'+c.fee+' until '+fmt(c.deadline).long:'Closed')+'  citydirectory.net/work?id='+c.id);
   }},
-  reconcile:{group:'system',usage:'reconcile <order ID> <repeated reference> <total>',help:'Submit the unique order total to reopen a checkout. Count each reference once.',run(ctx,args){
+  reconcile:{group:'system',usage:'reconcile <order ID> <repeated reference or largest sale> <total>',help:'Submit the unique order total to reopen a checkout. For a private batch use the largest sale and total of all four.',run(ctx,args){
     if(args.length!==3)return ctx.out(COMMANDS.reconcile.usage,'err');
     if(!hostingStatus(ctx.g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
     ctx.out(reconcileCheckout(ctx.g,args[0].toUpperCase(),args[1],args[2]));
