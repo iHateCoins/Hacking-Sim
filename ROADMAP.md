@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M36 first competing providers and public outcomes shipped at `507ed06`. Standard regression 49025427527 and production 49025427469 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -17,6 +17,31 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 | M34 | Legitimate careers, repeat clients, referrals, hiring and business ownership. | Grow from a solo service job to a repeat client and a paid employee. |
 | M35 | Property and infrastructure progression. | A move changes real capacity, recurring expenses and the work the player can accept. |
 | M36 | Opportunities, rival activity and branching outcomes. | A rival can take a real opportunity left unattended. The client, payment and public outcome agree. |
+| M36.5 | Integration and opening progression. | Require browser and native checks before publication. Verify a paid civilian opening without Accomplice, the independent contract opening, and a later opportunity across reloads. |
+| M37 | Terminal workflows. | Complete a multi-step investigation in Terminal, inspect and filter evidence, resume after a disconnect, and verify the same outcome in Mail and the browser. Extend command discovery, file handling and process control where the route exposes friction. |
+| M38 | Depth and consequences in the simulated city. | Provide different approaches to a single fictional objective. A decision changes the records, NPC response and later opportunity. Only show consequences the player can discover. |
+| M39 | Practical Method programs. | Author, run and revise a useful utility in MAD Studio. Reuse its output on another case. Preserve permissions, costs and error recovery. |
+| M40 | People with histories. | Follow a resident across home, work, Mail and Statusphere. Life changes leave consistent evidence and reactions, including when local writing is disabled. |
+| M41 | Career progression. | Build repeat work through private clients, police evidence, corporate or underground contacts. Reputation and rivals affect who calls next. Keep routes optional. |
+| M42 | Desktop and internet immersion. | Give key services distinctive designs and usable histories. Review navigation, window state, focus, keyboard use, narrow screens and in-world language on the actual routes. |
+| M43 | Economy and recovery. | Test multiple seeds through lease renewal, setback, recovery and a home purchase. Use roughly 12 hours to a house as a pacing hypothesis. Measure time spent waiting and viable alternate incomes. |
+| M44 | Alpha integration and feature freeze. | Complete the beta checks below. Resolve blockers and record remaining issues with reproducible steps. |
+| M45 | Closed beta. | Begin after human playtesting and a release decision. Collect route, seed, build, difficulty, confusion and reproducibility feedback. |
+
+### Before closed beta
+
+- On fresh profiles, observe whether first-time players can find and finish meaningful paid work in 10–15 minutes on either route. Time the next interesting choice as well. Automated availability alone cannot demonstrate this.
+- Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
+- Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
+- Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M36.5 integration checkpoint
+
+- Production builds can run alongside the reusable regression workflow. Pages deployment depends on both. Standard checks include the browser and offline save jobs. Endurance remains separately selectable.
+- The first qualifying garage payment supplies a single, time-limited optional review. Use the recorded amount, reference and rate. A landlord authorizes the extracts and transfers $18 once on a correct report. The request stays separate from employment referrals. Practice income completes introductory guidance, and paid reviews have their own count. Contract unlocks and benefactor repayment retain their existing rules.
+- Run `node scripts/civilian-pacing.mjs` for two independent trials per seed. Supply seed names as arguments for targeted runs. This optional check uses 15-second steps at normal speed and observes up to seven in-game days after immediate move-in. It measures availability, not human completion time.
+- Baseline at `2c04ad5` for pi, north, trade, m25-garage and quartz. Retail work first appeared at 18 minutes in every run. The first private deposit appeared at 42 minutes in four runs and 66 minutes in pi. Police work first appeared at 118 minutes in north and 143 in quartz. The other three had no police request within seven days. The rent and deposit cases paid $54 combined per seed and survived a reload without joining Accomplice.
+- M37 should make police records and filing usable from Terminal, and give players a reason to investigate an existing lead while waiting for payroll. Favor evidence from real resident and institutional history over more checkout puzzles. Keep attribution and access limits intact.
 
 ### M29 implementation checkpoint
 

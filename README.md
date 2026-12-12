@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M36 first competing providers and public outcomes shipped at `507ed06`. Standard regression 49025427527 and production 49025427469 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -9,6 +9,8 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 ## Try the city and terminal update
 
 A new profile starts with a packing list and budget in Documents, recent sites and an earlier reply from Prestige Rentals. Existing saves keep their own files. Rent a garage to receive a payment record, then click the desktop clock to see bills and lease dates. Select a date entry to open Living & Network.
+
+For civilian work, choose Start → Getting started → Open private inquiries after moving into a garage. Your landlord offers $18 to reconcile the advance before the next charge. Accept to receive two records in Mail. Compare them and file at City Directory. You can also type `inquiries`, `inquiries accept ID`, `inquiries ID` and `inquiries file ID REF DAYS` in Terminal. Replace the capitals with values from your case. For employment deposits use `inquiries file ID REF new NET` or substitute `assistance` for `new`. Add the signed difference for a returning client. The invitation in Mail remains available if you want Accomplice contracts.
 
 Open City Directory → Businesses → Follow. The Following page and `bulletin following` show up to 30 published updates from the past seven days. A completed tool purchase from a local tech business also unlocks a public review. Each rating contributes once to customer satisfaction, which feeds the daily reputation update.
 

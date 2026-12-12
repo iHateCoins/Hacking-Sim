@@ -1,6 +1,12 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M36 first competing providers and public outcomes shipped at `507ed06`. Standard regression 49025427527 and production 49025427469 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
+
+## Development through closed beta
+
+Follow the M36.5–M45 sequence in ROADMAP.md. A request to continue authorizes coherent implementation on main, focused tests as changes land, and verified publication at integration checkpoints. Check the current branch and pending runs first. Keep going through routine decisions. Escalate material direction changes, unresolved blockers and the decision to enter closed beta. Record exact revisions, test results and unfinished work at handoff.
+
+Favor player agency, terminal depth, discoverable consequences and a city that works offline. Keep guidance optional. Avoid omniscient markers, permanent heat/IP overlays and out-of-world explanations on the desktop. Keep all systems inside the game. Optional local writing gives residents a voice while the simulation owns facts and decisions. Confirm both civilian and underground play remain viable. Use the M44 checks before recommending beta.
 
 ## Standing career scope
 

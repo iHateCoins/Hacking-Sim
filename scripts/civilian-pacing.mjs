@@ -1,0 +1,73 @@
+// Optional pacing probe. No persistent saves. Time is simulated in 15-second steps.
+// One run observes opportunities without taking them. A second run follows
+// a paying client across a reload, so it cannot affect the observation.
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {Shell} from '../js/shell.js';
+import {COMMANDS,shellArgs,runTextPlan,textPlan} from '../js/commands.js';
+import {payCases,payStatus,policeDocket} from '../js/investigations.js';
+import {openCheckout} from '../js/business-public.js';
+import {introGuidance} from '../js/onboarding.js';
+import {DAY} from '../js/clock.js';
+
+const requested=process.argv.slice(2);
+const seeds=requested.length?requested:['pi','north','trade','m25-garage','quartz'];
+
+function terminal(g){
+ const sh=new Shell(g,1);
+ return line=>{
+  const out=[],ctx={sh,g,line,out:(s,k)=>{if(k==='err')throw Error(s);out.push(s);}};
+  const plan=textPlan(line,sh.sess);
+  if(plan)runTextPlan(ctx,plan);
+  else COMMANDS.inquiries.run(ctx,shellArgs(line,sh.sess));
+  return out.join('\n');
+ };
+}
+
+function start(seed){
+ const g=Game.newGame('quill',seed);
+ assert(g.livingCoffee().ok);
+ assert(g.livingGarage(g.garageListings()[0].id).ok);
+ const r=g.s.rentReview,cmd=terminal(g);
+ assert(r,'No rental review for '+seed);
+ assert.match(cmd('inquiries accept '+r.id),/delivered/);
+ assert(cmd('inquiries '+r.id+' | sort').includes(r.ref));
+ assert.match(cmd('inquiries file '+r.id+' '+r.ref+' '+r.amount/r.daily),/deposited/);
+ assert.equal(introGuidance(g).stage,'independent');
+ return g;
+}
+const deposit=g=>payCases(g).find(c=>payStatus(g,c)==='Available');
+function observe(seed){
+ const g=start(seed),t=g.clock.min;
+ const result={seed,retail:null,police:null,deposit:null};
+ while(g.clock.min<=t+7*DAY){
+  const minutes=(g.clock.min-t)/60;
+  if(openCheckout(g))result.retail??=minutes;
+  if(policeDocket(g).some(c=>!c.citation))result.police??=minutes;
+  if(deposit(g))result.deposit??=minutes;
+  if(!Object.values(result).includes(null))break;
+  g.tick(15);
+ }
+ return result;
+}
+function follow(seed){
+ let g=start(seed);
+ const end=g.clock.min+7*DAY;
+ while(!deposit(g)&&g.clock.min<end)g.tick(15);
+ const c=deposit(g);
+ if(!c)return null;
+ const {id,next}=c;
+ assert.match(terminal(g)('inquiries accept '+id),/delivered/);
+ g=new Game(JSON.parse(JSON.stringify(g.s)));
+ const cmd=terminal(g);
+ assert(cmd('inquiries '+id+' | sort').includes(next.ref));
+ const before=g.p.money;
+ assert.match(cmd(['inquiries file',id,next.ref,next.org?'new':'assistance',next.amount-next.tax].join(' ')),/accepted/);
+ assert.equal(g.p.money,before+c.fee);
+ assert(!g.livingWorkReady()&&g.s.jobs.done===0);
+ assert.equal(introGuidance(g).stage,'independent');
+ assert.equal(g.s.investigations.books.reviews,2);
+ return g.s.investigations.books.income;
+}
+console.log('Minutes after move-in at normal speed. null = unseen within seven in-game days. Income in dollars.');
+for(const seed of seeds)console.log({...observe(seed),income:follow(seed)});
