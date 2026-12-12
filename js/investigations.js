@@ -363,8 +363,8 @@ export function employmentRound(g,income){
 export function payDocuments(c){
  const rows=[c.first,c.next];
  return [
-  {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
-  {name:c.id+'-employment.txt',content:'Separation '+c.event+' | '+fmt(c.first.minute).long+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
+  {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' '+fmt(x.minute).time+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
+  {name:c.id+'-employment.txt',content:'Separation '+c.event+' | '+fmt(c.first.minute).long+' '+fmt(c.first.minute).time+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
  ];
 }
 export function payAction(g,action,f){
@@ -388,3 +388,31 @@ export function payAction(g,action,f){
  g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.\n\n'+p.full);
  return 'Finding accepted. $'+c.fee+' deposited into checking.';
 }
+
+// Police records desk. A citation substantiates the public chronology only.
+// The civic finding and anonymous attribution remain under registry authority.
+export function policeDocket(g){
+ const retained=g.s.investigations?.incidents||[];
+ return Object.values(g.s.civic?.cases||{}).filter(c=>c.status==='closed'&&c.source?.kind==='civic.review'&&
+   c.minute<=g.clock.min&&g.clock.min<c.minute+10*DAY&&
+   retained.some(r=>r.id===c.id&&r.report===c.report&&r.minute===c.minute))
+   .sort((a,b)=>b.minute-a.minute).slice(0,12);
+}
+export function fileChronology(g,f){
+ if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return 'Full city access required.';
+ const c=policeDocket(g).find(x=>x.source.id===f.docket);
+ if(!c||c.citation)return 'This review is no longer open.';
+ const id=String(f.ref||'').trim().toUpperCase();
+ const viewed=discoveredReports(g).find(x=>x.id===id);
+ if(!viewed)return 'Open the matching Dispatch report before citing it.';
+ if(id!==c.id||viewed.text!==c.report||viewed.minute!==c.minute)return 'That report does not match this case.';
+ const delay=c.response?String(Math.floor(c.response.minute)-Math.floor(c.minute)):'none';
+ if(String(f.delay||'').trim().toLowerCase()!==delay)return 'Check the elapsed minutes across both dates. Use none if no response was logged.';
+ if(f.finding!=='unattributed')return 'The retained records do not identify a person.';
+ const tx=g.tx(g.s.fin.extWorld,g.p.accChk,55,'Police records review '+c.source.id);
+ if(!tx)return 'The civic payment could not be processed.';
+ c.citation={minute:g.clock.min,report:id,response:c.response?.id||null,fee:tx.amount};
+ g.recordEvent('review',0,'Police records desk accepted an incident chronology.',false,{org:c.org},c.id);
+ return 'Citation filed. $55 deposited into checking. Attribution remains unresolved.';
+}
+

@@ -26,7 +26,7 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
-import {payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {policeDocket,fileChronology,payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -139,7 +139,7 @@ function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
-    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases.</p>';
+    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
@@ -363,7 +363,7 @@ registerSite({
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -375,6 +375,25 @@ registerSite({
       const d=C.fmt(row.minute);
       return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
     }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/police'){
+      const entries=policeDocket(game);
+      const rows=entries.map(c=>{
+        const key=esc(c.source.id);
+        const title='<header><small>Records desk · '+key+'</small><h2>'+esc(c.report)+'</h2>Reported '+esc(C.fmt(c.minute).long+' '+C.fmt(c.minute).time)+'</header>';
+        if(c.citation)return '<article class="city-order">'+title+'<p>Filed · '+esc(c.citation.report)+' · $55 paid · Identity unresolved</p></article>';
+        return '<article class="city-order">'+title+
+          '<p>Administrative response · '+(c.response?esc(C.fmt(c.response.minute).long+' '+C.fmt(c.response.minute).time):'No response on file')+'</p>'+
+          '<p>File by '+esc(C.fmt(c.minute+10*C.DAY).long+' '+C.fmt(c.minute+10*C.DAY).time)+' · $55</p>'+
+          '<form class="wform wloan" data-action="police-file"><input type="hidden" name="docket" value="'+key+'">'+
+          '<label>Dispatch event reference<input name="ref" required maxlength="24"></label>'+
+          '<label>Minutes to response, or none<input name="delay" required maxlength="8"></label>'+
+          '<label>Attribution<select name="finding" required><option value="">Choose a finding</option><option value="identified">A person is identified</option><option value="unattributed">Identity is unresolved</option></select></label>'+
+          '<button type="submit">File chronology</button></form></article>';
+      }).join('');
+      const body='<h1>Police evidence requests</h1><p>Open the matching article in the '+link(newsHost(game)+'/incidents','Dispatch incident archive')+'. Cite its event reference, compare the timestamps and report only what the records establish. Use Terminal’s inquiries police to list reports you’ve read.</p>'+
+        (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(rows||'<p>No recent closed incidents need a citation. The records desk posts requests after civic review.</p>');
+      return page(req,brand+' — Police evidence',chrome(req,brand,body,nav));
+    }
     if(req.path==='/inquiries'){
       const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
@@ -385,7 +404,7 @@ registerSite({
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>Trace a deposit after a job change</h2>'+
-          (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long):'Deadline '+esc(C.fmt(c.until).long))+'</header>';
+          (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
         if(state==='Available')body+='<p>A former employee needs to document a payment. Compare two records and identify the source and net amount. You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
         if(state==='Active')body+='<p>Find the first credit after separation. Match the reference across both records and subtract the tax on that posting. Copies are also in Mail.</p>'+
             payDocuments(c).map(d=>'<details class="wart"><summary>'+esc(d.name)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.content)+'</pre></details>').join('')+
@@ -490,6 +509,11 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='police-file'){
+      const receipt=fileChronology(game,f);
+      game.save();
+      return {goto:DIR_HOST+'/police',receipt};
+    }
     if(action==='pi-accept'||action==='pi-file'){
       const receipt=payAction(game,action,f);
       game.save();
@@ -874,13 +898,20 @@ registerSite({
     const sim = game.world.sim;
     const brand = `The ${sim.town} Dispatch`;
     const eds = game.s.news || [];
+    if(req.path==='/incidents'){
+      const reports=(game.s.investigations?.incidents||[]).filter(c=>c.minute<=game.clock.min&&game.clock.min-c.minute<=14*C.DAY);
+      const rows=reports.map(c=>'<article class="wart"><small>'+esc(C.fmt(c.minute).long+' '+C.fmt(c.minute).time)+'</small><p>'+link(newsHost(game)+'/event/'+c.id,c.report)+'</p></article>').join('');
+      return page(req,brand+' — Incident archive',chrome(req,brand,'<h1>Incident archive</h1>'+(rows||'<p>No recent reports.</p>')+link(DIR_HOST+'/police','Police evidence requests')));
+    }
     if(req.path.startsWith('/event/')){
       const id=req.path.slice(7),event=publicEvent(game,id);
       const archived=eds.flatMap(e=>e.items).find(it=>it.eventId===id);
       const text=event?.text||archived?.b||retainedPublicReport(game,id)?.text;
       if(!text)return offline(req);
+      const reportMinute=event?.m??retainedPublicReport(game,id)?.m;
+      const stamp=Number.isFinite(reportMinute)?'<p>'+esc(C.fmt(reportMinute).long+' '+C.fmt(reportMinute).time)+'</p>':'';
       observePublicReport(game,id,text);
-      return page(req,brand+' — '+id,chrome(req,brand,'<h2>Public event report</h2><p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p class="wdim">Use the reference when submitting independent findings through Mail; public reports alone may not establish a conclusion.</p><p>'+link(newsHost(game),'Recent editions')+'</p>'));
+      return page(req,brand+' — '+id,chrome(req,brand,'<h2>Public event report</h2>'+stamp+'<p>'+esc(text)+'</p><p class="wdim">Event reference: '+esc(id)+'</p><p class="wdim">Use the reference when submitting independent findings through Mail; public reports alone may not establish a conclusion.</p><p>'+link(newsHost(game),'Recent editions')+' · '+link(DIR_HOST+'/police','Police evidence requests')+'</p>'));
     }
     const m = req.path.match(/^\/ed\/(\d+)/);
     const ed = m ? eds.find(e => e.idx === +m[1]) : eds[0];

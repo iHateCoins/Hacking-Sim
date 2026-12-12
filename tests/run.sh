@@ -51,6 +51,7 @@ run_suite tests/m30-filters.mjs
 run_suite tests/m31-checkout.mjs
 run_suite tests/m32-clients.mjs
 run_suite tests/m32-inquiries.mjs
+run_suite tests/m32-police.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

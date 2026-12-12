@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -418,9 +418,16 @@ export const COMMANDS = {
   sort:textFilter('sort','-r','Sort lines alphabetically. Use -r to reverse.'),
   uniq:textFilter('uniq','-c','Collapse adjacent duplicate lines. Use -c for counts.'),
   wc:textFilter('wc','-l','Count lines, words and bytes. Use -l for lines only.'),
-  inquiries:{group:'system',usage:'inquiries [case ID]',help:'Read private inquiry listings and accepted records. Accept and file at citydirectory.net/inquiries.',run(ctx,args=[]){
+  inquiries:{group:'system',usage:'inquiries [case ID | police]',help:'Read private inquiry listings and accepted records. Accept and file at citydirectory.net/inquiries.',run(ctx,args=[]){
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    if(args.length===1&&args[0]==='police'){
+      const seen=new Set((g.s.investigations?.incidents||[]).map(x=>x.id));
+      const rows=discoveredReports(g).filter(x=>seen.has(x.id));
+      if(!rows.length&&!ctx.piping)ctx.out('No incident reports read yet. Visit citydirectory.net/police.','dim');
+      for(const x of rows)ctx.out(x.id+'  '+fmt(x.minute).long+' '+fmt(x.minute).time+'  '+x.text);
+      return;
+    }
     const list=payCases(g);
     if(!args.length){
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');

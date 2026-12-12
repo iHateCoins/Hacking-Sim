@@ -596,6 +596,36 @@ try{
   send(f);
   check(!form('pi-file')&&city.p.money===balance+36&&app.content.textContent.includes('Finding accepted'),'PI evidence settlement and closed report');
  }
+ // Read the public citation and both timestamps from rendered pages.
+ {
+  const {civicReviewStep}=await import('../js/civic-records.js');
+  const city=Game.newGame('quill','pi');city.save=async()=>true;
+  city.livingCoffee();city.livingGarage(city.garageListings()[0].id);
+  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  mount(app);
+  const desk='citydirectory.net/police',form=()=>app.content.querySelector('form[data-action="police-file"]');
+  for(let d=1;d<=21&&!form();d++){
+    city.clock.min=d*1440;city.economicStep(1);city.s.econ.day=d;
+    city.processAdmin();civicReviewStep(city);app.go(desk,true);
+  }
+  check(!!form(),'Police evidence request generated after civic review');
+  const card=form().closest('.city-order'),article=card.querySelector('h2').textContent;
+  const reported=card.querySelector('header').lastChild.textContent.slice(9);
+  const response=card.querySelector('p').textContent.split(' · ')[1];
+  const delay=response==='No response on file'?'none':String((Date.parse(response+' UTC')-Date.parse(reported+' UTC'))/60000);
+  check(/^(none|[0-9]+)$/.test(delay),'Police desk shows usable timestamps');
+  app.go(newsHost(city)+'/incidents',true);
+  const story=[...app.content.querySelectorAll('[data-url]')].find(x=>x.textContent===article&&x.closest('article').textContent.includes(reported));
+  check(!!story,'Dispatch archive matches report and time');
+  app.go(story.dataset.url,true);
+  const ref=app.content.textContent.match(/Event reference: (EV-\d+)/)[1];
+  app.go(desk,true);
+  const f=form(),before=city.p.money;
+  f.elements.namedItem('ref').value=ref;f.elements.namedItem('delay').value=delay;
+  f.elements.namedItem('finding').value='unattributed';
+  f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  check(city.p.money===before+55&&app.content.textContent.includes('Citation filed'),'Police chronology paid from public evidence');
+ }
  // Use a separate, in-memory city to exercise the actual Directory form.
  {
   const city=Game.newGame('quill','m31');city.save=async()=>true;
