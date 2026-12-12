@@ -1,4 +1,4 @@
-import {recordFinancialObservation} from './investigations.js';
+import {employmentRound,recordFinancialObservation} from './investigations.js';
 import {educationStep} from './education.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
 // surplus, and live balances are written into the fictional ledgers. Mixed onto
@@ -49,6 +49,7 @@ export const economyMethods = {
   // No balance cap, confiscation, or automatic depletion of their emergency reserve.
   _residentMajorExpense(p, days, r) {
     if (p.age < 18 || !r.chance(1 - Math.pow(1 - ECON.purchaseChance, days))) return;
+    if(!p.employer&&p.searchStarted!=null&&this.clock.min-p.searchStarted<14*1440)return;
     const checking = this.acctBalance(p.accChk), saving = this.acctBalance(p.accSav);
     const buffer = this._residentDailyCosts(p) * 30 * ECON.reserveMonths;
     const surplus = Math.max(0, checking + saving - buffer);
@@ -137,6 +138,7 @@ export const economyMethods = {
     // Wages flow from the employer's account (so payroll IS the sum of wages),
     // the unemployed draw a safety net from outside town, and spending splits into
     // out-of-town costs (the external sink) and local spending.
+    const postings=new Map();
     let consumerPool = 0;
     for (const id of sim.order) {
       const p = sim.people[id];
@@ -148,8 +150,9 @@ export const economyMethods = {
       if (income > 0) {
         const emp = p.employer && sim.orgs[p.employer];
         const src = (emp && emp.accOp) ? emp.accOp : ext;
-        this.tx(src, p.accChk, income * days, emp ? `Salary — ${emp.name}` : 'Assistance');
-        if (emp) this.tx(p.accChk, ext, Math.min(Math.round(this._dailyWageTax(p.salary) * days), p.balance || 0), 'Income tax');
+        const credit=this.tx(src, p.accChk, income * days, emp ? `Salary — ${emp.name}` : 'Assistance');
+        const tax=emp&&this.tx(p.accChk, ext, Math.min(Math.round(this._dailyWageTax(p.salary) * days), p.balance || 0), 'Income tax');
+        if(credit)postings.set(id,{minute:credit.t,ref:credit.id,org:emp?.id||null,source:emp?.name||'Assistance',amount:credit.amount,tax:tax?.amount||0});
       }
       const wantCost = this._residentDailyCosts(p) * days;
       const spend = Math.max(0, Math.min(Math.round(wantCost), p.balance || 0)); // can't spend what you don't have
@@ -223,6 +226,7 @@ export const economyMethods = {
     const orgCount = Object.keys(sim.orgs).length;
     const scale=sim.order.length/150;
     if (orgCount < Math.round(48*scale) && r.chance(1-Math.pow(1-(orgCount < Math.round(ECON.orgTarget*scale) ? 0.45 : 0.07),scale))) this.foundBusiness(r);
+    employmentRound(this,postings);
     this.undergroundStep(days); // small persistent fictional hacker community
     // Average checking wealth, measured at the very end so it reflects owner
     // draws, loan activity and NPC saving/spending decisions for the full day.

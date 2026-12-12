@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {isWorldReview} from './investigations.js';
+import {payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -418,6 +418,19 @@ export const COMMANDS = {
   sort:textFilter('sort','-r','Sort lines alphabetically. Use -r to reverse.'),
   uniq:textFilter('uniq','-c','Collapse adjacent duplicate lines. Use -c for counts.'),
   wc:textFilter('wc','-l','Count lines, words and bytes. Use -l for lines only.'),
+  inquiries:{group:'system',usage:'inquiries [case ID]',help:'Read private inquiry listings and accepted records. Accept and file at citydirectory.net/inquiries.',run(ctx,args=[]){
+    const g=ctx.g;
+    if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    const list=payCases(g);
+    if(!args.length){
+      if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
+      for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
+      return;
+    }
+    const c=list.find(x=>x.id===args[0].toUpperCase());
+    if(args.length!==1||!c||payStatus(g,c)!=='Active')return ctx.out('Choose an active inquiry. Accept requests at citydirectory.net/inquiries.','err');
+    for(const d of payDocuments(c))for(const line of d.content.split('\n'))ctx.out(line);
+  }},
   tickets:{group:'system',usage:'tickets [order ID]',help:'List City Directory work orders or read anonymous register slips. Try tickets Q1 | sort | uniq -c.',run(ctx,args=[]){
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
@@ -1310,7 +1323,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1327,7 +1340,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','tickets','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','inquiries','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

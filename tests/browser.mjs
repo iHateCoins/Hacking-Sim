@@ -574,6 +574,28 @@ try{
   check(imported?.s.v===5&&imported.p.user===g.p.user&&getNode(imported.homeNet.machines[1].fs,path)?.c==='another change','Current-schema backup imports as a distinct valid profile');
   check((await Game.listSaves()).some(x=>x.key===key)&&importedKey!==key,'Import preserves original profile');
  }finally{await Game.wipe(importedKey);}
+ // Exercise a real client authorization and a finding using rendered records.
+ {
+  const city=Game.newGame('quill','pi');city.save=async()=>true;
+  check(city.livingCoffee().ok&&city.livingGarage(city.garageListings()[0].id).ok,'PI connection');
+  for(let d=1;d<=3;d++){city.clock.min=d*1440;city.economicStep(1);city.s.econ.day=d;}
+  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  mount(app);app.go('citydirectory.net/inquiries',true);
+  const send=f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  const form=name=>app.content.querySelector('form[data-action="'+name+'"]');
+  check(!!form('pi-accept')&&!form('pi-file'),'PI anonymous offer');
+  send(form('pi-accept'));
+  const docs=[...app.content.querySelectorAll('.city-order details pre')].map(x=>x.textContent);
+  check(docs.length===2&&!!form('pi-file'),'PI authorized record extracts');
+  const [,ref,amount,tax]=docs[0].split('\n').at(-1).split(' | ');
+  const sender=docs[1].split('\n').find(x=>x.startsWith(ref+' | ')).split(' | ')[1];
+  const f=form('pi-file'),balance=city.p.money;
+  f.elements.namedItem('ref').value=ref;
+  f.elements.namedItem('finding').value=sender==='Assistance'?'assistance':'new';
+  f.elements.namedItem('net').value=String(Number(amount.slice(1))-Number(tax.slice(1)));
+  send(f);
+  check(!form('pi-file')&&city.p.money===balance+36&&app.content.textContent.includes('Finding accepted'),'PI evidence settlement and closed report');
+ }
  // Use a separate, in-memory city to exercise the actual Directory form.
  {
   const city=Game.newGame('quill','m31');city.save=async()=>true;

@@ -317,3 +317,74 @@ function applyReviewConsequences(g,c){
  }
  g.recordEvent('review',0,full?'A verified investigation was retained by its client.':'Limited investigation findings were retained by their client.',false,null,c.id);
 }
+
+
+// Civilian employment inquiries. Retain only the two income postings around
+// an actual departure. No bank account numbers or other customers' records.
+export function payCases(g){return g.s.investigations?.payCases||[];}
+export function payStatus(g,c){
+ if(c.paid!=null)return 'Paid';
+ if(g.clock.min>=c.until||!g.world.sim.people[c.person])return 'Expired';
+ return c.accepted!=null?'Active':'Available';
+}
+export function employmentRound(g,income){
+ const s=state(g),now=g.clock.min,sim=g.world.sim;
+ if(s.payRound===now)return;
+ s.payRound=now;
+ const list=s.payCases??=[];
+ // Match a later actual deposit, even if the client has changed jobs again.
+ for(const pending of s.departures||[]){
+  const p=sim.people[pending.person],next=income.get(pending.person);
+  if(!p||!next||next.minute<=pending.first.minute||next.org===pending.first.org||
+    !p.email||g.personByEmail(p.email)?.personId!==p.id||g.acctBalance(p.accChk)<300)continue;
+  if(list.some(c=>c.person===p.id||payStatus(g,c)==='Available'))continue;
+  if(list.filter(c=>payStatus(g,c)==='Active').length>=2)break;
+  list.unshift({...pending,next,fee:36,until:now+4*DAY});
+  if(list.length>10)list.splice(list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))),1);
+  break;
+ }
+ s.departures=[];
+ const facts=g.s.worldEvents?.facts||[];
+ for(let i=facts.length-1;i>=0;i--){
+  const fact=facts[i];
+  if(fact.m<now)break;
+  if(fact.kind!=='employment.ended'||fact.m!==now)continue;
+  const person=fact.subject.id,p=sim.people[person],first=income.get(person);
+  if(!p||p.age<18||!first||first.org!==fact.organization.id)continue;
+  if(!p.employer){
+   p.searchStarted=now;
+   const friend=(p.contacts||[]).map(id=>sim.people[id]).find(q=>q?.email&&q.id!==person&&g.personByEmail(q.email)?.personId===q.id);
+   if(friend&&p.email&&g.personByEmail(p.email)?.personId===p.id)
+    g.sendEmail(p.email,friend.email,'Looking for work','I finished at '+first.source+' today. If you hear of an opening, could you send it my way? I’m putting off big purchases for a bit.\n\n'+p.full);
+  }
+  if(s.departures.length<16)s.departures.push({id:'PI-'+fact.id.slice(3),person,event:fact.id,first});
+ }
+}
+export function payDocuments(c){
+ const rows=[c.first,c.next];
+ return [
+  {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
+  {name:c.id+'-employment.txt',content:'Separation '+c.event+' | '+fmt(c.first.minute).long+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
+ ];
+}
+export function payAction(g,action,f){
+ const c=payCases(g).find(x=>x.id===f.id),p=c&&g.world.sim.people[c.person];
+ if(!p||g.s.busted||g.saveDisabled||!g.livingFullInternet()||g.personByEmail(p.email)?.personId!==p.id)return 'Case unavailable.';
+ const status=payStatus(g,c);
+ if(action==='pi-accept'&&status==='Available'){
+  if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
+  if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
+    'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax. I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
+  c.accepted=g.clock.min;c.until=g.clock.min+3*DAY;
+  return 'Client authorization and two records delivered to Mail.';
+ }
+ if(action!=='pi-file'||status!=='Active')return 'This request is no longer available.';
+ const row=c.next;
+ if(String(f.ref).trim().toLowerCase()!==row.ref.toLowerCase()||f.finding!==(row.org?'new':'assistance')||String(f.net).trim()!==String(row.amount-row.tax))
+  return 'The finding does not match the records. Check the date, sender and amount after tax.';
+ if(g.acctBalance(p.accChk)<c.fee||!g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id))return 'Client payment unavailable. The case remains open.';
+ c.paid=g.clock.min;
+ recordInvestigationImpression(g,p.id,true);
+ g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.\n\n'+p.full);
+ return 'Finding accepted. $'+c.fee+' deposited into checking.';
+}

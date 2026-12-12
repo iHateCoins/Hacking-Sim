@@ -26,7 +26,7 @@ import { SEARCH_CATEGORIES, SEARCH_PAGE_SIZE, categoryFor, rankSearch, resultExc
 import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
-import {isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {payAction,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -139,6 +139,7 @@ function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
+    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
@@ -362,7 +363,7 @@ registerSite({
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
@@ -374,6 +375,29 @@ registerSite({
       const d=C.fmt(row.minute);
       return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
     }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/inquiries'){
+      const list=payCases(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
+      const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
+      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x))+'</li>').join('');
+      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p>';
+      if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
+      if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
+      if(c){
+        const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
+        body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>Trace a deposit after a job change</h2>'+
+          (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long):'Deadline '+esc(C.fmt(c.until).long))+'</header>';
+        if(state==='Available')body+='<p>A former employee needs to document a payment. Compare two records and identify the source and net amount. You have three days after accepting.</p><form class="wform" data-action="pi-accept">'+hidden+'<button type="submit">Accept and request records</button></form>';
+        if(state==='Active')body+='<p>Find the first credit after separation. Match the reference across both records and subtract the tax on that posting. Copies are also in Mail.</p>'+
+            payDocuments(c).map(d=>'<details class="wart"><summary>'+esc(d.name)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.content)+'</pre></details>').join('')+
+            '<form class="wform wloan" data-action="pi-file">'+hidden+
+            '<label>Posting reference<input name="ref" required maxlength="32"></label>'+
+            '<label>Source<select name="finding" required><option value="">Choose a finding</option><option value="former">Former employer</option><option value="new">New employer</option><option value="assistance">Assistance</option></select></label>'+
+            '<label>Net amount ($)<input name="net" required inputmode="numeric" maxlength="12"></label><button type="submit">File finding</button></form>'+
+            '<p>In Terminal use <code>inquiries '+c.id+' | sort</code> to compare the records.</p>';
+        body+='</article>';
+      }
+      return page(req,brand+' — Private inquiries',chrome(req,brand,body+(rows?'<h2>Case history</h2><ul>'+rows+'</ul>':''),nav));
+    }
     if(req.path==='/work'){
       const cases=checkoutCases(game),active=openCheckout(game);
       const shown=req.query.id?cases.find(c=>c.id===req.query.id):active||cases[0];
@@ -463,9 +487,14 @@ registerSite({
       ];
       return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
-    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
+    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='pi-accept'||action==='pi-file'){
+      const receipt=payAction(game,action,f);
+      game.save();
+      return {goto:DIR_HOST+'/inquiries?id='+encodeURIComponent(f.id),receipt};
+    }
     if(action==='checkout-intro'){
       const receipt=requestIntroduction(game,f.id,f.target);
       game.save();
