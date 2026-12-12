@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
+import { coverageCapacity,coverageSlots,coverageOffers,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -89,14 +89,24 @@ registerSite({
   index:()=>[{url:RENTAL_HOST,title:'Prestige Rentals',snippet:'Garage and housing rentals',text:'garage housing rent property'}],
   render(game,req){
     const homeless=game.s.living.housing==='street',garages=game.garageListings(),listings=homeless?[]:game.propertyListings();
-    const garageRows=garages.map(q=>`<div class="wloan garage-listing" data-cost="${q.daily}" data-speed="0.056" data-capacity="0">${streetArt(q.id,true)}<b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(q.price)} move-in (four days prepaid)</div><div class="wdim">56 kbps included wired internet · no servers</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
-    const rentalRows=listings.map(q=>`<div class="wloan" data-cost="${q.daily}" data-speed="${q.speed}" data-capacity="${q.servers}"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(4*q.daily)} move-in (four days prepaid)</div><div class="wdim">${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div><form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
+    const garageRows=garages.map(q=>`<div class="wloan garage-listing" data-cost="${q.daily}" data-speed="0.056" data-capacity="0">${streetArt(q.id,true)}<b>Garage · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(q.price)} move-in (four days prepaid)</div><div class="wdim">56 kbps included wired internet · no servers · no monitoring slots</div><form data-action="rentgarage" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Rent garage</button></form></div>`).join('');
+    const active=game.s.coverage?.active||[],offers=homeless?[]:coverageOffers(game);
+    const estimate=q=>{
+      const slots=coverageSlots(q.speed),atRisk=Math.max(0,active.length-slots);
+      const gross=active.concat(offers).slice(0,slots).reduce((v,x)=>v+x.fee,0);
+      const cost=q.daily*4+(game.s.living.rentArrears||0)+(game.s.living.netArrears||0)+game.utilityMoveCost();
+      return '<div class="coverage-quote">'+slots+' monitoring slot'+(slots===1?'':'s')+' · Up to $'+gross+'/day at current offers'+
+        '<br>After rent '+money(gross-q.daily)+'/day before utilities'+
+        (game.propertyOwned()?'':'<br>Move-in with bills '+money(cost))+
+        (atRisk?'<br><strong>'+atRisk+' current agreements would pause</strong>':'')+'</div>';
+    };
+    const rentalRows=listings.map(q=>`<div class="wloan" data-cost="${q.daily}" data-speed="${q.speed}" data-capacity="${q.servers}"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(4*q.daily)} move-in (four days prepaid)</div><div class="wdim">${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div>${estimate(q)}<form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
     const owned=game.propertyOwned?.(),mortgage=game.mortgageView?.();
     const current=owned?`<h2>Your property</h2><p>${esc(owned.name)} · equity ${money(mortgage.equity)} · outstanding ${money(mortgage.balance)}</p><p>Trade in your property toward another purchase or sell and relocate to a suitable rental.</p>`:'';
     const sales=homeless?'':current+`<h2>Properties for sale</h2><p class="wdim">Mortgages: 20% down, 15% annual interest, 120 days. Minimum credit score 620. Early principal payments allowed.</p>${game.propertyForSale().filter(q=>q.id!==owned?.id).map(q=>`<div class="wloan"><b>${esc(q.name)}</b><div>${money(q.price)} · ${q.power} W · ${q.servers} slots · ${q.kind==='ownedHouse'?'56 kbps included wired · owner upgrades available':'owner selects connectivity'}</div><form data-action="buyproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button name="mode" value="cash" type="submit">Buy cash</button></form><form data-action="mortgageproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Apply for mortgage · ${money(Math.round(q.price*.2))} down · ${money(mortgageQuote(q.price).payment)}/day</button></form></div>`).join('')}`;
     const lease=game.s.living.lease,notice=lease?.decision?.action==='nonrenew'&&!lease.decision.moved?`<p class="werr">Your lease will not renew. Move before ${esc(C.fmt(lease.nextAt).date)}.</p>`:'';
     const compare='<div class="lease-tools"><label>Compare rentals <select data-lease-sort><option value="default">Listing order</option><option value="cost">Lowest daily rent</option><option value="speed">Fastest internet</option><option value="capacity">Most server slots</option></select></label><span class="wdim">Weekly leases · Four days prepaid</span></div>';
-    return page(req,'Prestige Rentals',chrome(req,'Prestige Rentals',`<h1>${homeless?'Available rentals':'Find a property'}</h1><p class="wdim">${homeless?'Weekly leases, daily rent. Four days prepaid.':'Check equipment and connectivity allowances before moving.'}</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${homeless?'':'<h2>Available rentals</h2>'+compare}<div class="property-grid">${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}</div>`));},
+    return page(req,'Prestige Rentals',chrome(req,'Prestige Rentals',`<h1>${homeless?'Available rentals':'Find a property'}</h1><p class="wdim">${homeless?'Weekly leases, daily rent. Four days prepaid.':'Check equipment and connectivity allowances before moving.'}</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${homeless?'':'<h2>Available rentals</h2><p>'+link(DIR_HOST+'/coverage','Review monitoring')+' · Estimates assume all available slots with current offers deliver daily. Fees vary and agreements last seven days.</p>'+compare}<div class="property-grid">${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}</div>`));},
   submit(game,req,action,f){const r=action==='rentgarage'?game.livingGarage(f.id):action==='rentproperty'?game.livingRent(f.kind,f.id):action==='buyproperty'?game.propertyBuy(f.id,false):action==='mortgageproperty'?game.propertyBuy(f.id,true):action==='sellproperty'?game.propertySell(f.id):null;return {goto:RENTAL_HOST,receipt:r?.err||r?.message};}
 });
 // Local, bundled documentation: no internet, authentication, discovery or host
@@ -393,12 +403,12 @@ function publisher(g,req){
 registerSite({
   id: 'directory',
   match: (game, host) => host === DIR_HOST ? {} : null,
-  index: (game) => [...siteIndex(game),{url:DIR_HOST+'/openings',title:'City Employment Desk',snippet:'Local employers accepting applications',text:'jobs vacancies employment hiring openings careers'},{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
+  index: (game) => [...siteIndex(game),{url:DIR_HOST+'/coverage',title:'Review monitoring',snippet:'Seven-day business agreements for public review reports.',text:'review monitoring coverage contract business reports wired'},{url:DIR_HOST+'/openings',title:'City Employment Desk',snippet:'Local employers accepting applications',text:'jobs vacancies employment hiring openings careers'},{ url: DIR_HOST, title: 'City Directory', snippet: 'Residents and businesses of ' + game.world.sim.town + '.', text: 'directory white pages residents businesses people phone listings' }, ...(game.s.investigations?.practice?.live?[{url:DIR_HOST+'/classifieds',title:game.s.investigations.practice.name,text:'Private investigator deposit verification employment records',snippet:'Deposit review · $'+game.s.investigations.practice.fee}]:[]),...planListings(game).filter(x=>x.live).map(x=>({url:shopURL+'?topic='+x.topic,title:x.title+' — '+game.p.user+'’s Planner Shop',text:'Personal Planner checklist '+planTopics[x.topic]+' '+x.steps[0],snippet:planTopics[x.topic]+' · $'+x.price,minute:x.posted})),...game.world.sim.order.map(id=>game.world.sim.people[id]).filter(p=>p?.full).map(p=>({url:DIR_HOST+'/person/'+p.id,title:p.full+' — City Directory',text:p.full+' '+(employerName(game.world.sim,p)||'')+' '+(p.employer?roleName(p):'')+' '+(p.email||''),snippet:employerName(game.world.sim,p)?'Works at '+employerName(game.world.sim,p):'Public resident listing'}))],
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
     const count=Number(!!openCheckout(game))+clientOrders(game).filter(a=>auditStatus(game,a)==='Open').length;
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/openings','Openings')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/openings','Openings')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',count?'Work orders ('+count+')':'Work orders')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police evidence')+' · '+link(DIR_HOST+'/classifieds','Classifieds')+' · '+link(DIR_HOST+'/coverage','Monitoring');
     const site=game.s.businessSite;
     if(req.path==='/publisher')return page(req,'Business page',chrome(req,brand,publisher(game,req),nav));
     if(req.path.startsWith('/sites/')){
@@ -503,6 +513,26 @@ registerSite({
        (q?link(DIR_HOST+'/openings','All employers'):'');
       return page(req,'City Employment Desk',chrome(req,brand,body,nav));
     }
+    if(req.path==='/coverage'){
+      const s=game.s.coverage||{active:[],version:0,history:[]},slots=coverageCapacity(game);
+      const form=(c,action,label)=>'<form class="winline" data-action="coverage-'+action+'"><input type="hidden" name="org" value="'+esc(c.org)+'"><input type="hidden" name="version" value="'+s.version+'"><input type="hidden" name="fee" value="'+c.fee+'"><button type="submit">'+label+'</button></form>';
+      const daily=s.active.slice(0,slots).reduce((v,x)=>v+x.fee,0);
+      const offers=coverageOffers(game);
+      const body='<section class="practice-statement"><small>BUSINESS SERVICES / REVIEW MONITORING</small><h1>Review desk</h1><div>'+
+        '<span>Wired slots<strong>'+slots+'</strong></span><span>Agreements<strong>'+s.active.length+'</strong></span><span>Daily potential<strong>$'+daily+'</strong></span>'+
+        '<span>Living costs<strong>$'+game.livingDailyCost()+'/day</strong></span></div></section>'+
+        (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
+        '<p>Service requirement · One agreement per 25 Mbps of wired service, up to eight clients. '+link(RENTAL_HOST,'Compare housing')+' · '+link(DIR_HOST+'/books','Practice books')+'</p>'+
+        '<p>Starting tomorrow, your Mail sends a daily ratings summary to the business owner for seven days. Payment follows delivery. Missed days earn nothing and count toward the term. Higher priority keeps service first.</p>'+
+        '<h2>Delivery order</h2>'+s.active.map((c,i)=>'<article class="city-order"><header><small>'+ (i+1)+' / '+(i<slots?'In service':'Paused · capacity')+' · Through '+esc(C.fmt(c.end*1440).date)+'</small><h2>'+esc(c.name)+'</h2></header><p>$'+c.fee+' per report · $'+c.paid+' received · '+esc(c.status)+'</p>'+
+          (c.brief?'<p>Last report · '+esc(c.brief)+'</p>':'')+(i?form(c,'first','Make first'):'')+form(c,'end','End agreement')+'</article>').join('')+
+        (s.active.length?'':'<p>No active agreements.</p>')+
+        '<h2>Open offers</h2><div class="employment-list">'+offers.map(c=>'<article><h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+
+          (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+'</article>').join('')+'</div>'+
+        (offers.length?'':'<p>Check back after local businesses receive new reviews.</p>')+
+        (s.history.length?'<h2>Recent agreements</h2>'+s.history.map(c=>'<p>'+esc(c.name)+' · '+esc(c.reason)+' · $'+c.paid+' received</p>').join(''):'');
+      return page(req,'Review desk',chrome(req,brand,body,nav));
+    }
     if(req.path==='/books'){
       const b=practiceBooks(game),sum=k=>b.days.reduce((v,d)=>v+d[k],0),income=sum('income'),wages=sum('wages');
       const money=n=>(n<0?'−':'')+'$'+Math.abs(n);
@@ -510,7 +540,7 @@ registerSite({
       const body='<section class="practice-statement"><small>PRIVATE PRACTICE / LAST 7 DAYS</small><h1>Practice books</h1>'+
         '<div>'+metrics.map(([k,v])=>'<span>'+k+'<strong>'+money(v)+'</strong></span>').join('')+'</div></section>'+
         '<p>'+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police desk')+'</p>'+
-        '<p>Private reviews and police citations only. Reserved funds count as wages when released to staff.</p>'+
+        '<p>Includes private reviews, police citations and monitoring fees. Reserved funds count as wages when released to staff.</p>'+
         '<table class="wtable practice-days"><thead><tr><th>Date</th><th>Fees</th><th>Wages</th><th>Net</th></tr></thead><tbody>'+
         b.days.map(d=>'<tr><td>'+esc(C.fmt(d.day*1440).date)+'</td><td>'+money(d.income)+'</td><td>'+money(d.wages)+'</td><td>'+money(d.income-d.wages)+'</td></tr>').join('')+
         '</tbody><tfoot><tr><th>All recorded</th><th>'+money(b.income)+'</th><th>'+money(b.wages)+'</th><th>'+money(b.income-b.wages)+'</th></tr></tfoot></table>'+
@@ -684,6 +714,11 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${payCases(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review deposit evidence')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(['coverage-start','coverage-end','coverage-first'].includes(action)){
+      const receipt=changeCoverage(game,action,f);
+      game.save();
+      return {goto:DIR_HOST+'/coverage',receipt};
+    }
     if(['staff-hire','staff-end','coord-hire','coord-end'].includes(action)){
       const receipt=staffingAction(game,action,f);
       game.save();

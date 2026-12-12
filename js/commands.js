@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
+import {coverageCapacity,coverageOffers,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -425,6 +425,19 @@ export const COMMANDS = {
       const d=fmt(r.minute);
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
+  }},
+  coverage:{group:'system',usage:'coverage [offers]',help:'Check daily monitoring capacity or search offers. Manage at citydirectory.net/coverage.',run(ctx,args=[]){
+    const g=ctx.g,slots=coverageCapacity(g),active=g.s.coverage?.active||[];
+    if(args.length>1||args.length&&args[0]!=='offers')return ctx.out('Usage: coverage [offers]','err');
+    if(args.length){
+      if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+      const offers=coverageOffers(g);
+      if(!offers.length&&!ctx.piping)ctx.out('No open agreements today.','dim');
+      for(const c of offers)ctx.out(c.name+'  $'+c.fee+'/day  '+c.count+' reviews  '+c.domain+'/reviews');
+      return;
+    }
+    if(!ctx.piping)ctx.out(slots+' wired slots · '+active.length+' agreements · $'+g.livingDailyCost()+'/day living costs · citydirectory.net/coverage');
+    for(const [i,c] of active.entries())ctx.out((i+1)+'  '+c.name+'  '+(i<slots?'ready':'paused')+'  $'+c.paid+' received  through '+fmt(c.end*1440).date+'  '+c.status);
   }},
   books:{group:'system',usage:'books [week]',help:'List the last 40 practice entries or run books week for daily net income.',run(ctx,args=[]){
     const b=practiceBooks(ctx.g);
@@ -1361,7 +1374,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','books','payroll','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','coverage','books','payroll','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1378,7 +1391,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','books','payroll','openings','inquiries','tickets','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','coverage','books','payroll','openings','inquiries','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

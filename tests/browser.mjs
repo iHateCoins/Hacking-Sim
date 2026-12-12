@@ -648,6 +648,25 @@ try{
   send(f);
   check(!form('pi-file')&&city.p.money===balance+36&&app.content.textContent.includes('Finding accepted'),'PI evidence settlement and closed report');
  }
+ // Compare actual rental capacity and take a real business agreement.
+ {
+  const city=Game.newGame('quill','pi');city.save=async()=>true;
+  city.livingCoffee();city.livingGarage(city.garageListings()[0].id);
+  city.clock.min=1440;city.economicStep(1);city.s.econ.day=1;
+  city.earn(2000,'Moving fund');
+  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  const send=f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  mount(app);app.go('rentals.prestige',true);
+  const unit=app.content.querySelector('[data-speed="50"]');
+  check(unit.textContent.includes('2 monitoring slots'),'M35 rental estimate');
+  send(unit.querySelector('form'));
+  check(city.livingStatus().includes('50 Mbps'),'M35 included connection');
+  app.go('citydirectory.net/coverage',true);
+  send(app.content.querySelector('[data-action="coverage-start"]'));
+  check(app.content.textContent.includes('signed for seven days'),'M35 monitoring agreement');
+  send(app.content.querySelector('[data-action="coverage-end"]'));
+  check(app.content.textContent.includes('Stopped monitoring'),'M35 agreement ended');
+ }
  // Complete the referral and return visit from the records the player sees.
  {
   const city=Game.newGame('quill','pi');city.save=async()=>true;

@@ -323,7 +323,7 @@ function applyReviewConsequences(g,c){
 // an actual departure. No bank account numbers or other customers' records.
 // The book is a projection of successful bank transfers. Reserves and returns
 // are shown for reconciliation, but neither is revenue or earned payroll.
-function book(g,tx,kind,label){
+export function book(g,tx,kind,label){
  const s=state(g),b=s.books??={income:0,wages:0,days:[],rows:[]};
  const day=Math.floor(tx.t/DAY);
  if(b.days[0]?.day!==day)b.days.unshift({day,income:0,wages:0});

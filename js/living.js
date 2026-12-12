@@ -287,7 +287,7 @@ export const livingMethods={
   livingDailyCost(){const l=this.s.living;return (this.livingRentRate?.()??dailyRent(HOUSING[l.housing]))+(l.netUntil!=null?dailyInternet(this.internetPlan?.()||INTERNET[l.wiredTier]):0)+(this.mortgage?.()?.payment||0)+Math.ceil(this.s.living.utility?this.utilityProjected():0);},
   livingMonthlyCost(){return this.livingDailyCost()*30;},
   livingBills(){const l=this.s.living,rate=this.livingDailyCost(),arrears=(l.rentArrears||0)+(l.netArrears||0)+(this.mortgageView?.()?.arrears||0)+(l.utility?.arrears||0);return {rate,arrears,runway:rate?Math.max(0,this.p.money-arrears)/rate:null,rentDue:l.paidUntil,netDue:l.netUntil};},
-  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.livingStarterLine()?'56 kbps wired':this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
+  livingStatus(){const l=this.s.living;return HOUSING[l.housing].name+' · '+(l.link==='wired'?(this.livingStarterLine()?'56 kbps wired':l.rentalLimits?l.rentalLimits.speed+' Mbps included':this.internetPlan()?.name||'Wired'):l.link==='shared'?'Shared Wi-Fi':l.link==='borrowed'?'Borrowed Wi-Fi':l.link==='coffee'?'Coffee shop Wi-Fi (restricted)':'Offline');},
   livingBaseSignal(id){const l=this.s.living;if(l.housing==='garage'||l.housing==='ownedHouse'&&l.owned?.network){
     if(!Array.isArray(l.garageNeighborIds))this.garageNeighbors();
     const i=l.garageNeighborIds?.indexOf(id)??-1;return i>=0&&this.world.nets[id]?Math.max(1,4-Math.floor(i/2)):0;

@@ -1,3 +1,5 @@
+import {hostingStatus} from './hosting-status.js';
+import {book} from './investigations.js';
 import {shareCheckout} from './social.js';
 import {recordPlayerContact} from './relationships.js';
 // Public business news and optional purchase-backed customer reviews.
@@ -295,4 +297,89 @@ function settleAudit(g,a,largest,total){
   const base=a.introduced?g.clock.min:Math.max(g.clock.min,a.requested+14*DAY);
   org.checkedUntil=Math.max(org.checkedUntil||0,base+7*DAY);
   return 'Batch verified. $'+a.fee+' deposited into checking. '+(a.introduced?'Preventive cover is active for seven days.':'The original repair now covers 21 days.');
+}
+
+// Seven-day monitoring agreements. Only public customer ratings enter the brief.
+export const coverageSlots=mbps=>Math.min(8,Math.floor(Math.max(0,mbps)/25));
+export function coverageCapacity(g){
+ return g.livingFullInternet()&&g.livingWired()?coverageSlots(g.resourceNetworkCapacity()):0;
+}
+const coverageDay=g=>Math.floor(g.clock.min/DAY);
+function recipient(g,o){
+ const p=g.world.sim.people[o.ownerId];
+ return p?.email&&g.personByEmail(p.email)?.personId===p.id?p.email:null;
+}
+export function coverageOffers(g){
+ const active=g.s.coverage?.active||[];
+ return Object.values(g.world.sim.orgs).flatMap(o=>{
+  const pub=businessPublic(g,o.id);
+  if(!pub.reviews.length||!o.accOp||active.some(c=>c.org===o.id)||o.kind==='bank')return [];
+  const recent=pub.reviews.filter(r=>r.minute<=g.clock.min&&r.minute>g.clock.min-7*DAY);
+  if(!recent.length||!recipient(g,o)||g.acctBalance(o.accOp)<500||!hostingStatus(g,o.domain).ok)return [];
+  return [{org:o.id,name:o.name,domain:o.domain,count:recent.length,fee:18+Math.min(12,recent.length*2)}];
+ }).sort((a,b)=>b.fee-a.fee||a.name.localeCompare(b.name)).slice(0,12);
+}
+export function changeCoverage(g,action,f){
+ if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'City Directory unavailable.';
+ const s=g.s.coverage??={active:[],history:[],version:0};
+ if(String(f.version)!==String(s.version))return 'Contracts changed. Refresh the page.';
+ const index=s.active.findIndex(x=>x.org===f.org);
+ if(action==='coverage-start'){
+  if(s.active.length>=coverageCapacity(g))return 'No free capacity. Each client requires 25 Mbps wired.';
+  const q=coverageOffers(g).find(x=>x.org===f.org);
+  if(!q||String(q.fee)!==String(f.fee))return 'Offer changed. Check the latest rate.';
+  const start=coverageDay(g);
+  s.active.push({...q,start,end:start+7,paid:0,last:start,status:'Starts tomorrow'});
+  s.version++;
+  return q.name+' signed for seven days at $'+q.fee+' per delivered report.';
+ }
+ if(index<0)return 'Agreement no longer active.';
+ if(action==='coverage-first'){
+  s.active.unshift(...s.active.splice(index,1));s.version++;
+  return 'First priority · '+s.active[0].name;
+ }
+ if(action==='coverage-end'){
+  const [c]=s.active.splice(index,1);
+  endCoverage(s,c,'Ended early');
+  return 'Stopped monitoring '+c.name+'.';
+ }
+ return 'Unknown agreement.';
+}
+function endCoverage(s,c,reason){
+ s.history.unshift({...c,reason});
+ s.history.length=Math.min(12,s.history.length);s.version++;
+}
+function deliverCoverage(g,c){
+ const o=g.world.sim.orgs[c.org];
+ if(!o||o.domain!==c.domain)return 'Business closed';
+ if(!hostingStatus(g,o.domain).ok)return 'Review page unavailable';
+ const address=recipient(g,o);
+ if(!address||!o.accOp||g.acctBalance(o.accOp)<c.fee)return 'Client unavailable';
+ const rows=businessPublic(g,o.id).reviews.filter(r=>r.minute<=g.clock.min&&r.minute>g.clock.min-7*DAY);
+ const low=rows.filter(r=>r.rating<=2).length;
+ const average=rows.length?(rows.reduce((a,r)=>a+r.rating,0)/rows.length).toFixed(1)+'/5':'No ratings';
+ const brief='Last seven days · '+rows.length+' public reviews · '+average+' · '+low+' rated two stars or less';
+ if(!g.sendEmail(g.p.email,address,'Review brief · '+c.name,brief+'\n\n'+o.domain+'/reviews').ok)return 'Delivery unavailable';
+ const tx=g.tx(o.accOp,g.p.accChk,c.fee,'Review monitoring · '+c.name);
+ if(!tx)return 'Payment unavailable';
+ book(g,tx,'income','Monitoring · '+c.name);
+ c.paid+=tx.amount;c.brief=brief;
+ return 'Delivered · $'+tx.amount;
+}
+export function coverageRound(g){
+ const s=g.s.coverage;
+ if(!s?.active.length||g.s.busted||g.saveDisabled)return;
+ const day=coverageDay(g),slots=coverageCapacity(g);
+ // A time jump cannot replay reports for days whose connection was not observed.
+ const keep=[];
+ for(const [i,c] of s.active.entries()){
+  if(day<=c.last){keep.push(c);continue;}
+  c.last=day;
+  if(day<=c.end)c.status=i<slots?deliverCoverage(g,c):'Paused · wired capacity';
+  if(day>=c.end||c.status==='Business closed'){
+   endCoverage(s,c,c.status==='Business closed'?c.status:'Term complete');
+   g.sendEmail('requests@citydirectory.net',g.p.email,'Monitoring ended · '+c.name,'Total received $'+c.paid+'. Review your agreements at citydirectory.net/coverage.');
+  }else keep.push(c);
+ }
+ s.active=keep;
 }

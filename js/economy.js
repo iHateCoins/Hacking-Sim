@@ -1,3 +1,4 @@
+import {coverageRound} from './business-public.js';
 import {coordinatorRound,staffRound,reviewOpenings,employmentRound,recordFinancialObservation} from './investigations.js';
 import {educationStep} from './education.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
@@ -230,6 +231,7 @@ export const economyMethods = {
     coordinatorRound(this);
     employmentRound(this,postings);
     staffRound(this);
+    coverageRound(this);
     this.undergroundStep(days); // small persistent fictional hacker community
     // Average checking wealth, measured at the very end so it reflects owner
     // draws, loan activity and NPC saving/spending decisions for the full day.

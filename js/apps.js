@@ -19,6 +19,7 @@ import {desktopLayout} from './desktop-layout.js';
 import { DiscoveredMapView } from './map.js';
 import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan,buildCurrentLanGraph } from './network-discovery.js';
 import * as web from './web.js';
+import {coverageCapacity,coverageSlots} from './business-public.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
 import { COMPUTE } from './compute.js';
@@ -879,10 +880,16 @@ export function makeApps(os) {
         b.disabled=!g.livingOnline()||l.housing===id||g.p.money<4*dailyRent(h)+(l.rentArrears||0)+(l.netArrears||0);rent.append(row('actions',b,el('span','desc',h.servers+' server slots')));
       }
       this.list.append(rent);
+      if(l.housing!=='street'){
+        const used=g.s.coverage?.active?.length||0,slots=coverageCapacity(g);
+        rent.append(el('div','desc',slots+' wired monitoring slots · '+used+' agreements'+(used>slots?' · '+(used-slots)+' paused':'')),
+          btn('Open Review Desk',()=>os.browse('citydirectory.net/coverage'),'btn ghost'));
+      }
       if(l.rentalLimits){this.list.append(el('div','card','Included internet: '+(l.rentalLimits.speed===.056?'56 kbps':l.rentalLimits.speed+' Mbps')+' · '+l.rentalLimits.power+' W equipment allowance · '+l.rentalLimits.servers+' server slots. Rental infrastructure is fixed.'));}
       if(!l.rentalLimits&&!['street','garage'].includes(l.housing)){
         const net=el('div','card');net.append(el('div','card-title','Personal wired internet'),el('div','desc','Daily billing. Enables desktop assembly, public forwarding and sustained compute.'));
-        const providers=l.owned?g.internetProviders():[{id:null,name:'Local ISP'}];for(const provider of providers){net.append(el('div','desc',provider.name));for(const [i,base] of g.internetPlans().entries()){const p=g.internetPlan(i,provider.id);if(l.owned&&i===4&&!['ownedWarehouse','ownedFacility'].includes(l.housing))continue;const b=btn(p.name+(p.speed?' · '+p.speed.toLocaleString()+' Mbps':'')+' · $'+dailyInternet(p)+'/day',()=>say(()=>g.livingSubscribe(i,provider.id)));b.disabled=!!l.utility?.suspended||(l.link==='wired'&&!g.livingStarterLine()&&l.wiredTier===i&&(!l.owned||l.isp===p.provider))||g.p.money<dailyInternet(p)+(l.netArrears||0);net.append(row('actions',b));}}
+        const providers=l.owned?g.internetProviders():[{id:null,name:'Local ISP'}];for(const provider of providers){net.append(el('div','desc',provider.name));for(const [i,base] of g.internetPlans().entries()){const p=g.internetPlan(i,provider.id);if(l.owned&&i===4&&!['ownedWarehouse','ownedFacility'].includes(l.housing))continue;const b=btn(p.name+(p.speed?' · '+p.speed.toLocaleString()+' Mbps':'')+' · $'+dailyInternet(p)+'/day',()=>say(()=>g.livingSubscribe(i,provider.id)));b.disabled=!!l.utility?.suspended||(l.link==='wired'&&!g.livingStarterLine()&&l.wiredTier===i&&(!l.owned||l.isp===p.provider))||g.p.money<dailyInternet(p)+(l.netArrears||0);const slots=coverageSlots(p.speed||0),lost=(g.s.coverage?.active?.length||0)-slots;
+          net.append(row('actions',b,...(p.speed?[el('span','desc',slots+' monitoring slots'+(lost>0?' · '+lost+' would pause':''))]:[])));}}
         this.list.append(net);
       }
       this.list.scrollTop=scroll;
