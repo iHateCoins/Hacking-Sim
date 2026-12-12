@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 practice books and seven-day case coordination shipped in `e0c1aac`. Standard regression 49011155369 and production 49011155313 passed. Full-time employment remains open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M35 first property and service progression shipped in `99b07b6`. Standard regression 49022821799 and production 49022821819 passed. Longer-term balance and M36 competition remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -34,6 +34,14 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Method stages run sequentially through the existing scheduler. Validate all stages before launch, check executable snapshots, and commit redirected output only after success in the original session. Keep destination conflicts, permission changes, cancellation and runtime failure covered in `tests/m30-filters.mjs`. Test the full offline interaction in `tests/browser-runner.mjs`.
 - `528fb46` adds Software Depot community filter discovery, direct installation and deliberate upgrades. Depot Workshop provides editable Tidy and Swap examples even in a new city. These catalogue examples are independent of the resident publication ledger. Filter compatibility comes from the executable. The in-game website, Software Center and Terminal share install checks. Tests exercise connectivity, both source options, revision pinning, dependency failures, name collisions and offline execution.
 
+### M35 first property and service progression
+
+- Seven-day monitoring agreements are tied to published customer reviews, the owner's in-game mailbox and the client's operating account. Fees are posted to practice books on successful delivery. No physical repair or servicing jobs.
+- Each 25 Mbps of wired service qualifies for one agreement up to eight. This is a service eligibility rule. The contracts do not consume transfer bandwidth. Lower capacity pauses lower priorities, with no retroactive reports or payments. Players can reorder clients or end agreements.
+- Rental comparisons include current offer estimates, move-in costs and pause warnings. Living & Network and the desktop connection label reflect the included rental speed. Owner internet plans show monitoring capacity.
+- Five seeded cities per speed, seven days of high-rate offers from day one. Mean fees were $162.40, $322 and $616 at 25, 50 and 100 Mbps respectively. Seven times the listed daily rent averaged $203, $525 and $1,225. These economy-only comparisons exclude utilities, actual billing timing and lease changes. Test longer-term balance before changing rates.
+- Further work can address commercial progression, delayed renewals and competition for open offers under M36.
+
 ### M34 first returning clients
 
 - A paid PI client who received assistance can ask for employment leads. A successful placement uses the ordinary hiring operation, updates employment records and increases trust. Employers can fill positions before a lead is reviewed.
@@ -49,7 +57,7 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Practice books capture successful PI, police and staff transfers, with separate entries for reserving and returning funds. Track recorded totals, seven calendar days and the 40 most recent entries. The browser and Terminal share the same figures.
 - A seven-day part-time coordinator works alongside the on-call researcher. Reserve $21, release $3 per shift, and return unused funds on cancellation. The shift adds one active private case slot and a deadline summary. Existing work survives cancellation. Neither role replaces a resident's primary job.
 - Five 30-day economy trials with both roles and one-day report delays reached three concurrent cases on 13–17 days per city. Recorded receipts and wages reconciled in every trial. The sample does not establish final pricing.
-- Open work includes full-time employment, automatic renewals if desired, and broader business ownership. M35 property and infrastructure progression remains separate.
+- Open work includes full-time employment, automatic renewals if desired, and broader business ownership.
 
 ### M33 first storefront and service classifieds
 

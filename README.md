@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 practice books and seven-day case coordination shipped in `e0c1aac`. Standard regression 49011155369 and production 49011155313 passed. Full-time employment remains open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M35 first property and service progression shipped in `99b07b6`. Standard regression 49022821799 and production 49022821819 passed. Longer-term balance and M36 competition remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -54,13 +54,21 @@ Open **Private inquiries → Staffing and payroll** to hire a resident for one t
 
 Idle days cost nothing. An underfunded contract waits for money in checking. End the contract to prevent further charges. Run `payroll` to see the latest 30 payments or `payroll | grep PI-103` to find a specific case. The assistant works on call and may also hold a regular job.
 
+### Compare housing and take monitoring contracts
+
+Open **City Directory → Monitoring** after customers have started publishing reviews. Visit a business's reviews from its offer. A seven-day agreement sends the owner a daily in-game Mail summary of the last seven days of public ratings. It contains the count, average and number of low scores. Payment comes from that business on delivery, beginning the next day. The rate stays fixed until the agreement ends.
+
+The Review Desk requires 25 Mbps of wired service per client, capped at eight. The garage and starter house included line do not qualify. A 25 Mbps studio supports one, a 50 Mbps apartment two, and 100 Mbps service four. Prestige Rentals estimates potential fees at current offers, rent and outstanding move-in costs. Higher rent can exceed the income from monitoring.
+
+Use **Make first** to decide which clients keep service after a downgrade. Missed deliveries are unpaid and the term still runs. Restoring service resumes delivery without back pay. Review totals under **Practice books**. In Terminal try `coverage`, `coverage offers | sort` or `books | grep Monitoring`.
+
 ### Manage deadlines and check the books
 
 In **Staffing and payroll**, you can also hire a part-time case coordinator. The practice reserves $21 from checking. Starting the next day the coordinator earns $3 per day for seven days, even when the desk is quiet. The two staff roles can run together with different residents.
 
 On a paid shift you can carry three active private reviews. Mail lists deadlines for open cases in order. The coordinator sees no financial extracts. When the term ends the limit returns to two, and you can finish any work you already accepted. End early to return unused funds to checking. Terms do not renew automatically.
 
-**Private inquiries → Practice books** shows the last seven calendar days, recorded totals and money still reserved. Fees include private reviews and police citations. Net is fees less wages earned by both staff roles. The reserve and refunds move cash without changing net earnings. The statement excludes personal spending and Planner Shop sales. Recording begins with this update.
+**Private inquiries → Practice books** shows the last seven calendar days, recorded totals and money still reserved. Fees include private reviews, police citations and review monitoring. Net is fees less wages earned by both staff roles. The reserve and refunds move cash without changing net earnings. The statement excludes personal spending and Planner Shop sales. Recording begins with this update.
 
 - `books` lists up to 40 recent entries and totals.
 - `books week` shows daily fees, wages and net earnings.
