@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 digital storefronts and investigator classifieds shipped in `1fd1105` and `c49f803`. Standard regression 48933995024 and production 48933995070 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 business pages and Statusphere referrals shipped in `3a2253d` and `cef21a4` following the shop and classifieds. Standard regression 48936488931 and production 48936488813 passed. Broader public services remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -39,7 +39,9 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Players can publish and withdraw priced Planner checklists. Home browsing connects residents' goals to live listings. Purchases debit checking, preserve a cash reserve and deliver a private copy. The seller sees payments through `sales` and totals in the shop.
 - Classifieds also accepts a PI service ad. The public queue has first claim on qualifying employment transitions. Additional residents can request a review through Mail based on trust, frugality, price and funds. A request preserves its quote and discloses records only on acceptance.
 - Automated checks cover discovery, buying, continued use after withdrawal, persistence, privacy, quote retention and single settlement. Browser checks cover editing and publishing both types of listing.
-- Still open for M33 are broader public services and player-authored sites. M34 can build repeat clients and referrals on settled work. Keep price and conversion tuning provisional. In a single `pi` seed trial sampling home browser routines every 15 game minutes, the first direct request arrived on day 3 at $20 and day 4 at $36. At $60 there were 27 visits and no requests in 12 days. That top rate requires prior trust.
+- City Directory now hosts a player-authored business page with a stable address, live preview, three designs and optional sections. Publishing updates WebSeek, Businesses and Directory search. Only live offers are linked. Taking the page offline leaves those offers intact.
+- Statusphere posts can reference a live page. Registered residents with matching goals may arrive through recent public posts during ordinary home browsing. The existing once-per-day consideration, pricing, copy ownership and checking account rules apply across routes. Public posts retain a historical title when the link goes offline. No private case data travels with the link.
+- Broader public services remain open for M33. M34 can build repeat clients and referrals on settled work. Keep price and conversion tuning provisional. In a single `pi` seed trial sampling home browser routines every 15 game minutes, the first direct request arrived on day 3 at $20 and day 4 at $36. At $60 there were 27 visits and no requests in 12 days. That top rate requires prior trust.
 
 ### M32 employment and evidence
 

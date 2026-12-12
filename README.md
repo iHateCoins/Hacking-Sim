@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 digital storefronts and investigator classifieds shipped in `1fd1105` and `c49f803`. Standard regression 48933995024 and production 48933995070 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 business pages and Statusphere referrals shipped in `3a2253d` and `cef21a4` following the shop and classifieds. Standard regression 48936488931 and production 48936488813 passed. Broader public services remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,14 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Publish a business page
+
+Open **City Directory → Classifieds → Create business page**. Pick a permanent address, choose Grove, Press or Dusk, and write an introduction. The preview updates as you type. Add a short public notice and feature the shop, investigation practice, both or neither. Publish to appear in Businesses, City Directory search and WebSeek.
+
+Open your published page and choose **Share on Statusphere** to write a post. Residents with matching goals can follow a link in the first 40 public posts for up to three days. They still decide whether to buy. In the editor, compare visits, Statusphere referrals, sales and investigation requests. Each publication starts fresh counters. Use `sales | grep statusphere` for recent payments from that route.
+
+Taking the page offline removes its search result and disables shared links. The address stays yours. Your shop listings, active investigation ad, accepted work and customers’ copies remain independent. To stop taking new orders, withdraw the individual listings too.
 
 ### Open a shop or advertise a practice
 
