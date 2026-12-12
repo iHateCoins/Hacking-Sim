@@ -1,16 +1,34 @@
 # Bad Connection
 
-**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. Blocks A through C shipped through f2c6de7. Standard native and browser regression 48894055158 and production 48894054995 passed. Continue with D, then E–G. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · D and parts of E–G shipped alongside the first M29 utilities. The owner approved M29–M36. Keep M28.1 and M28.2 open items, preserve permissions, economics and offline support. Current gameplay revision `4e2b473`. Native and browser regression 48908430676 and production 48908430654 passed for `4e2b473`. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
 A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the normal game shell can be served directly. V15 adds optional, entirely local NPC writing via a verified model pack.
 
-## Current development roadmap
+## Try the city and terminal update
+
+A new profile starts with a packing list and budget in Documents, recent sites and an earlier reply from Prestige Rentals. Existing saves keep their own files. Rent a garage to receive a payment record, then click the desktop clock to see bills and lease dates. Select a date entry to open Living & Network.
+
+Open City Directory → Businesses → Follow. The Following page and `bulletin following` show up to 30 published updates from the past seven days. A completed tool purchase from a local tech business also unlocks a public review. Each rating contributes once to customer satisfaction, which feeds the daily reputation update.
+
+Run these one at a time in your desktop Terminal. The first shortcut looks for rent payments. The second report uses an active internet connection.
+
+```sh
+alias rent="receipts | grep -i rent"
+rent > ~/rent.txt
+cat ~/rent.txt | wc -l
+bulletin following > ~/city.txt
+agenda
+```
+
+Open the reports in Files. After another day, run `bulletin following > ~/today.txt` and `diff ~/city.txt ~/today.txt`. Type `pipes` or browse the Terminal reference in POS Wiki for details. Use new filenames if you want to keep earlier reports. The `>` operator replaces existing text and `>>` appends.
+
+## Previous development checkpoints
 
 **Current tested and published baseline: M27 complete.** Verified December 8, 2026 at `6040788e9425e2a42bcd346cdec8987097c5011b`. All 24 packages implemented; final regression 48216389865 passed all eight jobs, including native, browser, scenarios and long-duration seeded simulations. Production 48216389932 passed build and deployment. Includes optional onboarding, offline POS Wiki, twelve editable Method lessons, notice center, presentation/accessibility settings and usability polish. Physical iPhone testing, extended human playtesting, progression balance and independent review remain manual validation.
 
-**Active: M28 — Final Integration & Beta Readiness.** First seven owner playtest corrections verified; [batch details and verification](M28-PLAYTEST.md). Combined regression 48339859529 and publication 48339250349 passed. [M28.1 approved polish](M28.1-ROADMAP.md): desktop/browser and optional NPC writing retention verified by standard regression 48395754656; production 48395738414 passed. Remaining B/C approved; [M28.2 additional approved polish](M28.2-ROADMAP.md): first Mail toast/sound tray checkpoint implemented; sound correction verified 48409717820 and production 48409717949. Executable-backed commands, benefactor installation lesson and 56 kbps starter garage/house implemented; owner upgrades available. Combined candidate regression 48429259425 and production 48429241474 pending verification. See [M27 closeout](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier milestone notes are historical.
+**Earlier M28 checkpoint — Final Integration & Beta Readiness.** First seven owner playtest corrections verified; [batch details and verification](M28-PLAYTEST.md). Combined regression 48339859529 and publication 48339250349 passed. [M28.1 approved polish](M28.1-ROADMAP.md): desktop/browser and optional NPC writing retention verified by standard regression 48395754656; production 48395738414 passed. Remaining B/C approved; [M28.2 additional approved polish](M28.2-ROADMAP.md): first Mail toast/sound tray checkpoint implemented; sound correction verified 48409717820 and production 48409717949. Executable-backed commands, benefactor installation lesson and 56 kbps starter garage/house implemented; owner upgrades available. Combined candidate regression 48429259425 and production 48429241474 pending verification. See [M27 closeout](M27-ROADMAP.md), [ROADMAP.md](ROADMAP.md), [M26 roadmap](M26-ROADMAP.md), [connected systems guide](CONNECTED-SYSTEMS.md) and [AGENTS.md](AGENTS.md). Earlier milestone notes are historical.
 
 ## Play on GitHub Pages
 

@@ -1,10 +1,34 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3 Immersion & Presentation](M28.3-ROADMAP.md)** · December 11, 2026. Owner approved all four design decisions and development. Blocks A through C shipped through f2c6de7. Standard native and browser regression 48894055158 and production 48894054995 passed. Continue with D, then E–G. Preserve outstanding M28.1 and M28.2 scope. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · D and parts of E–G shipped alongside the first M29 utilities. The owner approved M29–M36. Keep M28.1 and M28.2 open items, preserve permissions, economics and offline support. Current gameplay revision `4e2b473`. Native and browser regression 48908430676 and production 48908430654 passed for `4e2b473`. Earlier handoffs below are historical.
 
-Last reviewed December 8, 2026. Tested and published gameplay baseline `6040788` (M27).
+## Living city and terminal depth
 
-The completed sequence includes M23, M23.5, M24, M24.5 and M24.6. M25–M27 are complete; M28 remains planned. This is the current forward roadmap; historical README and individual milestone notes remain for reference. Update status, decisions and next checkpoint as development proceeds.
+The player should be able to spend a day pursuing a self-chosen lead and see the results tomorrow. Each milestone should add a playable example of this, with matching desktop and terminal behavior where appropriate.
+
+| Milestone | Approved direction | First verification target |
+|---|---|---|
+| M28.3 | Finish immersion and integration alongside terminal work. | Open a prior save and a new profile, check the offline desktop and complete a physical phone pass. |
+| M29 | Composable local shell, text utilities, history, personal commands, editor and process management. | Save a report from real city data. Reuse it after a reload and compare it with the next report. |
+| M30 | Method programs with input and output streams, editable utilities, custom shell presentation and publication. | Modify a small utility in MAD Studio, package it and run it in the same pipeline as a native utility. |
+| M31 | Trace causes across business disruptions, competition, recovery and new work. | Follow a documented disruption through lost business, a repair request and recovery. Check an alternate outcome without intervention. |
+| M32 | Resident memory, relationships, device personalities and personal histories. | A real change in employment or household produces private correspondence, a changed routine and a purchase decision. |
+| M33 | Living internet, public services, classifieds, business pages and player websites. | A resident discovers a player listing and buys an actual product with ledger-backed payment. |
+| M34 | Legitimate careers, repeat clients, referrals, hiring and business ownership. | Grow from a solo service job to a repeat client and a paid employee. |
+| M35 | Property and infrastructure progression. | A move changes real capacity, recurring expenses and the work the player can accept. |
+| M36 | Opportunities, rival activity and branching outcomes. | A rival can take a real opportunity left unattended. The client, payment and public outcome agree. |
+
+### M29 implementation checkpoint
+
+- Local text pipelines support up to eight stages, 128K characters per stage, quoted literals, and final home-folder overwrite or append. Operators require surrounding spaces. Dispatch checks the installed utility on each stage. Keep money, service changes and arbitrary programs out of text pipelines.
+- `receipts`, `agenda` and `bulletin following` read recorded payments, the billing calendar and public City Directory updates. Personal read-only aliases persist per profile. Command history search stays within the current terminal.
+- Existing disks get missing text and disk utilities once per migration. Preserve deleted tools on later loads and never replace custom files. Test coverage lives in `tests/m29-desktop.mjs` and the offline browser runner.
+- Next terminal work includes user variables, text selection and editing, process controls, Method stream integration and richer error reporting. Current `env` prints session details. Current `diff` compares corresponding line numbers.
+- Keep gameplay inside Prestige OS. Use real state changes as the source of consequential events, with no invented transactions or private information in public feeds. Optional local writing supplies voice only.
+
+## Historical milestone baseline
+
+M27 was the last complete pre-integration milestone. Current M28 integration and M29 progress are tracked above.
 
 ## Baseline status
 
