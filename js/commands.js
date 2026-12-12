@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {coverageCapacity,coverageOffers,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
+import {coverageMarket,coverageCapacity,coverageOffers,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -426,14 +426,21 @@ export const COMMANDS = {
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
   }},
-  coverage:{group:'system',usage:'coverage [offers]',help:'Check daily monitoring capacity or search offers. Manage at citydirectory.net/coverage.',run(ctx,args=[]){
+  coverage:{group:'system',usage:'coverage [offers | rivals]',help:'Check monitoring capacity, open offers or competing providers. Manage at citydirectory.net/coverage.',run(ctx,args=[]){
     const g=ctx.g,slots=coverageCapacity(g),active=g.s.coverage?.active||[];
-    if(args.length>1||args.length&&args[0]!=='offers')return ctx.out('Usage: coverage [offers]','err');
+    if(args.length>1||args.length&&!['offers','rivals'].includes(args[0]))return ctx.out('Usage: coverage [offers | rivals]','err');
     if(args.length){
       if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
       const offers=coverageOffers(g);
+      if(args[0]==='rivals'){
+        const rows=coverageMarket(g),bids=offers.filter(c=>c.bidder);
+        if(!rows.length&&!bids.length&&!ctx.piping)ctx.out('No competing providers today.','dim');
+        for(const c of bids)ctx.out('bid  '+c.name+'  '+g.world.sim.people[c.bidder]?.full+'  sign before '+fmt(c.decision*1440).date);
+        for(const c of rows)ctx.out('awarded  '+c.name+'  '+c.by+'  '+c.reports+'/7 reports  through '+fmt(c.end*1440).date);
+        return;
+      }
       if(!offers.length&&!ctx.piping)ctx.out('No open agreements today.','dim');
-      for(const c of offers)ctx.out(c.name+'  $'+c.fee+'/day  '+c.count+' reviews  '+c.domain+'/reviews');
+      for(const c of offers)ctx.out(c.name+'  $'+c.fee+'/day  '+c.count+' reviews  '+c.domain+'/reviews'+(c.bidder?'  sign before '+fmt(c.decision*1440).date:''));
       return;
     }
     if(!ctx.piping)ctx.out(slots+' wired slots · '+active.length+' agreements · $'+g.livingDailyCost()+'/day living costs · citydirectory.net/coverage');

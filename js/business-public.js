@@ -4,7 +4,7 @@ import {shareCheckout} from './social.js';
 import {recordPlayerContact} from './relationships.js';
 // Public business news and optional purchase-backed customer reviews.
 // Published reports omit private balances, correspondence and ledger history.
-import { DAY } from './clock.js';
+import { DAY, fmt } from './clock.js';
 const MAX_REVIEWS=24, MAX_NEWS=12;
 const clean=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
@@ -104,7 +104,7 @@ export function cityBulletin(g,following=false){
     for(const report of pub.news){
       if(report.minute>g.clock.min||report.minute<g.clock.min-7*DAY)continue;
       rows.push({org:org.id,name:org.name,url:report.caseId?'citydirectory.net/work?id='+report.caseId:org.domain+'/news?id='+report.id,
-        minute:report.minute,source:report.caseId?'Checkout':report.source==='company'?'Catalogue':'Dispatch',text:report.body});
+        minute:report.minute,source:report.caseId?'Checkout':report.source==='monitoring'?'Monitoring':report.source==='company'?'Catalogue':'Dispatch',text:report.body});
     }
     for(const r of pub.reviews){
       if(r.minute>g.clock.min||r.minute<g.clock.min-7*DAY)continue;
@@ -310,14 +310,15 @@ function recipient(g,o){
  return p?.email&&g.personByEmail(p.email)?.personId===p.id?p.email:null;
 }
 export function coverageOffers(g){
- const active=g.s.coverage?.active||[];
+ const active=g.s.coverage?.active||[],market=g.s.coverage?.market;
  return Object.values(g.world.sim.orgs).flatMap(o=>{
   const pub=businessPublic(g,o.id);
-  if(!pub.reviews.length||!o.accOp||active.some(c=>c.org===o.id)||o.kind==='bank')return [];
+  if(!pub.reviews.length||!o.accOp||active.some(c=>c.org===o.id)||market?.running.some(c=>c.org===o.id)||o.kind==='bank')return [];
   const recent=pub.reviews.filter(r=>r.minute<=g.clock.min&&r.minute>g.clock.min-7*DAY);
   if(!recent.length||!recipient(g,o)||g.acctBalance(o.accOp)<500||!hostingStatus(g,o.domain).ok)return [];
-  return [{org:o.id,name:o.name,domain:o.domain,count:recent.length,fee:18+Math.min(12,recent.length*2)}];
- }).sort((a,b)=>b.fee-a.fee||a.name.localeCompare(b.name)).slice(0,12);
+  const bid=market?.pending.find(c=>c.org===o.id);
+  return [{org:o.id,name:o.name,domain:o.domain,count:recent.length,fee:bid?.fee??(18+Math.min(12,recent.length*2)),...(bid?{bidder:bid.person,decision:bid.decision}:{})}];
+ }).sort((a,b)=>(a.decision??Infinity)-(b.decision??Infinity)||b.fee-a.fee||a.name.localeCompare(b.name)).slice(0,12);
 }
 export function changeCoverage(g,action,f){
  if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'City Directory unavailable.';
@@ -329,6 +330,10 @@ export function changeCoverage(g,action,f){
   const q=coverageOffers(g).find(x=>x.org===f.org);
   if(!q||String(q.fee)!==String(f.fee))return 'Offer changed. Check the latest rate.';
   const start=coverageDay(g);
+  if(q.bidder){
+   s.market.pending=s.market.pending.filter(c=>c.org!==q.org);
+   marketNotice(g,q,'Agreement awarded',q.name+' chose an independent practice before the review deadline. Reports start tomorrow.');
+  }
   s.active.push({...q,start,end:start+7,paid:0,last:start,status:'Starts tomorrow'});
   s.version++;
   return q.name+' signed for seven days at $'+q.fee+' per delivered report.';
@@ -341,6 +346,7 @@ export function changeCoverage(g,action,f){
  if(action==='coverage-end'){
   const [c]=s.active.splice(index,1);
   endCoverage(s,c,'Ended early');
+  if(c.bidder)marketNotice(g,c,'Agreement ended',c.name+' ended its monitoring agreement early.');
   return 'Stopped monitoring '+c.name+'.';
  }
  return 'Unknown agreement.';
@@ -349,7 +355,7 @@ function endCoverage(s,c,reason){
  s.history.unshift({...c,reason});
  s.history.length=Math.min(12,s.history.length);s.version++;
 }
-function deliverCoverage(g,c){
+function deliverCoverage(g,c,provider=null){
  const o=g.world.sim.orgs[c.org];
  if(!o||o.domain!==c.domain)return 'Business closed';
  if(!hostingStatus(g,o.domain).ok)return 'Review page unavailable';
@@ -359,16 +365,18 @@ function deliverCoverage(g,c){
  const low=rows.filter(r=>r.rating<=2).length;
  const average=rows.length?(rows.reduce((a,r)=>a+r.rating,0)/rows.length).toFixed(1)+'/5':'No ratings';
  const brief='Last seven days · '+rows.length+' public reviews · '+average+' · '+low+' rated two stars or less';
- if(!g.sendEmail(g.p.email,address,'Review brief · '+c.name,brief+'\n\n'+o.domain+'/reviews').ok)return 'Delivery unavailable';
- const tx=g.tx(o.accOp,g.p.accChk,c.fee,'Review monitoring · '+c.name);
+ if(!g.sendEmail(provider?.email??g.p.email,address,'Review brief · '+c.name,brief+'\n\n'+o.domain+'/reviews').ok)return 'Delivery unavailable';
+ const tx=g.tx(o.accOp,provider?.accChk??g.p.accChk,c.fee,'Review monitoring · '+c.name);
  if(!tx)return 'Payment unavailable';
- book(g,tx,'income','Monitoring · '+c.name);
+ if(!provider)book(g,tx,'income','Monitoring · '+c.name);
  c.paid+=tx.amount;c.brief=brief;
  return 'Delivered · $'+tx.amount;
 }
 export function coverageRound(g){
- const s=g.s.coverage;
- if(!s?.active.length||g.s.busted||g.saveDisabled)return;
+ if(g.s.busted||g.saveDisabled)return;
+ const s=g.s.coverage??={active:[],history:[],version:0};
+ marketRound(g,s);
+ if(!s.active.length)return;
  const day=coverageDay(g),slots=coverageCapacity(g);
  // A time jump cannot replay reports for days whose connection was not observed.
  const keep=[];
@@ -377,9 +385,85 @@ export function coverageRound(g){
   c.last=day;
   if(day<=c.end)c.status=i<slots?deliverCoverage(g,c):'Paused · wired capacity';
   if(day>=c.end||c.status==='Business closed'){
+   if(c.bidder)marketNotice(g,c,'Agreement complete',c.name+' closed its independent monitoring agreement after '+(c.paid/c.fee)+' reports.');
    endCoverage(s,c,c.status==='Business closed'?c.status:'Term complete');
    g.sendEmail('requests@citydirectory.net',g.p.email,'Monitoring ended · '+c.name,'Total received $'+c.paid+'. Review your agreements at citydirectory.net/coverage.');
   }else keep.push(c);
  }
  s.active=keep;
+}
+
+// One new bid per economic day. Never reserve a player slot or settle on a page read.
+function marketNotice(g,c,title,body){
+ const org=g.world.sim.orgs[c.org];
+ if(!org||org.domain!==c.domain)return;
+ const st=stateFor(g,c.org);
+ st.news.unshift({id:g.s.businessPublic.nextId++,minute:g.clock.min,title,body,source:'monitoring'});
+ st.news.length=Math.min(st.news.length,MAX_NEWS);
+ if(g.p.followedBusinesses?.includes(c.org))
+  g.sendEmail('updates@citydirectory.net',g.p.email,title+' · '+org.name,body+'\n\ncitydirectory.net/coverage');
+}
+function canReport(g,p,o){
+ const office=g.s.investigations?.office;
+ if(!p||!o||p.age<20||p.age>67||p.id===o.ownerId||p.employer===o.id||
+    p.id===office?.worker||p.id===office?.coordinator?.worker||!p.accChk||!g.acct(p.accChk)||
+    !p.email||g.personByEmail(p.email)?.personId!==p.id)return false;
+ const net=g.world.nets[p.homeIp];
+ if(!net||net.player||!net.machines.some(m=>m.isRouter&&m.powered!==false))return false;
+ const pc=net.machines.find(m=>m.role==='home'&&m.personId===p.id&&m.powered!==false&&m.users?.includes(p.login));
+ const apps=pc?.environment?.packages;
+ return !!(apps?.includes('Browser')&&apps.includes('Mail'));
+}
+function marketRound(g,s){
+ const day=coverageDay(g),m=s.market??={last:-1,pending:[],running:[],past:[]};
+ if(day<=m.last)return;
+ m.last=day;
+ const sim=g.world.sim,remaining=[];
+ for(const c of m.running){
+  const p=sim.people[c.person],o=sim.orgs[c.org];
+  if(day<=c.end&&o&&o.domain===c.domain&&canReport(g,p,o)){
+   const before=c.paid;
+   deliverCoverage(g,c,p);
+   if(before!==c.paid&&before===0)marketNotice(g,c,'First report received',c.name+' received its first ratings report from '+p.full+'.');
+  }
+  if(day>=c.end||!o||o.domain!==c.domain){
+   const reports=c.paid/c.fee;
+   marketNotice(g,c,'Agreement complete',c.name+' closed its agreement with '+c.by+' after '+reports+' reports.');
+   m.past.unshift({org:c.org,name:c.name,person:c.person,by:c.by,reports,closed:day});
+   m.past.length=Math.min(m.past.length,12);
+  }else remaining.push(c);
+ }
+ m.running=remaining;
+ const open=coverageOffers(g);
+ const waiting=[];
+ for(const bid of m.pending){
+  if(day<bid.decision){waiting.push(bid);continue;}
+  const o=sim.orgs[bid.org],p=sim.people[bid.person];
+  if(!open.some(x=>x.org===bid.org&&x.domain===bid.domain)||!canReport(g,p,o)||
+     !hostingStatus(g,'citydirectory.net').ok){
+   marketNotice(g,bid,'Proposal closed',bid.name+' closed its review without an award.');
+   continue;
+  }
+  m.running.push({...bid,start:day,end:day+7,paid:0});
+  marketNotice(g,bid,'Agreement awarded',bid.name+' selected '+p.full+' for seven days of review monitoring. Reports start tomorrow.');
+ }
+ m.pending=waiting;
+ if(m.running.length+m.pending.length>=3||!hostingStatus(g,'citydirectory.net').ok)return;
+ const q=open.find(x=>!x.bidder&&!m.past.some(y=>y.org===x.org&&y.closed===day));
+ if(!q)return;
+ const o=sim.orgs[q.org],busy=new Set([...m.running,...m.pending].map(c=>c.person));
+ // A small recurring pool of ambitious residents, with a preference for those seeking work.
+ const ranked=sim.order.map(id=>sim.people[id]).filter(p=>p?.age>=20&&p.age<=67&&!busy.has(p.id)&&p.persona?.ambition>=.65)
+  .map(p=>({p,score:p.persona.ambition+(p.employer?0:.15)+roll(g.s.seed+'|desk|'+p.id)*.25}))
+  .sort((a,b)=>b.score-a.score);
+ const p=ranked.find(x=>canReport(g,x.p,o))?.p;
+ if(!p)return;
+ const decision=day+2;
+ m.pending.push({...q,person:p.id,by:p.full,decision});
+ marketNotice(g,q,'Monitoring proposal',p.full+' submitted a proposal to '+q.name+'. Other providers can sign before '+fmt(decision*DAY).long+'.');
+}
+// Do not expose the rival's payment history, mail or internal eligibility checks.
+export function coverageMarket(g){
+ const m=g.s.coverage?.market;
+ return (m?.running||[]).map(c=>({org:c.org,name:c.name,by:c.by,person:c.person,end:c.end,reports:c.paid/c.fee}));
 }

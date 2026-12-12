@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { coverageCapacity,coverageSlots,coverageOffers,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
+import { coverageMarket,coverageCapacity,coverageSlots,coverageOffers,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -159,6 +159,7 @@ function wikiArticleBody(id){
       '<pre style="white-space:pre-wrap">receipts | grep -i rent &gt; ~/rent.txt\ncat ~/rent.txt | wc -l\nagenda &gt;&gt; ~/notes.txt</pre>'+
       '<h2>Following local businesses</h2><p>Open City Directory, choose Businesses, then Follow. Check Following for public reports, reviews and catalogue updates from the past week. With full internet access, try the following command.</p>'+
       '<pre style="white-space:pre-wrap">bulletin following | grep Catalogue</pre>';
+    body+='<h2>Competing for monitoring work</h2><p>City Directory lists proposals under Monitoring. Sign before the decision date to win a seven-day term. Follow a business for bid and award notices in Mail.</p><pre>coverage rivals | grep bid\nbulletin following | grep Monitoring</pre>';
     body+='<h2>Personal shortcuts</h2><p>Use export PROMPT=compact to leave more room for typing or export PROMPT=clock for city time. Use unset PROMPT to restore the full prompt. Save a read-only command under a short name, including pipelines that use installed filters. Type alias to list shortcuts or unalias rent to remove one. Output files are chosen when you use the shortcut.</p>'+
       '<pre style="white-space:pre-wrap">alias rent="receipts | grep -i rent"\nrent &gt; ~/rent.txt\nwhich wc\ntype rent</pre>';
     body+='<h2>Editing text and selecting fields</h2><p>Set a folder for this terminal. Enter the first two commands, then type the two rows in the editor. Save with Ctrl+S and close with Escape. Use Save a copy if another window changed the document.</p>'+
@@ -517,7 +518,10 @@ registerSite({
       const s=game.s.coverage||{active:[],version:0,history:[]},slots=coverageCapacity(game);
       const form=(c,action,label)=>'<form class="winline" data-action="coverage-'+action+'"><input type="hidden" name="org" value="'+esc(c.org)+'"><input type="hidden" name="version" value="'+s.version+'"><input type="hidden" name="fee" value="'+c.fee+'"><button type="submit">'+label+'</button></form>';
       const daily=s.active.slice(0,slots).reduce((v,x)=>v+x.fee,0);
-      const offers=coverageOffers(game);
+      const offers=coverageOffers(game),rivals=coverageMarket(game);
+      const competitor=(id,name)=>sim.people[id]?link(DIR_HOST+'/person/'+id,name):esc(name);
+      const bid=c=>c.bidder?'<aside class="review-bid"><small>Competing offer</small><div>'+competitor(c.bidder,sim.people[c.bidder]?.full||'Local provider')+'</div>Sign before '+esc(C.fmt(c.decision*1440).long)+'</aside>':'';
+      const awards=rivals.map(c=>'<article class="city-report"><div>'+link(sim.orgs[c.org]?.domain+'/news',c.name)+'</div><div>'+competitor(c.person,c.by)+' · '+c.reports+' of 7 reports delivered · Through '+esc(C.fmt(c.end*1440).date)+'</div></article>').join('');
       const body='<section class="practice-statement"><small>BUSINESS SERVICES / REVIEW MONITORING</small><h1>Review desk</h1><div>'+
         '<span>Wired slots<strong>'+slots+'</strong></span><span>Agreements<strong>'+s.active.length+'</strong></span><span>Daily potential<strong>$'+daily+'</strong></span>'+
         '<span>Living costs<strong>$'+game.livingDailyCost()+'/day</strong></span></div></section>'+
@@ -527,9 +531,11 @@ registerSite({
         '<h2>Delivery order</h2>'+s.active.map((c,i)=>'<article class="city-order"><header><small>'+ (i+1)+' / '+(i<slots?'In service':'Paused · capacity')+' · Through '+esc(C.fmt(c.end*1440).date)+'</small><h2>'+esc(c.name)+'</h2></header><p>$'+c.fee+' per report · $'+c.paid+' received · '+esc(c.status)+'</p>'+
           (c.brief?'<p>Last report · '+esc(c.brief)+'</p>':'')+(i?form(c,'first','Make first'):'')+form(c,'end','End agreement')+'</article>').join('')+
         (s.active.length?'':'<p>No active agreements.</p>')+
-        '<h2>Open offers</h2><div class="employment-list">'+offers.map(c=>'<article><h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+
-          (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+'</article>').join('')+'</div>'+
+        '<h2>Open offers</h2><p>Sign before the date shown to secure a contested offer. Follow a business for Mail alerts about bids and results.</p><div class="employment-list">'+offers.map(c=>'<article><h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+bid(c)+
+          (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+' '+followButton(sim.orgs[c.org])+'</article>').join('')+'</div>'+
         (offers.length?'':'<p>Check back after local businesses receive new reviews.</p>')+
+        (awards?'<h2>Other providers</h2>'+awards:'')+
+        (s.market?.past?.length?'<details><summary>Past awards</summary>'+s.market.past.map(x=>'<p>'+esc(x.name)+' · '+competitor(x.person,x.by)+' · '+x.reports+' reports</p>').join('')+'</details>':'')+
         (s.history.length?'<h2>Recent agreements</h2>'+s.history.map(c=>'<p>'+esc(c.name)+' · '+esc(c.reason)+' · $'+c.paid+' received</p>').join(''):'');
       return page(req,'Review desk',chrome(req,brand,body,nav));
     }
@@ -789,7 +795,7 @@ registerSite({
     if(req.path==='/news'){
       const selected=req.query.id?pub.news.filter(n=>String(n.id)===req.query.id):pub.news;
       if(req.query.id&&!selected.length)return offline(req);
-      const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.caseId?'Checkout notice':n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.caseId?link(DIR_HOST+'/work?id='+n.caseId,'View work order'):n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
+      const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.caseId?'Checkout notice':n.source==='monitoring'?'Monitoring agreement':n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.caseId?link(DIR_HOST+'/work?id='+n.caseId,'View work order'):n.source==='monitoring'?link(DIR_HOST+'/coverage','Review desk'):n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
       return page(req,o.name+' — News',chrome(req,o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
     }
     if(req.path==='/reviews'){

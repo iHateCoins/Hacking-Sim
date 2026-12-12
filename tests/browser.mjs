@@ -662,10 +662,15 @@ try{
   send(unit.querySelector('form'));
   check(city.livingStatus().includes('50 Mbps'),'M35 included connection');
   app.go('citydirectory.net/coverage',true);
-  send(app.content.querySelector('[data-action="coverage-start"]'));
+  const contested=app.content.querySelector('.review-bid');
+  check(contested?.textContent.includes('Sign before')&&contested.querySelector('[data-url^="citydirectory.net/person/"]'),'M36 rival proposal and deadline');
+  send(contested.closest('article').querySelector('[data-action="coverage-start"]'));
   check(app.content.textContent.includes('signed for seven days'),'M35 monitoring agreement');
   send(app.content.querySelector('[data-action="coverage-end"]'));
   check(app.content.textContent.includes('Stopped monitoring'),'M35 agreement ended');
+  for(let d=2;d<=4;d++){city.clock.min=d*1440;city.economicStep(1);city.s.econ.day=d;}
+  app.go('citydirectory.net/coverage',true);
+  check(app.content.textContent.includes('Other providers')&&app.content.textContent.includes('of 7 reports delivered'),'M36 awarded agreement visible');
  }
  // Complete the referral and return visit from the records the player sees.
  {
