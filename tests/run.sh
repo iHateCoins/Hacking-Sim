@@ -58,6 +58,7 @@ run_suite tests/m33-site.mjs
 run_suite tests/m33-employment.mjs
 run_suite tests/m34-referrals.mjs
 run_suite tests/m34-staff.mjs
+run_suite tests/m34-books.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

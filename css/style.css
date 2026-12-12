@@ -1201,3 +1201,11 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .employment-list article{padding:12px 15px;background:#f4f8f9;border-top:3px solid #488275;overflow-wrap:anywhere}
 .wcontent .employment-list h2{font:600 17px/1.2 system-ui,sans-serif;margin:0;border:0}
 .wcontent .employment-list p{color:#364e59;line-height:1.5;margin:8px 0}
+
+.wcontent .practice-statement{background:#183e50;color:#edf7f8;padding:20px;border-top:4px solid #ebba54}
+.wcontent .practice-statement :is(small,h1){color:inherit;border:0}
+.practice-statement>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:12px}
+.practice-statement span{border-top:1px solid #668393;padding-top:8px}
+.wcontent .practice-statement strong{display:block;color:#fff;font-size:1.5em;overflow-wrap:anywhere}
+.wcontent .practice-days :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.wcontent .coord-term{margin:18px 0;padding:12px 16px;background:#eff5ef;border-left:4px solid #488275;color:#253e35}

@@ -321,6 +321,24 @@ function applyReviewConsequences(g,c){
 
 // Civilian employment inquiries. Retain only the two income postings around
 // an actual departure. No bank account numbers or other customers' records.
+// The book is a projection of successful bank transfers. Reserves and returns
+// are shown for reconciliation, but neither is revenue or earned payroll.
+function book(g,tx,kind,label){
+ const s=state(g),b=s.books??={income:0,wages:0,days:[],rows:[]};
+ const day=Math.floor(tx.t/DAY);
+ if(b.days[0]?.day!==day)b.days.unshift({day,income:0,wages:0});
+ b.days=b.days.filter(x=>x.day>day-7);
+ if(kind==='income'||kind==='wages'){
+  b[kind]+=tx.amount;b.days[0][kind]+=tx.amount;
+ }
+ b.rows.unshift({minute:tx.t,id:tx.id,kind,label,amount:tx.amount});
+ if(b.rows.length>40)b.rows.length=40;
+}
+export function practiceBooks(g){
+ const s=g.s.investigations,b=s?.books,day=Math.floor(g.clock.min/DAY);
+ const days=Array.from({length:7},(_,i)=>b?.days.find(x=>x.day===day-i)||{day:day-i,income:0,wages:0}).filter(x=>x.day>=0);
+ return {days,rows:b?.rows||[],income:b?.income||0,wages:b?.wages||0,held:s?.office?.coordinator?.held||0};
+}
 export function payCases(g){return g.s.investigations?.payCases||[];}
 export function payStatus(g,c){
  if(c.paid!=null)return 'Paid';
@@ -371,7 +389,7 @@ export function employmentRound(g,income){
   if(!p||!next||next.minute<=pending.first.minute||next.org===pending.first.org||
     !p.email||g.personByEmail(p.email)?.personId!==p.id||g.acctBalance(p.accChk)<300)continue;
   if(list.some(c=>c.person===p.id))continue;
-  if(list.filter(c=>payStatus(g,c)==='Active').length>=2)break;
+  if(list.filter(c=>payStatus(g,c)==='Active').length>=caseLimit(g))break;
   if(list.some(c=>!c.direct&&!c.repeat&&!c.referred&&payStatus(g,c)==='Available')){
    if(recommend(g,s,p,pending,next))continue;
    // Only unmatched residents can independently seek out an advertised service.
@@ -411,7 +429,7 @@ export function payAction(g,action,f){
  if(!p||g.s.busted||g.saveDisabled||!g.livingFullInternet()||g.personByEmail(p.email)?.personId!==p.id)return 'Case unavailable.';
  const status=payStatus(g,c);
  if(action==='pi-accept'&&status==='Available'){
-  if(payCases(g).filter(x=>payStatus(g,x)==='Active').length>=2)return 'Finish an active case before accepting another.';
+  if(payCases(g).filter(x=>payStatus(g,x)==='Active').length>=caseLimit(g))return 'Finish an active case before accepting another.';
   if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
   if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
     (c.repeat?'I need the difference between my first paycheck after tax and my earlier assistance deposit.':'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax.')+' I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
@@ -424,7 +442,9 @@ export function payAction(g,action,f){
  if(c.repeat&&String(f.change??'').trim()!==String(delta))return 'Check the difference. Subtract the earlier net payment from the new net payment.';
  if(String(f.ref).trim().toLowerCase()!==row.ref.toLowerCase()||f.finding!==(row.org?'new':'assistance')||String(f.net).trim()!==String(row.amount-row.tax))
   return 'The finding does not match the records. Check the date, sender and amount after tax.';
- if(g.acctBalance(p.accChk)<c.fee||!g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id))return 'Client payment unavailable. The case remains open.';
+ const credit=g.acctBalance(p.accChk)>=c.fee&&g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id);
+ if(!credit)return 'Client payment unavailable. The case remains open.';
+ book(g,credit,'income',(c.repeat?'Return':c.referred?'Referral':c.direct?'Direct':'Review')+' '+c.id);
  c.paid=g.clock.min;
  recordInvestigationImpression(g,p.id,true);
  const s=state(g);
@@ -486,16 +506,69 @@ export function reviewOpenings(g){
 
 // The assistant researches public roles on a per-delivery contract. A separate
 // practice rule routes the result to the client without sharing their records.
-export const leadRate=8;
+export const leadRate=8,shiftRate=3,termDays=7;
+const today=g=>Math.floor(g.clock.min/DAY);
+export function caseLimit(g){
+ const a=g.s.investigations?.office?.coordinator;
+ return a&&a.last===today(g)&&a.last>a.start?3:2;
+}
+function releaseTerm(g,office){
+ const a=office.coordinator;
+ if(a.held){
+  const src=g.s.fin.escrow;
+  const tx=g.acctBalance(src)>=a.held&&g.tx(src,g.p.accChk,a.held,'Unused coordination reserve');
+  if(!tx)return 'Refund unavailable. Contract unchanged.';
+  book(g,tx,'refund','Unused shifts');
+ }
+ office.coordinator=null;office.version++;
+ return office.coordStatus='Term ended. $'+a.held+' returned to checking. Accepted reviews stay open.';
+}
+export function coordinatorRound(g){
+ const office=g.s.investigations?.office,a=office?.coordinator,day=today(g);
+ if(!a||day<=a.last||g.s.busted||g.saveDisabled)return;
+ const p=g.world.sim.people[a.worker];
+ if(!p||!g.acct(p.accChk)||p.accChk===g.p.accChk){releaseTerm(g,office);return;}
+ const shifts=Math.min(termDays,day-a.start)-(a.last-a.start);
+ if(shifts>0){
+  const amount=shifts*shiftRate,src=g.s.fin.escrow;
+  const tx=amount<=a.held&&g.acctBalance(src)>=amount&&g.tx(src,p.accChk,amount,'Case coordination · '+p.full);
+  if(!tx){office.coordStatus='Shift payment unavailable.';return;}
+  a.last+=shifts;a.held-=amount;
+  book(g,tx,'wages','Coordination · '+shifts+' shift'+(shifts===1?'':'s'));
+  office.log.unshift({id:tx.id,minute:tx.t,name:p.full,employer:'Case coordination',amount:tx.amount});
+  if(office.log.length>30)office.log.length=30;
+  office.total+=tx.amount;
+  office.coordStatus=p.full+' · '+(a.last-a.start)+' of '+termDays+' shifts paid.';
+  const active=payCases(g).filter(c=>payStatus(g,c)==='Active').sort((x,y)=>x.until-y.until);
+  if(day===a.last&&(active.length||!a.held)){
+   const lines=active.map(c=>c.id+' · '+fmt(c.until).long+' '+fmt(c.until).time+' · citydirectory.net/inquiries?id='+c.id);
+   if(!a.held)lines.push('Last shift today. Tomorrow the limit returns to two. Your accepted cases stay open.');
+   g.sendEmail('requests@citydirectory.net',g.p.email,'Case desk · '+fmt(g.clock.min).date,lines.join('\n'));
+  }
+ }
+ if(day>a.start+termDays)releaseTerm(g,office);
+}
 export function assistants(g){
  const sim=g.world.sim;
  return sim.order.map(id=>sim.people[id]).filter(p=>p.age>=20&&p.age<=67&&!p.employer&&p.accChk&&
+  p.id!==g.s.investigations?.office?.worker&&p.id!==g.s.investigations?.office?.coordinator?.worker&&
   p.email&&g.personByEmail(p.email)?.personId===p.id&&!payCases(g).some(c=>c.person===p.id)).slice(0,5);
 }
 export function staffingAction(g,action,f){
  if(!g.livingFullInternet()||g.s.busted||g.saveDisabled)return 'Connect to City Directory first.';
  const s=state(g),office=s.office??={version:0,log:[],total:0};
  if(String(f.version)!==String(office.version))return 'Staffing changed. Refresh this page.';
+ if(action==='coord-end'&&office.coordinator)return releaseTerm(g,office);
+ if(action==='coord-hire'){
+  const worker=assistants(g).find(p=>p.id===f.person),amount=termDays*shiftRate;
+  if(!worker||office.coordinator)return 'Choose an available coordinator.';
+  const tx=g.acctBalance(g.p.accChk)>=amount&&g.tx(g.p.accChk,g.s.fin.escrow,amount,'Case coordination reserve');
+  if(!tx)return 'Checking cannot cover the $'+amount+' reserve.';
+  book(g,tx,'reserve','Coordinator term');
+  office.coordinator={worker:worker.id,start:today(g),last:today(g),held:amount};
+  office.version++;
+  return office.coordStatus=worker.full+' starts tomorrow. $'+amount+' reserved.';
+ }
  if(action==='staff-end'&&office.worker){
   office.version++;office.worker=null;office.left=0;
   return office.status='Contract ended. Pending applications stay in review.';
@@ -533,6 +606,7 @@ export function staffRound(g){
    office.status='Payment failed. Contract suspended.';return;
   }
   c.assisted=true;
+  book(g,tx,'wages','Lead '+c.id);
   office.log.unshift({id:tx.id,minute:tx.t,name:p.full,employer:offer.name,amount:tx.amount,caseId:c.id});
   office.log.length=Math.min(office.log.length,30);
   office.total+=tx.amount;office.left--;
@@ -567,6 +641,7 @@ export function fileChronology(g,f){
  if(f.finding!=='unattributed')return 'The retained records do not identify a person.';
  const tx=g.tx(g.s.fin.extWorld,g.p.accChk,55,'Police records review '+c.source.id);
  if(!tx)return 'The civic payment could not be processed.';
+ book(g,tx,'income','Police '+c.id);
  c.citation={minute:g.clock.min,report:id,response:c.response?.id||null,fee:tx.amount};
  g.recordEvent('review',0,'Police records desk accepted an incident chronology.',false,{org:c.org},c.id);
  return 'Citation filed. $55 deposited into checking. Attribution remains unresolved.';
@@ -610,7 +685,7 @@ export function considerPractice(g,p,minute){
  if(!x||g.personByEmail(p.email)?.personId!==p.id)return false;
  const day=Math.floor(minute/DAY),list=payCases(g);
  if(x.seen===day||list.some(c=>c.person===p.id||c.direct&&payStatus(g,c)==='Available')||
-    list.filter(c=>payStatus(g,c)==='Active').length>=2)return false;
+    list.filter(c=>payStatus(g,c)==='Active').length>=caseLimit(g))return false;
  x.seen=day;ad.views++;
  const trust=playerImpression(g,p.id)?.trust||0;
  const budget=28+new RNG(g.s.seed+':quote:'+x.id).int(0,31)-Math.round(10*(p.persona?.frugality??.5))+Math.min(8,trust);

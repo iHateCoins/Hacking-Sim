@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {jobOpenings,discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {practiceBooks,jobOpenings,discoveredReports,payCases,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -426,10 +426,20 @@ export const COMMANDS = {
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
   }},
-  payroll:{group:'system',usage:'payroll',help:'Show the latest 30 assistant payments. Manage staffing at citydirectory.net/staff.',run(ctx){
+  books:{group:'system',usage:'books [week]',help:'List the last 40 practice entries or run books week for daily net income.',run(ctx,args=[]){
+    const b=practiceBooks(ctx.g);
+    if(args.length>1||args.length&&args[0]!=='week')return ctx.out('Usage: books [week]','err');
+    if(args.length){
+      for(const d of b.days)ctx.out(fmt(d.day*1440).date+'  fees $'+d.income+'  wages $'+d.wages+'  net $'+(d.income-d.wages));
+      return;
+    }
+    if(!ctx.piping)ctx.out('Recorded fees $'+b.income+'  wages $'+b.wages+'  net $'+(b.income-b.wages)+'  held $'+b.held);
+    for(const r of b.rows)ctx.out(fmt(r.minute).date+'  '+r.id+'  '+r.kind+'  $'+r.amount+'  '+r.label);
+  }},
+  payroll:{group:'system',usage:'payroll',help:'Show the latest 30 staff payments. Manage staffing at citydirectory.net/staff.',run(ctx){
     const rows=ctx.g.s.investigations?.office?.log||[];
     if(!rows.length&&!ctx.piping)ctx.out('No payments yet. Open citydirectory.net/staff to hire an assistant.','dim');
-    for(const r of rows)ctx.out(fmt(r.minute).date+'  '+r.id+'  $'+r.amount+'  '+r.name+'  '+r.caseId+'  '+r.employer);
+    for(const r of rows)ctx.out(fmt(r.minute).date+'  '+r.id+'  $'+r.amount+'  '+r.name+'  '+(r.caseId||'shift')+'  '+r.employer);
   }},
   openings:{group:'system',usage:'openings [role or employer]',help:'Search the City Employment Desk. Example: openings | grep nurse',run(ctx,args=[]){
     const g=ctx.g;
@@ -1351,7 +1361,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','payroll','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','sales','books','payroll','openings','inquiries','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1368,7 +1378,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','payroll','openings','inquiries','tickets','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','sales','books','payroll','openings','inquiries','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

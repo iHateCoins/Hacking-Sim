@@ -1,4 +1,4 @@
-import {staffRound,reviewOpenings,employmentRound,recordFinancialObservation} from './investigations.js';
+import {coordinatorRound,staffRound,reviewOpenings,employmentRound,recordFinancialObservation} from './investigations.js';
 import {educationStep} from './education.js';
 // The money economy: residents earn and spend, businesses trade, owners draw
 // surplus, and live balances are written into the fictional ledgers. Mixed onto
@@ -227,6 +227,7 @@ export const economyMethods = {
     const orgCount = Object.keys(sim.orgs).length;
     const scale=sim.order.length/150;
     if (orgCount < Math.round(48*scale) && r.chance(1-Math.pow(1-(orgCount < Math.round(ECON.orgTarget*scale) ? 0.45 : 0.07),scale))) this.foundBusiness(r);
+    coordinatorRound(this);
     employmentRound(this,postings);
     staffRound(this);
     this.undergroundStep(days); // small persistent fictional hacker community

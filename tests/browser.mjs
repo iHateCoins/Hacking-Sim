@@ -677,6 +677,13 @@ try{
   check(!!form('staff-end')&&city.p.money===initialCash&&app.content.textContent.includes('Spending limit $8'),'M34 capped staffing contract');
   send('staff-end');
   check(!!form('staff-hire')&&app.content.textContent.includes('Contract ended'),'M34 staffing cancellation');
+  send('coord-hire');
+  check(!!form('coord-end')&&city.p.money===initialCash-21,'M34 coordinator reserve');
+  app.go('citydirectory.net/books',true);
+  check(app.content.querySelector('.practice-statement').textContent.includes('$21')&&app.content.querySelector('.practice-days').textContent.includes('$36'),'M34 statement shows reserve and review');
+  app.go('citydirectory.net/staff',true);
+  send('coord-end');
+  check(!!form('coord-hire')&&city.p.money===initialCash,'M34 coordinator refund');
   app.go(desk,true);
   send('forward-opening');
   check(!form('forward-opening')&&app.content.textContent.includes('Lead sent'),'M34 private lead delivered');
