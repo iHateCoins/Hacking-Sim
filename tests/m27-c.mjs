@@ -6,7 +6,7 @@ import {writeGLSProject,readGLSProject} from '../js/gls-export.js';
 import {runProgram} from '../js/visual-program.js';
 import {resolve,submit,POS_WIKI_HOST} from '../js/web.js';
 import {Game} from '../js/game.js';
-assert.equal(METHOD_LESSONS.length,12);
+assert.equal(METHOD_LESSONS.length,13);
 const g=Game.newGame('lessoncheck','m27-c');g.saveDisabled=true;
 for(const l of METHOD_LESSONS){
  const draft=lessonProject(l.id);assert(draft,l.id);
@@ -27,4 +27,4 @@ assert(linked.ok,linked.error);assert.equal(String(runProgram(linked.program).ou
 const gui=compileGLS(lessonProject('interface').source,lessonProject('interface').metadata);assert(gui.ok&&gui.program.interface&&gui.program.inputs.length===2);
 assert.match(methodErrorHint('Incorrect argument count for fs.cat.'),/signature/);
 assert.match(methodErrorHint('Insufficient available memory'),/Close unused/);
-console.log('M27 C: twelve Method lessons compile and round-trip; pure output, library import, interface, offline launch and error hints verified');
+console.log('M27 C: thirteen Method lessons compile and round-trip; pure output, library import, interface, offline launch and error hints verified');

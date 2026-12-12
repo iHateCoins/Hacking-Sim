@@ -18,7 +18,9 @@ import { sessionServiceRows,maintainVirtualService } from './software-maintenanc
 import * as D from './data.js';
 import { fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
-import {readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
+import {LIMITS} from './visual-program.js';
+import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
+import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
 import {isWorldReview} from './investigations.js';
@@ -424,6 +426,8 @@ export const COMMANDS = {
       'receipts | grep -i rent > ~/rent.txt',
       'cat ~/rent.txt | wc -l',
       'agenda >> ~/notes.txt',
+      'Use commands filters for installed Method stages. Ctrl+C cancels a running filter.',
+      'echo coffee | taglines | sort',
       'ps | sort', 'output 3 > ~/results.txt',
       'bulletin following | grep Catalogue > ~/prices.txt'].join('\n'));
   }},
@@ -609,18 +613,21 @@ export const COMMANDS = {
   whoami: { group: 'system', usage: 'whoami', file: true, help: 'Prints the user you are on this machine.', run(ctx) { ctx.out(ctx.sh.sess.user); } },
 
   package: {
-    group:'system',usage:'package <file.pex>',help:'Inspect a executable revision and declared dependencies.',
+    group:'system',usage:'package <file.pex>',help:'Inspect a package revision, dependencies and filter compatibility.',
     run(ctx,[path]){
       if(!needShell(ctx)||!path)return ctx.out('usage: package <file.pex>','err');
       const r=readExecutable(ctx.g,ctx.res(path),ctx.sh.sess);if(!r.ok)return ctx.out(r.error,'err');
       ctx.out(r.name+' · revision '+r.revision,'hi');
+      const problem=filterProblem(r.program);
+      ctx.out(problem?'Standalone · '+problem:'Terminal filter · stdin up to '+LIMITS.text+' characters','dim');
       ctx.out(r.requires.length?'Requires: '+r.requires.map(d=>d.name+'@'+d.minRevision+'+').join(', '):'No external application dependencies.');
     }
   },
   commands: {
-    group:'system',usage:'commands [list | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this computer.',
+    group:'system',usage:'commands [list | filters | build <package> <source.meth> | source <name> [new.meth] | install <name> <file.pex> | update <name> <file.pex> | remove <name>]',help:'Manage private executable commands on this computer.',
     run(ctx,[action='list',name,path]){
       const s=ctx.sh.sess,g=ctx.g;if(!needShell(ctx)||!sessionLive(g,s)||s.m.isRouter)return ctx.out('Live computer shell required.','err');
+      if(['filters','source','build'].includes(action))return filterTools(ctx,action,name,path);
       if(action==='list'){const list=installedCommands(g,s).filter(x=>!Object.hasOwn(COMMANDS,x.name));if(!list.length)return ctx.out('No installed commands.','dim');for(const x of list)ctx.out(x.name+' · revision '+x.revision);return;}
       if(action==='install'||action==='update'){
         if(!name||!path||Object.hasOwn(COMMANDS,name))return ctx.out('Choose a non-built-in command name and executable path.','err');
@@ -1300,43 +1307,159 @@ export function textPlan(line,s=null){
   return {parts,dest,append};
 }
 
-export function runTextPlan(ctx,plan){
-  const {g,sh}=ctx,s=sh.sess;
-  if(!localCommandContext(g,s)||!sessionLive(g,s))throw Error('Pipes require your own desktop shell.');
-  let input;
-  for(const [i,[name,...args]] of plan.parts.entries()){
-    if(!(i?FILTERS:SOURCES).includes(name)||!commandAvailable(g,s,name))
-      throw Error(name+': unavailable in a pipeline. Type pipes for examples.');
-    const rows=[];let size=0;
-    const out=(value,cls)=>{
-      const text=String(value);
-      if(cls==='err')throw Error(text);
-      size+=text.length+(rows.length?1:0);
-      if(size>131072)throw Error('Pipeline exceeds 128K characters.');
-      rows.push(text);
-    };
-    COMMANDS[name].run({...ctx,piping:true,stdin:input,out},args);
-    input=rows.join('\n');
+// Only data transforms can join a local pipeline. Inspect the full validated
+// program, including unused functions and nested branches, before launch.
+export function filterProblem(program){
+  if(!program.inputs?.some(x=>x.name==='stdin'&&x.type==='string'))return 'Declare a text input named stdin.';
+  if(program.interface)return 'Use a program without a window.';
+  const stack=[program];
+  while(stack.length){
+    const node=stack.pop();
+    if(['system','input','wait'].includes(node.kind))return 'Filters cannot use system calls, prompts or waits.';
+    for(const child of Object.values(node))if(child&&typeof child==='object')stack.push(child);
   }
-  if(plan.dest===null){if(input)ctx.out(input);return;}
-  const path=ctx.res(plan.dest),home=s.user==='root'?'/root':'/home/'+s.user;
-  if(!path.startsWith(home+'/'))throw Error('Save output in your own home folder.');
-  const node=readSessionNode(g,s,path);
-  if(node&&(node.t!=='f'||node.x))throw Error('Output must be a text file.');
-  const old=plan.append&&node?node.c:'';
-  const data=old+(old&&input&&!old.endsWith('\n')?'\n':'')+input;
-  if(data.length>131072)throw Error('Destination exceeds 128K characters.');
-  const ok=node?writeSessionFile(g,s,path,node,data):createSessionNode(g,s,path,'f',data).ok;
-  if(!ok)throw Error('Cannot write '+path+'. Check the folder and permissions.');
-  ctx.out('Saved '+path,'dim');
+  return '';
+}
+function filterCommands(g,s){
+  if(!localCommandContext(g,s))return [];
+  return installedCommands(g,s).filter(x=>{
+    if(Object.hasOwn(COMMANDS,x.name))return false;
+    const pkg=readExecutable(g,x.path,s);
+    return pkg.ok&&!filterProblem(pkg.program);
+  });
+}
+function filterTools(ctx,action,name,path){
+  const {g,sh}=ctx,s=sh.sess;
+  if(!localCommandContext(g,s)||s.user!==g.p.user)return ctx.out('Use your desktop account.','err');
+  const fail=t=>ctx.out(t,'err');
+  if(action==='filters'){
+    const list=filterCommands(g,s);
+    if(!list.length)return ctx.out('No text filters installed. Open lesson 13 in POS Wiki.','dim');
+    for(const x of list){
+      const pkg=readExecutable(g,x.path,s);
+      const args=pkg.program.inputs.filter(i=>i.name!=='stdin').map(i=>i.name+'='+JSON.stringify(i.default));
+      ctx.out(x.name+' · revision '+x.revision+(args.length?' · '+args.join(' '):''));
+    }
+    return;
+  }
+  if(action==='source'){
+    const cmd=installedCommand(g,s,name);
+    if(!cmd)return fail('Choose an installed command.');
+    const pkg=readExecutable(g,cmd.path,s);
+    if(!pkg.ok)return fail(pkg.error);
+    const exported=exportGLS(pkg.program);
+    if(!exported.ok)return fail(exported.error);
+    if(!path){
+      ctx.out(pkg.name+' · revision '+pkg.revision+' · reconstructed Method source','hi');
+      for(const x of pkg.program.inputs||[])ctx.out(x.name+' ('+x.type+') = '+JSON.stringify(x.default),'dim');
+      ctx.out(exported.source);
+      return;
+    }
+    if(!path.endsWith('.meth'))return fail('Choose a new .meth filename.');
+    const encoded=writeGLSProject(exported.source,exported.metadata);
+    if(!encoded.ok)return fail(encoded.error);
+    const draft=openDraft(ctx,path);
+    if(!draft.fresh)return fail('Choose a new filename. The destination exists.');
+    ctx.out('Saved '+draft.save(encoded.text),'ok');
+    return;
+  }
+  if(!name||!path?.endsWith('.meth'))return fail('usage: commands build <package name> <source.meth>');
+  const src=readSessionNode(g,s,ctx.res(path));
+  if(src?.t!=='f'||src.x)return fail('Choose a readable Method text file.');
+  const compiled=readGLSProject(src.c,{loadLibrary:key=>{
+    const n=readSessionNode(g,s,'/home/'+s.user+'/Projects/'+key);
+    return n?.t==='f'&&!n.x?n.c:null;
+  }});
+  if(!compiled.ok)return fail((compiled.line?'Line '+compiled.line+': ':'')+compiled.error);
+  // A plain source file has no launch metadata. Supply the input convention
+  // only when there is no declaration, preserving Studio project defaults.
+  if(!compiled.program.inputs?.length)compiled.program.inputs=[{name:'stdin',type:'string',default:''}];
+  const issue=filterProblem(compiled.program);if(issue)return fail(issue);
+  const built=packageProgram(g,compiled.program,name);
+  if(!built.ok)return fail(built.error);
+  ctx.out('Built '+built.path+' · revision '+built.revision+'. Install it with commands install.','ok');
 }
 
+function prepareFilter(ctx,s,name,args){
+  const pkg=installedCommand(ctx.g,s,name);
+  if(!pkg)throw Error(name+': no installed text filter. Type commands filters.');
+  const r=readExecutable(ctx.g,pkg.path,s);
+  if(!r.ok)throw Error(r.error);
+  const problem=filterProblem(r.program);
+  if(problem)throw Error(name+': '+problem);
+  const inputs=parseExecutableArgs(r.program,['stdin=',...args]);
+  if(!inputs.ok)throw Error(name+': '+inputs.error);
+  return {name,path:pkg.path,text:r.text,values:inputs.values};
+}
+
+async function runFilter(ctx,s,filter,input,check){
+  if(input.length>LIMITS.text)throw Error(filter.name+': input exceeds '+LIMITS.text+' characters. Narrow the report first.');
+  if(!ctx.wait)throw Error('Run this filter in Terminal.');
+  const started=startExecutable(ctx.g,filter.path,{...filter.values,stdin:input},filter.text,'',{session:s});
+  if(!started.ok)throw Error(filter.name+': '+started.error);
+  const job=started.job;
+  try{
+    while(!job.result){
+      if(!await ctx.wait(50))throw Error('Pipeline cancelled.');
+      check();
+    }
+    if(job.status!=='finished'||!job.result.ok)throw Error(filter.name+': '+(job.result.error||'Program stopped.'));
+    const text=job.result.output.join('\n');
+    if(text.length>131072)throw Error('Pipeline exceeds 128K characters.');
+    return text;
+  }finally{
+    if(ctx.g.programs.jobs.get(job.id)===job)ctx.g.programs.stop(job,'Pipeline cancelled.');
+  }
+}
+
+// Native-only pipelines remain synchronous. A Method stage yields to the
+// normal game clock and returns through the same output and commit path.
+export function runTextPlan(ctx,plan){
+  const {g,sh}=ctx,s=sh.sess,user=s.user,m=s.m;
+  const check=()=>{
+    if(sh.sess!==s||s.user!==user||s.m!==m||!localCommandContext(g,s)||!sessionLive(g,s))
+      throw Error('Pipes require your own desktop shell.');
+    if(ctx.cancelled?.())throw Error('Pipeline cancelled.');
+  };
+  check();
+  const stages=plan.parts.map(([name,...args],i)=>{
+    if(i&&!Object.hasOwn(COMMANDS,name))return {filter:prepareFilter(ctx,s,name,args)};
+    if(!(i?FILTERS:SOURCES).includes(name)||!commandAvailable(g,s,name))
+      throw Error(name+': unavailable in a pipeline. Type pipes for examples.');
+    return {name,args};
+  });
+  const draft=plan.dest===null?null:openDraft(ctx,plan.dest);
+  function advance(index,input){
+    check();
+    for(let i=index;i<stages.length;i++){
+      const {name,args,filter}=stages[i];
+      if(filter)return runFilter(ctx,s,filter,input,check).then(text=>advance(i+1,text));
+      if(!commandAvailable(g,s,name))throw Error(name+': command no longer available.');
+      const rows=[];let size=0;
+      const out=(value,cls)=>{
+        const text=String(value);
+        if(cls==='err')throw Error(text);
+        size+=text.length+(rows.length?1:0);
+        if(size>131072)throw Error('Pipeline exceeds 128K characters.');
+        rows.push(text);
+      };
+      COMMANDS[name].run({...ctx,piping:true,stdin:input,out},args);
+      input=rows.join('\n');
+    }
+    check();
+    if(!draft){if(input)ctx.out(input);return;}
+    const old=plan.append?draft.text:'';
+    const path=draft.save(old+(old&&input&&!old.endsWith('\n')?'\n':'')+input);
+    ctx.out('Saved '+path,'dim');
+  }
+  return advance(0,undefined);
+}
 // Tab completion: commands for the first word, paths after.
 export function complete(g, shell, line) {
   const parts = line.split(/\s+/);
   const last = parts[parts.length - 1];
   let options;
-  if(parts.at(-2)==='|'&&localCommandContext(g,shell.sess)&&SOURCES.includes(parse(expandAlias(g,shell.sess,line))[0]))options=FILTERS.filter(name=>commandAvailable(g,shell.sess,name));
+  if(parts.at(-2)==='|'&&localCommandContext(g,shell.sess)&&SOURCES.includes(parse(expandAlias(g,shell.sess,line))[0]))options=FILTERS.filter(name=>commandAvailable(g,shell.sess,name)).concat(filterCommands(g,shell.sess).map(x=>x.name));
   else if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => commandAvailable(g,shell.sess,c)&&(!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
   else {
     const s = shell.sess;

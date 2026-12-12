@@ -453,6 +453,7 @@ function makeCtx(entry) {
     g, sh: entry.shell,
     out: (t, c, actions) => entry.term.out(t,c,actions?.map(a=>({...a,valid}))),
     wait: ms => checked(entry.term.wait(ms)),
+    cancelled:()=>entry.term.cancelled||!valid(),
     progress: (l, s, kind) => checked(progressTask(entry,l,s,kind,!['transferring','uploading'].includes(l))),
     res: p => { const s = entry.shell.sess; return normalize(p, s.cwd, s.user === 'root' ? '/root' : `/home/${s.user}`); },
     clear: () => entry.term.clear(),
@@ -490,7 +491,10 @@ async function run(entry, line, expectedMapTarget=null) {
     ctx.line=line;
     ctx.expectedMapTarget=expectedMapTarget;
     const plan=textPlan(line,entry.shell.sess);
-    if(plan)runTextPlan(ctx,plan);else await cmd.run(ctx,shellArgs(line,entry.shell.sess));
+    if(plan){
+      const work=runTextPlan(ctx,plan);
+      if(work)await work;
+    }else await cmd.run(ctx,shellArgs(line,entry.shell.sess));
   }
   catch (e) { term.out('error: ' + e.message, 'err'); if(DEV)console.error(e); }
   term.setBusy(false);

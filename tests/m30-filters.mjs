@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {Shell} from '../js/shell.js';
+import {normalize} from '../js/fs.js';
+import {parse} from '../js/terminal.js';
+import {openDraft,shellArgs,complete,resolveCommand,runTextPlan,textPlan,filterProblem} from '../js/commands.js';
+import {lessonProject} from '../js/method-lessons.js';
+import {compileGLS} from '../js/gls-compiler.js';
+import {packageProgram} from '../js/program-package.js';
+
+let g=Game.newGame('quill','m30'),sh=new Shell(g,1);
+const lines=[];
+const ctx={g,sh,res:p=>normalize(p,sh.sess.cwd,sh.sess.cwd),out:(t,c)=>{if(c==='err')throw Error(t);lines.push(t)}};
+async function run(line,wait){
+  lines.length=0;
+  let ticks=0;
+  ctx.wait=async()=>{assert(++ticks<150);if(wait&&!wait())return false;g.programs.tick(1);return true;};
+  const plan=textPlan(line,sh.sess);
+  if(plan)await runTextPlan(ctx,plan);
+  else await resolveCommand(g,sh.sess,parse(line)[0]).run({...ctx,line},shellArgs(line,sh.sess));
+  return lines.join('\n');
+}
+const lesson=lessonProject('filters'),compiled=compileGLS(lesson.source,lesson.metadata);
+assert(compiled.ok,compiled.error);
+const app=packageProgram(g,compiled.program,lesson.name);
+assert(app.ok,app.error);
+assert.match(await run('commands install taglines ~/Applications/TagLines.pex'),/Installed taglines/);
+assert.match(await run('commands filters'),/taglines.*prefix/);
+assert.deepEqual(complete(g,sh,'echo hi | tagl').hits,['taglines']);
+assert.equal(await run('echo coffee | taglines prefix=order- | sort'),'order-COFFEE');
+await run('commands source taglines ~/copy.meth');
+await assert.rejects(run('commands source taglines ~/copy.meth'),/exists/);
+await run('commands build Copy ~/copy.meth');
+await run('commands install copy ~/Applications/Copy.pex');
+openDraft(ctx,'~/list').save('tea\ncoffee');
+await run('cat ~/list | taglines | sort | copy prefix=X > ~/report');
+await run('echo more | taglines >> ~/report');
+const report=()=>openDraft(ctx,'~/report').text;
+assert.equal(report(),'X- COFFEE\nX- TEA\n- MORE');
+openDraft(ctx,'~/upper.meth').save('print(text.upper(stdin))');
+await run('commands build Upper ~/upper.meth');
+await assert.rejects(run('commands build Upper ~/upper.meth'));
+await run('commands install upper ~/Applications/Upper.pex');
+assert.equal(await run('echo coffee | upper'),'COFFEE');
+for(const source of ['if true then\n    name = input("Name?")\nend if','result = time.clock()']){
+  const r=compileGLS(source,lesson.metadata);
+  assert(r.ok,r.error);
+  assert.match(filterProblem(r.program),/system calls/);
+}
+openDraft(ctx,'~/bad.meth').save('print(1 / 0)');
+await run('commands build Bad ~/bad.meth');
+await run('commands install bad ~/Applications/Bad.pex');
+openDraft(ctx,'~/long').save('a'.repeat(4097));
+const before=report();
+await assert.rejects(run('cat ~/long | taglines > ~/report'),/4096/);
+await assert.rejects(run('echo x | taglines stdin=y > ~/report'),/once/);
+await assert.rejects(run('echo x | bad > ~/report'),/zero/i);
+await assert.rejects(run('echo x | taglines > /etc/test'),/home folder/);
+await assert.rejects(run('echo x | taglines > ~/report',()=>false),/cancelled/);
+assert.equal(report(),before);
+await assert.rejects(run('echo x | taglines > ~/report',()=>{openDraft(ctx,'~/report').save('changed');return true;}),/changed elsewhere/);
+assert.equal(report(),'changed');
+assert.equal(g.programs.jobs.size,0);
+assert.equal(g.resourceTasks.size,0);
+ctx.g=g=new Game(JSON.parse(JSON.stringify(g.s)));
+ctx.sh=sh=new Shell(g,1);
+assert.equal(await run('echo coffee | taglines'),'- COFFEE');
+console.log('M30 Method filters, compilation, chaining, cancellation, conflicts and persistence passed');

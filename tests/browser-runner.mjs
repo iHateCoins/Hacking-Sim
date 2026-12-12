@@ -241,6 +241,27 @@ try{
   await until("document.querySelector('.waddr')?.value==='help.pos.local/lesson/hello'");
   await evaluate("document.querySelector('.wcontent form[data-action=wiki-lesson] button').click();true");
   await until("document.querySelector('[aria-label=\\\"Method source\\\"]')?.value.includes('Hello, Prestige OS!')");
+  await evaluate(`(()=>{
+    const pick=document.querySelector('option[value="filters"]').closest('select');
+    pick.value='filters';
+    const click=label=>Array.from(document.querySelectorAll('.studio-row button')).find(b=>b.textContent===label).click();
+    click('Open lesson');
+    const area=document.querySelector('[aria-label="Method source"]');
+    if(!area.value.includes('text.upper'))throw Error('Filter lesson failed to open');
+    area.value=area.value.replace('text.upper','text.lower');
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    click('Build app');
+    return true;
+  })()`);
+  const terminalLine=async(line,result)=>{
+    await evaluate(`(()=>{const input=document.querySelector('.termwrap input.cmd');
+      input.value=${JSON.stringify(line)};input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()`);
+    await until(`!document.querySelector('.termwrap .screen.busy')&&document.querySelector('.termwrap').textContent.includes(${JSON.stringify(result)})`);
+  };
+  await terminalLine('commands install taglines ~/Applications/TagLines.pex','Installed taglines');
+  await terminalLine('echo COFFEE | taglines | sort > ~/method-result.txt','Saved /home/offlinesave/method-result.txt');
+  await terminalLine('cat ~/method-result.txt','- coffee');
+  console.log('M30: offline Studio lesson edit, build, install, native pipeline and file readback passed');
   await evaluate("document.getElementById('notice-button').click();true");
   await until("!document.getElementById('notice-panel').hidden");
   await evaluate("document.getElementById('notice-mute').click();true");
