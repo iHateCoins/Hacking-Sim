@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { businessPublic, reviewAverage, reviewPurchase } from './business-public.js';
+import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -139,6 +139,10 @@ function wikiArticleBody(id){
   const q=WIKI_TOPICS[id];if(!q)return '';
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
+    body+='<h2>Working with text</h2><p>On your desktop, combine commands with a pipe. Put spaces around each operator. Use &gt; to replace a text file in your home folder or &gt;&gt; to append. Type pipes for more examples.</p>'+
+      '<pre style="white-space:pre-wrap">receipts | grep -i rent &gt; ~/rent.txt\ncat ~/rent.txt | wc -l\nagenda &gt;&gt; ~/notes.txt</pre>'+
+      '<h2>Following local businesses</h2><p>Open City Directory, choose Businesses, then Follow. Check Following for public reports, reviews and catalogue updates from the past week. With full internet access, try the following command.</p>'+
+      '<pre style="white-space:pre-wrap">bulletin following | grep Catalogue</pre>';
     const groups={files:'Files',system:'System',net:'Networking',game:'Work'};
     for(const [group,label] of Object.entries(groups)){
       body+='<h2>'+esc(label)+'</h2><table class="wtable"><tr><th>Syntax</th><th>Description</th></tr>'+Object.entries(COMMANDS).filter(([,cmd])=>cmd.group===group).map(([name,cmd])=>'<tr><td><code>'+esc(cmd.usage||name)+'</code></td><td>'+esc(cmd.help)+(cmd.item?' · Requires installed tool.':'')+'</td></tr>').join('')+'</table>';
@@ -345,11 +349,29 @@ registerSite({
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following');
+    const followButton=o=>{
+      if(o.kind==='bank'||!o.domain)return '';
+      const following=game.p.followedBusinesses?.includes(o.id);
+      return `<form data-action="directory-follow" class="winline"><input type="hidden" name="id" value="${esc(o.id)}"><input type="hidden" name="follow" value="${following?'no':'yes'}"><button type="submit" aria-label="${following?'Unfollow':'Follow'} ${esc(o.name)}">${following?'Unfollow':'Follow'}</button></form>`;
+    };
+    const feed=(only,limit)=>cityBulletin(game,only).slice(0,limit).map(row=>{
+      const d=C.fmt(row.minute);
+      return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
+    }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/following'||req.path==='/bulletin'){
+      const only=req.path==='/following';
+      const saved=(game.p.followedBusinesses||[]).map(id=>sim.orgs[id]).filter(Boolean);
+      const summary=only?saved.map(o=>'<div class="city-follow">'+link(o.domain,o.name)+followButton(o)+'</div>').join(''):'';
+      const title=only?'Following':'Business bulletin';
+      const status=req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'';
+      return page(req,brand+' — '+title,chrome(req,brand,'<h1>'+title+'</h1>'+status+summary+
+        '<p>'+link(DIR_HOST+'/orgs','Find businesses to follow')+'</p><h2>Last seven days</h2>'+feed(only,30),nav));
+    }
     const search = `<form data-action="find" class="wsearch"><input name="q" aria-label="Search name" placeholder="Search name" autocomplete="off"><button type="submit">Find</button></form>`;
     if (req.path === '/orgs') {
       const rows = Object.values(sim.orgs).sort((a, b) => a.name.localeCompare(b.name)).map(o =>
-        `<tr><td>${link(o.domain, o.name)}</td><td>${esc(o.label)}</td><td class="wdim">${esc(o.domain)}</td></tr>`).join('');
+        `<tr><td>${link(o.domain, o.name)}</td><td>${esc(o.label)}</td><td class="wdim">${esc(o.domain)}${followButton(o)}</td></tr>`).join('');
       return page(req, brand + ' — Businesses', chrome(req,brand, `${search}<table class="wtable"><tr><th>Business</th><th>Type</th><th>Site</th></tr>${rows}</table>`, nav));
     }
     if (req.path === '/people' || req.path === '/find') {
@@ -376,9 +398,11 @@ registerSite({
       ];
       return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
-    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>`, nav));
+    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav><h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
-  submit(game, req, action, f) { return { goto: DIR_HOST + '/find?q=' + encodeURIComponent((f.q || '').trim()) }; },
+  submit(game, req, action, f) {
+    if(action==='directory-follow')return {goto:DIR_HOST+'/following',receipt:followBusiness(game,f.id,f.follow==='yes')};
+    return { goto: DIR_HOST + '/find?q=' + encodeURIComponent((f.q || '').trim()) }; },
 });
 
 // ===================== business websites =====================

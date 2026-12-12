@@ -90,3 +90,37 @@ export function businessPublicStep(g){
     if(st.news.length>MAX_NEWS)st.news.length=MAX_NEWS;
   }
 }
+
+// A view over published reports only. No second event queue or background polling.
+export function cityBulletin(g,following=false){
+  const rows=[],ids=g.p.followedBusinesses||[];
+  for(const org of Object.values(g.world.sim.orgs)){
+    if(!org.domain||org.kind==='bank'||(following&&!ids.includes(org.id)))continue;
+    const pub=businessPublic(g,org.id);
+    for(const report of pub.news){
+      if(report.minute>g.clock.min||report.minute<g.clock.min-7*DAY)continue;
+      rows.push({org:org.id,name:org.name,url:org.domain+'/news?id='+report.id,
+        minute:report.minute,source:report.source==='company'?'Catalogue':'Dispatch',text:report.body});
+    }
+    for(const r of pub.reviews){
+      if(r.minute>g.clock.min||r.minute<g.clock.min-7*DAY)continue;
+      rows.push({org:org.id,name:org.name,url:org.domain+'/reviews',minute:r.minute,
+        source:'Review',text:r.product+' · '+r.rating+'/5 · '+r.body});
+    }
+  }
+  return rows.sort((a,b)=>b.minute-a.minute||a.name.localeCompare(b.name)).slice(0,30);
+}
+export function followBusiness(g,id,follow){
+  const org=Object.hasOwn(g.world.sim.orgs,id)?g.world.sim.orgs[id]:null;
+  if(!org?.domain||org.kind==='bank')return 'Listing unavailable.';
+  const ids=g.p.followedBusinesses??=[];
+  if(!follow){
+    g.p.followedBusinesses=ids.filter(x=>x!==org.id);
+    return 'Removed '+org.name+' from Following.';
+  }
+  if(!ids.includes(org.id)){
+    if(ids.length>=24)return 'You can follow up to 24 businesses.';
+    ids.push(org.id);
+  }
+  return 'Following '+org.name+'.';
+}

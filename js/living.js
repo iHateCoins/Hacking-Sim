@@ -4,6 +4,13 @@ import { hashStr, RNG } from './rng.js';
 import { UNDERGROUND } from './underground.js';
 import { clone, getNode, put, dir, markModified } from './fs.js';
 import {INTRO_TOOLS,nativeInstalled,nativeAttachment} from './netgen.js';
+// Record only settled amounts. Partial billing consumers use the same state clock.
+export function recordReceipt(g,merchant,item,amount){
+  const rows=g.p.receipts??=[];
+  rows.unshift({minute:g.s.clock.min,merchant,item,amount});
+  if(rows.length>40)rows.length=40;
+  return rows[0];
+}
 export const STARTER_WIRED=0.056;
 export const DISTRICTS=['Old Quarter','Market District','Northside','Riverside','Industrial Park','Downtown'];
 export const HOUSING={street:{name:'No fixed address',rent:0,servers:0},garage:{name:'Rented garage',rent:300,servers:0},studio:{name:'Studio',rent:450,servers:0},apartment:{name:'Apartment',rent:750,servers:2},house:{name:'Small house',rent:1200,servers:4},ownedHouse:{name:'Owned starter house',rent:0,servers:6},ownedLarge:{name:'Owned large house',rent:0,servers:16},ownedWorkshop:{name:'Owned workshop',rent:0,servers:32},ownedWarehouse:{name:'Owned warehouse',rent:0,servers:64},ownedFacility:{name:'Owned computing facility',rent:0,servers:128},legacy:{name:'Established home',rent:0,servers:4}};
@@ -79,7 +86,7 @@ export const livingMethods={
   livingGarage(id){const l=this.s.living,q=this.garageListings().find(x=>x.id===id);if(this.s.busted||l.owned||!this.livingOnline()||l.garageId===id||!this.livingCanMove('garage')||!q)return {err:'Connect and select an available garage.'};const owner=this.world.sim.people[q.owner],utility=this.utilityMoveCost(),cost=q.price+(l.rentArrears||0)+(l.netArrears||0)+utility;if(this.p.money<cost)return {err:'Insufficient checking funds.'};if(!this.tx(this.p.accChk,owner.accChk,q.price,'Garage rental advance'))return {err:'Rental unavailable.'};const old=cost-q.price-utility;if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();this.livingDisconnect();Object.assign(l,{housing:'garage',rentalLimits:this.livingRentalLimits('garage'),propertyId:'garage:'+id,rentRate:q.daily,rentBase:q.daily,rentOwner:q.owner,garageId:id,garageOwner:q.owner,garageNeighborIds:null,district:q.district,location:q.location,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netUntil:null,netGraceUntil:null,link:'wired',wiredTier:0,wifi:null});l.linkLab.work=null;l.revision++;this.p.hw.net=0;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();this.livingInvite();
     const place=DISTRICTS[q.district]+' · '+LOCATIONS[q.location].name;
     const next=fmt(l.paidUntil);
-    this.recordReceipt('Prestige Rentals',place,q.price);
+    recordReceipt(this,'Prestige Rentals',place,q.price);
     this.mail('Rental office','Garage receipt · '+DISTRICTS[q.district],
       [place,'Received $'+q.price+' for four days of rent.','$'+q.daily+' per day after that. Next charge '+next.date+' at '+next.time+'.',
        '', 'The wired line is active. Electricity is metered separately. Click the clock to check billing dates.'].join('\n'));
@@ -155,17 +162,10 @@ export const livingMethods={
     const l=this.s.living,u=l.utility;if(!u)return {err:'No electricity account.'};
     const amount=u.arrears,org=this.world.sim.orgs[u.provider],dst=org?.accOp||this.s.fin.extWorld;
     if(amount&&(this.p.money<amount||!this.tx(this.p.accChk,dst,amount,'Daily electricity bill')))return {err:'Insufficient checking funds for electricity.'};
-    if(amount){this.recordReceipt(org?.name||'Electric utility','Electricity',amount);u.totalPaid=(u.totalPaid||0)+amount;if(this.s.compute?.totals)this.s.compute.totals.utility=(this.s.compute.totals.utility||0)+amount;}
+    if(amount){recordReceipt(this,org?.name||'Electric utility','Electricity',amount);u.totalPaid=(u.totalPaid||0)+amount;if(this.s.compute?.totals)this.s.compute.totals.utility=(this.s.compute.totals.utility||0)+amount;}
     const suspended=u.suspended;u.arrears=0;u.grace=null;u.suspended=false;
     if(suspended){l.link=l.owned?(l.netUntil!=null||l.housing==='ownedHouse'?'wired':'coffee'):'wired';l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();}
     return {ok:true,amount,message:suspended?'Electricity reconnected.':'Electricity account current.'};
-  },
-  // Only amounts that have actually settled. No private counterparty details.
-  recordReceipt(merchant,item,amount){
-    const rows=this.p.receipts??=[];
-    rows.unshift({minute:this.clock.min,merchant,item,amount});
-    if(rows.length>40)rows.length=40;
-    return rows[0];
   },
   billingAgenda(){
     const l=this.s.living,u=l.utility,rows=[];
@@ -444,7 +444,7 @@ export const livingMethods={
     if(!(dst?this.tx(this.p.accChk,dst,prepaid,'Four-day move-in rent: '+h.name):this.spend(prepaid,'Four-day move-in rent: '+h.name)))return {err:'Rental unavailable.'};
     if(old)this.spend(old,'Previous housing and internet arrears');this.utilityClose();
     this.livingDisconnect();l.linkLab.work=null;Object.assign(l,{housing:kind,rentalLimits:listing?this.livingRentalLimits(kind,listing):null,propertyId:listing?.id||null,rentOwner:listing?.owner||null,rentRate:rate,rentBase:rate,garageId:null,garageOwner:null,garageNeighborIds:null,paidUntil:nextBill(this.s.clock.min)+3*DAY,graceUntil:null,rentArrears:0,netArrears:0,netGraceUntil:null,link:'shared',netUntil:null});
-    if(listing){l.district=listing.district;l.location=listing.location;l.link='wired';l.wiredTier=listing.speed>=100?1:0;}this.p.hw.net=l.link==='wired'?l.wiredTier:0;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();return {ok:true,message:'Moved into '+(listing?.name||h.name)+'. Four days of rent prepaid; listed connectivity included.'};
+    if(listing){l.district=listing.district;l.location=listing.location;l.link='wired';l.wiredTier=listing.speed>=100?1:0;}this.p.hw.net=l.link==='wired'?l.wiredTier:0;l.revision++;this.livingRefreshDevices();this.syncHomeFirewall();this.livingLeaseMove();this.utilityStart();recordReceipt(this,'Prestige Rentals',listing?.name||h.name,prepaid);return {ok:true,message:'Moved into '+(listing?.name||h.name)+'. Four days of rent prepaid; listed connectivity included.'};
   },
   livingSubscribe(tier,provider=this.s.living.isp){
     const l=this.s.living,p=this.internetPlan(tier,provider);if(l.utility?.suspended)return {err:'Restore electricity before activating internet.'};if(l.m25Start&&l.rentalLimits)return {err:'Your rental includes its listed connection. Provider choice requires ownership.'};if(this.s.busted||!Number.isInteger(tier)||!p||['street','garage'].includes(l.housing)||!this.livingOnline())return {err:'A home and internet connection are required.'};
@@ -477,7 +477,7 @@ export const livingMethods={
       const h=HOUSING[l.housing],b=accrueDailyBill(now,l.paidUntil,l.rentArrears||0,this.livingRentRate?.()??dailyRent(h));
       if(b.days){l.paidUntil=b.due;l.rentArrears=b.arrears;l.revision++;}
       if(l.rentArrears>0){
-        if(this.p.money>=l.rentArrears&&(l.rentOwner!=null&&this.world.sim.people[l.rentOwner]?.accChk?this.tx(this.p.accChk,this.world.sim.people[l.rentOwner].accChk,l.rentArrears,'Daily rent: '+h.name):this.spend(l.rentArrears,'Daily rent: '+h.name))){this.recordReceipt('Rental office',h.name,l.rentArrears);l.rentArrears=0;l.graceUntil=null;l.revision++;}
+        if(this.p.money>=l.rentArrears&&(l.rentOwner!=null&&this.world.sim.people[l.rentOwner]?.accChk?this.tx(this.p.accChk,this.world.sim.people[l.rentOwner].accChk,l.rentArrears,'Daily rent: '+h.name):this.spend(l.rentArrears,'Daily rent: '+h.name))){recordReceipt(this,'Rental office',h.name,l.rentArrears);l.rentArrears=0;l.graceUntil=null;l.revision++;}
         else if(l.graceUntil==null){l.graceUntil=now+GRACE;l.revision++;this.mail('Rental office','Rent overdue','Three days to cover outstanding rent.');}
         else if(now>=l.graceUntil)this.livingEvict('Rent remained unpaid beyond the grace period.');
       }

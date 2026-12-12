@@ -195,6 +195,13 @@ try{
    }
  }
  siteHost.remove();
+ browserApp.go('citydirectory.net/orgs',true);
+ const followForm=browserApp.content.querySelector('form[data-action="directory-follow"]');
+ check(!!followForm,'Directory offers follow actions');
+ browserApp.action('directory-follow',followForm);
+ check(browserApp.cur()==='citydirectory.net/following'&&g.p.followedBusinesses.length===1,'Directory shows followed business');
+ browserApp.action('directory-follow',browserApp.content.querySelector('form[data-action="directory-follow"]'));
+ check(g.p.followedBusinesses.length===0,'Directory removes a followed business');
  browserApp.go('statusphere.net',true);
  check(!!browserApp.tabBar.querySelector('.wtab.active .site-mark'),'Active tab displays site icon');
  check(browserApp.content.dataset.siteTheme==='consensus','M28 site-specific design identity');

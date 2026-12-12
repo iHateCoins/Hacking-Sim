@@ -42,7 +42,11 @@ export function experienceUtility(p,id,utility,minute){
 export function rememberPurchase(p,org,satisfaction,minute,tx){
  if(!p?.id||!org?.id||!tx?.id||!Number.isFinite(satisfaction)||!Number.isFinite(minute))return;
  if(['clinic','law','bank'].includes(org.kind))return;
- const s=state(p);s.vendors=s.vendors.filter(v=>v.minute>=minute-PREFERENCE_TTL);
+ const s=state(p);
+ if(tx.src===p.accChk&&tx.dst===org.accOp&&Number.isSafeInteger(tx.amount)&&tx.amount>0){
+   s.lastPurchase={minute,merchant:org.name,amount:tx.amount,item:String(tx.desc||'').replace(/^Purchase: /,'').slice(0,80)};
+ }
+ s.vendors=s.vendors.filter(v=>v.minute>=minute-PREFERENCE_TTL);
  const i=s.vendors.findIndex(v=>v.org===org.id),old=i>=0?s.vendors.splice(i,1)[0]:null;
  const sat=clamp(satisfaction,0,1);
  // Recency-weighted satisfaction, bounded count and least-recent eviction.

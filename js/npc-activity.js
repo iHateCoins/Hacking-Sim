@@ -11,7 +11,7 @@ import { getNode, put, file, updateContent, nodeMetadata, markModified } from '.
 // Fictional NPC application schedules and correlated activity records.
 // No external connections or host processes. Time is the game clock.
 import { RNG, hashStr } from './rng.js';
-import { DAY } from './clock.js';
+import { DAY, fmt } from './clock.js';
 import { installedNpcPackages, npcProcessRow, selectNpcApp } from './software.js';
 import { npcPlannerActivity } from './npc-planner.js';
 import { financeSlot,runNpcFinance } from './npc-finance-apps.js';
@@ -196,6 +196,16 @@ export const npcActivityMethods={
       const recent=recentExperienceNote(p,minute);
       if(recent)lines.push('Recent: '+recent);
       if(org)lines.push('Work: '+org.name+' — '+(p.role||'staff'));
+    }
+    // Use only information available when this document was saved.
+    const recent=x=>x&&x.minute<=minute&&minute-x.minute<7*DAY;
+    if(!staff&&name==='Personal plans.txt'){
+      const sale=p.experience?.lastPurchase;
+      if(recent(sale))lines.push('Paid '+sale.merchant+' $'+sale.amount+' for '+sale.item+' on '+fmt(sale.minute).date+'.');
+    }
+    if(staff&&name==='Accounts checklist.txt'){
+      const order=org.operatingPlan?.lastOrder,supplier=sim.orgs[order?.supplier];
+      if(supplier&&recent(order))lines.push('Match the '+fmt(order.minute).date+' payment to '+supplier.name+' ($'+order.amount+') with the invoice for '+order.product+'.');
     }
     const path=folder+'/'+name,old=getNode(m.fs,path);
     const content=lines.filter(Boolean).join('\n');

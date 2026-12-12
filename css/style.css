@@ -1079,3 +1079,11 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 }
 :root[data-ui-contrast=high] .wcontent[data-site-theme] .wsite{--site-panel:var(--glass);--site-accent:var(--cyan);--site-header:var(--glass);--line:var(--dim)}
 :root[data-ui-contrast=high] .wcontent[data-site-theme] .wl{text-decoration:underline}
+
+/* City Directory · public business updates */
+.city-report{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:12px;border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+.city-report>div:first-child{font:12px/1.6 var(--ui-font);color:var(--dim)}
+.city-report small{font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+.city-report p{margin:4px 0 0;line-height:1.45}
+.city-follow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+@container (max-width:480px){.city-report{grid-template-columns:minmax(0,1fr);gap:5px}.city-report br{display:none}.city-report small{margin-right:10px}}

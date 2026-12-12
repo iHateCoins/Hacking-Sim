@@ -1,3 +1,4 @@
+import {cityBulletin} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -127,6 +128,16 @@ export const COMMANDS = {
   sort:textFilter('sort','-r','Sort lines alphabetically. Use -r to reverse.'),
   uniq:textFilter('uniq','-c','Collapse adjacent duplicate lines. Use -c for counts.'),
   wc:textFilter('wc','-l','Count lines, words and bytes. Use -l for lines only.'),
+  bulletin:{group:'system',usage:'bulletin [following]',help:'Read public City Directory updates from the last seven days.',run(ctx,args=[]){
+    if(!ctx.g.livingFullInternet())return ctx.out('City Directory needs full internet access.','err');
+    if(args.length&&(args[0]!=='following'||args.length!==1))return ctx.out('usage: bulletin [following]','err');
+    const rows=cityBulletin(ctx.g,args[0]==='following');
+    if(!rows.length&&!ctx.piping)return ctx.out('No updates. Follow businesses in City Directory.','dim');
+    for(const row of rows){
+      const d=fmt(row.minute);
+      ctx.out(d.date+' '+d.time+'  '+row.source+'  '+row.name+'  '+row.text.replace(/\s+/g,' ')+'  '+row.url);
+    }
+  }},
   receipts:{group:'system',usage:'receipts [search]',help:'Show the latest 40 recorded rent, electricity and shop payments.',run(ctx,args){
     const query=args.join(' ').toLowerCase();
     const rows=(ctx.g.p.receipts||[]).map(x=>{
@@ -147,7 +158,8 @@ export const COMMANDS = {
       'Use > to replace a text file in your home folder or >> to append.',
       'receipts | grep -i rent > ~/rent.txt',
       'cat ~/rent.txt | wc -l',
-      'agenda >> ~/notes.txt'].join('\n'));
+      'agenda >> ~/notes.txt',
+      'bulletin following | grep Catalogue > ~/prices.txt'].join('\n'));
   }},
   help: {
     group: 'system', usage: 'help [command]', file: true,
@@ -981,7 +993,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -998,7 +1010,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'cat','ls','find','pwd','echo','date','receipts','agenda'];
+const SOURCES=[...FILTERS,'cat','ls','find','pwd','echo','date','bulletin','receipts','agenda'];
 export function textPlan(line){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

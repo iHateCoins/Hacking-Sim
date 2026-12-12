@@ -4,7 +4,9 @@ import {Shell} from '../js/shell.js';
 import {getNode,normalize} from '../js/fs.js';
 import {complete,resolveCommand,runTextPlan,textPlan} from '../js/commands.js';
 import {resolve,submit} from '../js/web.js';
-import {businessPublic} from '../js/business-public.js';
+import {rememberPurchase} from '../js/npc-memory.js';
+import {DAY} from '../js/clock.js';
+import {businessPublic,cityBulletin} from '../js/business-public.js';
 const g=Game.newGame('quill','m28-sites');
 g.saveDisabled=true;
 const sh=new Shell(g,1),home=sh.sess.cwd,fs=sh.sess.m.fs;
@@ -68,12 +70,57 @@ assert.equal(org.commerce.satisfaction,value*.95);
 assert.equal(reviews().filter(r=>r.body===review.body).length,1);
 assert(resolve(g,url).body.includes('&lt;b&gt;Slow'));
 assert(!resolve(g,url).body.includes('review-purchase'));
+const directory='citydirectory.net';
+assert(resolve(g,directory+'/orgs').body.includes('directory-follow'));
+const follow=flag=>submit(g,directory,'directory-follow',{id:org.id,follow:flag});
+follow('yes');follow('yes');
+assert.deepEqual(g.p.followedBusinesses,[org.id]);
+assert(resolve(g,directory+'/following').body.includes('&lt;b&gt;Slow'));
+assert.equal(run('bulletin following | grep Review | wc -l'),'1');
+assert(cityBulletin(g,true).every(x=>x.org===org.id));
+follow('no');
+assert.equal(run('bulletin following | wc -l'),'0');
+follow('yes');
+const then=g.clock.min;g.clock.min+=8*DAY;
+assert.deepEqual(cityBulletin(g),[]);
+g.clock.min=then;
+const nets=Object.values(g.world.nets);
+function sample(role){
+ for(const net of nets)for(const m of net.machines){
+   const p=g.world.sim.people[m.personId];
+   if(net.player||m.role!==role||!p?.accChk||!m.environment||!m.users.includes(p.login))continue;
+   if(role==='staff'&&(!net.orgId||p.employer!==net.orgId))continue;
+   const folder='/home/'+p.login+'/Desktop';
+   if(getNode(m.fs,folder)?.o===p.login)return {net,m,p,folder};
+ }
+ throw Error('Fixture unavailable: '+role);
+}
+{
+ const {net,m,p,folder}=sample('home');
+ const tx=g.tx(p.accChk,org.accOp,9,'Purchase: Printer paper');
+ rememberPurchase(p,org,.7,then,tx);
+ const save=()=>g.npcSaveDocument(net,m,{active:true,app:'Notepad'},then);
+ m.environment.documentDay=-1;save();
+ const doc=getNode(m.fs,folder+'/Personal plans.txt');
+ assert(doc.c.includes('Printer paper'));
+ assert(!resolve(g,directory+'/bulletin').body.includes('Printer paper'));
+ doc.c='My changes';m.environment.documentDay=-1;save();
+ assert.equal(doc.c,'My changes');
+}
+{
+ const {net,m,p,folder}=sample('staff'),firm=g.world.sim.orgs[p.employer];
+ firm.operatingPlan={lastOrder:{minute:then,supplier:org.id,amount:53,product:'Labels'}};
+ m.environment.documentDay=-1;
+ g.npcSaveDocument(net,m,{active:true,app:'Ledger Desk'},then);
+ assert(getNode(m.fs,folder+'/Accounts checklist.txt').c.includes('invoice for Labels'));
+}
 const bin=getNode(fs,'/bin');
 delete bin.c.sort;
 assert.throws(()=>run('echo a | sort'));
 const saved=new Game(JSON.parse(JSON.stringify(g.s)));
 assert(!getNode(saved.homeNet.machines[1].fs,'/bin/sort'));
 assert.equal(saved.p.receipts[0].reviewed,true);
+assert.deepEqual(saved.p.followedBusinesses,[org.id]);
 assert.deepEqual(saved.billingAgenda(),g.billingAgenda());
 assert.equal(saved.s.mail.filter(m=>m.subject.includes('overnight')).length,1);
 assert.equal(getNode(saved.homeNet.machines[1].fs,res('Documents/rent.txt')).c,data('Documents/rent.txt'));

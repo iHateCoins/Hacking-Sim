@@ -1,3 +1,4 @@
+import {recordReceipt} from './living.js';
 // Commerce & competition: businesses sell procedurally-generated products and
 // services to identifiable customers, residents buy by need and preference,
 // firms earn reputation, adjust prices and compete for market share, and some
@@ -179,7 +180,7 @@ export const commerceMethods = {
     if (this.p.money < L.price) return { err: `Not enough money. ${L.name} costs $${L.price}.` };
     const sale=this.tx(this.p.accChk, org.accOp, L.price, `${L.kind === 'hw' ? 'Hardware' : 'Tool'}: ${L.name}`);
     if(!sale)return {err:'Payment declined.'};
-    const receipt=this.recordReceipt(org.name,L.name,L.price);
+    const receipt=recordReceipt(this,org.name,L.name,L.price);
     Object.assign(receipt,{org:org.id,sale:sale.id});
     this._recordSale(org, L.price, 0.7, 0.4);
     this.p.items.push(L.id.slice(5));
