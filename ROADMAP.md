@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 Employment Desk and M34 first returning clients shipped in `cd1e498` and `48bafcd`. Standard regression 48939325791 and production 48939325706 passed. Next M34 work includes client introductions, hiring and payroll. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 referrals and on-call staffing shipped in `d50813d`. Standard regression 49004866734 and production 49004866756 passed. Practice finances and longer-term employment remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Living city and terminal depth
 
@@ -39,7 +39,12 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - A paid PI client who received assistance can ask for employment leads. A successful placement uses the ordinary hiring operation, updates employment records and increases trust. Employers can fill positions before a lead is reviewed.
 - A placement can produce one return request after a matching payroll credit. The original fee is retained. The client must have funds plus a reserve and must authorize the new records. The player compares both net payments. The browser and terminal share the same records.
 - In five 18-day economy trials with immediate successful reports and the first matching lead selected, 24 leads produced 22 placements and 20 return requests by the cutoff. This is an optimistic scenario. Review frequency and difficulty during longer play.
-- Next M34 work includes introductions to other clients, player hiring and business payroll. The Employment Desk places residents with existing employers. It does not yet hire staff for the player.
+### M34 recommendations and part-time staffing
+
+- A settled review can generate one recommendation over the next 30 days. The prospect must be a current contact, the prior client must still trust the player, and the agreed fee must fit the prospect's budget. The public intake slot remains separate.
+- The first hire is an on-call assistant. The practice pays $8 from checking to the resident's account per delivered opening. Each contract allows one to five deliveries, one per day and one per case. The assistant researches a role. The practice routes the result to the requesting client. This does not change the assistant's primary employer.
+- In five 30-day economic trials with immediate successful reports and staffing renewed at each limit, 38 of 231 paid reviews came from recommendations. Assistants delivered 67 leads for $536. There were 61 placements and 58 paid return reviews by the cutoff. These are optimistic balance probes.
+- Next business ownership work can address practice finances, employee specialization and longer-term employment. Formal salaried positions and multiple employees remain open.
 
 ### M33 first storefront and service classifieds
 

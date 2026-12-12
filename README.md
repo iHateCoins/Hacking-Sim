@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M33 Employment Desk and M34 first returning clients shipped in `cd1e498` and `48bafcd`. Standard regression 48939325791 and production 48939325706 passed. Next M34 work includes client introductions, hiring and payroll. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M34 referrals and on-call staffing shipped in `d50813d`. Standard regression 49004866734 and production 49004866756 passed. Practice finances and longer-term employment remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -45,6 +45,14 @@ The list should show coffee first and oats second. Variables belong to this term
 ### Watch a Method run
 
 Open `top -w` in a second Terminal while a local Method program runs. Pause or resume it there. Press Q to return to the prompt. Use `programs` to find the run ID. If run 3 finished successfully, `output 3 | sort > ~/results.txt` saves a sorted copy while its result is still available. The runtime retains the last eight finished runs in memory. Save reports before signing out.
+
+### Grow a private practice
+
+After you settle a private inquiry, a satisfied client can pass your name to a contact who needs a deposit review. Watch Mail and **City Directory → Private inquiries** for a referral. The quoted fee follows your current ad or, without one, the previous client's fee. You have three days to accept. The referrer stays private.
+
+Open **Private inquiries → Staffing and payroll** to hire a resident for one to five leads at $8 each. Starting the next day, the assistant researches openings for clients who asked for help. The practice forwards a match from your Mail account. A single delivery uses one authorization, even if the position later fills. The assistant receives no financial records. You can still send leads yourself.
+
+Idle days cost nothing. An underfunded contract waits for money in checking. End the contract to prevent further charges. Run `payroll` to see the latest 30 payments or `payroll | grep PI-103` to find a specific case. The assistant works on call and may also hold a regular job.
 
 ### Help a client find work
 
