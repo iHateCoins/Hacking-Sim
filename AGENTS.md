@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M35 first property and service progression shipped in `99b07b6`. Standard regression 49022821799 and production 49022821819 passed. Longer-term balance and M36 competition remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M36 first competing providers and public outcomes shipped at `507ed06`. Standard regression 49025427527 and production 49025427469 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 ## Standing career scope
 

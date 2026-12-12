@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M35 first property and service progression shipped in `99b07b6`. Standard regression 49022821799 and production 49022821819 passed. Longer-term balance and M36 competition remain open. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
+**Active — [M28.3](M28.3-ROADMAP.md) and [M29 onward](ROADMAP.md#living-city-and-terminal-depth)** · M36 first competing providers and public outcomes shipped at `507ed06`. Standard regression 49025427527 and production 49025427469 passed. Physical hardware work is outside the career scope. Preserve outstanding M28.1–M28.3 work and offline support. Full endurance and physical phone checks remain open. Earlier handoffs below are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -53,6 +53,16 @@ After you settle a private inquiry, a satisfied client can pass your name to a c
 Open **Private inquiries → Staffing and payroll** to hire a resident for one to five leads at $8 each. Starting the next day, the assistant researches openings for clients who asked for help. The practice forwards a match from your Mail account. A single delivery uses one authorization, even if the position later fills. The assistant receives no financial records. You can still send leads yourself.
 
 Idle days cost nothing. An underfunded contract waits for money in checking. End the contract to prevent further charges. Run `payroll` to see the latest 30 payments or `payroll | grep PI-103` to find a specific case. The assistant works on call and may also hold a regular job.
+
+### Compete for monitoring work
+
+City Directory → Monitoring marks competing proposals and names the provider. Sign before the displayed decision date to secure a contested client. Follow a business to receive in-game Mail about proposals, awards, first delivery and completion. A provider's Directory profile lists current and recent work.
+
+If you wait, the resident can receive a seven-day agreement. Their first report is due the following day. The client pays for delivered reports only. Two consecutive provider-side misses can end a rival agreement early. Check for a new offer while the client still qualifies. Your signed agreements retain their existing terms.
+
+- `coverage rivals` lists bids, term end dates or deadlines, and report progress.
+- `coverage rivals | grep bid` narrows the list to pending decisions.
+- `bulletin following | grep Monitoring` shows recent updates from businesses you follow.
 
 ### Compare housing and take monitoring contracts
 
