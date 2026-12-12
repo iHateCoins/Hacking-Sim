@@ -150,7 +150,7 @@ function wikiArticleBody(id){
       '<pre>oats,5\ncoffee,2</pre>'+
       '<p>Print the first field in alphabetical order with line numbers.</p><pre style="white-space:pre-wrap">cat "$DIR/stock.txt" | cut -d , -f 1 | sort | nl</pre>'+
       '<p>Use env to inspect values and unset DIR to forget one. Double quotes allow expansion. Single quotes keep the dollar sign literal. Variables last until this terminal closes and are separate for each user. Use variables with text commands, cd, stat and edit.</p>'+
-      '<h2>Memory and programs</h2><p>Use ps, free or top for a snapshot of this computer. Run programs to list Method runs. For a local run numbered 3, try programs pause 3 and programs resume 3. After it finishes, save the output with the following command.</p>'+
+      '<h2>Memory and programs</h2><p>Use ps, free or top for a snapshot of this computer. Use top -w for a live view and pause or resume controls. Press Q to close it. Run programs to list Method runs. For a local run numbered 3, try programs pause 3 and programs resume 3. After it finishes, save the output with the following command.</p>'+
       '<pre style="white-space:pre-wrap">output 3 &gt; ~/results.txt</pre>';
     const groups={files:'Files',system:'System',net:'Networking',game:'Work'};
     for(const [group,label] of Object.entries(groups)){

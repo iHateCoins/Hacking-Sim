@@ -274,7 +274,7 @@ function localResources(ctx,mode){
   ctx.out(pad('ID',20)+pad('CPU',8)+pad('GB',8)+'Activity','dim');
   const rows=mode==='top'?[...q.rows].sort((a,b)=>b.cpuPct-a.cpuPct||b.ram-a.ram):q.rows;
   for(const r of rows){
-    const job=r.id.startsWith('task:visual-program:')?g.programs.find(r.id.slice(5)):null;
+    const job=String(r.id).startsWith('task:visual-program:')?g.programs.find(r.id.slice(5)):null;
     const own=job&&!job.session;
     ctx.out(pad(own?job.id:r.id,20)+pad(r.cpuPct+'%',8)+pad(r.ram.toFixed(2),8)+r.name+(own?' · '+job.status:''));
   }
@@ -329,7 +329,28 @@ export const COMMANDS = {
     ctx.out(linesOf(text).map((x,i)=>String(i+1).padStart(5)+'  '+x).join('\n'));
   }},
   free:{group:'system',usage:'free',help:'Show total, used and available memory.',run(ctx){localResources(ctx,'free');}},
-  top:{group:'system',usage:'top',help:'Take a snapshot of local processes sorted by CPU and memory.',run(ctx){localResources(ctx,'top');}},
+  top:{group:'system',usage:'top [-w]',help:'Show local processes by CPU and RAM. Use -w for live monitoring and program controls.',run(ctx,args=[]){
+    if(!args.length)return localResources(ctx,'top');
+    if(args.length!==1||args[0]!=='-w'||ctx.piping||!ctx.monitor)return ctx.out('Run top -w on its own in Terminal.','err');
+    const {g,sh}=ctx,s=sh.sess,user=s.user;
+    const valid=()=>sh.sess===s&&s.user===user&&localCommandContext(g,s)&&sessionLive(g,s);
+    const read=()=>{
+      if(!valid())return null;
+      const q=g.resourceSnapshot(s.m.lan,false);if(!q)return null;
+      for(const row of q.rows){
+        if(!String(row.id).startsWith('task:visual-program:'))continue;
+        const job=g.programs.find(row.id.slice(5));
+        if(job&&!job.session)row.program=job;
+      }
+      return q;
+    };
+    const control=(id,op)=>{
+      if(!valid()||!['pause','resume'].includes(op))return false;
+      const job=g.programs.find(id);
+      return !!job&&!job.session&&g.programs[op](job);
+    };
+    return ctx.monitor(read,control);
+  }},
   output:{group:'system',usage:'output <program id>',help:'Print completed local Method output as text. Use programs for run IDs.',run(ctx,args){
     const job=args.length===1&&ctx.g.programs.find(args[0]);
     if(!job||job.session)return ctx.out('Use programs to find a local run.','err');

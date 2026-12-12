@@ -224,6 +224,12 @@ try{
   })()`);
   await until("!document.querySelector('.term-editor')&&!document.querySelector('.termwrap .screen.busy')");
   console.log('M29: offline editor, find, save, variables, selection, sort and reopen passed');
+  await evaluate(`(()=>{const input=document.querySelector('.termwrap input.cmd');
+    input.value='top -w';input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()`);
+  await until("document.querySelectorAll('.term-monitor meter').length===4&&document.querySelector('.tm-rows').textContent.includes('Prestige OS system')");
+  await evaluate("document.querySelector('.term-monitor').dispatchEvent(new KeyboardEvent('keydown',{key:'q',bubbles:true}));true");
+  await until("!document.querySelector('.term-monitor')&&!document.querySelector('.termwrap .screen.busy')");
+  console.log('M29: offline live resource monitor and return to command prompt passed');
   await evaluate("document.querySelector('#icons .icon[data-app=pos-wiki]').click();true");
   await until("document.querySelector('.waddr')?.value==='help.pos.local'&&document.querySelector('.wcontent')?.textContent.includes('POS Wiki')");
   await evaluate("document.querySelector('.wcontent [data-url=\\\"help.pos.local/method\\\"]').click();true");

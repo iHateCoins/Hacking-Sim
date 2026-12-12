@@ -1094,7 +1094,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .term-editor :is(header,footer,.ed-actions,.ed-tool){display:flex;align-items:center;gap:8px;padding:6px 10px}
 .term-editor :is(header,footer){background:#1b3037;color:#c4e5df}
 .term-editor header strong{color:#82eab6;letter-spacing:.08em}
-.term-editor .ed-path{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.term-editor .ed-path{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .term-editor .ed-mark{color:#ffda83}
 .term-editor .ed-actions{flex-wrap:wrap;border-bottom:1px solid #31454c;gap:5px}
 .term-editor button{background:#1d3039;border:1px solid #45606b;color:#eef8fa;border-radius:4px;cursor:pointer;min-height:32px;padding:4px 9px;font:inherit}
@@ -1107,3 +1107,24 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .term-editor textarea:focus{border-color:#82eab6}
 .term-editor footer{font-size:12px;overflow-wrap:anywhere}
 @media(pointer:coarse){.term-editor textarea,.term-editor input{font-size:max(16px,calc(14px * var(--ui-scale,1)))}.term-editor button{min-height:38px}}
+
+.termwrap.monitoring > :not(.term-monitor){display:none!important}
+.term-monitor{display:flex;flex-direction:column;flex:1;min-height:0;background:#10191e;color:#e0ede8;font:calc(13px * var(--ui-scale,1))/1.45 var(--font);outline:none;container-type:inline-size}
+.term-monitor :is(header,footer){display:flex;align-items:center;padding:7px 12px;gap:12px;background:#1b3037;color:#c4e5df}
+.term-monitor header strong{color:#82eab6}
+.term-monitor :is(header,footer)>:last-child{margin-left:auto;white-space:nowrap}
+.term-monitor button{font:inherit;background:#1b403b;color:#c5ffed;border:1px solid #467971;border-radius:4px;padding:5px 10px;cursor:pointer}
+.term-monitor button:hover,.term-monitor button:focus-visible{border-color:#82eab6}
+.tm-meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:14px 12px}
+.tm-meters meter{display:block;width:100%;height:10px;margin-top:4px;accent-color:#7ed8bb}
+.tm-rows{flex:1;min-height:0;overflow:auto}
+.tm-rows table{width:100%;border-collapse:collapse;table-layout:fixed;font:inherit}
+.tm-rows :is(th,td){text-align:right;padding:7px 10px;border-bottom:1px solid #294047;overflow-wrap:anywhere}
+.tm-rows th{position:sticky;top:0;background:#192b32;color:#9abdbf}
+.tm-rows :is(th,td):first-child{text-align:left;width:42%}
+@container (max-width:540px){
+ .tm-meters{grid-template-columns:1fr 1fr;padding:8px;gap:6px 12px}
+ .tm-rows :is(th,td){padding:5px 3px;font-size:12px}
+ .tm-rows :is(th,td):first-child{width:31%}
+ .term-monitor button{padding:5px;min-height:36px}
+}

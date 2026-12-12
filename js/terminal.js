@@ -220,7 +220,7 @@ export function terminalEditor(entry,draft,onSave){
     }
     function close(){
       if(area.value!==baseline&&!window.confirm('Discard unsaved changes to '+draft.path+'?'))return false;
-      panel.remove();entry.dom.classList.remove('editing');entry.editor=null;
+      panel.remove();entry.dom.classList.remove('editing');entry.terminalPanel=null;
       resolve();entry.term.focus();return true;
     }
     form.onsubmit=e=>{
@@ -254,8 +254,79 @@ export function terminalEditor(entry,draft,onSave){
       }
     };
     area.oninput=()=>show('');area.onkeyup=area.onclick=area.onselect=position;
-    entry.editor={close,focus:()=>{if(!panel.contains(document.activeElement))area.focus();}};
+    entry.terminalPanel={close,focus:()=>{if(!panel.contains(document.activeElement))area.focus();}};
     entry.dom.classList.add('editing');entry.dom.append(panel);
     show('Ctrl+S save · Esc close');area.setSelectionRange(0,0);area.focus();
+  });
+}
+
+// Reuse the desktop status loop. Retain each row and control while the job
+// exists so a refresh cannot move keyboard focus to a different program.
+export function terminalMonitor(entry,read,control){
+  return new Promise(resolve=>{
+    const panel=document.createElement('section');
+    panel.className='term-monitor';panel.tabIndex=0;
+    panel.setAttribute('aria-label','Live process monitor');
+    panel.innerHTML=`
+      <header><strong>TOP</strong><span>Live processes</span><button type="button">Close</button></header>
+      <div class="tm-meters"></div>
+      <div class="tm-rows"><table><thead><tr><th>Activity</th><th>CPU</th><th>RAM</th><th>Program</th></tr></thead><tbody></tbody></table></div>
+      <footer><span role="status">Q or Esc to close</span><span>1s refresh</span></footer>`;
+    const get=q=>panel.querySelector(q),body=get('tbody'),meters=get('.tm-meters'),status=get('[role=status]');
+    const rows=new Map(),gauges=[];
+    for(const label of ['CPU','RAM','GPU','Network']){
+      const box=document.createElement('div'),caption=document.createElement('span'),meter=document.createElement('meter');
+      meter.min=0;meter.max=100;meter.setAttribute('aria-label',label);
+      box.append(caption,meter);meters.append(box);gauges.push({caption,meter,label});
+    }
+    let last=-Infinity;
+    function close(){
+      panel.remove();entry.dom.classList.remove('monitoring');entry.terminalPanel=null;
+      resolve();entry.term.focus();return true;
+    }
+    function refresh(force=false){
+      const now=performance.now();
+      if(!force&&(now-last<1000||!panel.getClientRects().length))return;
+      last=now;
+      const q=read();
+      if(!q){close();return;}
+      const values=[q.cpu,100*q.ram/q.hardware.ram,q.gpu,q.netCapacity?100*q.net/q.netCapacity:0];
+      const summaries=[q.cpu+'%',q.ram.toFixed(2)+' GB',q.gpu+'%',q.net+' Mbps'];
+      gauges.forEach(({caption,meter,label},i)=>{
+        meter.value=values[i];caption.textContent=label+' '+summaries[i];
+      });
+      const remaining=new Set(rows.keys());
+      for(const r of q.rows){
+        remaining.delete(r.id);
+        let row=rows.get(r.id);
+        if(!row){
+          row=body.insertRow();rows.set(r.id,row);
+          for(let i=0;i<4;i++)row.insertCell();
+        }
+        const [name,cpu,ram,action]=row.cells;
+        name.textContent=r.name;cpu.textContent=r.cpuPct+'%';ram.textContent=r.ram.toFixed(2)+' GB';
+        const job=r.program;
+        if(!job){action.textContent='—';continue;}
+        const op=job.status==='paused'?'resume':['running','waiting'].includes(job.status)?'pause':null;
+        if(!op){action.textContent=job.status;continue;}
+        let button=action.querySelector('button');
+        if(!button){button=document.createElement('button');button.type='button';action.replaceChildren(button);}
+        button.textContent=op==='pause'?'Pause':'Resume';
+        button.setAttribute('aria-label',button.textContent+' '+job.label);
+        button.onclick=()=>{
+          status.textContent=control(job.id,op)?job.label+' · '+job.status:'Program state changed.';
+          refresh(true);
+        };
+      }
+      for(const id of remaining){rows.get(id).remove();rows.delete(id);}
+    }
+    get('header button').onclick=close;
+    panel.onkeydown=e=>{
+      if(e.key==='Escape'||e.key.toLowerCase()==='q'||e.ctrlKey&&e.key.toLowerCase()==='c'){
+        e.stopPropagation();e.preventDefault();close();
+      }
+    };
+    entry.terminalPanel={close,refresh,focus:()=>{if(!panel.contains(document.activeElement))panel.focus();}};
+    entry.dom.classList.add('monitoring');entry.dom.append(panel);panel.focus();refresh(true);
   });
 }
