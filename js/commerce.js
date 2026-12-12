@@ -8,7 +8,7 @@ import {recordReceipt} from './living.js';
 // same rules. All fictional and in-memory.
 
 import { RNG } from './rng.js';
-import { recordPublicReview } from './business-public.js';
+import { recordPublicReview,checkoutDay,openCheckout,recordCheckout,recordDiversion } from './business-public.js';
 import { rememberPurchase, vendorAffinity } from './npc-memory.js';
 import { supplierWeight,businessOrder } from './npc-business.js';
 import * as D from './data.js';
@@ -93,11 +93,21 @@ export const commerceMethods = {
         opts.push({ org, prod, price, w: ((0.3 + c.reputation) * (0.5 + prod.quality) * affinity + 0.01) * vendorAffinity(buyer,org,this.s.clock.min) });
       }
       if (!opts.length) continue;
-      const pick = this._weighted(opts, r);
+      let pick = this._weighted(opts, r);
+      const hold=openCheckout(this);
+      const diverted=hold&&hold.org===pick.org.id;
+      if(diverted){
+        const alternatives=opts.filter(x=>x.org.id!==hold.org);
+        if(!alternatives.length)continue;
+        // Keep the city's shared random sequence independent of rerouting.
+        pick=this._weighted(alternatives,new RNG([this.s.seed,hold.id,buyer.id,cat,this.s.econ.day].join('|')));
+      }
       const tx = this.tx(buyer.accChk, pick.org.accOp, pick.price, `Purchase: ${pick.prod.name}`);
       if(!tx)continue;
       const satisfaction=this._recordSale(pick.org, pick.price, pick.prod.quality, frugality);
       if(this.world.sim.people[buyer.id]===buyer)rememberPurchase(buyer,pick.org,satisfaction,this.s.clock.min,tx);
+      if(diverted)recordDiversion(this,hold,pick.org,tx);
+      recordCheckout(this,pick.org,tx);
       recordPublicReview(this,buyer,pick.org,pick.prod,satisfaction,tx);
       spent += pick.price; buys++;
     }
@@ -114,6 +124,7 @@ export const commerceMethods = {
 
   // ---- daily competition pass (run at the start of the economic day) ----
   commerceBegin(days) {
+    checkoutDay(this);
     const r = new RNG(`com:${this.s.seed}:${this.s.econ.day}`);
     const orgs = Object.values(this.world.sim.orgs);
     for (const org of orgs) {

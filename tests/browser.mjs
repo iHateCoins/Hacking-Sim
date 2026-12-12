@@ -574,6 +574,26 @@ try{
   check(imported?.s.v===5&&imported.p.user===g.p.user&&getNode(imported.homeNet.machines[1].fs,path)?.c==='another change','Current-schema backup imports as a distinct valid profile');
   check((await Game.listSaves()).some(x=>x.key===key)&&importedKey!==key,'Import preserves original profile');
  }finally{await Game.wipe(importedKey);}
+ // Use a separate, in-memory city to exercise the actual Directory form.
+ {
+  const city=Game.newGame('quill','m31');city.save=async()=>true;
+  check(city.livingCoffee().ok&&city.livingGarage(city.garageListings()[0].id).ok,'M31 workshop connection');
+  city.clock.min=1440;city.economicStep(1);city.s.econ.day=1;
+  const directory=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+  mount(directory);directory.go('citydirectory.net/work',true);
+  const form=directory.content.querySelector('form[data-action="checkout-fix"]');
+  check(!!form,'M31 open checkout form');
+  const orders=new Map();
+  for(const row of directory.content.querySelectorAll('.order-audit tbody tr')){
+   const ref=row.cells[0].textContent;
+   if(orders.has(ref))form.elements.namedItem('ref').value=ref;
+   orders.set(ref,Number(row.cells[1].textContent.slice(1)));
+  }
+  const before=city.p.money;
+  form.elements.namedItem('total').value=String([...orders.values()].reduce((a,b)=>a+b,0));
+  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  check(city.p.money===before+24&&directory.content.textContent.includes('deposited into checking')&&!directory.content.querySelector('.order-audit'),'M31 register reconciliation settles and closes in the browser');
+ }
  // Separate fresh profile: reproduce the Accomplice board staying open during a transfer.
  const play=Game.newGame('boardcheck','m25.1-board');play.saveDisabled=true;
  check(play.livingCoffee().ok&&play.livingGarage(play.garageListings()[0].id).ok&&play.undergroundJoin('boardcheck').ok,'M25.1 fresh garage and Accomplice access');

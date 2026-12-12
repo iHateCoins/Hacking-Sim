@@ -1139,3 +1139,16 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .depot-actions .wform{display:flex;flex-wrap:wrap;gap:6px;margin:0;min-width:0}
 .depot-actions .wform[data-action=getfilter]{flex-basis:100%}
 .depot-actions .wform input[name=name]{flex:1;min-width:80px;width:100px}
+
+/* City Directory work orders */
+.city-order{border:1px solid var(--line);padding:16px;border-radius:8px;overflow-wrap:anywhere}
+.city-order header{border-left:4px solid var(--cyan);padding-left:14px;font-size:13px}
+.city-order header small{font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.city-order header h2{margin:6px 0}
+.order-audit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px;align-items:start}
+.order-audit table{font-variant-numeric:tabular-nums}
+.order-audit .wform{display:grid;gap:12px;min-width:0;margin:0}
+.order-audit label{display:grid;gap:5px}
+.order-audit .wform input{min-width:0;width:100%;box-sizing:border-box}
+.order-audit .wform p{margin:0}
+.order-audit code{white-space:pre-wrap}

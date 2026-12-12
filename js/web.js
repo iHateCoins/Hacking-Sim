@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness } from './business-public.js';
+import { businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -361,16 +361,45 @@ registerSite({
   render(game, req) {
     const sim = game.world.sim;
     const brand = 'City Directory';
-    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following');
+    const nav = link(DIR_HOST, 'Home') + ' · ' + link(DIR_HOST + '/orgs', 'Businesses') + ' · ' + link(DIR_HOST + '/people', 'Residents')+' · '+link(DIR_HOST+'/bulletin','Bulletin')+' · '+link(DIR_HOST+'/following','Following')+' · '+link(DIR_HOST+'/work',openCheckout(game)?'Work orders (1)':'Work orders');
     const followButton=o=>{
       if(o.kind==='bank'||!o.domain)return '';
       const following=game.p.followedBusinesses?.includes(o.id);
       return `<form data-action="directory-follow" class="winline"><input type="hidden" name="id" value="${esc(o.id)}"><input type="hidden" name="follow" value="${following?'no':'yes'}"><button type="submit" aria-label="${following?'Unfollow':'Follow'} ${esc(o.name)}">${following?'Unfollow':'Follow'}</button></form>`;
     };
+    const work=openCheckout(game);
+    const alert=work?'<div class="city-report"><div>Open · $'+work.fee+'</div><div>'+link(DIR_HOST+'/work?id='+work.id,'Checkout help requested by '+work.name)+'</div></div>':'';
     const feed=(only,limit)=>cityBulletin(game,only).slice(0,limit).map(row=>{
       const d=C.fmt(row.minute);
       return `<article class="city-report"><div><small>${esc(row.source)}</small><br>${esc(d.date+' '+d.time)}</div><div><strong>${link(row.url,row.name)}</strong><p>${esc(row.text)}</p></div></article>`;
     }).join('')||'<p class="wdim">No public updates in the last seven days.</p>';
+    if(req.path==='/work'){
+      const cases=checkoutCases(game),active=openCheckout(game);
+      const shown=req.query.id?cases.find(c=>c.id===req.query.id):active||cases[0];
+      const when=m=>{const d=C.fmt(m);return d.date+' '+d.time;};
+      const detail=c=>{
+        const live=c===active;
+        const shop=sim.orgs[c.org],title=shop?link(shop.domain+'/shop',c.name):esc(c.name);
+        const rivals=c.rivals.map(r=>'<li>'+esc(r.name)+' · '+r.count+'</li>').join('');
+        const status=live?'Open · $'+c.fee:c.resolution==='contract'?'Completed · $'+c.fee+' paid':c.resolution==='staff'?'Closed by staff':'Withdrawn';
+        const rows=c.slips.map(s=>'<tr><td>'+esc(s.ref)+'</td><td class="wnum">$'+s.amount+'</td></tr>').join('');
+        return '<article class="city-order"><header><small>'+esc(c.id)+' · '+status+'</small><h2>'+title+'</h2>Reported '+esc(when(c.opened))+'</header>'+
+          '<p>One register slip was exported twice. No duplicate payment was taken.</p>'+
+          (live?'<p>Checkout is paused. Staff will take over on '+esc(when(c.deadline))+'. Find the repeated reference and add the amounts once per unique reference to reopen early.</p>':
+            '<p>'+esc(when(c.closed??c.deadline))+' · '+(c.resolution==='withdrawn'?'Listing withdrawn.':'Checkout reopened.')+'</p>')+
+          '<h3>Purchases redirected · '+c.diverted+'</h3>'+(rivals?'<ul>'+rivals+'</ul>':'<p>No completed transfers to other shops.</p>')+
+          (live?'<div class="order-audit"><table class="wtable"><thead><tr><th>Order</th><th class="wnum">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+          '<form class="wform" data-action="checkout-fix"><input type="hidden" name="id" value="'+esc(c.id)+'">'+
+          '<label>Repeated reference<input required name="ref" maxlength="8" autocomplete="off"></label>'+
+          '<label>Correct total ($)<input required name="total" inputmode="numeric" maxlength="8" autocomplete="off"></label>'+
+          '<button type="submit">Reconcile and reopen</button><p>Terminal shortcut</p><code>tickets '+esc(c.id)+' | sort | uniq -c</code></form></div>':'')+'</article>';
+      };
+      const links=cases.map(c=>'<p>'+link(DIR_HOST+'/work?id='+c.id,c.id+' · '+c.name)+' · '+(c===active?'Open':'Closed')+'</p>').join('');
+      return page(req,brand+' — Work orders',chrome(req,brand,'<h1>Work orders</h1>'+
+        (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
+        (!active?'<p>No open orders. Retailers post here when checkout batches fail to balance.</p>':'')+
+        (shown?detail(shown):req.query.id?'<p>This order is no longer listed.</p>':'')+(links?'<h2>Recent orders</h2>'+links:''),nav));
+    }
     if(req.path==='/following'||req.path==='/bulletin'){
       const only=req.path==='/following';
       const saved=(game.p.followedBusinesses||[]).map(id=>sim.orgs[id]).filter(Boolean);
@@ -410,9 +439,14 @@ registerSite({
       ];
       return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><p class="wdim">Public listing. Contact details only.</p>`, nav));
     }
-    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav><h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
+    return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
+    if(action==='checkout-fix'){
+      const current=openCheckout(game),receipt=reconcileCheckout(game,f.id,f.ref,f.total);
+      if(current&&current!==openCheckout(game))game.save();
+      return {goto:DIR_HOST+'/work?id='+encodeURIComponent(f.id),receipt};
+    }
     if(action==='directory-follow')return {goto:DIR_HOST+'/following',receipt:followBusiness(game,f.id,f.follow==='yes')};
     return { goto: DIR_HOST + '/find?q=' + encodeURIComponent((f.q || '').trim()) }; },
 });
@@ -435,7 +469,7 @@ registerSite({
     if(req.path==='/news'){
       const selected=req.query.id?pub.news.filter(n=>String(n.id)===req.query.id):pub.news;
       if(req.query.id&&!selected.length)return offline(req);
-      const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
+      const rows=selected.map(n=>'<div class="wart"><h3>'+esc(n.title)+'</h3><p class="wdim">'+esc(C.fmt(n.minute).long)+' · '+(n.caseId?'Checkout notice':n.source==='company'?'Company announcement':'Public news report')+'</p><p>'+esc(n.body)+'</p><p>'+(n.caseId?link(DIR_HOST+'/work?id='+n.caseId,'View work order'):n.source==='company'?link(o.domain+'/shop','Current catalogue'):link(newsHost(game),'The Dispatch'))+'</p></div>').join('');
       return page(req,o.name+' — News',chrome(req,o.name,'<h1>News &amp; announcements</h1>'+(rows||'<p class="wdim">No announcements yet.</p>'),nav));
     }
     if(req.path==='/reviews'){
@@ -455,7 +489,7 @@ registerSite({
     if (req.path === '/shop' && hasShop) {
       const listings = game.storeListings(o);
       const pending=game.p.receipts?.some(x=>x.sale&&x.org===o.id&&!x.reviewed);
-      const note=(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(pending?'<p>'+link(o.domain+'/reviews','Review your purchase')+'</p>':'');
+      const note=(openCheckout(game)?.org===o.id?'<p>Checkout on hold. '+link(DIR_HOST+'/work','Review the open work order')+'</p>':'')+(req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(pending?'<p>'+link(o.domain+'/reviews','Review your purchase')+'</p>':'');
       const rows = listings.map(L => {
         const q = L.quality != null ? `<span class="wdim"> · ${stars(L.quality)}</span>` : '';
         const act = L.kind === 'info' ? '<span class="wdim">in store</span>' : `<form data-action="buy" class="winline"><input type="hidden" name="id" value="${esc(L.id)}"><button type="submit">Buy</button></form>`;

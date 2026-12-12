@@ -48,6 +48,7 @@ run_suite tests/m28.3-files.mjs
 run_suite tests/m28.3-sites.mjs
 run_suite tests/m29-desktop.mjs
 run_suite tests/m30-filters.mjs
+run_suite tests/m31-checkout.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

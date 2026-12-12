@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {cityBulletin} from './business-public.js';
+import {cityBulletin,checkoutCases,openCheckout,reconcileCheckout} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -418,6 +418,24 @@ export const COMMANDS = {
   sort:textFilter('sort','-r','Sort lines alphabetically. Use -r to reverse.'),
   uniq:textFilter('uniq','-c','Collapse adjacent duplicate lines. Use -c for counts.'),
   wc:textFilter('wc','-l','Count lines, words and bytes. Use -l for lines only.'),
+  tickets:{group:'system',usage:'tickets [order ID]',help:'List City Directory work orders or read anonymous register slips. Try tickets Q1 | sort | uniq -c.',run(ctx,args=[]){
+    const g=ctx.g;
+    if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    const list=checkoutCases(g),active=openCheckout(g);
+    if(args.length){
+      const c=list.find(x=>x.id===args[0].toUpperCase());
+      if(args.length!==1||!c)return ctx.out('Choose an order ID from tickets.','err');
+      for(const row of c.slips)ctx.out(row.ref+' '+row.amount);
+      return;
+    }
+    if(!list.length&&!ctx.piping)ctx.out('No work orders yet. Retailers post checkout issues here.','dim');
+    for(const c of list)ctx.out(c.id+'  '+c.name+'  '+(active===c?'Open $'+c.fee+' until '+fmt(c.deadline).long:'Closed')+'  citydirectory.net/work?id='+c.id);
+  }},
+  reconcile:{group:'system',usage:'reconcile <order ID> <repeated reference> <total>',help:'Submit the unique order total to reopen a checkout. Count each reference once.',run(ctx,args){
+    if(args.length!==3)return ctx.out(COMMANDS.reconcile.usage,'err');
+    if(!hostingStatus(ctx.g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    ctx.out(reconcileCheckout(ctx.g,args[0].toUpperCase(),args[1],args[2]));
+  }},
   bulletin:{group:'system',usage:'bulletin [following]',help:'Read public City Directory updates from the last seven days.',run(ctx,args=[]){
     if(!ctx.g.livingFullInternet())return ctx.out('City Directory needs full internet access.','err');
     if(args.length&&(args[0]!=='following'||args.length!==1))return ctx.out('usage: bulletin [following]','err');
@@ -444,7 +462,7 @@ export const COMMANDS = {
   }},
   pipes:{group:'system',usage:'pipes',help:'Combine text utilities on this computer. Type pipes for examples.',run(ctx){
     ctx.out(['Separate each operator with spaces. Quote literal symbols.',
-      'Start with cat, ls, find, tree, du, file, diff, env, echo, pwd, date, bulletin, receipts, agenda or a text filter.',
+      'Start with tickets, cat, ls, find, tree, du, file, diff, env, echo, pwd, date, bulletin, receipts, agenda or a text filter.',
       'Filters: cut [-d separator] -f fields, nl, grep [-i] "text", sort [-r], uniq [-c], head or tail [-n count], wc [-l].',
       'Use > to replace a text file in your home folder or >> to append.',
       'receipts | grep -i rent > ~/rent.txt',
@@ -1291,7 +1309,7 @@ function copyMove(ctx,a,b,move){
 // Resolve built-ins first; an installed name is scoped to the current virtual shell.
 // Player-desktop commands must not silently operate on the player's state
 // from a remote shell, even when that shell is authenticated as root.
-export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
+export const LOCAL_COMMANDS=Object.freeze(['export','unset','edit','free','top','output','alias','unalias','tickets','reconcile','bulletin','receipts','agenda','pipes','mail','mailreport','jobs','submit','shop','rig','status','linklab','tutorial','map','browse','news','netscope','save','newgame','history','exploits']);
 const localCommandContext=(g,s)=>!!s?.local&&s.net===g.homeNet&&s.m===g.homeNet.machines[1]&&(s.user===g.p.user||s.user==='root'&&sessionLive(g,s));
 export function commandAvailable(g,s,name){
  const cmd=Object.hasOwn(COMMANDS,name)?COMMANDS[name]:null;
@@ -1308,7 +1326,7 @@ export function resolveCommand(g,s,name){
 // Keep traditional single-command parsing unchanged. Only standalone,
 // unquoted operators in a supported text command opt into composition.
 const FILTERS=['cut','nl','grep','head','tail','sort','uniq','wc'];
-const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','bulletin','receipts','agenda'];
+const SOURCES=[...FILTERS,'ps','free','top','output','tree','du','diff','file','env','cat','ls','find','pwd','echo','date','tickets','bulletin','receipts','agenda'];
 export function textPlan(line,s=null){
   if(!/[|>]/.test(line)||!SOURCES.includes(parse(line)[0]))return null;
   const parts=[[]];let dest=null,append=false;

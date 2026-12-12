@@ -1,5 +1,5 @@
 // Public business news and optional purchase-backed customer reviews.
-// This presentation layer never reads private balances, correspondence or ledger history.
+// Published reports omit private balances, correspondence and ledger history.
 import { DAY } from './clock.js';
 const MAX_REVIEWS=24, MAX_NEWS=12;
 const clean=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
@@ -99,8 +99,8 @@ export function cityBulletin(g,following=false){
     const pub=businessPublic(g,org.id);
     for(const report of pub.news){
       if(report.minute>g.clock.min||report.minute<g.clock.min-7*DAY)continue;
-      rows.push({org:org.id,name:org.name,url:org.domain+'/news?id='+report.id,
-        minute:report.minute,source:report.source==='company'?'Catalogue':'Dispatch',text:report.body});
+      rows.push({org:org.id,name:org.name,url:report.caseId?'citydirectory.net/work?id='+report.caseId:org.domain+'/news?id='+report.id,
+        minute:report.minute,source:report.caseId?'Checkout':report.source==='company'?'Catalogue':'Dispatch',text:report.body});
     }
     for(const r of pub.reviews){
       if(r.minute>g.clock.min||r.minute<g.clock.min-7*DAY)continue;
@@ -123,4 +123,81 @@ export function followBusiness(g,id,follow){
     ids.push(org.id);
   }
   return 'Following '+org.name+'.';
+}
+
+// Checkout incidents are stored on the commerce ledger. Only anonymous order
+// slips and aggregate outcomes are published. The source payments do not move.
+export function checkoutCases(g){return g.s.commerce?.checkouts||[];}
+export function openCheckout(g){
+  const c=checkoutCases(g)[0];
+  return c&&!c.resolution&&g.world.sim.orgs[c.org]?c:null;
+}
+function checkoutNews(g,c,title,body){
+  const st=stateFor(g,c.org);
+  st.news.unshift({id:g.s.businessPublic.nextId++,minute:g.clock.min,source:'checkout',caseId:c.id,title,body});
+  if(st.news.length>MAX_NEWS)st.news.length=MAX_NEWS;
+}
+function closeCheckout(g,c,how){
+  c.resolution=how;c.closed=g.clock.min;
+  const subject=how==='contract'?'A local contractor':'Store staff';
+  checkoutNews(g,c,'Checkout reopened',subject+' reconciled the duplicate order. Checkout is open again. '+c.diverted+' purchases went to other stores during the interruption.');
+}
+// The economic pass is synchronous. Temporary till buffers never enter a save.
+const buffers=new WeakMap();
+export function checkoutDay(g){
+  const day=Math.floor(g.clock.min/DAY),c=checkoutCases(g)[0];
+  buffers.delete(g);
+  if(c&&!c.resolution){
+    if(!g.world.sim.orgs[c.org]){c.resolution='withdrawn';c.closed=g.clock.min;}
+    else if(g.clock.min>=c.deadline)closeCheckout(g,c,'staff');
+    else if(c.diverted&&c.reported!==c.diverted){
+      c.reported=c.diverted;
+      checkoutNews(g,c,'Checkout still on hold',c.diverted+' purchases have moved to other stores. The order batch still needs review.');
+    }
+  }
+  if(!c||c.opened<(day-3)*DAY)buffers.set(g,new Map());
+}
+export function recordCheckout(g,org,tx){
+  if(org.kind!=='retail'||!org.domain||!tx?.id||tx.dst!==org.accOp||!org.employees?.length)return;
+  const tills=buffers.get(g);
+  if(!tills||g.acctBalance(org.accOp)<250)return;
+  const orders=tills.get(org.id)||[];
+  orders.push(tx.amount);tills.set(org.id,orders);
+  const day=Math.floor(g.clock.min/DAY),seed=g.s.seed+'|till|'+org.id+'|'+day;
+  if(orders.length<6+hash(seed)%5)return;
+  buffers.delete(g);
+  // An overloaded register repeats one slip in the export, never the charge.
+  const slips=orders.map((amount,i)=>({ref:'R'+(100+i),amount}));
+  const copy=slips[hash(seed+'|repeat')%slips.length];
+  slips.splice((slips.indexOf(copy)+3)%slips.length,0,{...copy});
+  const c={id:'Q'+day,org:org.id,name:org.name,opened:g.clock.min,deadline:(day+2)*DAY,
+    fee:24,slips,diverted:0,rivals:[],resolution:null};
+  const cases=g.s.commerce.checkouts??=[];
+  cases.unshift(c);if(cases.length>6)cases.length=6;
+  checkoutNews(g,c,'Checkout on hold','A duplicate order slip has paused checkout. We’re offering $'+c.fee+' to reconcile the batch before staff take over. No customer was charged twice.');
+}
+export function recordDiversion(g,c,org,tx){
+  if(!tx?.id||tx.dst!==org.accOp||c!==openCheckout(g)||org.id===c.org)return;
+  c.diverted++;
+  let rival=c.rivals.find(r=>r.id===org.id);
+  if(!rival&&c.rivals.length<16){rival={id:org.id,name:org.name,count:0};c.rivals.push(rival);}
+  if(rival)rival.count++;
+}
+export function reconcileCheckout(g,id,ref,total){
+  const c=openCheckout(g);
+  if(!c||c.id!==id||g.clock.min>=c.deadline)return 'This work order is closed.';
+  if(g.s.busted||g.saveDisabled||!g.livingFullInternet())return 'Connect to the city network to submit work.';
+  const unique=new Map();let repeated;
+  for(const slip of c.slips){
+    if(unique.has(slip.ref))repeated=slip.ref;
+    unique.set(slip.ref,slip.amount);
+  }
+  const correct=[...unique.values()].reduce((a,b)=>a+b,0);
+  if(String(ref).trim().toUpperCase()!==repeated||String(total).trim()!==String(correct))
+    return 'The batch still does not balance. Count each order reference once.';
+  const org=g.world.sim.orgs[c.org];
+  if(!org.accOp||g.acctBalance(org.accOp)<c.fee||!g.tx(org.accOp,g.p.accChk,c.fee,'Checkout reconciliation · '+org.name))
+    return 'Payment unavailable. The work order remains open.';
+  closeCheckout(g,c,'contract');
+  return 'Checkout reopened at '+org.name+'. $'+c.fee+' deposited into checking.';
 }
