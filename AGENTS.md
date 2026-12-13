@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
+**Active — [M38 and M39](ROADMAP.md#living-city-and-terminal-depth)** · M37 shipped at `50d1e98`. The first M38 public consequences shipped at `5d752da`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018614) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018611) passed, including browser and offline saves. Keep M38 technical depth, M39 MAD Studio integration, [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks open. Earlier handoffs are historical.
 
 ## Development through closed beta
 

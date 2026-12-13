@@ -1,0 +1,13 @@
+if stdin != "" then
+    for row in text.split(stdin, "\n")
+        if text.replace(row, "  Open $55  due ", "") != row then
+            brief = text.replace(row, "  Open $55  due ", " | Due ")
+            brief = text.replace(brief, "  reported ", " | Reported ")
+            if text.replace(row, "  response none  ", "") != row then
+                print("NO RESPONSE | " + text.replace(brief, "  response none  ", " | "))
+            else
+                print("TIMED | " + text.replace(brief, "  response ", " | Response "))
+            end if
+        end if
+    end for
+end if

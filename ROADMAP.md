@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
+**Active — [M38 and M39](ROADMAP.md#living-city-and-terminal-depth)** · M37 shipped at `50d1e98`. The first M38 public consequences shipped at `5d752da`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018614) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018611) passed, including browser and offline saves. Keep M38 technical depth, M39 MAD Studio integration, [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks open. Earlier handoffs are historical.
 
 ## Living city and terminal depth
 
@@ -34,6 +34,14 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M37 through early M39
+
+- M37 at `50d1e98` passed runs 49043712214 and 49043712198. The public archive, police requests, cached reading history and citations use the same facts and settlement rules across Terminal and Browser. Read and write actions require direct commands. Lists support filtering. Disconnected players retain their reading history.
+- The Employment Desk now offers an optional unpaid introduction after rental reconciliation when a resident and two employers qualify. A successful placement can lead to a $24 comparison of two actual credits. The resident may find other work, an offer can close, and insufficient funds can prevent a request.
+- Run `node scripts/civilian-pacing.mjs --leads pi north trade m25-garage quartz sage ferry lakeside ember silver` to replay the first two choices per seed. All 20 immediate introductions produced a $24 review after 42 minutes in this sample. Tests cover a lost vacancy and expiry. This provides an early decision but leaves a predictable wait. Test actual play before changing the payroll cadence.
+- First M38 branch at `5d752da`. A correct chronology earns $55 either way. It stays with the desk unless the player explicitly chooses anonymous publication. The next edition prints only the public timeline. A working reporter can sign the story and reply to the player. The original finding stays unchanged.
+- Continue M38 with alternate approaches and consequences for a technical objective inside the simulated city. Keep player knowledge separate from internal state. M39 has a working repository example in `examples/DeskBrief.meth` with `node scripts/check-deskbrief.mjs`. Next integrate an editable project into MAD Studio and verify revision, reinstallation, error handling and reuse on a second case. Keep full endurance outside routine iteration.
 
 ### M36.5 integration checkpoint
 

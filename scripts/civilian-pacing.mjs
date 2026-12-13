@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {Shell} from '../js/shell.js';
 import {COMMANDS,shellArgs,runTextPlan,textPlan} from '../js/commands.js';
-import {payCases,payStatus,policeDocket} from '../js/investigations.js';
+import {matchingOpenings,payCases,payStatus,policeDocket} from '../js/investigations.js';
 import {openCheckout} from '../js/business-public.js';
 import {introGuidance} from '../js/onboarding.js';
 import {DAY} from '../js/clock.js';
 
-const requested=process.argv.slice(2);
+const leads=process.argv[2]==='--leads';
+const requested=process.argv.slice(leads?3:2);
 const seeds=requested.length?requested:['pi','north','trade','m25-garage','quartz'];
 
 function terminal(g){
@@ -69,5 +70,37 @@ function follow(seed){
  assert.equal(g.s.investigations.books.reviews,2);
  return g.s.investigations.books.income;
 }
+// --leads compares two alternative histories, each using the same starting
+// profile. Keep unsuccessful introductions visible in the output.
+function place(seed){
+ const startState=start(seed);
+ const lead=startState.s.communityLead;
+ if(!lead)return [{seed,result:'No request'}];
+ return matchingOpenings(startState,lead).slice(0,2).map(o=>{
+  const g=new Game(JSON.parse(JSON.stringify(startState.s)));
+  const t=g.clock.min,cmd=terminal(g);
+  const row={seed,employer:o.domain,role:lead.formerRole};
+  assert.match(cmd('inquiries refer '+lead.id+' '+o.domain),/Lead sent/);
+  while(g.clock.min-t<3*DAY){
+   g.tick(15);
+   const a=g.s.communityLead.application;
+   if(!a.pending&&!a.started)return {...row,result:a.status};
+   const c=payCases(g).find(x=>x.repeat===lead.id);
+   if(!c)continue;
+   assert.equal(c.next.org,o.id);
+   assert.match(cmd('inquiries accept '+c.id),/delivered/);
+   const net=c.next.amount-c.next.tax,delta=net-c.first.amount+c.first.tax;
+   const before=g.p.money;
+   assert.match(cmd(['inquiries file',c.id,c.next.ref,'new',net,delta].join(' ')),/accepted/);
+   assert.equal(g.p.money,before+c.fee);
+   return {...row,result:'Paid',minutes:(g.clock.min-t)/60,fee:c.fee};
+  }
+  return {...row,result:'No review within three days'};
+ });
+}
+if(leads){
+ for(const seed of seeds)for(const row of place(seed))console.log(JSON.stringify(row));
+}else{
 console.log('Minutes after move-in at normal speed. null = unseen within seven in-game days. Income in dollars.');
 for(const seed of seeds)console.log({...observe(seed),income:follow(seed)});
+}

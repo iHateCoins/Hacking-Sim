@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M37 terminal workflows](ROADMAP.md#living-city-and-terminal-depth)** · M36.5 civilian opening and release checks shipped at `2c04ad5`. [Production run 49042710763](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49042710763) passed standard regression, browser, offline save and deployment. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups. Full endurance and physical device checks remain open. Earlier handoffs below are historical.
+**Active — [M38 and M39](ROADMAP.md#living-city-and-terminal-depth)** · M37 shipped at `50d1e98`. The first M38 public consequences shipped at `5d752da`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018614) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018611) passed, including browser and offline saves. Keep M38 technical depth, M39 MAD Studio integration, [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks open. Earlier handoffs are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -11,6 +11,25 @@ A single-player hacking sim in the spirit of Grey Hack. Runs in the browser; the
 A new profile starts with a packing list and budget in Documents, recent sites and an earlier reply from Prestige Rentals. Existing saves keep their own files. Rent a garage to receive a payment record, then click the desktop clock to see bills and lease dates. Select a date entry to open Living & Network.
 
 For civilian work, choose Start → Getting started → Open private inquiries after moving into a garage. Your landlord offers $18 to reconcile the advance before the next charge. Accept to receive two records in Mail. Compare them and file at City Directory. You can also type `inquiries`, `inquiries accept ID`, `inquiries ID` and `inquiries file ID REF DAYS` in Terminal. Replace the capitals with values from your case. For employment deposits use `inquiries file ID REF new NET` or substitute `assistance` for `new`. Add the signed difference for a returning client. The invitation in Mail remains available if you want Accomplice contracts.
+
+For employment leads, type `inquiries leads` or open City Directory → Employment Desk. Use `inquiries refer ID DOMAIN` to send one public vacancy. The resident replies after the hiring round. An introduction is unpaid. A successful hire can bring a paid comparison when the first paycheck posts.
+
+For police work, run `inquiries docket`, then filter `inquiries archive` with `| grep WORD`. Use `inquiries read REF` to read the article and `inquiries police` to review it offline. File with `inquiries cite DOCKET REF MINUTES unattributed`. Use `none` if there is no response. Append `dispatch` only if you want the public chronology printed anonymously in the next edition. Check Mail and `news 1` after 5 a.m.
+
+### Try a Method filter
+
+Copy [DeskBrief](examples/DeskBrief.meth) into a home file named `DeskBrief.meth` using `edit ~/DeskBrief.meth`. Run these commands on your desktop.
+
+```text
+commands build DeskBrief ~/DeskBrief.meth
+commands install deskbrief ~/Applications/DeskBrief.pex
+inquiries docket | deskbrief | sort > ~/digest
+cat ~/digest
+```
+
+The digest lists open requests grouped by whether a response was recorded. An empty docket produces an empty digest. The filter reads the current English docket format and leaves filing to you.
+
+### More to explore
 
 Open City Directory → Businesses → Follow. The Following page and `bulletin following` show up to 30 published updates from the past seven days. A completed tool purchase from a local tech business also unlocks a public review. Each rating contributes once to customer satisfaction, which feeds the daily reputation update.
 
