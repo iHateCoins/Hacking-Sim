@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M42 desktop and internet immersion](ROADMAP.md#living-city-and-terminal-depth)** · Desktop search and tiling `ea76bc6`, tab history `2a7f64c`, Files `c26efee` and the address field correction `b7abcff` are live. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49145367370) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49145367297) passed at `b7abcff` on December 13, 2026, including 359 browser checks, 280/390/900 px tab controls and offline saves. Next review Mail and the browser services used for client follow-ups. Preserve career variety, the [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks.
+**Active — [M42 desktop and internet immersion](ROADMAP.md#living-city-and-terminal-depth)** · Case correspondence at `c85f07d` and attachment previews at `65c2f5a` deployed December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151520029) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151519966) passed, including 382 browser checks, offline saves, 390/840 px Mail layouts and report drafts across tabs. Next review the Employment Desk, employer pages and Practice Books. Keep [M28.3](M28.3-ROADMAP.md) follow-ups, career variety, endurance and physical device checks open.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
@@ -36,6 +36,13 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M42 private inquiry correspondence
+
+- The private inquiry page and native Mail now link in both directions. An exact case reference on the player's copy connects requests, documents, leads, check-ins, briefs and receipts. Earlier cases with the same client stay separate. A new link is never inferred from the subject or quoted text.
+- The view uses the existing bounded Inbox and Sent histories. Previously delivered messages without a reference remain available through ordinary Mail search. Opening a list leaves read flags alone. Text previews render as plain text. Binary attachments keep their existing save behavior.
+- Check a first deposit review and a returning client. Enter a partial finding, switch to case mail, preview both records and return to the same browser tab. Confirm that the current form and case still match. A changed or expired case must still pass the existing submission checks.
+- Next review the client route through the Employment Desk, employer pages and Practice Books. Check back navigation, long lists and mobile comparison readability. Preserve the boundary between public listings and private client records.
 
 ### M40–M42 client follow-ups and employer work
 
