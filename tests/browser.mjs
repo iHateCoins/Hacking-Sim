@@ -794,8 +794,17 @@ try{
    const item=[...mail.list.querySelectorAll('.mail-item')].find(b=>b.mailRecord===records);
    item.click();app.liveUpdate();
    check(records.read&&mail.sel===records&&mail.view.querySelectorAll('.actions button').length>=2,'M42 case reader uses original records');
+   const preview=mail.view.querySelector('.mail-preview-text');
+   check(preview.hidden,'M42 attachment content starts collapsed');
+   button(mail.view,'Preview').click();mail.refresh();
+   check(preview.isConnected&&!preview.hidden&&preview.textContent===records.attachments[0].content,'M42 inline statement remains open across refresh');
    button(mail.scope,'Open inquiry').click();
    check(app.history.length===depth&&draft===field('ref')&&draft.value===now[1],'M42 return to unfinished report without reloading fields');
+   const index=app.activeTab;
+   app.newTab('help.pos.local');
+   button(mail.scope,'Open inquiry').click();
+   check(app.activeTab===index&&field('ref').value===now[1]&&field('id').value===id,'M42 case mail returns to the right tab and restores only its fields');
+   app.closeTab(app.tabs.length-1);
    send('pi-file');
   };
   report(false);
@@ -963,6 +972,7 @@ try{
  check(mentorMessage?.attachments?.length===3,'M28.2 benefactor delivered three virtual executables');
  mentorApp.choose('inbox');mentorApp.sel=mentorMessage;mentorApp.refresh();
  check(mentorApp.view.querySelectorAll('button').length>=3&&mentorApp.view.textContent.includes('Binary file')&&!/\b(?:virtual|fictional|simulated)\b/i.test(mentorApp.view.textContent),'M28.2 Mail exposes binary attachments with in-world copy');
+ check(!mentorApp.view.querySelector('.mail-preview-text'),'M42 binary attachments have no text preview');
  button(mentorApp.view,'Save attachment').click();
  check(getNode(play.homeNet.machines[1].fs,'/home/'+play.p.user+'/Downloads/scan')?.x===true,'M28.2 actual attachment saved to Downloads');
  mentorBody.remove();

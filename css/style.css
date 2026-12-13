@@ -1393,3 +1393,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .mail-scope strong { width:100%; }
   .mail-app .mail-searchbar .field { min-width:0; }
 }
+.mail-attachment { padding:10px 12px; margin-block:9px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+.mail-file-info { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-size:13px; overflow-wrap:anywhere; }
+.mail-file-info .dim { font-size:12px; margin-left:auto; }
+.mail-attachment .mail-preview-text { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; padding:10px; background:var(--glass); border-radius:6px; max-height:16em; overflow:auto; font:13px/1.6 var(--font); margin-bottom:0; }

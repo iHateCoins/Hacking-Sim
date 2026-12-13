@@ -649,7 +649,7 @@ export function makeApps(os) {
     openMessage(message){
       const g=os.g;if(!inboxMessages(g).includes(message))return false;
       if(this.draft&&!this.discard())return false;
-      this.resetFolder('inbox');this.sel=message;this.detail=true;this.search.value='';this.filter.value='all';this.view.scrollTop=0;message.read=true;
+      this.resetFolder('inbox');this.sel=message;this.detail=true;message.read=true;
       g.save();this.refresh();os.refresh();return true;
     },
     discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body||this.draft.attachments||this.draft.intent!=='general')&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
@@ -695,21 +695,51 @@ export function makeApps(os) {
         if(m===focused)it.focus({preventScroll:true});
       }
       this.list.scrollTop=listScroll;
-      if(this.draft)return; // do not destroy unsent form inputs on a world refresh
+      if(this.draft){this.readerMessage=null;return;}
+      const m=this.sel;
+      if(!all.includes(m)){
+        this.readerMessage=null;this.sel=null;
+        this.view.replaceChildren(el('div','empty','Select a message'));return;
+      }
+      const reviewStatus=outgoing(m)?mailReviewStatus(g,m):null;
+      const linked=!this.caseId&&m.inquiryId&&inquiryList(g).some(c=>c.id===m.inquiryId);
+      // Leave open previews, keyboard focus and text selections intact on refresh.
+      if(this.readerMessage===m&&this.readerReview===reviewStatus&&this.readerLinked===linked)return;
+      this.readerMessage=m;this.readerReview=reviewStatus;this.readerLinked=linked;
       this.view.textContent='';
-      const m=this.sel;if(!all.includes(m)){this.sel=null;this.view.append(el('div','empty','Select a message'));return;}
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       {
-        const reviewStatus=outgoing(m)?mailReviewStatus(g,m):null;
-        if(!this.caseId&&m.inquiryId&&inquiryList(g).some(c=>c.id===m.inquiryId)){
+        if(linked){
           this.view.prepend(row('mail-case',el('strong','',m.inquiryId),
             btn('Case mail',()=>this.showInquiry(m.inquiryId,m)),btn('Open inquiry',()=>this.visitInquiry(m.inquiryId))));
         }
         if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
         for(const a of m.attachments||[]){
-          const line=row('actions',el('span','dim',a.name+' · '+(a.executable?'Binary file':a.content.length+' characters')),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
-          this.view.append(line);
+          const card=el('section','mail-attachment');
+          const save=btn('Save attachment',()=>{
+            const r=saveMailAttachment(g,a);
+            this.foot.textContent=r.err||r.message;
+          });
+          save.setAttribute('aria-label','Save attachment '+a.name);
+          const controls=row('actions',save);
+          const info=el('div','mail-file-info');
+          info.append(el('strong','',a.name),el('span','dim',a.executable?'Binary file':typeof a.content==='string'?a.content.length+' characters':'Unavailable'));
+          card.append(info,controls);
+          if(!a.executable&&typeof a.content==='string'){
+            const preview=el('pre','mail-preview-text',a.content);
+            preview.hidden=true;preview.tabIndex=0;
+            preview.setAttribute('aria-label',a.name);
+            const toggle=btn('Preview',()=>{
+              preview.hidden=!preview.hidden;
+              toggle.textContent=preview.hidden?'Preview':'Hide preview';
+              toggle.setAttribute('aria-expanded',String(!preview.hidden));
+            });
+            toggle.setAttribute('aria-expanded','false');
+            controls.prepend(toggle);
+            card.append(preview);
+          }
+          this.view.append(card);
         }
         const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
         const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+(m.to||g.p.email)+'\nSubject: '+subject+'\n\n'+m.body;
