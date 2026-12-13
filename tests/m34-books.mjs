@@ -52,6 +52,18 @@ runTextPlan({g,sh,out:x=>out.push(x)},textPlan('books | grep wages',sh.sess));
 assert.equal(out.length,1);
 assert(out[0].includes(b.rows[2].id));
 assert(resolve(g,DIR_HOST+'/books').body.includes(b.rows[0].id));
+assert.equal(b.rows[0].inquiryId,id);
+const books=query=>resolve(g,DIR_HOST+'/books?'+query).body;
+assert(books('kind=income').includes('inquiries?id='+id));
+assert(!books('kind=income').includes(b.rows[1].id));
+assert(books('day=3&kind=reserve').includes(b.rows[3].id));
+assert(!books('day=3&kind=reserve').includes(b.rows[2].id));
+assert(books('entry=missing').includes('Transfer no longer'));
+assert(!books('entry=missing').includes('class="book-line"'));
+const snapshot=new Game(JSON.parse(JSON.stringify(g.s)));
+assert.equal(practiceBooks(snapshot).rows[0].inquiryId,id);
+assert(resolve(snapshot,DIR_HOST+'/inquiries?id='+id).body.includes('/books?entry='+encodeURIComponent(b.rows[0].id)));
+
 g=new Game(JSON.parse(saved));
 assert.match(post('staff-hire',1,assistants(g)[0].id),/starts/);
 advance(3);advance(7);

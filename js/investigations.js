@@ -325,12 +325,12 @@ function applyReviewConsequences(g,c){
 // an actual departure. No bank account numbers or other customers' records.
 // The book is a projection of successful bank transfers. Reserves and returns
 // are shown for reconciliation, but neither is revenue or earned payroll.
-export function bookReview(g,tx,label){
- book(g,tx,'income',label);
+export function bookReview(g,tx,label,inquiryId){
+ book(g,tx,'income',label,inquiryId);
  const books=state(g).books;
  books.reviews=(books.reviews||0)+1;
 }
-export function book(g,tx,kind,label){
+export function book(g,tx,kind,label,inquiryId){
  const s=state(g),b=s.books??={income:0,wages:0,days:[],rows:[]};
  const day=Math.floor(tx.t/DAY);
  if(b.days[0]?.day!==day)b.days.unshift({day,income:0,wages:0});
@@ -338,7 +338,7 @@ export function book(g,tx,kind,label){
  if(kind==='income'||kind==='wages'){
   b[kind]+=tx.amount;b.days[0][kind]+=tx.amount;
  }
- b.rows.unshift({minute:tx.t,id:tx.id,kind,label,amount:tx.amount});
+ b.rows.unshift({minute:tx.t,id:tx.id,kind,label,amount:tx.amount,...(inquiryId?{inquiryId}:{})});
  if(b.rows.length>40)b.rows.length=40;
 }
 export function practiceBooks(g){
@@ -487,7 +487,7 @@ export function payAction(g,action,f){
   if(String(f.ref).trim().toLowerCase()!==c.ref||String(f.days??'').trim()!==String(c.amount/c.daily))return 'Check the posting reference and divide the advance by the daily rent.';
   const tx=g.acctBalance(p.accChk)>=c.fee&&g.tx(p.accChk,g.p.accChk,c.fee,'Rent reconciliation '+c.id);
   if(!tx)return 'Client payment unavailable. The case remains open.';
-  bookReview(g,tx,'Rent review '+c.id);
+  bookReview(g,tx,'Rent review '+c.id,c.id);
   c.paid=g.clock.min;
   recordInvestigationImpression(g,p.id,true);
   const request=offerIntroduction(g);
@@ -500,7 +500,7 @@ export function payAction(g,action,f){
   return 'The finding does not match the records. Check the date, sender and amount after tax.';
  const credit=g.acctBalance(p.accChk)>=c.fee&&g.tx(p.accChk,g.p.accChk,c.fee,'Private inquiry '+c.id);
  if(!credit)return 'Client payment unavailable. The case remains open.';
- bookReview(g,credit,(c.repeat?'Return':c.referred?'Referral':c.direct?'Direct':'Review')+' '+c.id);
+ bookReview(g,credit,(c.repeat?'Return':c.referred?'Referral':c.direct?'Direct':'Review')+' '+c.id,c.id);
  c.paid=g.clock.min;
  recordInvestigationImpression(g,p.id,true);
  const s=state(g);
@@ -520,6 +520,13 @@ export function jobOpenings(g){
  return Object.values(g.world.sim.orgs).filter(o=>o.cash>0&&o.employees.length<o.sizeTarget&&Object.keys(o.roles||{}).length)
   .map(o=>({id:o.id,name:o.name,domain:o.domain,roles:Object.keys(o.roles).sort()}))
   .sort((a,b)=>a.name.localeCompare(b.name));
+}
+export function searchOpenings(listings,query){
+ const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return listings.filter(o=>{
+  const text=[o.name,o.domain,...o.roles].join(' ').toLowerCase();
+  return terms.every(term=>text.includes(term));
+ });
 }
 // A single opt-in placement request. Until a lead is sent, the ordinary
 // labor market continues without reservations or changes to resident state.
@@ -693,7 +700,7 @@ export function staffRound(g){
    office.status='Payment failed. Contract suspended.';return;
   }
   c.assisted=true;
-  book(g,tx,'wages','Lead '+c.id);
+  book(g,tx,'wages','Lead '+c.id,c.id);
   office.log.unshift({id:tx.id,minute:tx.t,name:p.full,employer:offer.name,amount:tx.amount,caseId:c.id});
   office.log.length=Math.min(office.log.length,30);
   office.total+=tx.amount;office.left--;

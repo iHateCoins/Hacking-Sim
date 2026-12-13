@@ -1397,3 +1397,51 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .mail-file-info { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-size:13px; overflow-wrap:anywhere; }
 .mail-file-info .dim { font-size:12px; margin-left:auto; }
 .mail-attachment .mail-preview-text { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; padding:10px; background:var(--glass); border-radius:6px; max-height:16em; overflow:auto; font:13px/1.6 var(--font); margin-bottom:0; }
+
+/* City Directory employment results and public employer profiles. */
+.wcontent :is(.desk-results,.desk-pages,.desk-list footer,.desk-compare header,.team-roles,.book-filter) {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
+}
+.wcontent :is(.desk-results,.desk-pages,.desk-list footer,.desk-compare header) { justify-content:space-between; }
+.wcontent .desk-results { margin:18px 0 12px; }
+.wcontent .desk-pages { margin:12px 0; padding:8px 0; border-block:1px solid var(--line); }
+.wcontent .desk-list article { display:flex; flex-direction:column; }
+.wcontent .desk-list footer { margin-top:auto; padding-top:8px; border-top:1px solid var(--line); }
+.wcontent :is(.desk-list,.desk-compare) small { color:#4a6069; font-size:12px; }
+.wcontent .desk-compare { padding:16px; margin:16px 0; border:1px solid #a6c8c5; background:#e5f2f0; border-radius:8px; }
+.wcontent .desk-compare h2 { margin:0 0 12px; border:0; font-size:18px; color:#173d45; }
+.desk-compare>div,.team-roster { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); gap:10px; }
+.wcontent .desk-compare article { padding:12px; background:#fff; border-radius:6px; overflow-wrap:anywhere; }
+.wcontent .desk-compare header { font-weight:700; margin-bottom:6px; }
+.wcontent .desk-compare>div { margin-bottom:12px; }
+.wcontent .desk-compare p { margin:8px 0; }
+.wcontent .wl.desk-toggle,.wcontent :is(.team-roles,.book-filter)>* {
+  display:inline-flex; align-items:center; min-height:34px; padding:5px 10px;
+  border:1px solid var(--line); border-radius:6px; font:600 13px var(--ui-font); background:white; text-decoration:none;
+}
+.wcontent .wl.desk-toggle:hover,.wcontent :is(.team-roles,.book-filter)>:is([aria-current],.wl:hover) { color:white; background:var(--tone); border-color:var(--tone); }
+.wcontent .team-banner,.wcontent .team-hiring { padding:18px; border-inline-start:5px solid var(--tone); background:color-mix(in srgb,var(--tone) 8%,white); margin-bottom:16px; }
+.wcontent .team-banner h1,.wcontent .team-hiring p { margin:6px 0; border:0; }
+.wcontent .team-banner small { color:var(--tone); text-transform:uppercase; letter-spacing:.09em; font:600 12px var(--ui-font); }
+.wcontent .team-roster article { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:13px 10px; border-block-start:1px solid var(--line); }
+.wcontent .team-roster small { display:block; color:var(--dim); margin-top:4px; }
+.wcontent .team-roster code { color:var(--tone); background:color-mix(in srgb,var(--tone) 8%,white); padding:4px 6px; }
+
+/* Keep daily and lifetime figures aligned with the same column widths. */
+.wcontent[data-site-theme=directory] table.practice-days { display:table; table-layout:fixed; width:100%; }
+.wcontent[data-site-theme=directory] .practice-days tbody { display:table-row-group; }
+.wcontent .practice-days tr[aria-current] { background:#d8ede8; }
+.wcontent .practice-days :is(th,td) { overflow-wrap:anywhere; }
+.wcontent .practice-days tfoot th { font-weight:700; border-top:2px solid var(--line); }
+.book-line { display:grid; grid-template-columns:minmax(85px,25%) 1fr minmax(70px,18%); gap:10px; padding:13px 4px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.book-line strong,.book-line small { display:block; }
+.book-line>div:first-child,.book-line>div:last-child { color:var(--dim); font-size:13px; }
+.book-line>div:last-child { text-align:right; }
+.book-line>div:last-child strong { color:var(--ink); font-size:16px; }
+@container site (max-width:480px) {
+  .wcontent[data-site-theme=directory] .practice-days :is(td,th) { padding:9px 3px; font-size:12px; }
+  .wcontent .desk-compare { padding:10px; }
+  .book-line { grid-template-columns:1fr auto; gap:5px; }
+  .book-line>div:first-child { grid-column:1/-1; }
+  .book-line small { display:inline; margin-left:8px; }
+}

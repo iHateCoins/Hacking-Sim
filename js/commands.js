@@ -26,7 +26,7 @@ import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {practiceBooks,jobOpenings,leadCases,wantsLead,matchingOpenings,forwardOpening,dispatchArchive,dispatchHost,observePublicReport,policeDocket,fileChronology,discoveredReports,inquiryList,payAction,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {practiceBooks,jobOpenings,searchOpenings,leadCases,wantsLead,matchingOpenings,forwardOpening,dispatchArchive,dispatchHost,observePublicReport,policeDocket,fileChronology,discoveredReports,inquiryList,payAction,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -517,7 +517,7 @@ export const COMMANDS = {
     const g=ctx.g;
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
     const q=args.join(' ').trim().toLowerCase();
-    const rows=jobOpenings(g).filter(o=>[o.name,...o.roles].some(t=>t.toLowerCase().includes(q)));
+    const rows=searchOpenings(jobOpenings(g),q);
     for(const o of rows)ctx.out(o.name+'  '+o.domain+'  '+o.roles.join(', '));
     if(!rows.length&&!ctx.piping)ctx.out('No matching employers today.','dim');
   }},

@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {inquiryMail,caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,matchingOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,dispatchArchive,dispatchHost,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {inquiryMail,caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,searchOpenings,matchingOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,dispatchArchive,dispatchHost,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -303,6 +303,58 @@ function siteMark(theme,host,org){
    [['#9b3825','#1c5563','#604080','#20588c','#835820','#295c40'][seed%6],tradeMarks[trade]];
  return `<svg class="site-mark" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="${org?3+seed%13:9}" fill="${color}"/><path transform="translate(4 4)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg>`;
 }
+// Public comparison state travels with the page, independent of referrals.
+function openingsURL(query,domains=[],page=1){
+ const params=[];
+ if(query)params.push('q='+encodeURIComponent(query));
+ if(domains.length)params.push('compare='+encodeURIComponent(domains.join(',')));
+ if(page>1)params.push('page='+page);
+ return DIR_HOST+'/openings'+(params.length?'?'+params.join('&'):'');
+}
+function employmentDesk(game,req){
+ const all=jobOpenings(game),q=(req.query.q||'').trim().slice(0,60);
+ const results=searchOpenings(all,q);
+ const requested=[...new Set((req.query.compare||'').split(',').filter(Boolean))].slice(0,2);
+ const selected=requested.map(domain=>all.find(o=>o.domain===domain)).filter(Boolean);
+ const domains=selected.map(o=>o.domain);
+ const pages=Math.max(1,Math.ceil(results.length/12));
+ const current=Math.min(pages,Math.max(1,parseInt(req.query.page,10)||1));
+ const start=(current-1)*12;
+ const toggle=o=>{
+  const chosen=domains.includes(o.domain);
+  if(!chosen&&domains.length===2)return '';
+  const next=chosen?domains.filter(d=>d!==o.domain):[...domains,o.domain];
+  return link(openingsURL(q,next,current),chosen?'Remove':'Compare','desk-toggle');
+ };
+ const pager=pages>1?'<nav class="desk-pages" aria-label="Employer pages">'+
+  (current>1?link(openingsURL(q,domains,current-1),'Previous'):'')+
+  '<span>Page '+current+' of '+pages+'</span>'+
+  (current<pages?link(openingsURL(q,domains,current+1),'Next'):'')+'</nav>':'';
+ const compare=selected.map(o=>{
+  const org=game.world.sim.orgs[o.id],bank=org.kind==='bank';
+  const online=hostingStatus(game,o.domain).ok;
+  const avg=reviewAverage(game,o.id);
+  const reviews=avg===null?'No ratings':avg.toFixed(1)+' / 5 · '+businessPublic(game,o.id).reviews.length+' reviews';
+  return '<article><header>'+link(o.domain,o.name)+toggle(o)+'</header><small>'+esc(org.label)+'</small>'+
+   '<p>'+esc(o.roles.join(' · '))+'</p>'+
+   (!online?'<span>Website unavailable</span>':bank?link(o.domain,'Bank website'):
+    '<div>'+link(o.domain+'/team','Team ('+org.employees.length+')')+' · '+link(o.domain+'/reviews',reviews)+'</div>')+'</article>';
+ }).join('');
+ const cards=results.slice(start,start+12).map(o=>
+  '<article><h2>'+link(o.domain,o.name)+'</h2><p>'+esc(o.roles.join(' · '))+'</p>'+
+  '<footer><small>'+esc(o.domain)+'</small>'+toggle(o)+'</footer></article>').join('');
+ const search='<form class="wform" data-action="opening-search"><input type="hidden" name="compare" value="'+esc(domains.join(','))+'">'+
+  '<input aria-label="Role or employer" name="q" maxlength="60" placeholder="Role or employer" value="'+esc(q)+'"><button type="submit">Search</button></form>';
+ const body=(requested.length>domains.length?'<p role="status">A selected employer is no longer listed.</p>':'')+
+  (compare?'<section class="desk-compare"><h2>Compare employers</h2><div>'+compare+'</div>'+
+   (domains.length===1?'<p>Choose another employer below or search for a second listing.</p>':link(openingsURL(q,[],current),'Clear comparison'))+'</section>':'')+
+  '<div class="desk-results"><span>'+results.length+' of '+all.length+' employers</span>'+
+  (q?link(openingsURL('',domains),'All employers'):'')+link(DIR_HOST+'/inquiries','Private client requests')+'</div>'+
+  pager+'<div class="employment-list desk-list">'+cards+'</div>'+
+  (cards?pager:'<p>No listings match this search. Try a role or part of a business name.</p>');
+ return {search,body};
+}
+
 function chrome(req,brand,inner,nav){
  const org=req.ctx?.org,theme=req.theme;
  const family=org&&theme==='business'?(['school','law','news'].includes(org.kind)?'editorial':['clinic','utility'].includes(org.kind)?'service':org.kind==='tech'?'studio':'store'):'';
@@ -505,8 +557,7 @@ registerSite({
       return page(req,brand+' — Police evidence',chrome(req,brand,body,nav));
     }
     if(req.path==='/openings'){
-      const all=jobOpenings(game),q=(req.query.q||'').trim().slice(0,60);
-      const rows=all.filter(o=>[o.name,...o.roles].some(t=>t.toLowerCase().includes(q.toLowerCase())));
+      const desk=employmentDesk(game,req);
       const lead=game.s.communityLead;
       let request=req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'';
       if(lead&&(wantsLead(game,lead)||lead.application)){
@@ -518,10 +569,7 @@ registerSite({
       }
       const body='<section class="employment-head"><small>'+esc(sim.town)+' / Employment Desk</small><h1>Who’s hiring</h1>'+
        '<p>Employers accepting applications today. Roles show the kinds of work each business offers. Positions can fill during the next hiring round.</p>'+
-       '<form class="wform" data-action="opening-search"><input aria-label="Role or employer" name="q" maxlength="60" placeholder="Role or employer" value="'+esc(q)+'"><button type="submit">Search</button></form></section>'+
-       request+'<p>'+rows.length+' of '+all.length+' employers · '+link(DIR_HOST+'/inquiries','Private client requests')+'</p>'+
-       '<div class="employment-list">'+rows.map(o=>'<article><h2>'+link(o.domain,o.name)+'</h2><p>'+esc(o.roles.join(' · '))+'</p></article>').join('')+'</div>'+
-       (q?link(DIR_HOST+'/openings','All employers'):'');
+       desk.search+'</section>'+request+desk.body;
       return page(req,'City Employment Desk',chrome(req,brand,body,nav));
     }
     if(req.path==='/coverage'){
@@ -561,15 +609,34 @@ registerSite({
       const b=practiceBooks(game),sum=k=>b.days.reduce((v,d)=>v+d[k],0),income=sum('income'),wages=sum('wages');
       const money=n=>(n<0?'−':'')+'$'+Math.abs(n);
       const metrics=[['Fees',income],['Wages',wages],['Net',income-wages],['Held now',b.held]];
+      const categories={income:'Fees',wages:'Wages',reserve:'Reserved',refund:'Returned'};
+      const kind=Object.hasOwn(categories,req.query.kind)?req.query.kind:'';
+      const day=b.days.find(d=>String(d.day)===req.query.day);
+      const url=(d,k)=>DIR_HOST+'/books'+(d?'?day='+d.day:'')+(k?(d?'&':'?')+'kind='+k:'');
+      const receipt=b.rows.find(r=>String(r.id)===req.query.entry);
+      const entries=req.query.entry?(receipt?[receipt]:[]):b.rows.filter(r=>(!day||Math.floor(r.minute/C.DAY)===day.day)&&(!kind||kind===r.kind));
+      const cases=new Set(inquiryList(game).map(c=>c.id));
+      const filters=[['','All entries'],...Object.entries(categories)].map(([k,label])=>
+        kind===k?'<strong aria-current="page">'+label+'</strong>':link(url(day,k),label)).join('');
+      const ledger=entries.map(r=>{
+        const stamp=C.fmt(r.minute),debit=r.kind==='reserve'||r.kind==='wages';
+        const detail=r.inquiryId&&cases.has(r.inquiryId)?link(DIR_HOST+'/inquiries?id='+encodeURIComponent(r.inquiryId),'Open '+r.inquiryId):'';
+        return '<article class="book-line"><div>'+esc(stamp.date)+' · '+esc(stamp.time)+'<small>'+esc(r.id)+'</small></div>'+
+          '<div><strong>'+esc(r.label)+'</strong>'+detail+'</div><div>'+esc(categories[r.kind])+'<strong>'+money(debit?-r.amount:r.amount)+'</strong></div></article>';
+      }).join('');
       const body='<section class="practice-statement"><small>PRIVATE PRACTICE / LAST 7 DAYS</small><h1>Practice books</h1>'+
         '<div>'+metrics.map(([k,v])=>'<span>'+k+'<strong>'+money(v)+'</strong></span>').join('')+'</div></section>'+
         '<p>'+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/inquiries','Private inquiries')+' · '+link(DIR_HOST+'/police','Police desk')+'</p>'+
-        '<p>Includes private reviews, police citations and monitoring fees. Reserved funds count as wages when released to staff.</p>'+
+        '<p>Fees include private reviews, police citations and monitoring. Reserved funds count as wages when released to staff.</p>'+
         '<table class="wtable practice-days"><thead><tr><th>Date</th><th>Fees</th><th>Wages</th><th>Net</th></tr></thead><tbody>'+
-        b.days.map(d=>'<tr><td>'+esc(C.fmt(d.day*1440).date)+'</td><td>'+money(d.income)+'</td><td>'+money(d.wages)+'</td><td>'+money(d.income-d.wages)+'</td></tr>').join('')+
+        b.days.map(d=>'<tr'+(d===day?' aria-current="date"':'')+'><td>'+link(url(d,kind),C.fmt(d.day*C.DAY).date)+'</td><td>'+money(d.income)+'</td><td>'+money(d.wages)+'</td><td>'+money(d.income-d.wages)+'</td></tr>').join('')+
         '</tbody><tfoot><tr><th>All recorded</th><th>'+money(b.income)+'</th><th>'+money(b.wages)+'</th><th>'+money(b.income-b.wages)+'</th></tr></tfoot></table>'+
-        '<h2>Recent entries</h2><p>In Terminal, try <code>books | grep wages</code>.</p>'+
-        (b.rows.map(r=>'<article class="city-report"><div>'+esc(C.fmt(r.minute).date)+' · '+esc(r.id)+'</div><div><strong>'+money(r.amount)+' '+esc(r.kind)+'</strong> · '+esc(r.label)+'</div></article>').join('')||'<p>No entries yet.</p>');
+        '<h2>Recent entries'+(day?' · '+esc(C.fmt(day.day*C.DAY).long):'')+'</h2>'+
+        (receipt?'<p>Transfer '+esc(receipt.id)+' · '+link(url(null,''),'Show all entries')+'</p>':req.query.entry?'<p>Transfer no longer in recent entries.</p>':'')+
+        (day?link(url(null,kind),'All dates'):req.query.day?'<p>This date is outside the current week. Showing all recent dates.</p>':'')+
+        '<nav class="book-filter" aria-label="Entry type">'+filters+'</nav>'+
+        '<p class="wdim">Showing '+entries.length+' of '+b.rows.length+' recent entries. The latest 40 are kept. Filters leave the totals above unchanged.</p>'+
+        (ledger||'<p>No matching entries.</p>')+'<p>In Terminal, try <code>books | grep wages</code>.</p>';
       return page(req,'Practice books',chrome(req,brand,body,nav));
     }
     if(req.path==='/staff'){
@@ -628,6 +695,10 @@ registerSite({
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.rental?'Reconcile a garage advance':c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        const payments=practiceBooks(game).rows.filter(r=>r.inquiryId===c.id&&r.kind==='income');
+        if(payments.length)body+='<p class="case-payments">Practice books · '+payments.map(r=>{
+          return link(DIR_HOST+'/books?entry='+encodeURIComponent(r.id),r.id+' · $'+r.amount);
+        }).join(' · ')+'</p>';
         const letters=inquiryMail(game,c.id);
         if(letters.length){
           const unread=letters.filter(m=>!m.read).length;
@@ -806,7 +877,11 @@ registerSite({
       game.save();
       return {goto:DIR_HOST+'/police',receipt};
     }
-    if(action==='opening-search')return {goto:DIR_HOST+'/openings?q='+encodeURIComponent(String(f.q||'').trim().slice(0,60))};
+    if(action==='opening-search'){
+      const listed=new Set(jobOpenings(game).map(o=>o.domain));
+      const domains=String(f.compare||'').split(',').filter(d=>listed.has(d)).slice(0,2);
+      return {goto:openingsURL(String(f.q||'').trim().slice(0,60),domains)};
+    }
     if(action==='forward-opening'){
       const receipt=forwardOpening(game,f);
       game.save();
@@ -868,7 +943,7 @@ registerSite({
       const feedback=req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'';
       const rows=pub.reviews.map(r=>{
         const p=sim.people[r.author];
-        return '<div class="wart"><h3>'+esc(stars(r.rating/5))+' · '+esc(r.product)+'</h3><p class="wdim">'+(p?link(DIR_HOST+'/person/'+p.id,p.full):'Resident')+' · '+esc(C.fmt(r.minute).long)+' · Verified purchase</p><p>'+esc(r.body)+'</p></div>';
+        return '<div class="wart"><h3><code>R'+esc(r.id)+'</code> · '+esc(stars(r.rating/5))+' · '+esc(r.product)+'</h3><p class="wdim">'+(p?link(DIR_HOST+'/person/'+p.id,p.full):'Resident')+' · '+esc(C.fmt(r.minute).long)+' · Verified purchase</p><p>'+esc(r.body)+'</p></div>';
       }).join('');
       return page(req,o.name+' — Reviews',chrome(req,o.name,'<h1>Customer reviews</h1>'+feedback+form+(avg===null?'<p class="wdim">No published reviews yet.</p>':'<p>'+avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent reviews</p>')+'<p class="wdim">Reviews from verified customers.</p>'+rows,nav));
     }
@@ -885,9 +960,18 @@ registerSite({
     }
     if (req.path === '/team') {
       const owner = o.ownerId != null ? sim.people[o.ownerId] : null;
-      const staff = o.employees.map(id => sim.people[id]).filter(Boolean);
-      const rows = staff.map(p => `<tr><td>${link(DIR_HOST + '/person/' + p.id, p.full)}</td><td class="wdim">${esc(roleName(p))}</td></tr>`).join('');
-      return page(req, o.name + ' — Team', chrome(req,o.name, `<h1>Our team</h1>${owner ? `<p>Owner: ${link(DIR_HOST + '/person/' + owner.id, owner.full)}</p>` : ''}<table class="wtable"><tr><th>Name</th><th>Role</th></tr>${rows}</table>`, nav));
+      const staff=o.employees.map(id=>sim.people[id]).filter(Boolean).sort((a,b)=>a.full.localeCompare(b.full));
+      const roles=[...new Set(staff.map(roleName))].sort();
+      const role=roles.includes(req.query.role)?req.query.role:'';
+      const people=staff.filter(p=>!role||roleName(p)===role);
+      const tabs=['',...roles].map(r=>r===role?'<strong aria-current="page">'+esc(r||'Everyone')+'</strong>':
+        link(o.domain+'/team'+(r?'?role='+encodeURIComponent(r):''),r||'Everyone')).join('');
+      const rows=people.map(p=>'<article><div>'+link(DIR_HOST+'/person/'+p.id,p.full)+'<small>'+esc(roleName(p))+'</small></div><code>'+esc(p.id.toUpperCase())+'</code></article>').join('');
+      const body='<section class="team-banner"><small>'+esc(o.name)+'</small><h1>Our team</h1>'+
+        (owner?'<p>Owner: '+link(DIR_HOST+'/person/'+owner.id,owner.full)+'</p>':'')+'</section>'+
+        '<nav class="team-roles" aria-label="Team roles">'+tabs+'</nav><p>'+people.length+' of '+staff.length+' listed · Directory references</p>'+
+        '<div class="team-roster">'+(rows||'<p>No staff listed.</p>')+'</div>';
+      return page(req,o.name+' — Team',chrome(req,o.name,body,nav));
     }
     if (req.path === '/contact') {
       const admin = o.adminId != null ? sim.people[o.adminId] : null;
@@ -898,9 +982,12 @@ registerSite({
     const partners=(o.suppliers||[]).map(id=>sim.orgs[id]).filter(partner=>partner?.domain&&partner!==o);
     const suppliers=partners.length?'<h2>Our suppliers</h2><p>'+partners.map(x=>link(x.domain,x.name)).join(' · ')+'</p>':'';
     const hiring=pub.news.filter(n=>n.source==='dispatch'&&n.body.includes('looking to hire')&&game.clock.min>=n.minute&&game.clock.min-n.minute<C.DAY);
-    const careers=hiring.length?'<p>'+link(o.domain+'/news?id='+hiring[0].id,'Hiring announcement')+'</p>':'';
+    const opening=jobOpenings(game).find(x=>x.id===o.id);
+    const careers=opening?'<section class="team-hiring"><strong>Now hiring</strong><p>'+esc(opening.roles.join(' · '))+'</p>'+
+      link(openingsURL(o.domain),'View listing')+'</section>':'';
+    const announcement=hiring.length?'<p>'+link(o.domain+'/news?id='+hiring[0].id,'Hiring announcement')+'</p>':'';
     const rep = o.commerce ? `<p class="wdim">Business reputation: ${stars(o.commerce.reputation)}</p>` : '';
-    return page(req, o.name, chrome(req,o.name, `<div class="whero"><p class="wtag">${esc(o.label)} · ${esc(sim.town)}</p><h1>${esc(o.name)}</h1><p>${esc(blurb)}</p></div>${careers}${suppliers}${rep}${avg===null?'': '<p>'+link(o.domain+'/reviews',avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent customer reviews')+'</p>'}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
+    return page(req, o.name, chrome(req,o.name, `<div class="whero"><p class="wtag">${esc(o.label)} · ${esc(sim.town)}</p><h1>${esc(o.name)}</h1><p>${esc(blurb)}</p></div>${careers}${announcement}${suppliers}${rep}${avg===null?'': '<p>'+link(o.domain+'/reviews',avg.toFixed(1)+' / 5 · '+pub.reviews.length+' recent customer reviews')+'</p>'}<p>${hasShop ? link(o.domain + '/shop', 'Visit the shop') + ' · ' : ''}${link(o.domain + '/team', 'Meet the team')} · ${link(o.domain + '/contact', 'Get in touch')}</p>`, nav));
   },
   submit(game, req, action, f) {
     const o = req.ctx.org;

@@ -460,7 +460,7 @@ export function contactAction(g,f){
  const tx=g.tx(o.accOp,g.p.accChk,r.fee,(team?'Team listing brief · ':'Customer feedback brief · ')+o.name);
  if(!tx)return 'Payment unavailable.';
  r.closed='Brief paid';r.paid=tx.t;
- bookReview(g,tx,'Client brief · '+o.name);
+ bookReview(g,tx,'Client brief · '+o.name,c.id);
  recordInvestigationImpression(g,o.ownerId,true);
  const desk=g.s.coverage??={active:[],history:[],version:0};
  desk.introductions=[{org:o.id,owner:o.ownerId,domain:o.domain,until:g.clock.min+7*DAY},
