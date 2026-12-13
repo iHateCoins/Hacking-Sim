@@ -1,6 +1,6 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M40 resident histories](ROADMAP.md#living-city-and-terminal-depth)** · Monitoring recovery, DeskBrief in MAD Studio and the first Statusphere work updates shipped at `cb67c41`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371741) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371753) passed, including browser and offline saves. Continue M40 relationships and routines. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
+**Active — [M40–M42](ROADMAP.md#living-city-and-terminal-depth)** · Client follow-ups, business introductions and the revised inquiry desk shipped at `a704912` and `6c28157`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990060) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990102) passed, including browser and offline saves. Continue career variety and M42 interface work. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
 
 ## Development through closed beta
 

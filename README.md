@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M40 resident histories](ROADMAP.md#living-city-and-terminal-depth)** · Monitoring recovery, DeskBrief in MAD Studio and the first Statusphere work updates shipped at `cb67c41`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371741) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371753) passed, including browser and offline saves. Continue M40 relationships and routines. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
+**Active — [M40–M42](ROADMAP.md#living-city-and-terminal-depth)** · Client follow-ups, business introductions and the revised inquiry desk shipped at `a704912` and `6c28157`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990060) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990102) passed, including browser and offline saves. Continue career variety and M42 interface work. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -13,6 +13,10 @@ A new profile starts with a packing list and budget in Documents, recent sites a
 For civilian work, choose Start → Getting started → Open private inquiries after moving into a garage. Your landlord offers $18 to reconcile the advance before the next charge. Accept to receive two records in Mail. Compare them and file at City Directory. You can also type `inquiries`, `inquiries accept ID`, `inquiries ID` and `inquiries file ID REF DAYS` in Terminal. Replace the capitals with values from your case. For employment deposits use `inquiries file ID REF new NET` or substitute `assistance` for `new`. Add the signed difference for a returning client. The invitation in Mail remains available if you want Accomplice contracts.
 
 For employment leads, type `inquiries leads` or open City Directory → Employment Desk. Use `inquiries refer ID DOMAIN` to send one public vacancy. The resident replies after the hiring round. An introduction is unpaid. A successful hire can bring a paid comparison when the first paycheck posts.
+
+After helping a resident find work and checking their first paycheck, look for an invitation in Mail or use `inquiries contacts`. If you want the resident to pass along your business email, use `inquiries checkin ID` within seven days. Check Mail the next day. The contact may have moved on or the employer may already have a provider.
+
+Open the paid case in City Directory → Private inquiries, or use `inquiries brief ID` to inspect an employer’s request. Submit with `inquiries brief ID REF COUNT`. A ratings brief asks for the first lowest-rated entry and the number at two stars or less. A staffing brief asks for the first addition in the newer listing and the total additions. Match staff by reference, since two residents can have the same name. Check `coverage offers` after payment for any direct invitation.
 
 For police work, run `inquiries docket`, then filter `inquiries archive` with `| grep WORD`. Use `inquiries read REF` to read the article and `inquiries police` to review it offline. File with `inquiries cite DOCKET REF MINUTES unattributed`. Use `none` if there is no response. Append `dispatch` only if you want the public chronology printed anonymously in the next edition. Check Mail and `news 1` after 5 a.m.
 

@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M40 resident histories](ROADMAP.md#living-city-and-terminal-depth)** · Monitoring recovery, DeskBrief in MAD Studio and the first Statusphere work updates shipped at `cb67c41`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371741) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371753) passed, including browser and offline saves. Continue M40 relationships and routines. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
+**Active — [M40–M42](ROADMAP.md#living-city-and-terminal-depth)** · Client follow-ups, business introductions and the revised inquiry desk shipped at `a704912` and `6c28157`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990060) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990102) passed, including browser and offline saves. Continue career variety and M42 interface work. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
 
 ## Living city and terminal depth
 
@@ -34,6 +34,15 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M40–M42 client follow-ups and employer work
+
+- Residents remember a vacancy, placement, check-in and outcome privately. An outstanding message makes home Mail use more likely for up to one day. Keep correspondence, case details and financial records out of public social updates. Check-ins are optional and explicitly authorize sharing the business address.
+- A settled first-paycheck comparison can lead to a trusted introduction. The resident answers after the hiring round based on employment, existing providers and actual records. A company can request a fixed ratings sample ($42) or a comparison of two public Team listings ($34). The latter relies on reachable public pages before and after hiring. It excludes private employment data. Banks are excluded from these briefs.
+- Pay once from the company account, record income in practice books and keep the offer window to two days. Signing a monitoring agreement closes a competing request. For seven days after a successful brief, qualified monitoring offers can appear directly even outside the public shortlist. Capacity, funding and rival contracts still apply.
+- City Directory now highlights pending follow-ups and the selected case. Terminal lists requests and supports read-only sample filtering. The browser smoke test checks the opt-in action. Continue M42 with keyboard navigation, narrow window usability and comparison readability in actual play.
+- Compare `node scripts/civilian-pacing.mjs --contacts` with `node scripts/civilian-pacing.mjs --late-contacts`. The first two matching employers in five seeds yielded two ratings briefs and eight staff comparisons after 66 minutes of simulated normal-speed play with immediate actions. Waiting two in-game days before checking in yielded nine briefs after 114 minutes, with one provider already selected. These are scripted routes. Include timing and variety in M43 before drawing conclusions about player experience.
+- Still open for M40–M41 are longer-term personal routines, optional local-writing verification and broader paths through police and underground work. Do not count a single career chain as completion of every path.
 
 ### M38–M39 integration and first M40 work histories
 

@@ -11,7 +11,8 @@ import {introGuidance} from '../js/onboarding.js';
 import {DAY} from '../js/clock.js';
 
 import {contactStatus,coverageOffers} from '../js/business-public.js';
-const contacts=process.argv[2]==='--contacts';
+const late=process.argv[2]==='--late-contacts';
+const contacts=late||process.argv[2]==='--contacts';
 const leads=contacts||process.argv[2]==='--leads';
 const requested=process.argv.slice(leads?3:2);
 const seeds=requested.length?requested:['pi','north','trade','m25-garage','quartz'];
@@ -96,6 +97,7 @@ function place(seed){
    assert.match(cmd(['inquiries file',c.id,c.next.ref,'new',net,delta].join(' ')),/accepted/);
    assert.equal(g.p.money,before+c.fee);
    if(contacts){
+    if(late)for(let k=0;k<2*DAY;k+=15)g.tick(15);
     if(!c.contact)return {...row,result:'No invitation'};
     assert.match(cmd('inquiries checkin '+c.id),/Message sent/);
     while(contactStatus(g,c)==='Waiting for reply')g.tick(15);
