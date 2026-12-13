@@ -286,7 +286,7 @@ textarea.note[readonly] { color: var(--ink); }
 .wtb { height: 30px; min-width: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--chrome); cursor: pointer; font-size: 14px; }
 .wtb:disabled { opacity: .35; cursor: default; }
 .wtb.on { color: var(--amber); }
-.waddr { flex: 1; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); }
+.waddr,.web-query { flex: 1; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a434e; background: var(--glass); color: var(--white); font: 13px var(--font); }
 .wbookmarks { display: flex; gap: 6px; padding: 5px 8px; border-bottom: 1px solid #252c35; overflow-x: auto; flex: none; scrollbar-width: none; }
 .wbm { flex: none; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid #2b333d; background: #171d24; color: var(--cyan); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .wbm:hover { background: #1d242c; }
@@ -1345,7 +1345,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .wtoolbar .wtb { flex:none; padding-inline:5px; }
   .web-strip .wtab [role=tab] { max-width:135px; }
   .web-result { min-height:44px; }
-  .web-filter .waddr { font-size:16px; }
+  .web-filter .web-query { font-size:16px; }
 }
 
 .file-entry:not([hidden]) {

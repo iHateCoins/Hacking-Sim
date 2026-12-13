@@ -214,6 +214,7 @@ try{
  const browserApp=apps.find(a=>a.id==='browser');
  // Actual browser UI uses the local route while the fictional network is offline.
  mount(browserApp);
+ check(browserApp.tabBar.parentElement.parentElement.querySelector('.waddr')===browserApp.addr,'M42 address bar remains distinct from tab search');
  const wiki='help.pos.local';
  browserApp.open(wiki);check(browserApp.page.local&&browserApp.content.textContent.includes('POS Wiki'),'M27 wiki opens without fictional connectivity');
  const termLink=browserApp.content.querySelector('[data-url="help.pos.local/terminal"]');check(!!termLink,'M27 wiki terminal crosslink');termLink.click();

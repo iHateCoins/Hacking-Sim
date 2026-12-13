@@ -1012,7 +1012,7 @@ export function makeApps(os) {
       this.library=el('section','web-library');
       this.library.hidden=true;
       this.library.setAttribute('aria-label','Tabs and history');
-      this.filter=el('input','waddr');
+      this.filter=el('input','web-query');
       this.filter.type='search';
       this.filter.placeholder='Find a tab or page';
       this.filter.setAttribute('aria-label',this.filter.placeholder);
