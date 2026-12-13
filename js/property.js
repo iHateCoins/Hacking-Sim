@@ -9,9 +9,20 @@ export const OWNED_PROPERTIES=Object.freeze([
  {kind:'ownedFacility',name:'Computing facility',price:1500000,power:250000,servers:128}
 ]);
 const nextDay=now=>(Math.floor(now/DAY)+1)*DAY;
+export const MIN_MORTGAGE_SCORE=620;
 export function mortgageQuote(price,down=Math.round(price*.2),apr=ECONOMIC_PROGRESSION.starterAPR,days=ECONOMIC_PROGRESSION.starterMortgageDays){
  const principal=price-down,r=apr/365;
  return {price,down,principal,apr,days,payment:principal<=0?0:Math.ceil(r?principal*r/(1-(1+r)**(-days)):principal/days)};
+}
+// Use the same move-in costs for the authenticated bank estimate and sale.
+export function propertyCosts(g,listing,finance=true){
+ const l=g.s.living;
+ const quote=mortgageQuote(listing.price,finance?Math.round(listing.price*.2):listing.price);
+ const arrears=(l.rentArrears||0)+(l.netArrears||0);
+ const utilities=g.utilityMoveCost?.()||0;
+ const equity=l.owned?l.owned.price-(g.mortgage()?.balance||0):0;
+ const cash=quote.down+arrears+utilities;
+ return {quote,arrears,utilities,equity,cash,shortfall:Math.max(0,cash-equity-g.p.money)};
 }
 export const propertyMethods={
  propertyForSale(){
@@ -25,13 +36,14 @@ export const propertyMethods={
    const l=this.s.living,q=this.propertyForSale().find(x=>x.id===id),previous=l.owned,oldLoan=this.mortgage();
    if(!l.m25Start||this.s.busted||!this.livingFullInternet()||l.housing==='street'||!q||previous?.id===q.id)return {err:'Connect from a property and choose a different available property.'};
    if(this.homeNet.machines.length-2>q.servers||this.livingEquipmentWatts()>q.power||(previous?.racks||0)>Math.ceil(q.servers/8))return {err:'The property cannot accommodate your equipment.'};
-   const seller=this.world.sim.people[q.owner],bank=this.world.sim.orgs[this.p.bank],quote=mortgageQuote(q.price,finance?Math.round(q.price*.2):q.price);
-   const arrears=(l.rentArrears||0)+(l.netArrears||0),cash=quote.down+arrears+(this.utilityMoveCost?.()||0),equity=previous?previous.price-(oldLoan?.balance||0):0,oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
-   if(!seller?.accChk||!this.acct(seller.accChk)||equity<0||this.p.money+equity<cash||oldLoan&&!this.acct(oldBank?.accOp))return {err:'Insufficient funds, equity or seller/lender unavailable.'};
+   const seller=this.world.sim.people[q.owner],bank=this.world.sim.orgs[this.p.bank];
+   const {quote,arrears,equity,shortfall}=propertyCosts(this,q,finance);
+   const oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
+   if(!seller?.accChk||!this.acct(seller.accChk)||equity<0||shortfall>0||oldLoan&&!this.acct(oldBank?.accOp))return {err:'Insufficient funds, equity or seller/lender unavailable.'};
    let lendingScore=null;
    if(finance){
      const score=lendingScore=this.creditScore?.()??480;
-     if(score<620){this.creditLendingDecision?.(bank?.id,q.id,score,false);this.creditDeclined?.();return {err:'Mortgage declined: credit score '+score+'; minimum 620. Check your mail.'};}
+     if(score<MIN_MORTGAGE_SCORE){this.creditLendingDecision?.(bank?.id,q.id,score,false);this.creditDeclined?.();return {err:'Mortgage declined: credit score '+score+'; minimum '+MIN_MORTGAGE_SCORE+'. Check your mail.'};}
      if(!bank?.accOp||!this.acct(bank.accOp))return {err:'Mortgage lender unavailable.'};
      this._bankLiquidity(bank,quote.principal+this._reserveTarget(bank));
      if(this.acctBalance(bank.accOp)<quote.principal+this._reserveTarget(bank))return {err:'The lender cannot fund this mortgage. Choose a less expensive property or pay cash.'};

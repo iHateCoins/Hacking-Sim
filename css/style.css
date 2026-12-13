@@ -1445,3 +1445,23 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .book-line>div:first-child { grid-column:1/-1; }
   .book-line small { display:inline; margin-left:8px; }
 }
+
+/* Personal banking · home finance */
+.wcontent .home-estimate { background:white; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:20px; font:14px/1.5 var(--ui-font); }
+.wcontent .home-estimate header { background:#163e6b; color:#fff; padding:18px 20px; }
+.wcontent .home-estimate header small { color:#ffe6b7; letter-spacing:.14em; font-weight:700; }
+.wcontent .home-estimate header h2 { margin:5px 0; font:600 26px Georgia,serif; color:white; border:0; }
+.home-estimate nav { display:flex; flex-wrap:wrap; gap:5px 14px; padding:12px 18px; border-bottom:1px solid var(--line); }
+.home-estimate [aria-current] { border-bottom:2px solid #b67618; }
+.estimate-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); gap:12px; padding:16px; }
+.estimate-pair article { background:#eef4fa; border-radius:8px; padding:13px; font-variant-numeric:tabular-nums; }
+.wcontent .estimate-pair h3 { margin:0; font:600 14px var(--ui-font); color:#365574; }
+.wcontent .estimate-pair strong { font-size:22px; color:#163e6b; }
+.estimate-pair progress { display:block; width:100%; height:10px; margin:6px 0; accent-color:#167261; }
+.wcontent .home-estimate :is(dl,p) { margin:10px 18px 16px; }
+.home-estimate dl>div { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.home-estimate dl>div:last-child { font-weight:700; border:0; }
+.home-estimate dd { margin:0; font-variant-numeric:tabular-nums; }
+.wcontent .credit-history { margin:12px 16px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+.wcontent .credit-history summary { cursor:pointer; color:#173e69; font-weight:600; }
+.wcontent .credit-history p { margin:8px 0 0; }

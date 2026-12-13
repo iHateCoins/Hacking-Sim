@@ -37,7 +37,7 @@ import { communityReleases,downloadUtility,downloadUtilitySource } from './softw
 import { packageVersions } from './software-state.js';
 
 import { RENTAL_HOST, DISTRICTS, LOCATIONS } from './living.js';
-import { mortgageQuote } from './property.js';
+import { mortgageQuote,propertyCosts,MIN_MORTGAGE_SCORE } from './property.js';
 import {COMMANDS,releaseFilter,installDepotFilter} from './commands.js';
 import {METHOD_LESSONS,methodLesson,lessonProject} from './method-lessons.js';
 export const POS_WIKI_HOST = 'help.pos.local';
@@ -103,7 +103,7 @@ registerSite({
     const rentalRows=listings.map(q=>`<div class="wloan" data-cost="${q.daily}" data-speed="${q.speed}" data-capacity="${q.servers}"><b>${esc(q.name)} · ${esc(DISTRICTS[q.district])}</b><div>${esc(LOCATIONS[q.location].name)}</div><div class="lease-rate"><strong>${money(q.daily)}/day</strong> · ${money(4*q.daily)} move-in (four days prepaid)</div><div class="wdim">${q.speed} Mbps · ${q.power} W allowance · ${q.servers} server slots</div>${estimate(q)}<form data-action="rentproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><input type="hidden" name="kind" value="${esc(q.kind)}"><button type="submit">Rent property</button></form></div>`).join('');
     const owned=game.propertyOwned?.(),mortgage=game.mortgageView?.();
     const current=owned?`<h2>Your property</h2><p>${esc(owned.name)} · equity ${money(mortgage.equity)} · outstanding ${money(mortgage.balance)}</p><p>Trade in your property toward another purchase or sell and relocate to a suitable rental.</p>`:'';
-    const sales=homeless?'':current+`<h2>Properties for sale</h2><p class="wdim">Mortgages: 20% down, 15% annual interest, 120 days. Minimum credit score 620. Early principal payments allowed.</p>${game.propertyForSale().filter(q=>q.id!==owned?.id).map(q=>`<div class="wloan"><b>${esc(q.name)}</b><div>${money(q.price)} · ${q.power} W · ${q.servers} slots · ${q.kind==='ownedHouse'?'56 kbps included wired · owner upgrades available':'owner selects connectivity'}</div><form data-action="buyproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button name="mode" value="cash" type="submit">Buy cash</button></form><form data-action="mortgageproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Apply for mortgage · ${money(Math.round(q.price*.2))} down · ${money(mortgageQuote(q.price).payment)}/day</button></form></div>`).join('')}`;
+    const sales=homeless?'':current+`<h2>Properties for sale</h2><p class="wdim">Mortgages: 20% down, 15% annual interest, 120 days. Minimum credit score ${MIN_MORTGAGE_SCORE}. Early principal payments allowed. ${owned?'':link(game.world.sim.orgs[game.p.bank].domain+'/loans','Check your bank’s Loans page for a personal estimate')}</p>${game.propertyForSale().filter(q=>q.id!==owned?.id).map(q=>`<div class="wloan"><b>${esc(q.name)}</b><div>${money(q.price)} · ${q.power} W · ${q.servers} slots · ${q.kind==='ownedHouse'?'56 kbps included wired · owner upgrades available':'owner selects connectivity'}</div><form data-action="buyproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button name="mode" value="cash" type="submit">Buy cash</button></form><form data-action="mortgageproperty" class="winline"><input type="hidden" name="id" value="${esc(q.id)}"><button type="submit">Apply for mortgage · ${money(Math.round(q.price*.2))} down · ${money(mortgageQuote(q.price).payment)}/day</button></form></div>`).join('')}`;
     const lease=game.s.living.lease,notice=lease?.decision?.action==='nonrenew'&&!lease.decision.moved?`<p class="werr">Your lease will not renew. Move before ${esc(C.fmt(lease.nextAt).date)}.</p>`:'';
     const compare='<div class="lease-tools"><label>Compare rentals <select data-lease-sort><option value="default">Listing order</option><option value="cost">Lowest daily rent</option><option value="speed">Fastest internet</option><option value="capacity">Most server slots</option></select></label><span class="wdim">Weekly leases · Four days prepaid</span></div>';
     return page(req,'Prestige Rentals',chrome(req,'Prestige Rentals',`<h1>${homeless?'Available rentals':'Find a property'}</h1><p class="wdim">${homeless?'Weekly leases, daily rent. Four days prepaid.':'Check equipment and connectivity allowances before moving.'}</p>${notice}${req.receipt?'<p class="rental-receipt" role="status">'+esc(req.receipt)+'</p>':''}${sales}${homeless?'':'<h2>Available rentals</h2><p>'+link(DIR_HOST+'/coverage','Review monitoring')+' · Estimates assume all available slots with current offers deliver daily. Fees vary and agreements last seven days.</p>'+compare}<div class="property-grid">${owned?'':garageRows}${owned?rentalRows.replaceAll('data-action="rentproperty"','data-action="sellproperty"').replaceAll('Rent property','Sell &amp; relocate'):rentalRows}</div>`));},
@@ -1010,6 +1010,37 @@ function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 // loans — is read live from the ledger, so it can never contradict the economy.
 // Obtaining someone else's banking password (by cracking it) lets you into
 // their account; draining it is theft the bank will flag.
+// Only render account-specific figures inside the holder's authenticated bank.
+function homeEstimate(game,bank,req){
+ if(!game.s.credit||bank.id!==game.p.bank)return '';
+ const score=game.creditScore(),gap=Math.max(0,MIN_MORTGAGE_SCORE-score);
+ const last=game.s.credit.lastStatement;
+ const history='<details class="credit-history"><summary>How your score changes</summary>'+
+  (last?'<p>Last review · '+esc(C.fmt(last.minute).date)+' · +'+last.change+' points</p><p>Contracts completed '+last.jobs+' · Practice payments '+last.practice+' · Shop sales '+last.sales+' · '+(last.onTime?'Housing current':'No housing credit')+'</p>':'<p>Your first review is due at midnight.</p>')+
+  '<p>Each completed contract or paid practice assignment adds two points. A day with Planner Shop sales adds two more. Work earns up to eight points daily. Keeping housing and services current earns one more each day.</p></details>';
+ const heading='<h2>Civic Credit Registry score: '+score+'</h2>'+history;
+ if(game.propertyOwned())return heading;
+ const listings=game.propertyForSale(),listing=listings.find(q=>q.kind===req.query.property)||listings[0];
+ if(!listing)return heading;
+ const {quote,arrears,utilities,cash,shortfall}=propertyCosts(game,listing);
+ const balance=game.p.money-cash;
+ const choices=listings.map(q=>q===listing?'<strong aria-current="page">'+esc(q.name)+'</strong>':
+   link(bank.domain+'/loans?property='+encodeURIComponent(q.kind),q.name)).join('');
+ const item=(name,value)=>'<div><dt>'+name+'</dt><dd>'+money(value)+'</dd></div>';
+ return '<section class="home-estimate"><header><small>HOME FINANCE</small><h2>'+esc(listing.name)+'</h2>'+
+   '<div>'+money(listing.price)+' purchase · '+money(quote.payment)+'/day for '+quote.days+' days</div></header>'+
+   '<nav aria-label="Compare property costs">'+choices+'</nav>'+
+   '<div class="estimate-pair"><article><h3>Checking</h3><strong>'+money(game.p.money)+'</strong>'+
+   '<progress aria-label="Move-in funds" max="'+cash+'" value="'+Math.max(0,Math.min(cash,game.p.money))+'"></progress>'+
+   (shortfall?money(shortfall)+' short of move-in costs':money(balance)+' left after moving')+'</article>'+
+   '<article><h3>Civic Credit Registry score</h3><strong>'+score+'</strong>'+
+   '<progress aria-label="Mortgage credit requirement" max="'+MIN_MORTGAGE_SCORE+'" value="'+Math.min(MIN_MORTGAGE_SCORE,score)+'"></progress>'+
+   (gap?gap+' points below '+MIN_MORTGAGE_SCORE:'Minimum of '+MIN_MORTGAGE_SCORE+' met')+'</article></div>'+
+   history+'<dl>'+item('Down payment',quote.down)+item('Outstanding rent and internet',arrears)+item('Electricity closeout',utilities)+item('Total due at purchase',cash)+'</dl>'+
+   (balance>=0&&balance<quote.payment?'<p class="werr">Checking would be short '+money(quote.payment-balance)+' for the first payment at midnight.</p>':'')+
+   '<p>Estimate only. Payments begin at the next midnight. Allow for electricity and internet service.</p>'+
+   '<p>'+link(RENTAL_HOST,'Browse Prestige Rentals')+'</p></section>';
+}
 function bankSession(req) { return req.sessions[req.host] || null; }
 function sessAccounts(game, sess) {
   if (!sess) return [];
@@ -1061,7 +1092,7 @@ registerSite({
       const mortgage=sess.player?game.mortgageView?.():null;
        const mortgageRow=mortgage?`<div class="wloan"><b>${esc(mortgage.name)} · ${mortgage.balance?'Mortgage':'Owned outright'}</b><div>Balance ${money(mortgage.balance)} · equity ${money(mortgage.equity)} · daily payment ${money(mortgage.payment)} · overdue ${money(mortgage.arrears)}</div>${mortgage.balance?`<form data-action="paymortgage" class="winline"><input name="amount" inputmode="numeric" placeholder="Extra principal"><button type="submit">Pay principal</button></form>`:''}</div>`:'';
        const rows = loans.length ? loans.map(l => { const f = C.fmt(l.nextDue); return `<div class="wloan"><div><b>${esc(l.no)}</b> · ${esc(bank.name)}${l.status === 'default' ? ' · <span class="wneg">in default</span>' : ''}</div><div>Outstanding ${money(l.balance)} · ${(l.rate * 100).toFixed(1)}% APR · payment ${money(l.payment)} due ${esc(f.date)}</div><form data-action="payloan" class="winline"><input type="hidden" name="loan" value="${esc(l.id)}"><input name="amount" placeholder="${Math.round(l.payment)}" inputmode="numeric" autocomplete="off"><button type="submit">Pay</button></form></div>`; }).join('') : `<p class="wdim">No outstanding loans.</p>`;
-      return page(req, brand + ' — Loans', chrome(req,brand, `<h1>Loans</h1>${sess.player&&game.s.credit?'<p class="wdim">Civic Credit Registry score: '+game.creditScore()+'</p>':''}${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${mortgageRow}${rows}`, nav), { bookmarkable: false });
+      return page(req, brand + ' — Loans', chrome(req,brand, `<h1>Loans</h1>${sess.player?homeEstimate(game,bank,req):''}${note}${chk ? '' : '<p class="wdim">No checking account to pay from.</p>'}${mortgageRow}${rows}`, nav), { bookmarkable: false });
     }
     // Dashboard
     const cards = accts.map(id => { const a = game.acct(id); return `<div class="wacct">${link(bank.domain + '/acct/' + id, (a.label || (a.type === 'savings' ? 'Savings' : 'Checking')) + ' · ' + a.no, 'wrtitle')}<div class="wbal">${money(game.acctBalance(id))}</div></div>`; }).join('');

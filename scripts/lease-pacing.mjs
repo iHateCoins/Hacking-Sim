@@ -4,9 +4,11 @@
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {DAY} from '../js/clock.js';
-import {payCases,payAction,payStatus,practiceBooks} from '../js/investigations.js';
+import {payCases,payAction,payStatus,practiceBooks,policeDocket,fileChronology} from '../js/investigations.js';
 import {hostingStatus} from '../js/hosting-status.js';
-import {mortgageQuote} from '../js/property.js';
+import {mortgageQuote,MIN_MORTGAGE_SCORE,propertyCosts} from '../js/property.js';
+import {managePlans,planTopics} from '../js/npc-planner.js';
+import {resolve,newsHost} from '../js/web.js';
 
 function rent(g){
  assert(g.livingCoffee().ok);
@@ -76,8 +78,79 @@ function simulate(snapshot,active){
  }
  return row;
 }
-const seeds=process.argv.slice(2);
+
+// Mixed-income scenario. Civilian actions use normal filing and payment checks.
+// Optional contracts model one successful standard fiat job every 12 minutes
+// when available. Only the board and settlement run, not the work itself.
+function mixed(snapshot,contracts){
+ let g=new Game(JSON.parse(snapshot));
+ const start=g.clock.min,elapsed=()=>(g.clock.min-start)/60;
+ const house=g.propertyForSale().find(q=>q.kind==='ownedHouse');
+ const {down,payment}=mortgageQuote(house.price);
+ const result={seed:g.s.seed,contracts,reviews:0,citations:0,jobs:0,jobNet:0,moves:0,
+  cashReady:null,creditReady:null,longestGap:0,purchase:null};
+ for(const topic in planTopics)assert.match(managePlans(g,'plan-publish',{topic,price:5,title:planTopics[topic]+' checklist',
+  steps:'Review your goals\nCompare your options\nSchedule the next step'}),/Published/);
+ if(contracts)assert(g.undergroundJoin('quill43desk').ok);
+ let last=0;
+ while(elapsed()<720){
+  const before=g.p.money;
+  g.tick(60);
+  const l=g.s.living;
+  if(l.housing==='street'||g.s.busted){result.stopped=elapsed();break;}
+  if(g.livingFullInternet()&&hostingStatus(g,'citydirectory.net').ok){
+   for(const c of payCases(g)){
+    if(['Available','Active'].includes(payStatus(g,c))&&review(g,c))result.reviews++;
+   }
+   for(const c of policeDocket(g)){
+    if(c.citation||!resolve(g,newsHost(g)+'/event/'+c.id).ok)continue;
+    const delay=c.response?String(Math.floor(c.response.minute)-Math.floor(c.minute)):'none';
+    fileChronology(g,{docket:c.source.id,ref:c.id,delay,finding:'unattributed'});
+    if(c.citation)result.citations++;
+   }
+  }
+  if(contracts&&elapsed()%12===0&&g.livingWorkReady()){
+   const offer=g.s.jobs.open.find(j=>j.currency==='fiat'&&!g.advancedJob(j)&&g.jobDoable(j));
+   if(offer&&g.contractBoardAction('accept',offer.id).ok){
+    const cash=g.p.money,done=g.s.jobs.done;
+    g.completeJob(offer);
+    assert.equal(g.s.jobs.done,done+1);
+    result.jobs++;result.jobNet+=g.p.money-cash;
+   }
+  }
+  if(g.p.money>before){
+   result.longestGap=Math.max(result.longestGap,elapsed()-last);
+   last=elapsed();
+  }
+  if(g.p.money>=down)result.cashReady??=elapsed();
+  if(g.creditScore()>=MIN_MORTGAGE_SCORE)result.creditReady??=elapsed();
+  if(g.p.money>=propertyCosts(g,house).cash+payment&&g.creditScore()>=MIN_MORTGAGE_SCORE&&g.livingFullInternet()){
+   const balance=g.p.money,score=g.creditScore();
+   const bought=g.propertyBuy(house.id,true);
+   if(bought.ok){
+    result.purchase={minute:elapsed(),balance,score};
+    g=new Game(JSON.parse(JSON.stringify(g.s)));
+    assert.equal(g.propertyOwned().id,house.id);
+    const due=g.mortgage().nextDue;
+    while(g.clock.min<due)g.tick(60);
+    assert.equal(g.mortgage().paid,payment);
+    assert.equal(g.mortgage().missed,0);
+    result.purchase.firstPayment=g.mortgage().paid;
+    break;
+   }
+  }
+  if(l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved){
+   const other=g.garageListings().find(q=>q.id!==l.garageId);
+   if(other&&g.livingGarage(other.id).ok)result.moves++;
+  }
+ }
+ result.longestGap=Math.max(result.longestGap,(result.purchase?.minute??elapsed())-last);
+ return {...result,fees:practiceBooks(g).income,sales:g.s.planShop.revenue,cash:g.p.money,score:g.creditScore()};
+}
+const onlyContracts=process.argv[2]==='--contracts';
+const compare=onlyContracts||process.argv[2]==='--mixed';
+const seeds=process.argv.slice(compare?3:2);
 for(const seed of seeds.length?seeds:['pi','north','trade']){
  const snapshot=start(seed);
- for(const active of [false,true])console.log(JSON.stringify(simulate(snapshot,active)));
+ for(const active of onlyContracts?[true]:[false,true])console.log(JSON.stringify((compare?mixed:simulate)(snapshot,active)));
 }

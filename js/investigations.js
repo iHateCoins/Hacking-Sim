@@ -335,6 +335,7 @@ export function book(g,tx,kind,label,inquiryId){
  const day=Math.floor(tx.t/DAY);
  if(b.days[0]?.day!==day)b.days.unshift({day,income:0,wages:0});
  b.days=b.days.filter(x=>x.day>day-7);
+ if(kind==='income')b.paidWork=(b.paidWork||0)+1;
  if(kind==='income'||kind==='wages'){
   b[kind]+=tx.amount;b.days[0][kind]+=tx.amount;
  }
