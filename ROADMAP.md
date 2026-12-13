@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M42 desktop and internet immersion](ROADMAP.md#living-city-and-terminal-depth)** · Case correspondence at `c85f07d` and attachment previews at `65c2f5a` deployed December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151520029) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151519966) passed, including 382 browser checks, offline saves, 390/840 px Mail layouts and report drafts across tabs. Next review the Employment Desk, employer pages and Practice Books. Keep [M28.3](M28.3-ROADMAP.md) follow-ups, career variety, endurance and physical device checks open.
+**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · M42 employer comparisons, public references and linked practice payments shipped at `0ec2529` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769606) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769704) passed with 390 browser checks and offline saves. The first M43 lease experiment is recorded in the roadmap. Next measure mixed income and credit progression before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
@@ -37,12 +37,35 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
 
+### M43 initial lease and income experiment
+
+Run `node scripts/lease-pacing.mjs` or pass space-separated seeds. Each pair starts from the same saved state after the $18 rental review. No extra money, credit or work is injected. One observation per in-game hour corresponds to one minute at normal speed. The active route files every available deposit review immediately and moves to another garage on notice when affordable. The comparison route stops working, waits for eviction and tests rehousing after a reload.
+
+| Seed | First deposit fee at minute | Reviews after opening | Total fees | Cash at first renewal | Moves | Cash after 12 hours | Credit |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| pi | 66 | 38 | $1,386 | $308 | 2 | $1,166 | 512 |
+| north | 42 | 37 | $1,350 | $272 | 0 | $1,126 | 512 |
+| trade | 42 | 36 | $1,314 | $272 | 2 | $1,094 | 512 |
+
+With no further work, all three runs had $56 at the first renewal. Housing ended at minutes 336, 378 and 336 respectively. Each player could rent again with $83–84 left after the move. Reloading did not issue a second recovery advance.
+
+All three active runs stayed housed. Their longest gaps between payments, including the initial wait and final interval, were 66, 48 and 48 minutes. These gaps leave time for other work. Immediate scripted filings omit human reading and decision time. This route alone reached under 6% of the $20,000 down payment and missed the 620 credit threshold. The daily credit review currently counts completed jobs and on-time housing, while practice fees are recorded separately.
+
+Next compare mixed civilian work with contract earnings using the same seeds. Record downtime, cash, moves and credit separately, then attempt an actual purchase when eligible and verify the first mortgage payment after reload. Leave the 12-hour target provisional. No economy changes were made in this experiment.
+
+### M42 employer comparison and practice payments
+
+- Employment Desk and Terminal share search across names, domains and roles. The desk shows 12 listings per page and keeps two comparison selections in the address. Search and history preserve them, subject to current listings. Sending a lead still requires an explicit action and a fresh eligibility check.
+- Employer Team pages support role filters. Public staff and review references match the records used in dated client briefs. Preserve the original snapshots for settlement even when the current staff or ratings change.
+- Practice Books filters the latest 40 entries by day or category without changing the seven-day or lifetime totals. New private fees and associated lead wages carry the exact inquiry ID. The private case links back to its retained income transfers. Keep entries without a case ID unlinked.
+- Retain hands-on M42 review at phone size and with enlarged text.
+
 ### M42 private inquiry correspondence
 
 - The private inquiry page and native Mail now link in both directions. An exact case reference on the player's copy connects requests, documents, leads, check-ins, briefs and receipts. Earlier cases with the same client stay separate. A new link is never inferred from the subject or quoted text.
 - The view uses the existing bounded Inbox and Sent histories. Previously delivered messages without a reference remain available through ordinary Mail search. Opening a list leaves read flags alone. Text previews render as plain text. Binary attachments keep their existing save behavior.
 - Check a first deposit review and a returning client. Enter a partial finding, switch to case mail, preview both records and return to the same browser tab. Confirm that the current form and case still match. A changed or expired case must still pass the existing submission checks.
-- Next review the client route through the Employment Desk, employer pages and Practice Books. Check back navigation, long lists and mobile comparison readability. Preserve the boundary between public listings and private client records.
+- Keep the public listings separate from private client records when testing navigation from Mail through employer pages.
 
 ### M40–M42 client follow-ups and employer work
 

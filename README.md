@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M42 desktop and internet immersion](ROADMAP.md#living-city-and-terminal-depth)** · Case correspondence at `c85f07d` and attachment previews at `65c2f5a` deployed December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151520029) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49151519966) passed, including 382 browser checks, offline saves, 390/840 px Mail layouts and report drafts across tabs. Next review the Employment Desk, employer pages and Practice Books. Keep [M28.3](M28.3-ROADMAP.md) follow-ups, career variety, endurance and physical device checks open.
+**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · M42 employer comparisons, public references and linked practice payments shipped at `0ec2529` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769606) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769704) passed with 390 browser checks and offline saves. The first M43 lease experiment is recorded in the roadmap. Next measure mixed income and credit progression before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
@@ -116,7 +116,7 @@ In **Staffing and payroll**, you can also hire a part-time case coordinator. The
 
 On a paid shift you can carry three active private reviews. Mail lists deadlines for open cases in order. The coordinator sees no financial extracts. When the term ends the limit returns to two, and you can finish any work you already accepted. End early to return unused funds to checking. Terms do not renew automatically.
 
-**Private inquiries → Practice books** shows the last seven calendar days, recorded totals and money still reserved. Fees include private reviews, police citations and review monitoring. Net is fees less wages earned by both staff roles. The reserve and refunds move cash without changing net earnings. The statement excludes personal spending and Planner Shop sales. Recording begins with this update.
+**Private inquiries → Practice books** shows the last seven calendar days, recorded totals and money still reserved. Fees include private reviews, police citations and review monitoring. Net is fees less wages earned by both staff roles. The reserve and refunds move cash without changing net earnings. The statement excludes personal spending and Planner Shop sales. Select a date and an entry type to narrow the journal. The summary always covers the same seven days. Select a linked fee to reopen the inquiry, then select the transfer number on the case to return to that payment. Links stay available while both records are retained. Older entries without a case reference remain in the journal until they age out.
 
 - `books` lists up to 40 recent entries and totals.
 - `books week` shows daily fees, wages and net earnings.
@@ -124,7 +124,11 @@ On a paid shift you can carry three active private reviews. Mail lists deadlines
 
 ### Help a client find work
 
-Search **City Directory → Openings** by employer or role. In Terminal, try `openings nurse` or `openings | grep nurse`. The desk lists employers with positive cash and fewer staff than their current target. The roles describe work at each employer. Listings can change at the next hiring round.
+Search **City Directory → Openings** by employer, domain or role. Select **Compare** on two listings to see their roles and links to public staff and customer reviews. You can change the search between selections and use Back to revisit the comparison. Closed listings drop out when the page reloads. Comparing employers leaves the decision to send a lead with you.
+
+On an employer’s Team page, choose a role to narrow the list. Staff names and customer ratings have references you can match against dated copies in a brief. Use the copies for the requested dates if the live listing has changed.
+
+In Terminal, try `openings nurse` or `openings | grep nurse`. The desk lists employers with positive cash and fewer staff than their current target. The roles describe work at each employer. Listings can change at the next hiring round.
 
 After a successful deposit investigation, a client still looking for work may ask for a lead in Mail. Open their paid case in **Private inquiries** within seven days. Compare employers, then send one matching lead. Your client gets the employer name and website. Their financial records stay private. Check Mail after the next hiring round. If a position closes, you can try again while the request is open.
 
