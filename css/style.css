@@ -1231,3 +1231,91 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .inquiry-index li[aria-current]{border-left:4px solid #22645e}
 .wcontent .inquiry-index span{font-size:12px;font-weight:600}
 @container site (max-width:600px){.wcontent .inquiry-index{grid-template-columns:1fr}.wcontent .inquiry-note{padding:9px}.wcontent .inquiry-note :is(th,td){padding:5px}}
+
+/* Prestige desktop and launcher */
+.desktop-brand{display:none}
+.icon .glyph,#start-menu .quick-grid .glyph{
+  color:var(--gc,#89ceff);stroke:white;stroke-width:1.7;
+  border:1px solid #ffffff40;border-radius:12px;
+  background:linear-gradient(155deg,color-mix(in srgb,currentColor 88%,#fff),color-mix(in srgb,currentColor 48%,#071532) 88%);
+  box-shadow:inset 0 1px 1px #fff4,0 4px 9px #0004;
+}
+.icon[data-app=files] .glyph{color:#ffb739}
+.icon[data-app=mail] .glyph{color:#409aff}
+.icon[data-app=browser] .glyph{color:#12c2bb}
+.icon-label{font-weight:550;text-shadow:0 1px 3px #001029,0 1px 6px #001029}
+#taskbar{background:#0e1929f7;border-color:#ffffff25;box-shadow:0 -6px 24px #0012242e}
+#taskbar :is(#start-button,#newterm,#showdesk){background:transparent;border-color:transparent}
+#taskbar :is(#start-button,#newterm,#showdesk,.task):hover,#taskbar #start-button[aria-expanded=true]{background:#a4caff22}
+.task{background:#ffffff08;border-color:transparent;border-radius:7px}
+.task.on{background:#ffffff18;border-color:#ffffff12;box-shadow:none}
+.task.on:after{left:34%;right:34%;background:#79ddd9}
+.win.active{border-color:#899eb877;box-shadow:0 22px 54px #02081880,0 4px 10px #0003}
+.win.active .win-bar{background:#273549;border-color:#ffffff13}
+.win .win-ico{display:grid;place-items:center;flex:none;padding:4px;margin-left:-5px;border:0;border-radius:6px;background:none;cursor:pointer}
+.win-ico:hover,.win-ico[aria-expanded=true]{background:#ffffff20}
+.win-btns .b-close:hover{background:#c53844}
+.window-options,#start-menu{
+  font:13px var(--ui-font);color:#eef5ff;border:1px solid #ffffff30;border-radius:16px;
+  background:linear-gradient(126deg,#243449fa,#101c2bfc 80%);box-shadow:0 18px 52px #0007,0 3px 10px #0003;
+}
+.window-options{position:fixed;z-index:100000;padding:5px;width:198px;max-height:calc(100dvh - 12px);overflow:auto;border-radius:11px}
+.window-options button{display:flex;align-items:center;gap:14px;border:0;border-radius:6px;width:100%;padding:10px 12px;font:inherit;color:inherit;background:none}
+.window-options button:is(:hover,:focus-visible){background:#ffffff18}
+.window-options button:last-child{border-top:1px solid #fff2;margin-top:4px;color:#ffb1af}
+.layout-symbol{width:16px;height:13px;border:1.5px solid currentColor;border-radius:2px;display:grid;place-items:center}
+.layout-symbol.left{box-shadow:inset 7px 0}.layout-symbol.right{box-shadow:inset -7px 0}
+.layout-symbol.restore{box-shadow:3px -3px 0 -1px #1f2f40,3px -3px;width:13px;height:11px;margin-right:3px}
+.layout-symbol.minimize{border-width:0 0 2px}
+.layout-symbol.close{border:none;line-height:12px;font-size:21px}
+.layout-symbol.close:after{content:'×'}
+#start-menu:not([hidden]){
+  display:flex;flex-direction:column;width:min(504px,calc(100vw - 16px));height:min(594px,calc(100dvh - 74px));
+  padding:0;overflow:hidden;bottom:calc(100% + 9px);
+}
+.start-top{padding:17px 18px 10px;flex:none}
+.start-query{position:relative;display:flex;align-items:center}
+.start-query svg{position:absolute;left:14px;fill:none;stroke:#b6cce1;stroke-width:1.8;width:18px;height:18px;pointer-events:none}
+#start-search{border:1px solid #ffffff28;background:#09152599;color:#fff;border-radius:10px;margin:0;padding:10px 12px 10px 42px;font:inherit}
+#start-search:focus{outline:0;border-color:#72d4dc;box-shadow:0 0 0 2px #72d4dc18}
+#start-search::placeholder{color:#bed0e0}
+#start-nav{display:flex;gap:4px;margin-top:12px}
+#start-nav button{justify-content:center;padding:8px;color:#c1d1e1}
+#start-nav button[aria-pressed=true]{background:#9bd7ff21;color:white;font-weight:600;box-shadow:inset 0 -2px #7ee4db}
+#start-apps:not([hidden]),#start-options:not([hidden]){flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;padding:0 16px 14px;border:0;overscroll-behavior:contain;scrollbar-width:thin}
+.start-category{font:600 1em var(--ui-font);letter-spacing:normal;margin:5px 0;color:#d9ebff}
+.quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:12px;border-bottom:1px solid #fff2;margin-bottom:10px}
+.quick-grid h3{grid-column:1/-1}
+#start-menu .launch-app .glyph{width:22px;height:22px;stroke:var(--gc,#b1daff)}
+#start-menu .quick-grid .launch-app{flex-direction:column;gap:7px;padding:9px 2px;font-size:.93em}
+#start-menu .quick-grid .launch-app .glyph{width:39px;height:39px;stroke:white;padding:7px;border-radius:10px}
+.launch-app span,.start-heading :is(strong,small){white-space:nowrap;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+.launch-app small{margin-left:auto;color:#adc6da}
+#start-menu .start-pin{color:#b3cfe7;font-weight:500;padding:9px 12px}
+.start-empty{padding:20px;text-align:center;color:#bbccde}
+.start-footer{display:flex;align-items:center;gap:3px;padding:9px 14px;background:#08132377;border-top:1px solid #fff2}
+.start-heading{flex:1;padding:0 5px;gap:9px;margin:0;border:0}
+.start-heading,.start-heading>div{min-width:0}
+.start-heading small{color:#bccadd}
+.start-avatar{width:35px;height:35px}
+#start-menu .start-footer button{flex-direction:column;width:auto;gap:4px;padding:7px 10px;font-size:.88em;border:0!important;margin:0}
+#start-error:empty{display:none}
+#start-error:not(:empty){padding:5px 16px;margin:0;max-height:24%;overflow:auto}
+@media(max-width:480px),(max-height:500px){
+  .start-top{padding:9px 10px 5px}
+  #start-search{font-size:16px;padding-block:7px}
+  #start-nav{margin-top:5px}
+  .start-footer{padding:5px}
+  #start-menu .start-footer button{padding:11px}
+  #start-menu .start-footer button span{display:none}
+  #start-apps:not([hidden]),#start-options:not([hidden]){padding-inline:8px}
+  .window-options button{min-height:44px}
+}
+@media(max-height:370px){
+  #start-menu:not([hidden]){overflow-y:auto}
+  #start-apps:not([hidden]),#start-options:not([hidden]){min-height:95px}
+  .start-footer{flex:none}
+}
+.keyboard-open.short-viewport #start-menu:not([hidden]){overflow-y:auto}
+.keyboard-open.short-viewport :is(#start-apps,#start-options):not([hidden]){min-height:96px}
+:root[data-ui-contrast=high] :is(#start-menu,.window-options,#taskbar,.win.active .win-bar){background:#060b12;border-color:white}

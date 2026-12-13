@@ -176,31 +176,70 @@ function syncDesktopLayout(){
   }
  }
 }
+let startSection='apps';
+function selectStartSection(name){
+ startSection=name;
+ $('start-apps').hidden=name==='settings';
+ $('start-options').hidden=name!=='settings';
+ for(const b of $('start-nav').children)b.setAttribute('aria-pressed',String(b.dataset.section===name));
+ $('start-search').value='';
+ $('start-apps').scrollTop=0;
+ renderStartApplications();
+}
 function renderStartApplications(){
- if(!os.g)return;syncDesktopLayout();
- const root=$('start-apps'),layout=desktopLayout(g),filter=$('start-search').value.trim().toLowerCase();root.textContent='';
- const row=(title,glyph,launch,pin=null,pinLabel='')=>{
-  if(filter&&!title.toLowerCase().includes(filter))return;
-  const line=document.createElement('div');line.className='start-app-row';
-  const b=document.createElement('button');b.type='button';b.innerHTML=glyph;b.append(document.createTextNode(title));b.onclick=()=>{setStart(false);launch();};line.append(b);
-  if(pin){const p=document.createElement('button');p.type='button';p.className='start-pin';p.textContent=pinLabel;p.setAttribute('aria-label',pinLabel+' '+title);p.onclick=pin;line.append(p);}
-  root.append(line);
- };
- const heading=label=>{const e=document.createElement('div');e.className='start-category';e.textContent=label;root.append(e);};
- const ids=[...launcherIds].filter(id=>!['netscope','scanlan'].includes(id)||g.hasItem(id));
- for(const [name,group] of [['Applications',ids.filter(id=>!['jobs','news','shop'].includes(id))],['Web services',ids.filter(id=>['jobs','news','shop'].includes(id))]]){
-  heading(name);
-  for(const id of group){
-   const app=wm.apps[id],pinned=layout.pins.includes(id);
-   row(app.title,app.glyph,()=>wm.launch(id),()=>{setDesktopPin(g,id,!pinned);saveCurrent();renderStartApplications();},pinned?'Unpin':'Pin');
+ if(!os.g||startSection==='settings')return;
+ syncDesktopLayout();
+ const root=$('start-apps'),layout=desktopLayout(g),filter=$('start-search').value.trim().toLowerCase();
+ const oldScroll=root.scrollTop;
+ root.replaceChildren();
+ function group(label,items,grid=false){
+  const matches=items.filter(x=>!filter||x.title.toLowerCase().includes(filter));
+  if(!matches.length)return;
+  const section=document.createElement('section'),heading=document.createElement('h3');
+  heading.className='start-category';heading.textContent=label;
+  section.append(heading);
+  if(grid)section.className='quick-grid';
+  for(const x of matches){
+   const line=document.createElement('div');line.className='start-app-row';
+   const b=document.createElement('button');b.type='button';b.innerHTML=x.glyph;
+   const title=document.createElement('span');title.textContent=x.title;b.append(title);
+   if(x.note){const note=document.createElement('small');note.textContent=x.note;b.append(note);}
+   b.title=x.title;b.className='launch-app';b.onclick=()=>{setStart(false);x.launch();};
+   line.append(b);
+   if(x.pin){
+    const p=document.createElement('button');p.type='button';p.className='start-pin';
+    p.textContent=x.label;p.setAttribute('aria-label',x.label+' '+x.title);p.title=x.label==='Remove'?'Remove website shortcut':x.label==='Pin'?'Pin to desktop':'Unpin from desktop';
+    p.onclick=()=>{x.pin();renderStartApplications();};line.append(p);
+   }
+   section.append(line);
   }
+  root.append(section);
  }
- const packages=listExecutables(g).map(x=>({path:x.path,r:readExecutable(g,x.path)})).filter(x=>x.r.ok&&x.r.program.interface);
- if(packages.length){heading('Your applications');for(const {path,r} of packages){
-  const pinned=appShortcuts(g).some(x=>x.path===path);
-  row(r.name,GLYPHS.resources,()=>os.openExecutable(path,writingLocalSession(g)),()=>{const result=setAppShortcut(g,path,!pinned,r.text);if(!result.ok){$('start-error').textContent=result.error;return;}syncApplicationShortcuts(os,GLYPHS.resources);saveCurrent();renderStartApplications();},pinned?'Unpin':'Pin');
- }}
- if(layout.websites.length){heading('Website shortcuts');for(const x of layout.websites)row(x.title,GLYPHS.browser,()=>os.browse(x.url),()=>{removeWebsiteShortcut(g,x.id);saveCurrent();renderStartApplications();},'Remove');}
+ const windows=Object.values(wm.wins).filter(w=>w.open).sort((a,b)=>Number(b.w.style.zIndex)-Number(a.w.style.zIndex));
+ if(startSection==='windows'||filter)group('Open windows',windows.map(w=>({title:w.title.textContent,glyph:w.app.glyph,note:w.min?'Minimized':wm.active===w.app.id?'Active':'Open',launch:()=>wm.activate(w.app.id)})));
+ if(startSection!=='windows'){
+  const ids=[...launcherIds].filter(id=>!['netscope','scanlan'].includes(id)||g.hasItem(id));
+  const appInfo=id=>({title:wm.apps[id].title,glyph:wm.apps[id].glyph,launch:()=>wm.launch(id)});
+  if(!filter)group('On your desktop',[...$('icons').children].map(x=>x.dataset.app).filter(id=>wm.apps[id]?.launcher).slice(0,8).map(appInfo),true);
+  for(const [name,items] of [['All applications',ids.filter(id=>!['jobs','news','shop'].includes(id))],['Web services',ids.filter(id=>['jobs','news','shop'].includes(id))]]){
+   group(name,items.map(id=>{
+    const pinned=layout.pins.includes(id);
+    return {...appInfo(id),label:pinned?'Unpin':'Pin',pin:()=>{setDesktopPin(g,id,!pinned);saveCurrent();}};
+   }).sort((a,b)=>a.title.localeCompare(b.title)));
+  }
+  const packages=listExecutables(g).map(x=>({path:x.path,r:readExecutable(g,x.path)})).filter(x=>x.r.ok&&x.r.program.interface);
+  group('Your applications',packages.map(({path,r})=>{
+   const pinned=appShortcuts(g).some(x=>x.path===path);
+   return {title:r.name,glyph:GLYPHS.resources,label:pinned?'Unpin':'Pin',launch:()=>os.openExecutable(path,writingLocalSession(g)),pin:()=>{
+    const result=setAppShortcut(g,path,!pinned,r.text);
+    if(!result.ok){$('start-error').textContent=result.error;return;}
+    syncApplicationShortcuts(os,GLYPHS.resources);saveCurrent();
+   }};
+  }));
+  group('Website shortcuts',layout.websites.map(x=>({title:x.title,glyph:GLYPHS.browser,label:'Remove',launch:()=>os.browse(x.url),pin:()=>{removeWebsiteShortcut(g,x.id);saveCurrent();}})));
+ }
+ if(!root.childElementCount){const empty=document.createElement('p');empty.className='start-empty';empty.textContent=filter?'No matches. Try a different name.':'No windows open.';root.append(empty);}
+ root.scrollTop=filter?0:oldScroll;
 }
 
 for(const app of makeApps(os)){
@@ -753,7 +792,7 @@ introCases.addEventListener('click',()=>{
 });
 introMenu.append(introSummary,introText,introCases,introAction,introWiki,introToggle);
 introWiki.addEventListener('click',()=>{if(!g||mode!=='play')return;const q=introGuidance(g);setStart(false);os.browse(POS_WIKI_HOST+'/'+q.article);});
-$('start-menu').insertBefore(introMenu,$('start-save'));
+$('start-options').prepend(introMenu);
 function refreshIntroMenu(){
   if(!g||mode!=='play')return;
   const q=introGuidance(g),off=guidanceMode(g)==='off';
@@ -818,10 +857,26 @@ function setStart(open) {
   else dismissTouchInput($('start-menu'));
   $('start-menu').hidden = !open;
   $('start-button').setAttribute('aria-expanded', String(open));
-  if(open){$('start-error').textContent='';renderStartApplications();refreshIntroMenu();focusForTyping($('start-search'));}
+  if(open){$('start-error').textContent='';selectStartSection('apps');refreshIntroMenu();focusForTyping($('start-search'));}
 }
 $('start-button').addEventListener('click', () => setStart($('start-menu').hidden));
-$('start-search').addEventListener('input',renderStartApplications);
+for(const b of $('start-nav').children)b.addEventListener('click',()=>selectStartSection(b.dataset.section));
+$('start-search').addEventListener('input',()=>{
+ const value=$('start-search').value;
+ if(startSection!=='apps'){selectStartSection('apps');$('start-search').value=value;}
+ renderStartApplications();
+});
+$('start-menu').addEventListener('keydown',e=>{
+ if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+ const search=$('start-search'),buttons=[...$('start-apps').querySelectorAll('.launch-app')];
+ if(e.target!==search&&!buttons.includes(e.target))return;
+ if(e.target===search&&e.key==='Enter'&&search.value.trim()){e.preventDefault();buttons[0]?.click();return;}
+ if(!['ArrowUp','ArrowDown'].includes(e.key)||startSection==='settings')return;
+ e.preventDefault();
+ const i=buttons.indexOf(e.target);
+ (e.key==='ArrowUp'?(i<0?buttons.at(-1):buttons[i-1]):buttons[i+1])?.focus();
+ if(i===0&&e.key==='ArrowUp')search.focus();
+});
 $('start-add-site').addEventListener('click',()=>{if(!os.g)return;const r=addWebsiteShortcut(g,$('start-site-title').value,$('start-site-url').value);$('start-error').textContent=r.err||'Website shortcut added.';if(r.ok){$('start-site-title').value='';$('start-site-url').value='';saveCurrent();renderStartApplications();}});
 let presentationStorage=null;try{presentationStorage=window.localStorage;}catch{}
 let presentation=applyUI(document.documentElement,readUI(presentationStorage));

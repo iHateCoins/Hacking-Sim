@@ -119,13 +119,15 @@ export class WindowManager {
     w.setAttribute('role', 'dialog');
     w.setAttribute('aria-label', app.title);
     const bar = el('div', 'win-bar');
-    const ico = el('span', 'win-ico');
+    const ico = el('button', 'win-ico');
+    ico.type='button';ico.title='Window options';ico.setAttribute('aria-label','Window options');
+    ico.setAttribute('aria-haspopup','menu');
     ico.innerHTML = app.glyph;
     const title = el('span', 'win-title', app.title);
     const btns = el('span', 'win-btns');
     const mk = (cls, label, fn) => {
       const b = el('button', cls);
-      b.setAttribute('aria-label', label);
+      b.title=label;b.setAttribute('aria-label', label);
       b.addEventListener('click', e => { e.stopPropagation(); fn(); });
       btns.appendChild(b);
     };
@@ -150,6 +152,10 @@ export class WindowManager {
     rect.y = st.y ?? Math.max(10, Math.min(D.height - rect.h - 10, 24 + n * 28));
     const win = { app, w, bar, body, title, rect, snap: ['left','right'].includes(st.snap)?st.snap:null, max: !!st.max, open: false, min: false };
     this.wins[app.id] = win;
+    ico.addEventListener('click',()=>this.windowMenu(win,ico));
+    bar.addEventListener('contextmenu',e=>{
+      e.preventDefault();this.windowMenu(win,ico,e.clientX,e.clientY);
+    });
     if (!this.mobile.matches) this.clamp(win);
     this.place(win);
 
@@ -175,10 +181,10 @@ export class WindowManager {
 
   dragger(win, handle, apply) {
     handle.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || e.target.closest('button') || this.mobile.matches || win.max) return;
+      if (e.button !== 0 || e.target.closest('button') || this.mobile.matches || (win.max&&handle!==win.bar)) return;
       e.preventDefault();
       handle.setPointerCapture(e.pointerId);
-      const start={...win.rect}, original={...start}, snap=win.snap, sx=e.clientX, sy=e.clientY;
+      const start={...win.rect}, original={...start}, snap=win.snap, max=win.max, sx=e.clientX, sy=e.clientY;
       const bounds=this.desk.getBoundingClientRect(), moving=handle===win.bar;
       let dragging=false, preview=null, edge=null;
       const move=ev=>{
@@ -188,13 +194,13 @@ export class WindowManager {
           if(Math.hypot(dx,dy)<5)return;
           dragging=true;
           win.w.classList.add('moving');
-          if(snap){
+          if(snap||max){
             const box=win.w.getBoundingClientRect();
             if(moving){
               start.x=sx-bounds.left-start.w*(sx-box.left)/box.width;
               start.y=box.top-bounds.top;
             }else Object.assign(start,{x:box.left-bounds.left,y:box.top-bounds.top,w:box.width,h:box.height});
-            win.snap=null;
+            win.snap=null;win.max=false;
           }
         }
         apply(win.rect,dx,dy,start);
@@ -215,7 +221,7 @@ export class WindowManager {
         preview?.remove();win.w.classList.remove('moving');
         if(!dragging)return;
         if(ev.type!=='pointerup'||this.mobile.matches||edge){
-          Object.assign(win.rect,original);win.snap=snap;
+          Object.assign(win.rect,original);win.snap=snap;win.max=max;
           if(ev.type==='pointerup'&&!this.mobile.matches&&edge){this.arrange(win,edge);return;}
         }
         this.clamp(win);this.place(win);this.persist();
@@ -246,11 +252,66 @@ export class WindowManager {
     const s = win.w.style, r = win.rect;
     s.left = r.x + 'px'; s.top = r.y + 'px'; s.width = r.w + 'px'; s.height = r.h + 'px';
     win.w.classList.toggle('max', win.max);
+    const maxButton=win.bar.querySelector('.b-max');
+    maxButton.setAttribute('aria-label',win.max?'Restore':'Maximize');
+    maxButton.title=(win.max?'Restore':'Maximize')+' · Use arrow keys for layouts';
     if(win.snap&&!win.max)win.w.dataset.snap=win.snap;
     else delete win.w.dataset.snap;
   }
 
+  // Restore a running application without invoking its launch handler again.
+  activate(id){
+    const win=this.wins[id];
+    if(!win?.open)return;
+    this.desktopGroup=null;
+    win.min=false;win.w.hidden=false;this.focus(id);
+  }
+
+  windowMenu(win,anchor,x,y){
+    this.dismissMenu?.();
+    const id=win.app.id,menu=el('div','window-options');
+    const box=anchor.getBoundingClientRect();
+    menu.setAttribute('role','menu');menu.setAttribute('aria-label',win.title.textContent);
+    anchor.setAttribute('aria-expanded','true');
+    const stop=new AbortController(),opts={capture:true,signal:stop.signal};
+    const dismiss=()=>{
+      menu.remove();anchor.setAttribute('aria-expanded','false');stop.abort();this.dismissMenu=null;
+    };
+    this.dismissMenu=dismiss;
+    const action=(label,fn,mark)=>{
+      const b=el('button');b.type='button';b.setAttribute('role','menuitem');
+      const icon=el('span','layout-symbol '+mark);icon.setAttribute('aria-hidden','true');
+      b.append(icon,document.createTextNode(label));
+      b.onclick=()=>{dismiss();if(this.wins[id]?.open)fn();};
+      menu.append(b);
+    };
+    if(win.min||win.max||win.snap)action('Restore',()=>{this.activate(id);this.arrange(win,'restore');},'restore');
+    if(!win.min)action('Minimize',()=>this.minimize(id),'minimize');
+    if(!this.mobile.matches){
+      for(const [label,mode] of [['Maximize','max'],['Tile left','left'],['Tile right','right']]){
+        if(mode==='max'&&win.max)continue;
+        action(label,()=>{this.activate(id);this.arrange(win,mode);},mode);
+      }
+    }
+    action('Close',()=>this.close(id),'close');
+    this.desk.parentElement.append(menu);
+    const top=y??(anchor.dataset.task?box.top-menu.offsetHeight-6:box.bottom+4);
+    menu.style.left=Math.max(5,Math.min(x??box.left,innerWidth-menu.offsetWidth-6))+'px';
+    menu.style.top=Math.max(5,Math.min(top,innerHeight-menu.offsetHeight-6))+'px';
+    menu.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();anchor.focus();return;}
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const items=[...menu.children],i=items.indexOf(document.activeElement);
+      items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus();
+    });
+    for(const event of ['pointerdown','focusin'])document.addEventListener(event,e=>{if(!menu.contains(e.target))dismiss();},opts);
+    window.addEventListener('resize',dismiss,opts);
+    menu.firstElementChild.focus({preventScroll:true});
+  }
+
   open(id) {
+    this.desktopGroup=null;
     const win = this.wins[id] || this.build(this.apps[id]);
     win.open = true;
     win.min = false;
@@ -322,8 +383,14 @@ export class WindowManager {
 
   showDesktop() {
     const open = Object.values(this.wins).filter(w => w.open && !w.min);
-    if (open.length) open.forEach(w => { dismissTouchInput(w.w); w.min = true; w.w.hidden = true; });
-    else Object.values(this.wins).filter(w => w.open).forEach(w => { w.min = false; w.w.hidden = false; });
+    if(open.length){
+      this.desktopGroup=open;
+      for(const w of open){dismissTouchInput(w.w);w.min=true;w.w.hidden=true;}
+    }else{
+      const group=this.desktopGroup||Object.values(this.wins);
+      for(const w of group)if(w.open&&this.wins[w.app.id]===w){w.min=false;w.w.hidden=false;}
+      this.desktopGroup=null;
+    }
     this.active = null;
     const top = this.topOpen();
     if (top) this.focus(top.app.id); else {this.syncWindowAccess();this.renderTasks();}
@@ -338,6 +405,8 @@ export class WindowManager {
       const b = el('button', 'task' + (this.active === win.app.id && !win.min ? ' on' : ''));
       b.dataset.task = win.app.id;
       b.title = win.title.textContent;
+      b.classList.toggle('minimized',win.min);
+      b.addEventListener('contextmenu',e=>{e.preventDefault();this.windowMenu(win,b,e.clientX||undefined,e.clientY||undefined);});
       b.setAttribute('aria-label', win.title.textContent);
       b.setAttribute('aria-pressed', String(this.active === win.app.id && !win.min));
       b.innerHTML = win.app.glyph;
@@ -345,7 +414,7 @@ export class WindowManager {
       if (win.badge) b.appendChild(el('span', 'badge', win.badge));
       b.addEventListener('click', () => {
         if (this.active === win.app.id && !win.min) this.minimize(win.app.id);
-        else { win.min = false; win.w.hidden = false; this.focus(win.app.id); }
+        else this.activate(win.app.id);
       });
       this.tasksEl.appendChild(b);
       if (focused === win.app.id) b.focus({ preventScroll: true });
