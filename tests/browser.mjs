@@ -770,8 +770,9 @@ try{
   city.livingCoffee();city.livingGarage(city.garageListings()[0].id);
   const day=d=>{city.clock.min=d*1440;city.economicStep(1);city.s.econ.day=d;};
   for(let d=1;d<=7;d++)day(d);
-  const app=makeApps({...os,g:city,wm:{setTitle(){}}}).find(a=>a.id==='browser');
-  mount(app);
+  const workspace=makeApps({...os,g:city,wm:{setTitle(){},open(id){return {app:workspace.find(a=>a.id===id)};}}});
+  const app=workspace.find(a=>a.id==='browser'),mail=workspace.find(a=>a.id==='mail');
+  mount(app);const surface=mount(mail);
   const desk='citydirectory.net/inquiries';
   const form=name=>app.content.querySelector('form[data-action="'+name+'"]');
   const send=name=>form(name).dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
@@ -784,6 +785,17 @@ try{
    field('ref').value=now[1];field('finding').value=repeat?'new':'assistance';
    field('net').value=String(net(now));
    if(repeat)field('change').value=String(net(now)-net(prev));
+   const link=app.content.querySelector('[data-inquiry-mail]'),id=link.dataset.inquiryMail;
+   const draft=field('ref'),depth=app.history.length;
+   const records=city.p.mail.find(m=>m.inquiryId===id&&m.attachments?.length);
+   check(!!records&&!records.read,'M42 delivered case documents are initially unread');
+   link.click();
+   check(mail.caseId===id&&!records.read&&mail.list.textContent.includes('2 files'),'M42 case list keeps attachments unread');
+   const item=[...mail.list.querySelectorAll('.mail-item')].find(b=>b.mailRecord===records);
+   item.click();app.liveUpdate();
+   check(records.read&&mail.sel===records&&mail.view.querySelectorAll('.actions button').length>=2,'M42 case reader uses original records');
+   button(mail.scope,'Open inquiry').click();
+   check(app.history.length===depth&&draft===field('ref')&&draft.value===now[1],'M42 return to unfinished report without reloading fields');
    send('pi-file');
   };
   report(false);
@@ -810,6 +822,28 @@ try{
   check(!!form('client-checkin')&&app.content.querySelector('.inquiry-index [aria-current="page"]'),'M41 client invitation and selected case');
   send('client-checkin');
   check(!form('client-checkin')&&app.content.textContent.includes('Waiting for reply'),'M41 check-in is a single opt-in action');
+  app.content.querySelector('[data-inquiry-mail]').click();
+  const sent=city.p.sent.at(-1);
+  check(sent.inquiryId===mail.caseId&&mail.list.textContent.includes('How’s the new job?')&&mail.list.textContent.includes('Finding accepted'),'M42 case includes sent and received follow-up');
+  const retained=city.p.mail.filter(m=>m.inquiryId===mail.caseId);
+  check(mail.list.children.length===retained.length+1&&retained.length>=2,'M42 earlier review stays separate from repeat work');
+  mail.filter.value='attachments';mail.filter.dispatchEvent(new Event('change'));
+  check(mail.list.children.length===1,'M42 filter within a case');
+  mail.choose('inbox');mail.openMessage(retained[0]);
+  button(mail.view,'Case mail').click();
+  check(mail.caseId===sent.inquiryId&&document.activeElement===mail.list.querySelector('.sel'),'M42 case navigation restores message focus');
+  const first=mail.list.firstElementChild;
+  first.focus();first.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  check(document.activeElement===first.nextElementSibling,'M42 arrow navigation moves without opening a message');
+  const style=document.createElement('link');style.rel='stylesheet';style.href='../css/style.css';
+  await new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;document.head.append(style);});
+  surface.classList.add('win-body');surface.style.cssText='height:520px;width:390px';
+  check(mail.list.clientWidth>350&&!mail.view.clientWidth,'M42 compact Mail displays the list alone');
+  first.click();
+  check(!mail.list.clientWidth&&mail.view.clientWidth>350,'M42 compact Mail displays the reader alone');
+  surface.style.width='840px';
+  check(mail.list.clientWidth>200&&mail.view.clientWidth>400,'M42 wide Mail shows both panes');
+  style.remove();surface.remove();
  }
  // Read the public citation and both timestamps from rendered pages.
  {

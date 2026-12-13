@@ -65,6 +65,12 @@ const r=review().contact,org=g.world.sim.orgs[a.id];
 assert.equal(client().experience.events.filter(x=>x.kind==='introduced').length,1);
 assert.equal(client().correspondenceUntil,undefined);
 assert.equal(g.p.mail.filter(m=>m.subj==='Re: How’s the new job?').length,1);
+const caseMail=[...g.p.mail,...g.p.sent].filter(m=>m.inquiryId===caseId);
+assert(caseMail.some(m=>m.subj==='How’s the new job?'));
+assert(caseMail.some(m=>m.subj==='Re: How’s the new job?'));
+assert(caseMail.some(m=>m.subj.includes('Customer feedback')));
+assert(![...client().mail,...client().sent].some(m=>m.inquiryId));
+assert(![...g.world.sim.people[org.ownerId].mail,...g.world.sim.people[org.ownerId].sent].some(m=>m.inquiryId));
 const sample=term('brief '+caseId,true);
 for(const x of r.rows){
  assert(sample.includes(x.ref));

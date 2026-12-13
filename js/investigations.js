@@ -346,6 +346,20 @@ export function practiceBooks(g){
  const days=Array.from({length:7},(_,i)=>b?.days.find(x=>x.day===day-i)||{day:day-i,income:0,wages:0}).filter(x=>x.day>=0);
  return {days,rows:b?.rows||[],income:b?.income||0,wages:b?.wages||0,held:s?.office?.coordinator?.held||0};
 }
+// Keep the case reference on the player's copy only, including outbound
+// messages. It is never part of the text or attachments shared with a client.
+export function sendInquiryMail(g,id,from,to,...args){
+ const result=g.sendEmail(from,to,...args);
+ if(result.ok){
+  const copy=to===g.p.email?result.msg:from===g.p.email?g.p.sent.at(-1):null;
+  if(copy)copy.inquiryId=id;
+ }
+ return result;
+}
+export function inquiryMail(g,id){
+ if(!id)return [];
+ return [...g.p.mail,...g.p.sent].filter(m=>m.inquiryId===id).reverse().sort((a,b)=>b.t-a.t);
+}
 export function payCases(g){return g.s.investigations?.payCases||[];}
 // Rental reconciliation uses the same desk and capacity, but never enters payroll referrals.
 export function inquiryList(g){
@@ -367,7 +381,7 @@ function recommend(g,s,p,pending,next){
  const fee=s.practice?.live?s.practice.fee:ref.fee;
  const budget=40+new RNG(g.s.seed+':referral:'+pending.id).int(0,20)-Math.round(4*(p.persona?.frugality??.5));
  if(fee>budget||g.acctBalance(p.accChk)<fee+200)return false;
- if(!g.sendEmail('requests@citydirectory.net',g.p.email,'Recommended review · '+pending.id,
+ if(!sendInquiryMail(g,pending.id,'requests@citydirectory.net',g.p.email,'Recommended review · '+pending.id,
   'A previous client passed your name along. Their contact needs a deposit review and has agreed to $'+fee+'. Accept within three days to receive the records.\n\ncitydirectory.net/inquiries?id='+pending.id).ok)return false;
  addCase(g,{...pending,next,fee,referred:true,until:now+3*DAY});
  s.recommendations=s.recommendations.filter(x=>x!==ref);
@@ -398,7 +412,7 @@ export function employmentRound(g,income){
      g.personByEmail(p.email)?.personId!==p.id)continue;
   const id=prior.id+'-R';
   if(!prior.next)continue;
-  if(!g.sendEmail(p.email,g.p.email,id+' · My first paycheck',
+  if(!sendInquiryMail(g,id,p.email,g.p.email,id+' · My first paycheck',
    prior.community?'Thanks for the lead. Can you compare my first take-home pay with my last assistance deposit? I can pay $'+prior.fee+'. I’ll send the records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full:
    'That lead worked out. Could you compare my new take-home pay with the assistance payment you checked for me? I can pay the same $'+prior.fee+' fee. I’ll send both records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full).ok)continue;
   addCase(g,{id,person:p.id,repeat:prior.id,openingTeam:a.team,listed:a.sent,placement:!!prior.community,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
@@ -458,12 +472,12 @@ export function payAction(g,action,f){
   if(inquiryList(g).filter(x=>payStatus(g,x)==='Active').length>=caseLimit(g))return 'Finish an active case before accepting another.';
   if(g.acctBalance(p.accChk)<c.fee)return 'Client funds unavailable.';
   if(c.rental){
-   if(!g.sendEmail(p.email,g.p.email,c.id+' · Rent reconciliation',
+   if(!sendInquiryMail(g,c.id,p.email,g.p.email,c.id+' · Rent reconciliation',
     'I have your advance, but my ledger is missing the prepaid term. Please check the attached records and send the posting reference and days covered. You have my permission to use these extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
    c.accepted=g.clock.min;
    return 'Rental records delivered to Mail.';
   }
-  if(!g.sendEmail(p.email,g.p.email,c.id+' · Deposit review',
+  if(!sendInquiryMail(g,c.id,p.email,g.p.email,c.id+' · Deposit review',
     (c.repeat?'I need the difference between my first paycheck after tax and my earlier assistance deposit.':'I left '+c.first.source+' and need to document the first deposit after my departure. Please match the posting to its sender and report how much remained after tax.')+' I authorize you to review the two attached extracts.\n\ncitydirectory.net/inquiries?id='+c.id+'\n\n'+p.full,payDocuments(c)).ok)return 'Mail delivery failed.';
   c.accepted=g.clock.min;c.until=g.clock.min+3*DAY;
   return 'Client authorization and two records delivered to Mail.';
@@ -497,7 +511,7 @@ export function payAction(g,action,f){
   c.contact={until:g.clock.min+7*DAY,org:row.org};
  }
  const invitation=c.contact?'\n\nThanks for getting me here. If you’re taking on business clients, check in with me this week. I can ask about introductions at work.\ncitydirectory.net/inquiries?id='+c.id:ask?'\n\nI’m still looking for work as a '+c.formerRole+'. If you see a place hiring this week, send me a lead. Please keep my statement between us.\ncitydirectory.net/inquiries?id='+c.id:'';
- g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.'+invitation+'\n\n'+p.full);
+ sendInquiryMail(g,c.id,p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.'+invitation+'\n\n'+p.full);
  return 'Finding accepted. $'+c.fee+' deposited into checking.'+(c.contact?' Client invited a follow-up. Use inquiries checkin '+c.id+' or reopen the case.':'');
 }
 
@@ -548,7 +562,7 @@ export function teamListing(g,o){
 function deliverLead(g,c,o){
  const p=g.world.sim.people[c.person];
  if(g.personByEmail(p.email)?.personId!==p.id||
-   !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return false;
+   !sendInquiryMail(g,c.id,g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return false;
  rememberIntroduction(p,g.clock.min,'openingReceived');
  c.application={org:o.id,name:o.name,team:teamListing(g,g.world.sim.orgs[o.id]),sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
  return true;
@@ -573,7 +587,7 @@ export function reviewOpenings(g){
    }
   }
   rememberIntroduction(p,g.clock.min,a.started!=null?'placement':'closedLead');
-  if(g.personByEmail(p.email)?.personId===p.id)g.sendEmail(p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
+  if(g.personByEmail(p.email)?.personId===p.id)sendInquiryMail(g,c.id,p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
  }
 }
 
@@ -685,7 +699,7 @@ export function staffRound(g){
   office.total+=tx.amount;office.left--;
   office.status=p.full+' found an opening at '+offer.name+'. Lead delivered.';
   if(!office.left){office.worker=null;office.version++;office.status+=' Spending limit reached.';}
-  g.sendEmail('requests@citydirectory.net',g.p.email,'Research desk · '+c.id,
+  sendInquiryMail(g,c.id,'requests@citydirectory.net',g.p.email,'Research desk · '+c.id,
     office.status+' Checking charged $'+tx.amount+'. '+office.left+' authorized deliveries left.\n\ncitydirectory.net/staff');
   return;
  }
@@ -780,7 +794,7 @@ export function considerPractice(g,p,minute){
  const budget=28+new RNG(g.s.seed+':quote:'+x.id).int(0,31)-Math.round(10*(p.persona?.frugality??.5))+Math.min(8,trust);
  if(ad.fee>budget||g.acctBalance(p.accChk)<ad.fee+200)return true;
  const message='A resident requested a deposit review through '+ad.name+' at your listed fee of $'+ad.fee+'. Accept to receive authorized records.\n\ncitydirectory.net/inquiries?id='+x.id;
- if(!g.sendEmail('requests@citydirectory.net',g.p.email,'Private request · '+x.id,message).ok)return true;
+ if(!sendInquiryMail(g,x.id,'requests@citydirectory.net',g.p.email,'Private request · '+x.id,message).ok)return true;
  ad.leads=ad.leads.filter(q=>q!==x);ad.requests++;
  addCase(g,{...x,direct:ad.name,fee:ad.fee,until:g.clock.min+3*DAY});
  return true;

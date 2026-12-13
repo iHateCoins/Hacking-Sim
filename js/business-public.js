@@ -1,5 +1,5 @@
 import {hostingStatus} from './hosting-status.js';
-import {book,bookReview,payCases,teamListing} from './investigations.js';
+import {book,bookReview,payCases,teamListing,sendInquiryMail} from './investigations.js';
 import {shareCheckout} from './social.js';
 import {rememberIntroduction} from './npc-memory.js';
 import {recordPlayerContact,playerImpression,recordInvestigationImpression} from './relationships.js';
@@ -443,7 +443,7 @@ export function contactAction(g,f){
  const r=c.contact,status=contactStatus(g,c),p=g.world.sim.people[c.person],o=g.world.sim.orgs[r.org];
  if(f.action==='checkin'){
   if(status!=='Check in'||!p||g.personByEmail(p.email)?.personId!==p.id)return 'This invitation is no longer open.';
-  if(!g.sendEmail(g.p.email,p.email,'How’s the new job?','How have things been since we last spoke? If anyone needs help reviewing public listings or customer feedback, you can pass along my business email.').ok)return 'Mail delivery failed.';
+  if(!sendInquiryMail(g,c.id,g.p.email,p.email,'How’s the new job?','How have things been since we last spoke? If anyone needs help reviewing public listings or customer feedback, you can pass along my business email.').ok)return 'Mail delivery failed.';
   r.sent=g.clock.min;
   r.until=g.clock.min+2*DAY;
   rememberIntroduction(p,g.clock.min,'checkingIn');
@@ -468,8 +468,8 @@ export function contactAction(g,f){
  desk.version++;
  const summary=team?'First new directory reference: '+first.ref+'. New listings: '+count+'.':
   'First lowest rating: '+first.ref+' · '+first.product+' · '+first.rating+'/5. Two stars or less: '+count+' of '+r.rows.length+'.';
- g.sendEmail(g.p.email,address,(team?'Team listing':'Customer feedback')+' brief · '+o.name,summary);
- g.sendEmail(address,g.p.email,'Brief accepted · '+o.name,'We received your findings and transferred $'+tx.amount+'. Thanks for checking the records.'+(['clinic','law'].includes(o.kind)?'':' For the next week, you’ll see our monitoring offer directly whenever we’re hiring. Another provider can still sign first.\n\ncitydirectory.net/coverage'));
+ sendInquiryMail(g,c.id,g.p.email,address,(team?'Team listing':'Customer feedback')+' brief · '+o.name,summary);
+ sendInquiryMail(g,c.id,address,g.p.email,'Brief accepted · '+o.name,'We received your findings and transferred $'+tx.amount+'. Thanks for checking the records.'+(['clinic','law'].includes(o.kind)?'':' For the next week, you’ll see our monitoring offer directly whenever we’re hiring. Another provider can still sign first.\n\ncitydirectory.net/coverage'));
  return 'Brief paid. $'+tx.amount+' deposited into checking.';
 }
 function contactRound(g){
@@ -480,7 +480,7 @@ function contactRound(g){
    const status=contactStatus(g,c);
    if(status!=='Brief requested'){
     r.closed=status;
-    g.sendEmail('requests@citydirectory.net',g.p.email,'Brief closed · '+r.name,status+'. The request has closed without payment.');
+    sendInquiryMail(g,c.id,'requests@citydirectory.net',g.p.email,'Brief closed · '+r.name,status+'. The request has closed without payment.');
    }
    continue;
   }
@@ -499,13 +499,13 @@ function contactRound(g){
   const lead=employed?'I’m still at '+o.name+'. '+(p.persona?.sociability>.55?'It’s good to hear from you again! ':'Thanks for checking in. '):'I’ve moved on since that first paycheck. ';
   const answer=offer?'I passed your address to the owner. They want a second pair of eyes on '+(team?'the public staff listings.':'the customer ratings.'):
    !employed?'I can’t make an introduction there now.':busy?'Someone is already covering the customer reviews.':'I don’t have a lead for you just now.';
-  if(!g.sendEmail(p.email,g.p.email,'Re: How’s the new job?',lead+answer+'\n\n'+p.full).ok)continue;
+  if(!sendInquiryMail(g,c.id,p.email,g.p.email,'Re: How’s the new job?',lead+answer+'\n\n'+p.full).ok)continue;
   r.closed='Replied';
   rememberIntroduction(p,g.clock.min,offer?'introduced':'closedLead');
   if(!offer)continue;
   const fee=team?34:42;
   const task=team?'Compare our two public staff lists. Find the first new reference and count the additions.':'Find the lowest rating and count the reviews at two stars or below.';
-  if(!g.sendEmail(owner,g.p.email,(team?'Team listing':'Customer feedback')+' · '+o.name,'We can pay $'+fee+' for a one-time review. '+task+' We’ll close the request if we sign a monitoring provider first.\n\ncitydirectory.net/inquiries?id='+c.id).ok)continue;
+  if(!sendInquiryMail(g,c.id,owner,g.p.email,(team?'Team listing':'Customer feedback')+' · '+o.name,'We can pay $'+fee+' for a one-time review. '+task+' We’ll close the request if we sign a monitoring provider first.\n\ncitydirectory.net/inquiries?id='+c.id).ok)continue;
   Object.assign(r,{closed:null,name:o.name,domain:o.domain,owner:o.ownerId,fee,offered:g.clock.min,until:g.clock.min+2*DAY,
    kind:team?'team':'ratings',rows:team||recent.map(x=>({ref:'R'+x.id,product:x.product,rating:x.rating,minute:x.minute}))});
  }

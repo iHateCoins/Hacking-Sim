@@ -5,7 +5,7 @@ import { el } from './wm.js';
 import { focusForTyping,explicitInputMode,dismissTouchInput } from './input-focus.js';
 import { makeSoftwareApp } from './software-app.js';
 import {makeNotebook} from './notebook-app.js';
-import {isWorldReview,worldReviewChoices} from './investigations.js';
+import {isWorldReview,worldReviewChoices,inquiryList,inquiryMail,payStatus} from './investigations.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup,syncCompose,composeChange,composeValues} from './mail-composer.js';
 import { makeDeveloperStudio } from './developer-studio.js';
@@ -19,7 +19,7 @@ import {desktopLayout} from './desktop-layout.js';
 import { DiscoveredMapView } from './map.js';
 import { buildDiscoveredGraph,discoveryRevision,saveLogin,forgetLogin,scanCurrentLan,buildCurrentLanGraph } from './network-discovery.js';
 import * as web from './web.js';
-import {coverageCapacity,coverageSlots} from './business-public.js';
+import {coverageCapacity,coverageSlots,contactStatus} from './business-public.js';
 import { CRYPTO } from './crypto.js';
 import { DEFENSE } from './defense.js';
 import { COMPUTE } from './compute.js';
@@ -588,44 +588,111 @@ export function makeApps(os) {
       body.classList.add('app','mail-app');
       this.bar=el('div','toolbar');this.searchBar=el('div','mail-searchbar');this.search=el('input','field');this.search.type='search';this.search.placeholder='Search mail';this.search.setAttribute('aria-label','Search mail');this.search.autocomplete='off';
       this.filter=el('select','field');this.filter.setAttribute('aria-label','Filter mail');for(const [v,t] of [['all','All messages'],['unread','Unread'],['attachments','Has attachments']]){const o=el('option','',t);o.value=v;this.filter.append(o);}
-      this.search.oninput=()=>this.refresh();this.filter.onchange=()=>this.refresh();this.searchBar.append(this.search,this.filter);
+      const search=()=>{this.list.scrollTop=0;if(!this.draft)this.detail=false;this.refresh();};
+      this.search.oninput=search;this.filter.onchange=search;this.searchBar.append(this.search,this.filter);
       this.pane=el('div','mail-pane split');
       this.list=el('div','list mail-list');this.view=el('div','reader');this.pane.append(this.list,this.view);
-      this.foot=el('div','foot dim');body.append(this.searchBar,this.bar,this.pane,this.foot);
+      this.scope=el('div','mail-scope');this.scope.hidden=true;
+      this.scopeLabel=el('strong');
+      this.scope.append(this.scopeLabel,btn('Open inquiry',()=>this.visitInquiry(this.caseId)),btn('Clear',()=>this.choose('inbox'),'btn ghost'));
+      this.foot=el('div','foot dim');body.append(this.searchBar,this.bar,this.scope,this.pane,this.foot);
+      this.list.setAttribute('aria-label','Messages');
+      this.list.addEventListener('keydown',e=>{
+        if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+        const items=[...this.list.querySelectorAll('.mail-item')],i=items.indexOf(e.target);
+        if(i<0)return;
+        e.preventDefault();
+        const last=items.length-1;
+        items[e.key==='Home'?0:e.key==='End'?last:Math.max(0,Math.min(last,i+(e.key==='ArrowDown'?1:-1)))].focus();
+      });
+      this.view.tabIndex=-1;
+      this.view.onkeydown=e=>{
+        if(e.key==='Escape'&&!this.draft){e.preventDefault();e.stopPropagation();this.backToList();}
+      };
       this.box='inbox';this.sel=null;this.draft=null;this.detail=false;
     },
-    boxes(){const g=os.g;return {inbox:inboxMessages(g),sent:(g.p.sent||[]).slice().reverse()};},
-    choose(box){if(this.draft&&!this.discard())return;this.box=box;this.sel=null;this.detail=false;this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';this.refresh();},
+    boxes(){
+      const g=os.g;
+      return {inbox:inboxMessages(g),sent:(g.p.sent||[]).slice().reverse(),inquiry:inquiryMail(g,this.caseId)};
+    },
+    resetFolder(box,id=null){
+      this.box=box;this.caseId=id;this.sel=null;this.detail=false;
+      this.list.scrollTop=0;this.view.scrollTop=0;this.foot.textContent='';
+      this.filter.value='all';this.search.value='';
+    },
+    choose(box){
+      if(this.draft&&!this.discard())return;
+      this.resetFolder(box);this.refresh();
+    },
+    showInquiry(id,selected=null){
+      const messages=inquiryMail(os.g,id);
+      if(!messages.length||!inquiryList(os.g).some(c=>c.id===id))return false;
+      if(this.draft&&!this.discard())return false;
+      this.resetFolder('inquiry',id);
+      if(messages.includes(selected))this.sel=selected;
+      this.refresh();this.focusRow();return true;
+    },
+    visitInquiry(id){
+      if(!inquiryList(os.g).some(c=>c.id===id))return;
+      if(os.wm.open('browser').app.openInquiry(id)===false){
+        os.wm.open('mail');
+        this.foot.textContent='Close a browser tab to open this inquiry.';
+      }
+    },
+    focusRow(){
+      (this.list.querySelector('.sel')||this.list.querySelector('.mail-item')||this.search).focus();
+    },
+    backToList(){
+      if(!this.discard())return;
+      this.detail=false;this.refresh();this.focusRow();
+    },
     openMessage(message){
       const g=os.g;if(!inboxMessages(g).includes(message))return false;
       if(this.draft&&!this.discard())return false;
-      this.box='inbox';this.sel=message;this.detail=true;this.search.value='';this.filter.value='all';this.view.scrollTop=0;message.read=true;
+      this.resetFolder('inbox');this.sel=message;this.detail=true;this.search.value='';this.filter.value='all';this.view.scrollTop=0;message.read=true;
       g.save();this.refresh();os.refresh();return true;
     },
     discard(){if(this.draft&&(this.draft.to||this.draft.subj||this.draft.body||this.draft.attachments||this.draft.intent!=='general')&&!window.confirm('Discard unsent message?'))return false;this.draft=null;return true;},
     canClose(){return this.discard();},
     refresh(){
       const g=os.g,boxes=this.boxes(),unread=b=>boxes[b].filter(m=>!m.read).length;
+      const focused=this.list.contains(document.activeElement)?document.activeElement.mailRecord:null;
       const listScroll=this.list.scrollTop,readerScroll=this.view.scrollTop;
+      const inquiry=this.caseId&&inquiryList(g).find(c=>c.id===this.caseId);
+      this.scope.hidden=!this.caseId;
+      if(this.caseId){
+        this.scopeLabel.textContent=this.caseId+' · '+(inquiry?(contactStatus(g,inquiry)||payStatus(g,inquiry)):'Archived');
+        this.scope.querySelector('button').disabled=!inquiry;
+      }
       this.pane.classList.toggle('mail-detail',this.detail||!!this.draft);
       this.bar.textContent='';
       for(const [box,label] of [['inbox','Inbox'],['sent','Sent']]){
         const b=btn(label+(box!=='sent'&&unread(box)?' ('+unread(box)+')':''),()=>this.choose(box));b.disabled=!this.draft&&this.box===box;this.bar.append(b);
       }
       this.bar.append(btn('Compose',()=>{if(!this.draft||this.discard())this.compose();}));
-      if(this.detail||this.draft)this.bar.append(btn('Messages',()=>{if(!this.discard())return;this.detail=false;this.refresh();},'btn mail-back'));
+      if(this.detail||this.draft)this.bar.append(btn('Messages',()=>this.backToList(),'btn mail-back'));
       this.list.textContent='';
-      const all=boxes[this.box];
+      const all=boxes[this.box],outgoing=m=>boxes.sent.includes(m);
+      if(!this.draft&&this.sel&&!all.includes(this.sel)){this.sel=null;this.detail=false;this.pane.classList.remove('mail-detail');}
       const terms=this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),filter=this.filter.value;
-      const rows=all.filter(m=>{const hay=[m.from,m.to,m.subj,m.subject,m.body,...(m.attachments||[]).map(a=>a.name)].join(' ').toLowerCase();return terms.every(t=>hay.includes(t))&&(filter!=='unread'||!m.read)&&(filter!=='attachments'||m.attachments?.length);});
+      const rows=all.filter(m=>{const hay=[m.from,m.to,m.subj,m.subject,m.body,m.inquiryId,...(m.attachments||[]).map(a=>a.name)].join(' ').toLowerCase();return terms.every(t=>hay.includes(t))&&(filter!=='unread'||!m.read)&&(filter!=='attachments'||m.attachments?.length);});
       if(!rows.length)this.list.append(el('div','empty',all.length?'No matching messages':'No messages'));
       for(const m of rows){
         const it=el('button','item mail-item'+(!m.read?' unread':'')+(m===this.sel?' sel':''));
         const stamp=typeof m.t==='number'?fmt(m.t).date+' '+fmt(m.t).time:String(m.t||'');
-        const header=row('mail-row-header',el('span','mail-sender',this.box==='sent'?'To '+m.to:m.from),el('span','mail-stamp',stamp));
+        const header=row('mail-row-header',el('span','mail-sender',outgoing(m)?'To '+m.to:m.from),el('span','mail-stamp',stamp));
         it.append(header,el('span','name',m.subj||m.subject||'(no subject)'),el('span','mail-preview',String(m.body||'').replace(/\s+/g,' ').slice(0,100)));
-        it.onclick=()=>{if(this.draft&&!this.discard())return;this.sel=m;this.detail=true;this.view.scrollTop=0;m.read=true;g.save();this.refresh();os.refresh();};
+        it.mailRecord=m;
+        if(m===this.sel)it.setAttribute('aria-current','true');
+        if(m.attachments?.length)header.prepend(el('span','mail-count',m.attachments.length+' file'+(m.attachments.length===1?'':'s')));
+        it.onclick=()=>{
+          if(this.draft&&!this.discard())return;
+          this.sel=m;this.detail=true;this.view.scrollTop=0;this.foot.textContent='';
+          if(!m.read){m.read=true;g.save();}
+          this.refresh();os.refresh();this.view.focus({preventScroll:true});
+        };
         this.list.append(it);
+        if(m===focused)it.focus({preventScroll:true});
       }
       this.list.scrollTop=listScroll;
       if(this.draft)return; // do not destroy unsent form inputs on a world refresh
@@ -634,7 +701,11 @@ export function makeApps(os) {
       const subject=m.subj||m.subject||'(no subject)',stamp=typeof m.t==='number'?fmt(m.t).long+' '+fmt(m.t).time:m.t;
       this.view.append(el('div','subj',subject),el('div','dim','From '+m.from+(m.to?' · To '+m.to:'')+' · '+stamp),el('div','msg',m.body));
       {
-        const reviewStatus=this.box==='sent'?mailReviewStatus(g,m):null;
+        const reviewStatus=outgoing(m)?mailReviewStatus(g,m):null;
+        if(!this.caseId&&m.inquiryId&&inquiryList(g).some(c=>c.id===m.inquiryId)){
+          this.view.prepend(row('mail-case',el('strong','',m.inquiryId),
+            btn('Case mail',()=>this.showInquiry(m.inquiryId,m)),btn('Open inquiry',()=>this.visitInquiry(m.inquiryId))));
+        }
         if(reviewStatus)this.view.append(el('p','dim',reviewStatus));
         for(const a of m.attachments||[]){
           const line=row('actions',el('span','dim',a.name+' · '+(a.executable?'Binary file':a.content.length+' characters')),btn('Save attachment',()=>{const r=saveMailAttachment(g,a);this.foot.textContent=r.err||r.message;}));
@@ -643,7 +714,7 @@ export function makeApps(os) {
         const prefix=(p,s)=>s.toLowerCase().startsWith(p.toLowerCase())?s:p+' '+s;
         const quoted='\n\n--- Original message ---\nFrom: '+m.from+'\nTo: '+(m.to||g.p.email)+'\nSubject: '+subject+'\n\n'+m.body;
         const actions=row('actions');
-        if(this.box==='inbox'&&g.personByEmail(m.from))actions.append(btn('Reply',()=>this.compose(m.from,prefix('Re:',subject),quoted)));
+        if(!outgoing(m)&&g.personByEmail(m.from))actions.append(btn('Reply',()=>this.compose(m.from,prefix('Re:',subject),quoted,{inquiryId:m.inquiryId})));
         actions.append(btn('Forward',()=>this.compose('',prefix('Fwd:',subject),quoted)));this.view.append(actions);
       }
       this.view.scrollTop=readerScroll;
@@ -668,7 +739,11 @@ export function makeApps(os) {
       const fields=this.composeForm?composeValues(this.composeForm):d;
       const result=sendPlayerMail(g,fields);
       if(!result?.ok){this.foot.textContent=result?.err||'Message not delivered.';return;}
-      this.draft=null;this.composeForm=null;this.box='sent';this.sel=g.p.sent.at(-1);this.detail=true;this.view.scrollTop=0;this.foot.textContent=result.message;g.save();this.refresh();os.refresh();
+      const sent=g.p.sent.at(-1);
+      if(fields.intent==='general'&&d.inquiryId&&this.sel?.inquiryId===d.inquiryId&&sent?.to===this.sel.from)sent.inquiryId=d.inquiryId;
+      this.draft=null;this.composeForm=null;
+      if(!this.caseId||this.caseId!==sent?.inquiryId)this.resetFolder('sent');
+      this.sel=sent;this.detail=true;this.view.scrollTop=0;this.foot.textContent=result.message;g.save();this.refresh();os.refresh();
     },
   };
 
@@ -1037,6 +1112,12 @@ export function makeApps(os) {
         if(e.key==='Enter'&&e.target.matches('a[role=link]')){e.preventDefault();e.target.click();}
       });
       this.content.addEventListener('click', e => {
+        const caseButton=e.target.closest('[data-inquiry-mail]');
+        if(caseButton&&web.hostOf(this.cur())===web.DIR_HOST){
+          e.preventDefault();
+          os.wm.open('mail').app.showInquiry(caseButton.dataset.inquiryMail);
+          return;
+        }
         const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); if(e.ctrlKey||e.metaKey)this.newTab(a.dataset.url);else this.open(a.dataset.url); return; }
         const act = e.target.closest('[data-action]'); if (act && act.tagName !== 'FORM') { e.preventDefault(); this.action(act.dataset.action, act.closest('form')); }
       });
@@ -1056,7 +1137,10 @@ export function makeApps(os) {
     captureTab(){
       const t=this.tabs[this.activeTab];if(!t)return;
       Object.assign(t,{history:this.history,hidx:this.hidx,page:this.page,scroll:this.content.scrollTop,address:this.addr.value,auth:this.authRevision});
-      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({name:i.name,type:i.type,value:i.type==='password'?null:i.value}));
+      t.fields=Array.from(this.content.querySelectorAll('input,select,textarea')).map(i=>({
+        name:i.name,type:i.type,action:i.form?.dataset.action,record:i.form?.querySelector('input[type=hidden][name=id]')?.value,
+        value:['password','hidden','file'].includes(i.type)?null:i.value
+      }));
     },
     newTab(url=web.SEARCH_HOST){
       if(this.tabs.length>=16)return false;
@@ -1076,7 +1160,12 @@ export function makeApps(os) {
       this.activeTab=index;const t=this.tabs[index];this.history=t.history;this.hidx=t.hidx;
       this.go(this.cur()||web.SEARCH_HOST,false);
       if(t.auth===this.authRevision&&this.page?.ok&&t.page?.ok&&t.page.title===this.page.title){
-        Array.from(this.content.querySelectorAll('input,select,textarea')).forEach((i,n)=>{const f=t.fields?.[n];if(f&&f.name===i.name&&f.type===i.type&&f.value!==null)i.value=f.value;});
+        this.content.querySelectorAll('input,select,textarea').forEach((i,n)=>{
+          const f=t.fields?.[n];
+          if(!f||f.name!==i.name||f.type!==i.type||f.value===null)return;
+          if(f.action!==i.form?.dataset.action||f.record!==i.form?.querySelector('input[type=hidden][name=id]')?.value)return;
+          i.value=f.value;
+        });
         for(const f of this.content.querySelectorAll('[data-mail-compose]'))syncCompose(f);
         this.content.scrollTop=t.scroll||0;this.addr.value=t.address||this.addr.value;
       }
@@ -1158,6 +1247,21 @@ export function makeApps(os) {
       const dup=btn('Duplicate',()=>this.duplicateTab(),'wtb');dup.setAttribute('aria-label','Duplicate browser tab');dup.disabled=this.tabs.length>=16||!this.cur();this.tabBar.append(dup);this.tabBar.scrollLeft=scroll;
       const current=this.tabBar.querySelector('.wtab.active');if(current&&this.tabBar.clientWidth){const a=current.getBoundingClientRect(),b=this.tabBar.getBoundingClientRect();if(a.left<b.left)this.tabBar.scrollLeft-=b.left-a.left;else if(a.right>b.right)this.tabBar.scrollLeft+=a.right-b.right;}
     },
+    openInquiry(id){
+      const url=web.DIR_HOST+'/inquiries?id='+encodeURIComponent(id);
+      // A loaded form may contain an unfinished finding. Keep its DOM intact.
+      const inquiry=inquiryList(os.g).find(c=>c.id===id);
+      if(this.inquiryButton?.dataset.inquiryMail===id&&inquiry){
+        const action=payStatus(os.g,inquiry)==='Active'?'pi-file':contactStatus(os.g,inquiry)==='Brief requested'?'client-brief':null;
+        if(action&&this.content.querySelector('form[data-action="'+action+'"]'))return;
+        this.go(url,this.cur()!==url);
+        return;
+      }
+      const index=this.tabs.findIndex((t,i)=>i!==this.activeTab&&t.history[t.hidx]===url);
+      if(index>=0)this.switchTab(index);
+      else if(this.cur()===url)this.go(url,false);
+      else if(!this.newTab(url))return false;
+    },
     goTo(url) { this.pending = url; if (this.history.length) this.open(url); },
     cur() { return this.history[this.hidx]; },
     open(url) {
@@ -1203,6 +1307,7 @@ export function makeApps(os) {
       if(pg.ok&&push&&!pg.local){const host=web.hostOf(landed);if(host&&host.length<=128){const past=os.g.p.recentWebsites||[];os.g.p.recentWebsites=[host,...past.filter(x=>x!==host)].slice(0,20);this.renderRecent();}}
       if(pg.theme)this.content.dataset.siteTheme=pg.theme;else delete this.content.dataset.siteTheme;
       this.content.innerHTML = pg.body;
+      this.inquiryButton=pg.host===web.DIR_HOST?this.content.querySelector('[data-inquiry-mail]'):null;
       web.drawStreetArt(this.content);
       const publisher=this.content.querySelector('.local-editor');
       if(publisher){
@@ -1248,7 +1353,15 @@ export function makeApps(os) {
       this.updateStar();this.renderTabs();this.loadPage(pg);
     },
     liveUpdate(){
-      if(!os.g||!this.content||this.boardKey==null||this.loadGame)return;
+      if(!os.g||!this.content||this.loadGame)return;
+      const button=this.inquiryButton;
+      if(button){
+        const letters=inquiryMail(os.g,button.dataset.inquiryMail),unread=letters.filter(m=>!m.read).length;
+        const label=letters.length+' message'+(letters.length===1?'':'s')+(unread?' · '+unread+' unread':'');
+        if(button.lastElementChild.textContent!==label)button.lastElementChild.textContent=label;
+        button.disabled=!letters.length;
+      }
+      if(this.boardKey==null)return;
       const key=contractBoardKey(os.g);if(key===this.boardKey)return;
       const board=this.content.querySelector('[data-live-contract-board]');if(!board)return;
       const pg=web.resolve(os.g,this.cur(),this.sessions),template=document.createElement('template');template.innerHTML=pg.body;

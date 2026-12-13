@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,matchingOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,dispatchArchive,dispatchHost,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {inquiryMail,caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,matchingOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,dispatchArchive,dispatchHost,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -628,6 +628,11 @@ registerSite({
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.rental?'Reconcile a garage advance':c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        const letters=inquiryMail(game,c.id);
+        if(letters.length){
+          const unread=letters.filter(m=>!m.read).length;
+          body+='<button type="button" class="inquiry-mail" data-inquiry-mail="'+esc(c.id)+'">Open in Mail <span>'+letters.length+' message'+(letters.length===1?'':'s')+(unread?' · '+unread+' unread':'')+'</span></button>';
+        }
         if(c.contact){
           const r=c.contact,phase=contactStatus(game,c);
           body+='<section class="inquiry-note"><h3>Client follow-up · '+esc(phase)+'</h3>';
