@@ -231,6 +231,44 @@ try{
  browserApp.switchTab(0);check(browserApp.cur()===initialTab&&browserApp.history.length===initialHistory,'First tab retains navigation history');
  browserApp.switchTab(1);browserApp.back();check(browserApp.cur()==='webseek.net','Second tab has independent back history');
  browserApp.closeTab(1);check(browserApp.tabs.length===1&&browserApp.cur()===initialTab,'Closing tab returns to prior page');
+ browserApp.tabMenu.click();
+ check(browserApp.tabMenu.getAttribute('aria-expanded')==='true'&&document.activeElement===browserApp.filter,'M42 tab menu focuses search');
+ browserApp.filter.value='webseek';browserApp.filter.dispatchEvent(new Event('input'));
+ const reopen=[...browserApp.results.querySelectorAll('button')].find(b=>b.textContent.includes('Reopen'));
+ check(!!reopen&&Object.keys(browserApp.closedTabs[0]).sort().join(',')==='hidx,history','M42 closed tabs retain only navigation entries and position');
+ reopen.click();
+ check(browserApp.cur()==='webseek.net'&&!browserApp.bFwd.disabled&&browserApp.library.hidden,'M42 reopen preserves forward history');
+ browserApp.tabMenu.click();
+ const forward=[...browserApp.results.querySelectorAll('button')].find(b=>b.textContent.includes('Forward'));
+ forward.click();
+ check(browserApp.cur()==='softwaredepot.net'&&browserApp.history.length===2,'M42 history jump does not add a visit');
+ browserApp.back();browserApp.open(wiki);
+ check(browserApp.bFwd.disabled&&browserApp.history.length===2,'M42 new navigation replaces forward branch');
+ browserApp.tabMenu.click();
+ browserApp.filter.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ check(browserApp.library.hidden&&document.activeElement===browserApp.tabMenu,'M42 Escape returns to tab control');
+ // Measure the live controls with production styles, then isolate later fixtures.
+ {
+   const style=document.createElement('link');
+   style.rel='stylesheet';style.href='../css/style.css';
+   await new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;document.head.append(style);});
+   const surface=browserApp.tabBar.parentElement.parentElement;
+   surface.style.height='460px';
+   for(const width of [900,390,280]){
+     surface.style.width=width+'px';
+     browserApp.tabMenu.click();
+     const box=surface.getBoundingClientRect();
+     const fits=node=>{const r=node.getBoundingClientRect();return r.width>0&&r.left>=box.left-1&&r.right<=box.right+1&&r.bottom<=box.bottom+1;};
+     check([browserApp.addTab,browserApp.tabMenu,browserApp.library,browserApp.filter,browserApp.addr].every(fits),'M42 tab controls and page search fit '+width+'px');
+     browserApp.toggleLibrary(false);
+   }
+   browserApp.content.scrollTop=80;
+   const offset=browserApp.content.scrollTop;
+   browserApp.open(wiki+'/terminal');browserApp.back();
+   check(offset>0&&browserApp.content.scrollTop===offset,'M42 Back restores page position');
+   surface.removeAttribute('style');style.remove();
+ }
+ browserApp.closeTab(1);
  const mailApp=apps.find(a=>a.id==='mail'),mailBody=mount(mailApp);
  const recipient=g.world.sim.people[g.world.sim.order.find(id=>g.world.sim.people[id].email)];
  const message='M20.5 native mail fixture';
