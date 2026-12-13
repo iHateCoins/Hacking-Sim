@@ -67,6 +67,7 @@ run_suite tests/m37-leads.mjs
 run_suite tests/m38-dispatch.mjs
 run_suite tests/m38-continuity.mjs
 run_suite tests/m39-deskbrief.mjs
+run_suite tests/m40-work.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

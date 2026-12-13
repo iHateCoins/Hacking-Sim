@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {Game} from '../js/game.js';
+import {DAY} from '../js/clock.js';
+import {socialStep,SOCIAL_HOST} from '../js/social.js';
+import {resolve,DIR_HOST} from '../js/web.js';
+
+let g=Game.newGame('quill','pi');
+g.livingCoffee();
+g.livingGarage(g.garageListings()[0].id);
+assert(!g.s.social.posts.some(p=>p.workUpdate));
+let post;
+for(let day=1;day<=12&&!post;day++){
+ const before=new Map(Object.values(g.world.sim.people).map(p=>[p.id,p.employer]));
+ g.clock.min=day*DAY;
+ g.economicStep(1);
+ g.s.econ.day=day;
+ socialStep(g);
+ const entries=g.s.social.posts.filter(p=>p.workUpdate&&p.minute===g.clock.min);
+ assert(entries.length<=2);
+ post=entries[0];
+ if(post)assert.notEqual(before.get(post.author),post.orgId);
+}
+assert(post);
+const id=post.author,org=g.world.sim.orgs[post.orgId];
+const profile=()=>resolve(g,SOCIAL_HOST+'/profile/'+id).body;
+const directory=()=>resolve(g,DIR_HOST+'/person/'+id).body;
+assert.equal(g.world.sim.people[id].employer,org.id);
+assert(org.employees.includes(id));
+assert(directory().includes(org.name)&&directory().includes('work updates'));
+assert(profile().includes('Work updates')&&profile().includes('/post/'+post.id));
+assert(post.body.includes(org.name));
+const entry=g.s.social.profiles[id].updates[0];
+assert.deepEqual(Object.keys(entry).sort(),['minute','name','org','post']);
+assert(!post.body.includes(g.world.sim.people[id].email));
+g=new Game(JSON.parse(JSON.stringify(g.s)));
+socialStep(g);
+assert.equal(g.s.social.profiles[id].updates.length,1);
+assert(g.unemployPerson(g.world.sim.people[id]));
+assert(!directory().includes(org.name));
+assert(profile().includes(org.name)&&!profile().includes('Works at '));
+g.s.social.posts=g.s.social.posts.filter(x=>x.id!==post.id);
+assert(profile().includes('Joined '+org.name));
+assert(!profile().includes('/post/'+post.id+'"'));
+console.log('M40 public career updates, current directory, reload and archived post history passed');

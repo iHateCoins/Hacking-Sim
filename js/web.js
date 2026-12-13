@@ -512,7 +512,7 @@ registerSite({
       if(lead&&(wantsLead(game,lead)||lead.application)){
         const options=matchingOpenings(game,lead);
         request+='<article class="city-order"><header><small>EMPLOYMENT DESK · '+esc(lead.id)+'</small><h2>Looking for '+esc(lead.formerRole)+' work</h2></header>'+
-          (lead.application?'<p>'+esc(lead.application.name)+' · '+esc(lead.application.status)+'</p>':'')+
+          (lead.application?'<p>'+esc(lead.application.name)+' · '+esc(lead.application.status)+'</p>'+(!lead.application.pending&&sim.people[lead.person]?'<p>'+link(DIR_HOST+'/person/'+lead.person,sim.people[lead.person].full)+'</p>':''):'')+
           (wantsLead(game,lead)?'<p>Could you send me one listing before '+esc(C.fmt(lead.leadUntil).long+' '+C.fmt(lead.leadUntil).time)+'? I’ll apply at the next hiring round. This is an unpaid introduction.</p>'+
             (options.length?'<form class="wform wloan" data-action="forward-opening"><input type="hidden" name="id" value="'+esc(lead.id)+'"><label>Employer<select name="org">'+options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.name)+' · '+esc(o.domain)+'</option>').join('')+'</select></label><button type="submit">Email listing</button></form>':'<p>No matching listings today.</p>'):'')+'</article>';
       }
@@ -738,7 +738,7 @@ registerSite({
         ['Name', esc(p.full)],
         ['Occupation', org ? `${esc(roleName(p))} at ${link(org.domain, org.name)}` : '<span class="wdim">not listed</span>'],
         ['Email', link(mailUrl(p.email), p.email)],
-        ...(socialProfile(game,p.id)?[['Statusphere',link(SOCIAL_HOST+'/profile/'+p.id,'Public profile')]]:[]),
+        ...(socialProfile(game,p.id)?[['Statusphere',link(SOCIAL_HOST+'/profile/'+p.id,game.s.social.profiles[p.id].updates?.length?'Public profile and work updates':'Public profile')]]:[]),
       ];
       return page(req, brand + ' — ' + p.full, chrome(req,brand, `<h1>${esc(p.full)}</h1><table class="wtable">${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>${record}<p class="wdim">Public directory listing</p>`, nav));
     }
@@ -1436,6 +1436,12 @@ registerSite({
         if(p.player)body+=form('bio','Save profile',null,'<label>Public display name<input name="displayName" maxlength="32" value="'+esc(s.playerName||'')+'" placeholder="'+esc(game.p.user)+'"></label><p class="wdim">Optional display name for Statusphere. Your civilian reputation is shared across ordinary services; your Accomplice identity remains separate.</p>'+textfield('bio','Public bio',160,p.bio));
         else{
           body+='<p>'+link(DIR_HOST+'/person/'+p.id,'City Directory listing')+'</p>';
+          const updates=s.profiles[id]?.updates||[];
+          if(updates.length)body+='<section class="provider-history"><h3>Work updates</h3>'+
+            updates.map(x=>{
+              const available=s.posts.some(post=>post.id===x.post&&post.author===id&&post.workUpdate);
+              return '<p>'+esc(C.fmt(x.minute).long)+' · Joined '+(available?link(SOCIAL_HOST+'/post/'+x.post,x.name):esc(x.name))+'</p>';
+            }).join('')+'</section>';
           if(s.playerJoined)body+=form('follow',s.following.includes(id)?'Unfollow':'Follow',id);
         }
         body+='<h2>Recent posts</h2>'+s.posts.filter(x=>x.author===id).slice(0,30).map(x=>postCard(x)).join('');

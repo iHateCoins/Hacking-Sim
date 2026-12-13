@@ -527,7 +527,8 @@ try{
  button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('36'),'M27 lesson executes in the shared runtime');
  check(studio.openLesson('deskbrief')&&studio.project==='DeskBrief'&&studio.mode==='text','M39 opens editable DeskBrief');
  button(studioBody,'Run test').click();finishStudio();
- check(studio.console.textContent.includes('TIMED | EV-21')&&studio.console.textContent.includes('NO RESPONSE | EV-23')&&!studio.console.textContent.includes('EV-22'),'M39 sample separates open requests');
+ const digestRows=studio.job?.result?.output||[];
+ check(digestRows.length===2&&digestRows[0].startsWith('TIMED | EV-21')&&digestRows[1].startsWith('NO RESPONSE | EV-23')&&digestRows.every(row=>!row.includes('EV-22')&&studio.console.textContent.includes(row)),'M39 sample separates open requests');
  studioBody.querySelector('[aria-label="Project tab 1"]').click();check(studio.textSource.includes('// browser Method draft'),'M27 lesson preserves existing project');
 
  button(softwareBody,'Community').click();const publicationDraft=softwareBody.querySelector('[aria-label="Release description"]');publicationDraft.value='Draft fixture';publicationDraft.dispatchEvent(new Event('input'));software.refresh();

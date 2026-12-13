@@ -31,6 +31,35 @@ export function socialProfile(game,id){
 export function socialProfiles(game){
   return Object.keys(game.s.social?.profiles||{}).map(id=>socialProfile(game,id)).filter(Boolean);
 }
+// Compare consecutive public profile listings. Joining the service, loading
+// an old profile, and a change of job title alone are not new employers.
+function workplacePosts(game,members,minute,h){
+ const s=game.s.social,sim=game.world.sim,used=new Set(),changes=[];
+ for(const p of members){
+  const profile=s.profiles[p.id],before=profile.workplace;
+  const org=sim.orgs[p.employer];
+  profile.workplace=org?.id??null;
+  if(before===undefined||!org||before===org.id||p.age<18||!org.employees.includes(p.id))continue;
+  if(h('announce-'+p.id)/4294967296>=.25+.65*trait(p,'sociability'))continue;
+  if(profile.updates?.some(x=>x.org===org.id&&minute-x.minute<14*DAY))continue;
+  changes.push(p);
+ }
+ changes.sort((a,b)=>h('priority-'+a.id)-h('priority-'+b.id));
+ for(const p of changes.slice(0,2)){
+  const profile=s.profiles[p.id],org=sim.orgs[p.employer];
+  const messages=[
+   'Just joined '+org.name+'. Still getting the names straight.',
+   'New job at '+org.name+'! Anyone else here worked there?',
+   'Started at '+org.name+'. I’ll be slow answering messages while I settle in.',
+   'New team at '+org.name+'. Time to learn everyone’s coffee order.',
+   'I’m joining '+org.name+'. Wish me luck!'
+  ];
+  const post=append(s,p.id,messages[h('new-job-'+p.id)%messages.length],minute,{orgId:org.id,workUpdate:true});
+  profile.updates=[{post:post.id,minute,org:org.id,name:org.name},...(profile.updates||[])].slice(0,3);
+  used.add(p.id);
+ }
+ return used;
+}
 export function socialStep(game){
   initSocial(game);
   const s=game.s.social,minute=game.clock.min,day=Math.floor(minute/DAY);
@@ -57,8 +86,9 @@ export function socialStep(game){
   };
   const active=p=>.1+trait(p,'sociability');
   const events=(game.s.events||[]).filter(e=>e.pub===true&&typeof e.text==='string'&&e.m>=Math.max(0,(day-1)*DAY)&&e.m<=minute&&['business','labor','crypto','finance'].includes(e.kind));
-  const used=new Set();
-  for(let i=0;i<6;i++){
+  const used=workplacePosts(game,members,minute,h);
+  const remaining=6-used.size;
+  for(let i=0;i<remaining;i++){
     const p=pick('author-'+i,members.filter(p=>!used.has(p.id)),active);
     if(!p)break;
     used.add(p.id);
@@ -92,7 +122,9 @@ export function socialStep(game){
     if(i<3&&post.comments.length<12){
       const c=pick('comment-author-'+i,members.filter(p=>p.id!==post.author&&!post.comments.some(x=>x.author===p.id)),p=>active(p)*relationshipWeight(game,p.id,post.author));
       if(c){
-        const body=post.checkout?'Good to know. I’ll check the shop’s updates before I go.':post.eventKey?'I will be interested to see how this develops.':post.orgId?'Thanks for sharing the website.':trait(c,'frugality')>.6?'I tend to look for practical, affordable options.':'Interested to hear other perspectives on this.';
+        const body=post.workUpdate?
+          (c.employer===post.orgId?'Welcome to the team!':h('congrats-'+post.id+'-'+c.id)%2?'Congratulations! How’s the new schedule?':'Hope the first week goes well!'):
+          post.checkout?'Good to know. I’ll check the shop’s updates before I go.':post.eventKey?'I will be interested to see how this develops.':post.orgId?'Thanks for sharing the website.':trait(c,'frugality')>.6?'I tend to look for practical, affordable options.':'Interested to hear other perspectives on this.';
         post.comments.push({author:c.id,body,minute});
         recordRelationshipContact(game,c.id,post.author,'comment');
       }
