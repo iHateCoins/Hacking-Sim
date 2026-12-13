@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { coverageMarket,coverageCapacity,coverageSlots,coverageOffers,usableSummary,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
+import { contactAction,contactStatus,coverageMarket,coverageCapacity,coverageSlots,coverageOffers,usableSummary,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -549,7 +549,7 @@ registerSite({
         '<h2>Delivery order</h2>'+s.active.map((c,i)=>'<article class="city-order"><header><small>'+ (i+1)+' / '+(i<slots?'In service':'Paused · capacity')+' · Through '+esc(C.fmt(c.end*1440).date)+'</small><h2>'+esc(c.name)+'</h2></header><p>$'+c.fee+' per report · $'+c.paid+' received · '+esc(c.status)+'</p>'+
           (c.brief?'<p>Last report · '+esc(c.brief)+'</p>':'') +continuity(c)+(i?form(c,'first','Make first'):'')+form(c,'end','End agreement')+'</article>').join('')+
         (s.active.length?'':'<p>No active agreements.</p>')+
-        '<h2>Open offers</h2><p>Sign before the date shown to secure a contested offer. Follow a business for Mail alerts about bids and results.</p><div class="employment-list">'+offers.map(c=>'<article><h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+bid(c)+
+        '<h2>Open offers</h2><p>Sign before the date shown to secure a contested offer. Follow a business for Mail alerts about bids and results.</p><div class="employment-list">'+offers.map(c=>'<article>'+(c.introduced?'<small>DIRECT INVITATION</small>':'')+'<h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+bid(c)+
           (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+' '+followButton(sim.orgs[c.org])+'</article>').join('')+'</div>'+
         (offers.length?'':'<p>Check back after local businesses receive new reviews.</p>')+
         (awards?'<h2>Other providers</h2>'+awards:'')+
@@ -612,8 +612,15 @@ registerSite({
     if(req.path==='/inquiries'){
       const list=inquiryList(game),url=DIR_HOST+'/inquiries',status=c=>payStatus(game,c);
       const c=req.query.id?list.find(x=>x.id===req.query.id):list.find(x=>status(x)==='Active')||list[0];
-      const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.referred?' · Referral':x.direct?' · Direct':''))+'</li>').join('');
-      let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+' · '+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/books','Practice books')+'</p><p>'+list.filter(x=>status(x)==='Active').length+' active · Limit '+caseLimit(game)+'</p>';
+      const follow=list.filter(x=>['Check in','Brief requested','Waiting for reply'].includes(contactStatus(game,x)));
+      const rows=list.map(x=>{
+        const phase=contactStatus(game,x),type=x.rental?'Rental':x.repeat?'Return':x.referred?'Referral':x.direct?'Direct':'Deposit';
+        return '<li'+(x===c?' aria-current="page"':'')+'>'+link(url+'?id='+x.id,x.id+' · '+type)+'<span>'+esc(phase||status(x))+'</span></li>';
+      }).join('');
+      let body='<header class="inquiry-mast"><small>CITY DIRECTORY &nbsp; / &nbsp; CLIENT SERVICES</small><h1>Private inquiries</h1>'+
+        '<p>Client names appear after acceptance.</p><div><strong>'+list.filter(x=>status(x)==='Active').length+' active · Limit '+caseLimit(game)+'</strong><span>'+follow.length+' follow-up'+(follow.length===1?'':'s')+'</span></div></header>'+
+        '<p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+' · '+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/books','Practice books')+'</p>'+
+        follow.filter(x=>x!==c).map(x=>'<div class="inquiry-alert">'+link(url+'?id='+x.id,x.id+' · '+contactStatus(game,x))+'<span>'+esc(x.contact.name||'Client follow-up')+'</span></div>').join('');
       if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
       if(game.s.communityLead&&wantsLead(game,game.s.communityLead))body+='<p>'+link(DIR_HOST+'/openings','Employment Desk · A resident is looking for '+game.s.communityLead.formerRole+' work')+'</p>';
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
@@ -621,6 +628,17 @@ registerSite({
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
         body+='<article class="city-order"><header><small>'+c.id+' · '+state+' · $'+c.fee+'</small><h2>'+(c.rental?'Reconcile a garage advance':c.repeat?'Compare the first paycheck':'Trace a deposit after a job change')+'</h2>'+
           (c.accepted!=null?esc(sim.people[c.person]?.full||'Former resident')+' · ':'')+(state==='Paid'?'Settled '+esc(C.fmt(c.paid).long+' '+C.fmt(c.paid).time):'Deadline '+esc(C.fmt(c.until).long+' '+C.fmt(c.until).time))+'</header>';
+        if(c.contact){
+          const r=c.contact,phase=contactStatus(game,c);
+          body+='<section class="inquiry-note"><h3>Client follow-up · '+esc(phase)+'</h3>';
+          if(phase==='Check in')body+='<p>Check in by '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+'. Your client offered to make an introduction. Checking in gives them permission to share your business email. Your case records stay private.</p><form class="wform" data-action="client-checkin">'+hidden+'<button type="submit">Check in and share my address</button></form>';
+          if(phase==='Waiting for reply')body+='<p>Check Mail tomorrow for a reply.</p>';
+          if(phase==='Brief requested')body+='<h3>'+link(r.domain+'/reviews',r.name)+' · $'+r.fee+'</h3><p>Use the sample below, captured '+esc(C.fmt(r.offered).long)+'. File before '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+' or before a monitoring provider signs.</p>'+
+            '<table class="wtable"><tr><th>Ref</th><th>Product</th><th>Stars</th></tr>'+r.rows.map(x=>'<tr><td>'+esc(x.ref)+'</td><td>'+esc(x.product)+'</td><td>'+x.rating+'/5</td></tr>').join('')+'</table>'+
+            '<form class="wform wloan" data-action="client-brief">'+hidden+'<label>Lowest rating reference (first listed if tied)<input name="ref" required maxlength="24"></label><label>How many reviews have two stars or less?<input name="low" required inputmode="numeric" maxlength="2"></label><button type="submit">Send findings</button></form>';
+          if(phase==='Brief paid')body+='<p>'+esc(r.name)+' paid $'+r.fee+' on '+esc(C.fmt(r.paid).long)+'. '+link(DIR_HOST+'/coverage','Check monitoring offers')+'</p>';
+          body+='</section>';
+        }
         if(c.assisted)body+='<p>Research desk · One assisted lead delivered</p>';
         if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
         if(wantsLead(game,c)){
@@ -644,7 +662,7 @@ registerSite({
             '<p>In Terminal use <code>inquiries '+c.id+' | sort</code> to compare the records.</p>';
         body+='</article>';
       }
-      return page(req,brand+' — Private inquiries',chrome(req,brand,body+(rows?'<h2>Case history</h2><ul>'+rows+'</ul>':''),nav));
+      return page(req,brand+' — Private inquiries',chrome(req,brand,body+(rows?'<h2>Case history</h2><ul class="inquiry-index">'+rows+'</ul>':''),nav));
     }
     if(req.path==='/work'){
       const cases=checkoutCases(game),active=openCheckout(game);
@@ -782,6 +800,11 @@ registerSite({
       const receipt=forwardOpening(game,f);
       game.save();
       if(game.s.communityLead?.id===f.id)return {goto:DIR_HOST+'/openings',receipt};
+      return {goto:DIR_HOST+'/inquiries?id='+encodeURIComponent(f.id),receipt};
+    }
+    if(action==='client-checkin'||action==='client-brief'){
+      const receipt=contactAction(game,{id:f.id,action:action.slice(7),ref:f.ref,low:f.low});
+      game.save();
       return {goto:DIR_HOST+'/inquiries?id='+encodeURIComponent(f.id),receipt};
     }
     if(action==='pi-accept'||action==='pi-file'){

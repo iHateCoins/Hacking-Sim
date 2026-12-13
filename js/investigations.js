@@ -8,6 +8,7 @@ import {civicReport,civicResponse} from './civic-records.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {playerImpression,recordInvestigationImpression} from './relationships.js';
+import {rememberIntroduction} from './npc-memory.js';
 import {RNG} from './rng.js';
 
 export const INCIDENT_REVIEW='incidentReview', FINANCIAL_REVIEW='financialReview', PERSONAL_REVIEW='personalReview';
@@ -323,7 +324,7 @@ function applyReviewConsequences(g,c){
 // an actual departure. No bank account numbers or other customers' records.
 // The book is a projection of successful bank transfers. Reserves and returns
 // are shown for reconciliation, but neither is revenue or earned payroll.
-function bookReview(g,tx,label){
+export function bookReview(g,tx,label){
  book(g,tx,'income',label);
  const books=state(g).books;
  books.reviews=(books.reviews||0)+1;
@@ -491,9 +492,12 @@ export function payAction(g,action,f){
  s.recommendations=[{person:p.id,paid:c.paid,fee:c.fee},...(s.recommendations||[]).filter(x=>x.person!==p.id&&c.paid-x.paid<30*DAY)].slice(0,32);
  const ask=!row.org&&!p.employer&&p.age>=20&&p.age<=67&&c.formerRole&&c.revision===p.employmentRevision;
  if(ask)c.leadUntil=g.clock.min+7*DAY;
- const invitation=ask?'\n\nI’m still looking for work as a '+c.formerRole+'. If you see a place hiring this week, send me a lead. Please keep my statement between us.\ncitydirectory.net/inquiries?id='+c.id:'';
+ if(c.repeat&&p.employer===row.org&&row.org&&(playerImpression(g,p.id)?.trust||0)>=4){
+  c.contact={until:g.clock.min+7*DAY,org:row.org};
+ }
+ const invitation=c.contact?'\n\nThanks for getting me here. If you’re taking on business clients, check in with me this week. I can ask about introductions at work.\ncitydirectory.net/inquiries?id='+c.id:ask?'\n\nI’m still looking for work as a '+c.formerRole+'. If you see a place hiring this week, send me a lead. Please keep my statement between us.\ncitydirectory.net/inquiries?id='+c.id:'';
  g.sendEmail(p.email,g.p.email,c.id+' · Finding accepted','Your report confirmed the deposit from '+row.source+'. I’ve transferred $'+c.fee+' for your work.'+invitation+'\n\n'+p.full);
- return 'Finding accepted. $'+c.fee+' deposited into checking.';
+ return 'Finding accepted. $'+c.fee+' deposited into checking.'+(c.contact?' Client invited a follow-up. Use inquiries checkin '+c.id+' or reopen the case.':'');
 }
 
 // Public employer listings are independent of private requests and case records.
@@ -538,6 +542,7 @@ function deliverLead(g,c,o){
  const p=g.world.sim.people[c.person];
  if(g.personByEmail(p.email)?.personId!==p.id||
    !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return false;
+ rememberIntroduction(p,g.clock.min,'openingReceived');
  c.application={org:o.id,name:o.name,sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
  return true;
 }
@@ -560,6 +565,7 @@ export function reviewOpenings(g){
     recordInvestigationImpression(g,p.id,true);
    }
   }
+  rememberIntroduction(p,g.clock.min,a.started!=null?'placement':'closedLead');
   if(g.personByEmail(p.email)?.personId===p.id)g.sendEmail(p.email,g.p.email,'Re: Opening at '+a.name,a.status+'\n\n'+p.full);
  }
 }
@@ -726,13 +732,14 @@ export function fileChronology(g,f){
 // A classified is a standing offer. No client evidence appears on the ad.
 function addCase(g,c){
  const list=state(g).payCases??=[];
+ const keep=c=>c.contact&&!c.contact.closed&&c.contact.until>g.clock.min;
  list.unshift(c);
  if(list.length>10){
-  const i=list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))&&!x.application?.pending&&!x.application?.awaitingPay&&!wantsLead(g,x));
+  const i=list.findLastIndex(x=>['Paid','Expired'].includes(payStatus(g,x))&&!x.application?.pending&&!x.application?.awaitingPay&&!wantsLead(g,x)&&!keep(x));
   if(i>=0)list.splice(i,1);
   // Allow a short overflow for open leads, never displace a queued interview.
   else if(list.length>20){
-   const closed=list.findLastIndex(x=>x.paid!=null&&!x.application?.pending&&!x.application?.awaitingPay);
+   const closed=list.findLastIndex(x=>!keep(x)&&x.paid!=null&&!x.application?.pending&&!x.application?.awaitingPay);
    if(closed>=0)list.splice(closed,1);
   }
  }

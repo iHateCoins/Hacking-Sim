@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {coverageMarket,coverageCapacity,coverageOffers,changeCoverage,usableSummary,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
+import {contactStatus,contactAction,coverageMarket,coverageCapacity,coverageOffers,changeCoverage,usableSummary,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -169,8 +169,8 @@ function aliases(g,s){
   return map;
 }
 const coverageWrites=['save','retry','send'];
-const inquiryWrites=['accept','file','read','cite','refer'];
-const inquiryVerbs=['leads','refer','accept','file','docket','archive','read','police','cite'];
+const inquiryWrites=['checkin','brief','accept','file','read','cite','refer'];
+const inquiryVerbs=['contacts','checkin','brief','leads','refer','accept','file','docket','archive','read','police','cite'];
 const stamp=minute=>fmt(minute).long+' '+fmt(minute).time;
 function evidenceDesk(ctx,args){
  const {g}=ctx,[verb,key,ref,delay,finding,route]=args;
@@ -492,7 +492,7 @@ export const COMMANDS = {
         return;
       }
       if(!offers.length&&!ctx.piping)ctx.out('No open agreements today.','dim');
-      for(const c of offers)ctx.out(c.name+'  $'+c.fee+'/day  '+c.count+' reviews  '+c.domain+'/reviews'+(c.bidder?'  sign before '+fmt(c.decision*1440).date:''));
+      for(const c of offers)ctx.out((c.introduced?'Direct invitation  ':'')+c.name+'  $'+c.fee+'/day  '+c.count+' reviews  '+c.domain+'/reviews'+(c.bidder?'  sign before '+fmt(c.decision*1440).date:''));
       return;
     }
     if(!ctx.piping)ctx.out(slots+' wired slots · '+active.length+' agreements · $'+g.livingDailyCost()+'/day living costs · citydirectory.net/coverage');
@@ -523,6 +523,10 @@ export const COMMANDS = {
   }},
   inquiries:{group:'system',usage:'inquiries [ID | accept ID | file ID ref days | file ID ref new|assistance net [change]]',help:[
     'Private work: list cases or read accepted records. File rent with days prepaid. For a deposit give sender and net amount, plus the signed difference for repeat clients.',
+    'inquiries contacts   Follow-up invitations and company requests',
+    'inquiries checkin ID   Allow a former client to pass on your business address',
+    'inquiries brief ID   Read the fixed sample. File with inquiries brief ID REF COUNT',
+    'Use the first lowest-rated reference and count all ratings of two stars or less.',
     'inquiries leads   Find requests for employment leads. Compare employers with openings ROLE.',
     'inquiries refer ID DOMAIN   Email a vacancy to a resident who requested one',
     'inquiries docket   Police requests with incident and response times',
@@ -534,9 +538,31 @@ export const COMMANDS = {
     'Use elapsed minutes across dates. Use none only when no response was logged.'
   ].join('\n'),run(ctx,args=[]){
     const g=ctx.g;
-    if(inquiryWrites.includes(args[0])&&(ctx.piping||ctx.viaAlias))return ctx.out('Run this action outside a pipeline or alias.','err');
+    if(inquiryWrites.includes(args[0])&&!(args[0]==='brief'&&args.length===2)&&(ctx.piping||ctx.viaAlias))return ctx.out('Run this action outside a pipeline or alias.','err');
     if(['archive','read','police','docket','cite'].includes(args[0]))return evidenceDesk(ctx,args);
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
+    if(args[0]==='contacts'){
+      const rows=inquiryList(g).filter(c=>c.contact);
+      for(const c of rows){
+        const r=c.contact,status=contactStatus(g,c);
+        ctx.out(c.id+'  '+status+'  '+(r.name||g.world.sim.people[c.person]?.full||'Former client')+
+          (status==='Brief requested'?'  $'+r.fee:'')+(['Brief requested','Check in'].includes(status)?'  until '+stamp(r.until):''));
+      }
+      if(!ctx.piping)ctx.out(rows.length?'Use inquiries checkin ID to share your email or inquiries brief ID to read a request.':'No client invitations yet.','dim');
+      return;
+    }
+    if(args[0]==='checkin'||args[0]==='brief'){
+      const [action,key,ref,low]=args,id=key?.toUpperCase();
+      if(action==='brief'&&args.length===2){
+        const c=inquiryList(g).find(x=>x.id===id);
+        if(!c||contactStatus(g,c)!=='Brief requested')return ctx.out('No open brief. Check inquiries contacts.','err');
+        for(const x of c.contact.rows)ctx.out(x.ref+'  '+x.rating+'/5  '+stamp(x.minute)+'  '+x.product);
+        if(!ctx.piping)ctx.out('File the first lowest-rated reference and count of reviews at two stars or less with inquiries brief ID REF COUNT.','dim');
+        return;
+      }
+      if(args.length!==(action==='brief'?4:2))return ctx.out('Type help inquiries for filing instructions.','err');
+      return ctx.out(contactAction(g,{action,id,ref,low}));
+    }
     if(args[0]==='leads'){
       if(args.length!==1)return ctx.out('Usage: inquiries leads','err');
       const rows=leadCases(g).filter(c=>wantsLead(g,c)||c.application);
@@ -566,7 +592,7 @@ export const COMMANDS = {
       return ctx.out(message);
     }
     if(!args.length){
-      if(!ctx.piping)ctx.out('Private inquiries · inquiries leads · inquiries docket · help inquiries','dim');
+      if(!ctx.piping)ctx.out('Private inquiries · inquiries contacts · inquiries leads · inquiries docket · help inquiries','dim');
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
       for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.rental?'  Garage advance':c.repeat?'  Returning client':c.referred?'  Referral':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
       return;

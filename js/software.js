@@ -71,8 +71,9 @@ function baseNpcAppWeight(name,person,staff){
 }
 export function npcAppWeight(name,person,staff,minute=Infinity){
  const searching=!staff&&!person?.employer&&person?.searchStarted!=null&&minute>=person.searchStarted&&minute-person.searchStarted<14*1440;
+ const pending=!staff&&minute<person?.correspondenceUntil&&minute>=person.correspondenceUntil-1440;
  const bonus=searching&&['Mail','Browser','Personal Planner'].includes(name)?3:0;
- return baseNpcAppWeight(name,person,staff)+purposeAppBonus(name,person,staff,minute)+bonus;
+ return baseNpcAppWeight(name,person,staff)+purposeAppBonus(name,person,staff,minute)+bonus+(pending&&name==='Mail'?5:0);
 }
 export function selectNpcApp(choices,person,staff,rng,minute=Infinity){
  if(!choices.length)return null;

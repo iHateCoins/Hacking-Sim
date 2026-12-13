@@ -1,7 +1,8 @@
 import {hostingStatus} from './hosting-status.js';
-import {book} from './investigations.js';
+import {book,bookReview,payCases} from './investigations.js';
 import {shareCheckout} from './social.js';
-import {recordPlayerContact} from './relationships.js';
+import {rememberIntroduction} from './npc-memory.js';
+import {recordPlayerContact,playerImpression,recordInvestigationImpression} from './relationships.js';
 // Public business news and optional purchase-backed customer reviews.
 // Published reports omit private balances, correspondence and ledger history.
 import { DAY, fmt } from './clock.js';
@@ -309,16 +310,23 @@ function recipient(g,o){
  const p=g.world.sim.people[o.ownerId];
  return p?.email&&g.personByEmail(p.email)?.personId===p.id?p.email:null;
 }
-export function coverageOffers(g){
+export function coverageOffers(g,publicOnly=false){
  const active=g.s.coverage?.active||[],market=g.s.coverage?.market;
- return Object.values(g.world.sim.orgs).flatMap(o=>{
+ const offers=Object.values(g.world.sim.orgs).flatMap(o=>{
   const pub=businessPublic(g,o.id);
   if(!pub.reviews.length||!o.accOp||active.some(c=>c.org===o.id)||market?.running.some(c=>c.org===o.id)||o.kind==='bank')return [];
   const recent=pub.reviews.filter(r=>r.minute<=g.clock.min&&r.minute>g.clock.min-7*DAY);
   if(!recent.length||!recipient(g,o)||g.acctBalance(o.accOp)<500||!hostingStatus(g,o.domain).ok)return [];
   const bid=market?.pending.find(c=>c.org===o.id);
   return [{org:o.id,name:o.name,domain:o.domain,count:recent.length,fee:bid?.fee??(18+Math.min(12,recent.length*2)),...(bid?{bidder:bid.person,decision:bid.decision}:{})}];
- }).sort((a,b)=>(a.decision??Infinity)-(b.decision??Infinity)||b.fee-a.fee||a.name.localeCompare(b.name)).slice(0,12);
+ }).sort((a,b)=>(a.decision??Infinity)-(b.decision??Infinity)||b.fee-a.fee||a.name.localeCompare(b.name));
+ const regular=offers.slice(0,12);
+ if(publicOnly)return regular;
+ const direct=offers.filter(q=>{
+  const r=g.s.coverage?.introductions?.find(x=>x.org===q.org&&x.domain===q.domain&&x.until>g.clock.min);
+  return r&&g.world.sim.orgs[q.org]?.ownerId===r.owner;
+ });
+ return [...direct.map(q=>({...q,introduced:true})),...regular.filter(q=>!direct.includes(q))];
 }
 export function changeCoverage(g,action,f){
  if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'City Directory unavailable.';
@@ -335,6 +343,11 @@ export function changeCoverage(g,action,f){
    marketNotice(g,q,'Agreement awarded',q.name+' chose an independent practice before the review deadline. Reports start tomorrow.');
   }
   s.active.push({...q,start,end:start+7,paid:0,last:start,status:'Starts tomorrow'});
+  s.introductions=s.introductions?.filter(x=>x.org!==q.org);
+  for(const row of payCases(g)){
+   const r=row.contact;
+   if(r?.org===q.org&&r.rows&&!r.closed)r.closed='Provider selected';
+  }
   s.version++;
   return q.name+' signed for seven days at $'+q.fee+' per delivered report.';
  }
@@ -405,10 +418,97 @@ function deliverCoverage(g,c,provider=null,backup=false){
  }
  return 'Delivered · $'+tx.amount+(backup?' · saved summary':'');
 }
+// A private introduction is attached to a completed placement review.
+// The company only sees the player's business address and a public ratings brief.
+function otherProvider(g,org){
+ return g.s.coverage?.market?.running.some(x=>x.org===org)||g.s.coverage?.active?.some(x=>x.org===org);
+}
+export function contactStatus(g,c){
+ const r=c.contact;
+ if(!r)return '';
+ if(r.closed)return r.closed;
+ if(g.clock.min>=r.until)return 'Expired';
+ if(r.rows){
+  const o=g.world.sim.orgs[r.org];
+  if(!o||o.domain!==r.domain||o.ownerId!==r.owner)return 'Company changed';
+  if(otherProvider(g,r.org))return 'Provider selected';
+  return 'Brief requested';
+ }
+ return r.sent==null?'Check in':'Waiting for reply';
+}
+export function contactAction(g,f){
+ if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return 'City Directory unavailable.';
+ const c=payCases(g).find(x=>x.id===f.id);
+ if(!c?.contact||c.paid==null||!c.repeat)return 'No invitation on file.';
+ const r=c.contact,status=contactStatus(g,c),p=g.world.sim.people[c.person],o=g.world.sim.orgs[r.org];
+ if(f.action==='checkin'){
+  if(status!=='Check in'||!p||g.personByEmail(p.email)?.personId!==p.id)return 'This invitation is no longer open.';
+  if(!g.sendEmail(g.p.email,p.email,'How’s the new job?','How have things been since we last spoke? If anyone needs help reviewing customer feedback, you can pass along my business email.').ok)return 'Mail delivery failed.';
+  r.sent=g.clock.min;
+  r.until=g.clock.min+2*DAY;
+  rememberIntroduction(p,g.clock.min,'checkingIn');
+  return 'Message sent. Look for a reply in Mail tomorrow.';
+ }
+ if(f.action!=='brief'||status!=='Brief requested')return 'No open brief for this case.';
+ const lowest=r.rows.reduce((a,b)=>b.rating<a.rating?b:a);
+ const low=r.rows.filter(x=>x.rating<=2).length;
+ if(String(f.ref).trim().toUpperCase()!==lowest.ref||String(f.low??'').trim()!==String(low))
+  return 'Check the lowest rating. For a tie use the first listed. Count all ratings of two stars or less.';
+ const address=recipient(g,o);
+ if(!address||!o.accOp||g.acctBalance(o.accOp)<r.fee)return 'Company payment unavailable. Try again before the deadline.';
+ const tx=g.tx(o.accOp,g.p.accChk,r.fee,'Customer feedback brief · '+o.name);
+ if(!tx)return 'Payment unavailable.';
+ r.closed='Brief paid';r.paid=tx.t;
+ bookReview(g,tx,'Client brief · '+o.name);
+ recordInvestigationImpression(g,o.ownerId,true);
+ const desk=g.s.coverage??={active:[],history:[],version:0};
+ desk.introductions=[{org:o.id,owner:o.ownerId,domain:o.domain,until:g.clock.min+7*DAY},
+  ...(desk.introductions||[]).filter(x=>x.org!==o.id&&x.until>g.clock.min)].slice(0,8);
+ desk.version++;
+ g.sendEmail(g.p.email,address,'Customer feedback brief · '+o.name,'First lowest rating: '+lowest.ref+' · '+lowest.product+' · '+lowest.rating+'/5. Two stars or less: '+low+' of '+r.rows.length+'.');
+ g.sendEmail(address,g.p.email,'Brief accepted · '+o.name,'We received your findings and transferred $'+tx.amount+'. Thanks for checking the individual ratings. For the next week, you’ll see our monitoring offer directly whenever we’re hiring. Another provider can still sign first.\n\ncitydirectory.net/coverage.');
+ return 'Brief paid. $'+tx.amount+' deposited into checking.';
+}
+function contactRound(g){
+ for(const c of payCases(g)){
+  const r=c.contact;
+  if(!r||r.closed||r.sent==null)continue;
+  if(r.rows){
+   const status=contactStatus(g,c);
+   if(status!=='Brief requested'){
+    r.closed=status;
+    g.sendEmail('requests@citydirectory.net',g.p.email,'Brief closed · '+r.name,status+'. The request has closed without payment.');
+   }
+   continue;
+  }
+  if(Math.floor(r.sent/DAY)>=coverageDay(g))continue;
+  const p=g.world.sim.people[c.person],o=g.world.sim.orgs[r.org];
+  r.closed='Expired';
+  if(!p||g.personByEmail(p.email)?.personId!==p.id||g.clock.min>=r.until)continue;
+  const employed=o&&p.employer===o.id&&o.employees.includes(p.id);
+  const trusted=(playerImpression(g,p.id)?.trust||0)>=4;
+  const owner=employed&&recipient(g,o);
+  const recent=employed?businessPublic(g,o.id).reviews.filter(x=>x.minute<=g.clock.min&&x.minute>g.clock.min-7*DAY).slice(0,12):[];
+  const busy=otherProvider(g,r.org)||payCases(g).some(x=>x!==c&&x.contact?.org===r.org&&x.contact.rows&&g.clock.min-x.contact.offered<7*DAY);
+  const offer=trusted&&owner&&o.ownerId!==p.id&&o.kind!=='bank'&&recent.length>=2&&!busy&&o.accOp&&g.acctBalance(o.accOp)>=500;
+  const lead=employed?'I’m still at '+o.name+'. '+(p.persona?.sociability>.55?'It’s good to hear from you again! ':'Thanks for checking in. '):'I’ve moved on since that first paycheck. ';
+  const answer=offer?'I passed your address to the owner. They want a second pair of eyes on the customer ratings.':
+   !employed?'I can’t make an introduction there now.':busy?'Someone is already covering the customer reviews.':'I don’t have a lead for you just now.';
+  if(!g.sendEmail(p.email,g.p.email,'Re: How’s the new job?',lead+answer+'\n\n'+p.full).ok)continue;
+  r.closed='Replied';
+  rememberIntroduction(p,g.clock.min,offer?'introduced':'closedLead');
+  if(!offer)continue;
+  const fee=42;
+  if(!g.sendEmail(owner,g.p.email,'Customer feedback · '+o.name,'We can pay $'+fee+' for a one-time review of a fixed sample. Find the lowest rating and count the reviews at two stars or below. We’ll close the request if we sign a monitoring provider first.\n\ncitydirectory.net/inquiries?id='+c.id).ok)continue;
+  Object.assign(r,{closed:null,name:o.name,domain:o.domain,owner:o.ownerId,fee,offered:g.clock.min,until:g.clock.min+2*DAY,
+   rows:recent.map(x=>({ref:'R'+x.id,product:x.product,rating:x.rating,minute:x.minute}))});
+ }
+}
 export function coverageRound(g){
  if(g.s.busted||g.saveDisabled)return;
  const s=g.s.coverage??={active:[],history:[],version:0};
  marketRound(g,s);
+ contactRound(g);
  if(!s.active.length)return;
  const day=coverageDay(g),slots=coverageCapacity(g);
  // A time jump cannot replay reports for days whose connection was not observed.
@@ -481,7 +581,7 @@ function marketRound(g,s){
   }else remaining.push(c);
  }
  m.running=remaining;
- const open=coverageOffers(g);
+ const open=coverageOffers(g,true);
  const waiting=[];
  for(const bid of m.pending){
   if(day<bid.decision){waiting.push(bid);continue;}
@@ -491,6 +591,7 @@ function marketRound(g,s){
    marketNotice(g,bid,'Proposal closed',bid.name+' closed its review without an award.');
    continue;
   }
+  s.introductions=s.introductions?.filter(x=>x.org!==bid.org);
   m.running.push({...bid,start:day,end:day+7,paid:0});
   marketNotice(g,bid,'Agreement awarded',bid.name+' selected '+p.full+' for seven days of review monitoring. Reports start tomorrow.');
  }

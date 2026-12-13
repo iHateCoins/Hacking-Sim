@@ -26,6 +26,14 @@ export function rememberDecision(p,result){
  if(!result?.action||!['applied','blocked'].includes(result.outcome))return;
  event(p,result.minute,result.outcome==='applied'?'actionApplied':'actionBlocked',result.action);
 }
+// Keep player-related experience private and bounded. No case, employer,
+// referral or financial details go into a writing prompt.
+export function rememberIntroduction(p,minute,kind){
+ if(!['openingReceived','placement','checkingIn','introduced','closedLead'].includes(kind))return;
+ event(p,minute,kind);
+ if(kind==='openingReceived'||kind==='checkingIn')p.correspondenceUntil=minute+DAY;
+ else delete p.correspondenceUntil;
+}
 export function rememberAchievement(p,kind,minute){
  if(['save','payoff','employment','promotion','contact','upgradeCondition','upgradeRam'].includes(kind))event(p,minute,'achievement',kind);
 }
@@ -65,7 +73,7 @@ export function vendorAffinity(p,org,minute){
  const loyalty=v.discovered!=null&&minute>=v.discovered ? .16*clamp(1-(minute-v.discovered)/PREFERENCE_TTL,0,1):0;
  return 1+(clamp(v.score,0,1)-.5)*.24*decay+loyalty;
 }
-const notes={lostJob:'Adjust plans following the loss of my job.',foundJob:'Settle into the new position.',changedJob:'Get organized after changing jobs.',raise:'Revisit my budget following the pay increase.',financialStrain:'Review expenses after a difficult financial period.',financialRecovery:'Keep the budget on track after recent financial strain.'};
+const notes={openingReceived:'Read the job listing and decide whether to apply.',placement:'Settle in and thank the person who sent the listing.',checkingIn:'Reply to a personal message.',introduced:'I put in a good word for someone.',closedLead:'Let someone know how things turned out.',lostJob:'Adjust plans following the loss of my job.',foundJob:'Settle into the new position.',changedJob:'Get organized after changing jobs.',raise:'Revisit my budget following the pay increase.',financialStrain:'Review expenses after a difficult financial period.',financialRecovery:'Keep the budget on track after recent financial strain.'};
 const achievements={save:'Reached my savings target.',payoff:'Finished paying off outstanding loans.',employment:'Found employment.',promotion:'Reached my salary target.',contact:'Caught up with existing contacts.',upgradeCondition:'Improved my home computer reliability.',upgradeRam:'Reached my computer memory target.'};
 export function recentExperienceNote(p,minute){
  const e=p.experience?.events?.findLast(x=>x.minute<=minute&&x.minute>=minute-RETENTION&&(Object.hasOwn(notes,x.kind)||x.kind==='achievement'));

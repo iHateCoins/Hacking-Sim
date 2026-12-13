@@ -1216,3 +1216,18 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .review-bid{padding:10px 12px;background:#fff0cf;border-left:3px solid #bd731a;margin:10px 0;color:#603c13;font-size:13px;line-height:1.55}
 .wcontent .review-bid small{font:700 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#79450b}
 .wcontent .review-bid .wl{font-weight:650;color:#543315}
+
+/* City Directory — personal client desk */
+.wcontent .inquiry-mast{padding:18px 20px;background:#153d46;color:#f2faf8;border-top:4px solid #daa85b}
+.wcontent .inquiry-mast :is(h1,p,small){color:inherit;border:0;margin:6px 0}
+.wcontent .inquiry-mast small{letter-spacing:.12em;font:700 11px system-ui;color:#f4cf8e}
+.wcontent .inquiry-mast div,.wcontent .inquiry-alert,.wcontent .inquiry-index li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.wcontent .inquiry-mast div{margin-top:14px;padding-top:10px;border-top:1px solid #588087;font-size:13px}
+.wcontent .inquiry-alert,.wcontent .inquiry-note{border-left:3px solid #af7223;background:#fff5df;color:#463717;padding:12px 14px;margin:8px 0;overflow-wrap:anywhere}
+.wcontent .inquiry-note :is(h3,p,label),.wcontent .inquiry-alert .wl,.wcontent .inquiry-note .wl{color:#473510}
+.wcontent .inquiry-note table{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wcontent .inquiry-index{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.wcontent .inquiry-index li{border:1px solid #b6cac9;border-radius:4px;padding:9px 12px;overflow-wrap:anywhere}
+.wcontent .inquiry-index li[aria-current]{border-left:4px solid #22645e}
+.wcontent .inquiry-index span{font-size:12px;font-weight:600}
+@container site (max-width:600px){.wcontent .inquiry-index{grid-template-columns:1fr}.wcontent .inquiry-note{padding:9px}.wcontent .inquiry-note :is(th,td){padding:5px}}
