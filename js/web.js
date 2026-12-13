@@ -15,7 +15,7 @@
 import {hashStr} from './rng.js';
 import * as D from './data.js';
 import { SOCIAL_HOST, SOCIAL_TAGLINE, socialProfile, socialProfiles, socialAction } from './social.js';
-import { coverageMarket,coverageCapacity,coverageSlots,coverageOffers,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
+import { coverageMarket,coverageCapacity,coverageSlots,coverageOffers,usableSummary,changeCoverage,businessPublic, reviewAverage, reviewPurchase, cityBulletin, followBusiness, checkoutCases, openCheckout, reconcileCheckout, clientOrders, auditStatus, referralChoices, requestIntroduction } from './business-public.js';
 import * as C from './clock.js';
 import {SYSTEM_INSTRUCTIONS,SYSTEM_GROUPS} from './program-library.js';
 import {EXAMPLES} from './program-examples.js';
@@ -153,7 +153,7 @@ function wikiArticleBody(id){
     body+='<h2>Sell a digital checklist</h2><p>Open '+link(shopURL+'/manage','Planner Shop')+', choose a category and publish three steps. Type sales to see recent purchases or sales | grep webseek to check referrals.</p>';
     body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to check a garage advance or accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p><h3>File a chronology in Terminal</h3><p>Run <code>inquiries docket</code> to see requests. Use <code>inquiries archive | grep market</code> to narrow the archive by a word in the report. Open an article with <code>inquiries read REF</code>. Your reading history stays available through <code>inquiries police</code> even while disconnected.</p><p>Compare the incident and response times, including any date change. Run <code>inquiries cite DOCKET REF MINUTES unattributed</code> with your references and elapsed minutes. Use <code>none</code> when no response is recorded. Only cite what the records establish. Add <code>dispatch</code> to publish the timeline without your name in the next morning edition. Omit it to file with the records desk alone. Both pay $55.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
-    body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
+    body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+', '+link(wikiPath('lesson/deskbrief'),'turn the police docket into a digest')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
     body+='<h2>Working with text</h2><p>On your desktop, combine commands with a pipe. Put spaces around each operator. Use &gt; to replace a text file in your home folder or &gt;&gt; to append. Type pipes for more examples.</p>'+
       '<pre style="white-space:pre-wrap">receipts | grep -i rent &gt; ~/rent.txt\ncat ~/rent.txt | wc -l\nagenda &gt;&gt; ~/notes.txt</pre>'+
@@ -198,7 +198,7 @@ function renderPosWiki(req){
     title='Wiki search';body='<h1>Search results</h1><p>'+esc(query)+'</p>'+ (matches.map(([key,q])=>'<div class="wresult">'+link(wikiPath(key),q.title,'wrtitle')+'<p>'+esc(q.text)+'</p></div>').join('')||'<p>No matching articles. Try a different term.</p>');
   }else if(!id){
     body='<h1>POS Wiki</h1><p>Official Prestige OS documentation. A superior computing experience.</p><h2>Contents</h2>'+wikiContents();
-  }else if(id.startsWith('lesson/')&&methodLesson(id.slice(7))){const l=methodLesson(id.slice(7)),p=lessonProject(l.id);title=l.title+' — POS Wiki';body='<h1>'+esc(l.title)+'</h1><p>'+esc(l.summary)+'</p><h2>Example</h2><pre style="white-space:pre-wrap">'+esc(p?.source||'')+'</pre><h2>Try it</h2><p>'+esc(l.exercise)+'</p>'+(l.id==='filters'?'<pre style="white-space:pre-wrap">commands install taglines ~/Applications/TagLines.pex\ncommands filters\necho coffee | taglines prefix=order- | sort\nalias report="receipts | head -n 5 | taglines"\nreport &gt; ~/report.txt</pre>':'')+'<form data-action="wiki-lesson" class="wform"><input type="hidden" name="id" value="'+esc(l.id)+'"><button type="submit">Open editable lesson in MAD Studio</button></form><p>'+link(wikiPath('lessons'),'All lessons')+'</p>'; 
+  }else if(id.startsWith('lesson/')&&methodLesson(id.slice(7))){const l=methodLesson(id.slice(7)),p=lessonProject(l.id);title=l.title+' — POS Wiki';body='<h1>'+esc(l.title)+'</h1><p>'+esc(l.summary)+'</p><h2>Example</h2><pre style="white-space:pre-wrap">'+esc(p?.source||'')+'</pre><h2>Try it</h2><p>'+esc(l.exercise)+'</p>'+(l.id==='filters'?'<pre style="white-space:pre-wrap">commands install taglines ~/Applications/TagLines.pex\ncommands filters\necho coffee | taglines prefix=order- | sort\nalias report="receipts | head -n 5 | taglines"\nreport &gt; ~/report.txt</pre>':l.id==='deskbrief'?'<h2>First build</h2><pre style="white-space:pre-wrap">commands install deskbrief ~/Applications/DeskBrief.pex\ninquiries docket | deskbrief | sort &gt; ~/digest\ncat ~/digest</pre><h2>After rebuilding</h2><pre style="white-space:pre-wrap">commands update deskbrief ~/Applications/DeskBrief.pex\ninquiries docket | deskbrief | sort</pre><p>Only requests marked Open $55 appear. To check the original times, use <code>inquiries docket</code>. A saved digest is a copy and stays unchanged when the docket changes.</p>':'')+'<form data-action="wiki-lesson" class="wform"><input type="hidden" name="id" value="'+esc(l.id)+'"><button type="submit">Open editable lesson in MAD Studio</button></form><p>'+link(wikiPath('lessons'),'All lessons')+'</p>'; 
   }else if(Object.hasOwn(WIKI_TOPICS,id)){title=WIKI_TOPICS[id].title+' — POS Wiki';body=wikiArticleBody(id);}
   else{title='Article not found';ok=false;body='<h1>Article not found</h1><p>'+link(POS_WIKI_HOST,'Return to contents')+'</p>';}
   return page(req,title,chrome(req,'POS Wiki',search+body+'<p class="wdim">Locally installed documentation · Prestige Systems</p>',link(POS_WIKI_HOST,'Contents')+' · '+link(wikiPath('terminal'),'Terminal')+' · '+link(wikiPath('method'),'Method')+' · '+link(wikiPath('madness'),'Madness')),{local:true,ok,bookmarkable:ok});
@@ -526,7 +526,15 @@ registerSite({
     }
     if(req.path==='/coverage'){
       const s=game.s.coverage||{active:[],version:0,history:[]},slots=coverageCapacity(game);
-      const form=(c,action,label)=>'<form class="winline" data-action="coverage-'+action+'"><input type="hidden" name="org" value="'+esc(c.org)+'"><input type="hidden" name="version" value="'+s.version+'"><input type="hidden" name="fee" value="'+c.fee+'"><button type="submit">'+label+'</button></form>';
+      const form=(c,action,label)=>'<form class="winline" data-action="coverage-'+action+'"><input type="hidden" name="day" value="'+Math.floor(game.clock.min/C.DAY)+'"><input type="hidden" name="org" value="'+esc(c.org)+'"><input type="hidden" name="version" value="'+s.version+'"><input type="hidden" name="fee" value="'+c.fee+'"><button type="submit">'+label+'</button></form>';
+      const continuity=c=>{
+        const saved=usableSummary(game,c),until=saved&&C.fmt(c.snapshot.minute+C.DAY);
+        const summary=saved?'<details><summary>Saved summary · expires '+esc(until.long+' '+until.time)+'</summary><p>'+esc(c.snapshot.brief)+'</p></details>':'';
+        if(c.outageDay===Math.floor(game.clock.min/C.DAY))return summary+
+          '<p>Report on hold until midnight. Only one delivery pays.</p>'+form(c,'retry','Retry live · $'+c.fee)+
+          (saved?form(c,'send','Send saved · $'+Math.floor(c.fee/2)):'');
+        return summary+(Math.floor(game.clock.min/C.DAY)<c.end?form(c,'save',saved?'Refresh summary':'Save summary'):'');
+      };
       const daily=s.active.slice(0,slots).reduce((v,x)=>v+x.fee,0);
       const offers=coverageOffers(game),rivals=coverageMarket(game);
       const competitor=(id,name)=>sim.people[id]?link(DIR_HOST+'/person/'+id,name):esc(name);
@@ -537,9 +545,9 @@ registerSite({
         '<span>Living costs<strong>$'+game.livingDailyCost()+'/day</strong></span></div></section>'+
         (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+
         '<p>Service requirement · One agreement per 25 Mbps of wired service, up to eight clients. '+link(RENTAL_HOST,'Compare housing')+' · '+link(DIR_HOST+'/books','Practice books')+'</p>'+
-        '<p>Starting tomorrow, your Mail sends a daily ratings summary to the business owner for seven days. Payment follows delivery. Missed days earn nothing and count toward the term. Higher priority keeps service first.</p>'+
+        '<p>Starting tomorrow, your Mail sends a daily ratings summary to the business owner for seven days. Payment follows delivery. Missed days earn nothing and count toward the term. Higher priority keeps service first.</p><p>Save a summary while the review page is online. If it goes offline at delivery, retry that day for full pay or send a dated summary less than 24 hours old for half pay.</p>'+
         '<h2>Delivery order</h2>'+s.active.map((c,i)=>'<article class="city-order"><header><small>'+ (i+1)+' / '+(i<slots?'In service':'Paused · capacity')+' · Through '+esc(C.fmt(c.end*1440).date)+'</small><h2>'+esc(c.name)+'</h2></header><p>$'+c.fee+' per report · $'+c.paid+' received · '+esc(c.status)+'</p>'+
-          (c.brief?'<p>Last report · '+esc(c.brief)+'</p>':'')+(i?form(c,'first','Make first'):'')+form(c,'end','End agreement')+'</article>').join('')+
+          (c.brief?'<p>Last report · '+esc(c.brief)+'</p>':'') +continuity(c)+(i?form(c,'first','Make first'):'')+form(c,'end','End agreement')+'</article>').join('')+
         (s.active.length?'':'<p>No active agreements.</p>')+
         '<h2>Open offers</h2><p>Sign before the date shown to secure a contested offer. Follow a business for Mail alerts about bids and results.</p><div class="employment-list">'+offers.map(c=>'<article><h2>'+link(c.domain+'/reviews',c.name)+'</h2><p>'+c.count+' recent reviews · $'+c.fee+'/day</p>'+bid(c)+
           (slots>s.active.length?form(c,'start','Accept seven days'):'No free slot')+' '+followButton(sim.orgs[c.org])+'</article>').join('')+'</div>'+
@@ -737,7 +745,7 @@ registerSite({
     return page(req, brand, chrome(req,brand, `<section class="city-index"><div><small>PUBLIC DIRECTORY</small><h1>${esc(sim.town)}</h1>${search}</div>${streetArt(sim.town)}</section><nav class="city-links"><div>${link(DIR_HOST+'/orgs','Browse businesses')}<strong>${Object.keys(sim.orgs).length}</strong></div><div>${link(DIR_HOST+'/people','Browse residents')}<strong>${sim.order.length}</strong></div></nav>${inquiryList(game).some(c=>['Available','Active'].includes(payStatus(game,c)))?'<p>'+link(DIR_HOST+'/inquiries','Private inquiries · Review payment records')+'</p>':''}${alert}<h2>Business bulletin</h2>${feed(false,3)}<p>${link(DIR_HOST+'/bulletin','All updates')} · ${link(DIR_HOST+'/following','Following')}</p>`, nav));
   },
   submit(game, req, action, f) {
-    if(['coverage-start','coverage-end','coverage-first'].includes(action)){
+    if(['coverage-start','coverage-end','coverage-first','coverage-save','coverage-retry','coverage-send'].includes(action)){
       const receipt=changeCoverage(game,action,f);
       game.save();
       return {goto:DIR_HOST+'/coverage',receipt};

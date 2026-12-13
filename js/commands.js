@@ -2,7 +2,7 @@ import {communityReleases,depotOnline,downloadUtility} from './software-public.j
 import {parseExecutable,executableDependencies} from './program-package.js';
 import {localFileSession} from './file-access.js';
 import {hostingStatus} from './hosting-status.js';
-import {coverageMarket,coverageCapacity,coverageOffers,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
+import {coverageMarket,coverageCapacity,coverageOffers,changeCoverage,usableSummary,cityBulletin,checkoutCases,openCheckout,reconcileCheckout,clientOrders,auditStatus} from './business-public.js';
 import {parse} from './terminal.js';
 import {linkDifficulty} from './living.js';
 import {BIN,nativeInstalled,restoreNative} from './netgen.js';
@@ -168,6 +168,7 @@ function aliases(g,s){
   }
   return map;
 }
+const coverageWrites=['save','retry','send'];
 const inquiryWrites=['accept','file','read','cite','refer'];
 const inquiryVerbs=['leads','refer','accept','file','docket','archive','read','police','cite'];
 const stamp=minute=>fmt(minute).long+' '+fmt(minute).time;
@@ -215,7 +216,7 @@ function evidenceDesk(ctx,args){
 function validAlias(name,text,g,s){
   if(!/^[a-z][a-z0-9_-]{0,23}$/.test(name)||['constructor','prototype'].includes(name)||Object.hasOwn(COMMANDS,name)||typeof text!=='string'||text.length>256||/[>\r\n]/.test(text))return false;
   const [source,verb]=parse(text);
-  if(!SOURCES.includes(source)||source==='inquiries'&&inquiryWrites.includes(verb))return false;
+  if(!SOURCES.includes(source)||source==='inquiries'&&inquiryWrites.includes(verb)||source==='coverage'&&coverageWrites.includes(verb))return false;
   try{
     for(const [cmd] of textPlan(text)?.parts.slice(1)||[]){
       if(FILTERS.includes(cmd))continue;
@@ -471,8 +472,14 @@ export const COMMANDS = {
       ctx.out(d.date+' '+d.time+'  '+r.id+'  $'+r.price+'  '+r.via+'  '+r.title);
     }
   }},
-  coverage:{group:'system',usage:'coverage [offers | rivals]',help:'Check monitoring capacity, open offers or competing providers. Manage at citydirectory.net/coverage.',run(ctx,args=[]){
+  coverage:{group:'system',usage:'coverage [offers | rivals | save DOMAIN | retry DOMAIN | send DOMAIN]',help:'Save a review summary for 24 hours. After a site outage, retry live before midnight for full pay or send the dated summary for half. Only one delivery pays. Manage at citydirectory.net/coverage.',run(ctx,args=[]){
     const g=ctx.g,slots=coverageCapacity(g),active=g.s.coverage?.active||[];
+    if(coverageWrites.includes(args[0])){
+      if(ctx.piping||ctx.viaAlias)return ctx.out('Run this action outside a pipeline or alias.','err');
+      const c=active.find(x=>x.domain===args[1]?.toLowerCase());
+      if(args.length!==2||!c)return ctx.out('Choose a domain from coverage.','err');
+      return ctx.out(changeCoverage(g,'coverage-'+args[0],{org:c.org,version:g.s.coverage.version,day:Math.floor(g.clock.min/DAY)}));
+    }
     if(args.length>1||args.length&&!['offers','rivals'].includes(args[0]))return ctx.out('Usage: coverage [offers | rivals]','err');
     if(args.length){
       if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
@@ -489,7 +496,7 @@ export const COMMANDS = {
       return;
     }
     if(!ctx.piping)ctx.out(slots+' wired slots · '+active.length+' agreements · $'+g.livingDailyCost()+'/day living costs · citydirectory.net/coverage');
-    for(const [i,c] of active.entries())ctx.out((i+1)+'  '+c.name+'  '+(i<slots?'ready':'paused')+'  $'+c.paid+' received  through '+fmt(c.end*1440).date+'  '+c.status);
+    for(const [i,c] of active.entries())ctx.out((i+1)+'  '+c.name+'  '+(i<slots?'ready':'paused')+'  $'+c.paid+' received  through '+fmt(c.end*1440).date+'  '+c.status+'  '+c.domain+(usableSummary(g,c)?'  saved until '+stamp(c.snapshot.minute+DAY):'')+(c.outageDay===Math.floor(g.clock.min/DAY)?'  retry $'+c.fee+(usableSummary(g,c)?' or send $'+Math.floor(c.fee/2):''):''));
   }},
   books:{group:'system',usage:'books [week]',help:'List the last 40 practice entries or run books week for daily net income.',run(ctx,args=[]){
     const b=practiceBooks(ctx.g);

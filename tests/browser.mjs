@@ -525,6 +525,9 @@ try{
  check(studio.openLesson('variables'),'M27 editable lesson opens');
  check(studio.mode==='text'&&studio.textSource.includes('quantity = 3')&&studio.tabStates.size===3,'M27 lesson has actual source in a separate tab');
  button(studioBody,'Run test').click();finishStudio();check(studio.console.textContent.includes('36'),'M27 lesson executes in the shared runtime');
+ check(studio.openLesson('deskbrief')&&studio.project==='DeskBrief'&&studio.mode==='text','M39 opens editable DeskBrief');
+ button(studioBody,'Run test').click();finishStudio();
+ check(studio.console.textContent.includes('TIMED | EV-21')&&studio.console.textContent.includes('NO RESPONSE | EV-23')&&!studio.console.textContent.includes('EV-22'),'M39 sample separates open requests');
  studioBody.querySelector('[aria-label="Project tab 1"]').click();check(studio.textSource.includes('// browser Method draft'),'M27 lesson preserves existing project');
 
  button(softwareBody,'Community').click();const publicationDraft=softwareBody.querySelector('[aria-label="Release description"]');publicationDraft.value='Draft fixture';publicationDraft.dispatchEvent(new Event('input'));software.refresh();
