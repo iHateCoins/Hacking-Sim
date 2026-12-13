@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M38 and M39](ROADMAP.md#living-city-and-terminal-depth)** · M37 shipped at `50d1e98`. The first M38 public consequences shipped at `5d752da`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018614) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018611) passed, including browser and offline saves. Keep M38 technical depth, M39 MAD Studio integration, [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks open. Earlier handoffs are historical.
+**Active — [M40 resident histories](ROADMAP.md#living-city-and-terminal-depth)** · Monitoring recovery, DeskBrief in MAD Studio and the first Statusphere work updates shipped at `cb67c41`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371741) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371753) passed, including browser and offline saves. Continue M40 relationships and routines. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
 
 ## Living city and terminal depth
 
@@ -34,6 +34,14 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M38–M39 integration and first M40 work histories
+
+- A monitored page outage now creates a same-day decision. Use the client’s live page when it returns or send an explicitly dated summary for half pay. The summary contains only aggregate public ratings. It lasts less than 24 in-game hours and is consumed on fallback. Both routes require capacity, share the same payout record, and remain available on the final day until midnight. An outage never pays twice. Coverage expiry, stale submissions, practice income, Mail and reload are tested.
+- MAD Studio lesson 14 and POS Wiki support editing, testing and rebuilding DeskBrief. The lesson is checked against the example source. Regression covers result rows separately from debug variables, a failed compile, command upgrades, a second batch, protected output paths, resource cleanup and reload.
+- Statusphere compares daily public employer listings. Existing adult members can announce a change. The last three voluntary announcements remain after older posts disappear. Membership alone, private records, unchanged employment and title changes do not generate announcements. The Employment Desk links to the resident after a response. Current listings remain distinct from earlier announcements.
+- Run `node scripts/work-history.mjs` to exercise daily employment and social updates over 21 days with a reload on day ten. Five seeds produced 98 employer changes among existing profiles and 51 announcements. The probe checks present employment, duplicate publication, and retained fields. It is a daily simulation check, not a timed playtest.
+- Next M40 pass should give relationships and routines lasting consequences beyond a job announcement. Connect opt-in contact, voice and everyday events without leaking personal records. Verify what the player can learn through ordinary use, with optional writing off and on. Keep the remaining M28 checks and M44 human gates visible.
 
 ### M37 through early M39
 

@@ -1,6 +1,6 @@
 # Bad Connection
 
-**Active — [M38 and M39](ROADMAP.md#living-city-and-terminal-depth)** · M37 shipped at `50d1e98`. The first M38 public consequences shipped at `5d752da`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018614) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49044018611) passed, including browser and offline saves. Keep M38 technical depth, M39 MAD Studio integration, [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks open. Earlier handoffs are historical.
+**Active — [M40 resident histories](ROADMAP.md#living-city-and-terminal-depth)** · Monitoring recovery, DeskBrief in MAD Studio and the first Statusphere work updates shipped at `cb67c41`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371741) and [publication](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49045371753) passed, including browser and offline saves. Continue M40 relationships and routines. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
 
 *It's not who you know. It's who you can access.*
 
@@ -18,16 +18,25 @@ For police work, run `inquiries docket`, then filter `inquiries archive` with `|
 
 ### Try a Method filter
 
-Copy [DeskBrief](examples/DeskBrief.meth) into a home file named `DeskBrief.meth` using `edit ~/DeskBrief.meth`. Run these commands on your desktop.
+In MAD Studio, open lesson 14, Police desk digest. Run the sample and choose Build app. You can also open the editable lesson through POS Wiki. Then run these commands in Terminal.
 
 ```text
-commands build DeskBrief ~/DeskBrief.meth
 commands install deskbrief ~/Applications/DeskBrief.pex
 inquiries docket | deskbrief | sort > ~/digest
 cat ~/digest
 ```
 
 The digest lists open requests grouped by whether a response was recorded. An empty docket produces an empty digest. The filter reads the current English docket format and leaves filing to you.
+
+Change the TIMED label in the [source](examples/DeskBrief.meth), choose Rebuild app, then run `commands update deskbrief ~/Applications/DeskBrief.pex`. Run the filter again to compare against your saved digest.
+
+### Keep a client through an outage
+
+On a wired monitoring agreement, run `coverage` to find the client domain. Use `coverage save DOMAIN` while its review page is available. If the page is offline at delivery, you have until midnight to retry with `coverage retry DOMAIN` for full payment or use `coverage send DOMAIN` for half payment. A saved summary expires after 24 in-game hours. Both options also appear at City Directory → Review desk.
+
+### Follow a resident
+
+After a job application gets a reply, follow the resident link from the Employment Desk. City Directory lists their current employer. Some Statusphere members announce a move and keep their three most recent announcements under Work updates. These remain dated even after someone changes jobs again.
 
 ### More to explore
 
