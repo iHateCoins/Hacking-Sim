@@ -378,8 +378,16 @@ export function employmentRound(g,income){
  const list=s.payCases??=[];
  // Placement precedes the next payroll. Only the first matching credit can
  // prompt this client to return. Never infer a paycheck from salary alone.
- for(const prior of list.slice()){
+ for(const prior of leadCases(g).slice()){
   const a=prior.application;
+  // The hiring round follows payroll. Keep only the actual assistance credit
+  // from the day of placement, then wait for the new employer's first payment.
+  if(prior.community&&a?.awaitingPay&&now===a.started){
+   const row=income.get(prior.person);
+   if(row&&!row.org&&row.minute===now)prior.next=row;
+   else a.awaitingPay=false;
+   continue;
+  }
   if(!a?.awaitingPay||now<=a.started)continue;
   const next=income.get(prior.person),p=sim.people[prior.person];
   if(!next&&now<a.started+3*DAY)continue;
@@ -387,9 +395,11 @@ export function employmentRound(g,income){
   if(!p||next?.org!==a.org||next.minute<=a.started||g.acctBalance(p.accChk)<prior.fee+120||
      g.personByEmail(p.email)?.personId!==p.id)continue;
   const id=prior.id+'-R';
+  if(!prior.next)continue;
   if(!g.sendEmail(p.email,g.p.email,id+' · My first paycheck',
+   prior.community?'Thanks for the lead. Can you compare my first take-home pay with my last assistance deposit? I can pay $'+prior.fee+'. I’ll send the records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full:
    'That lead worked out. Could you compare my new take-home pay with the assistance payment you checked for me? I can pay the same $'+prior.fee+' fee. I’ll send both records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full).ok)continue;
-  addCase(g,{id,person:p.id,repeat:prior.id,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
+  addCase(g,{id,person:p.id,repeat:prior.id,placement:!!prior.community,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
  }
  const ad=s.practice;
  if(ad)ad.leads=ad.leads.filter(x=>x.until>now);
@@ -435,7 +445,7 @@ export function payDocuments(c){
  const rows=[c.first,c.next];
  return [
   {name:c.id+'-statement.txt',content:'Posting | Reference | Credit | Tax withheld\n'+rows.map(x=>fmt(x.minute).long+' '+fmt(x.minute).time+' | '+x.ref+' | $'+x.amount+' | $'+x.tax).join('\n')},
-  {name:c.id+'-employment.txt',content:(c.repeat?'Previous review '+c.repeat:'Separation '+c.event)+' | '+fmt(c.first.minute).long+' '+fmt(c.first.minute).time+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
+  {name:c.id+'-employment.txt',content:(c.repeat?(c.placement?'Employment lead ':'Previous review ')+c.repeat:'Separation '+c.event)+' | '+fmt(c.first.minute).long+' '+fmt(c.first.minute).time+' | '+c.first.source+'\nRemittance advice by reference\n'+rows.slice().sort((a,b)=>a.source.localeCompare(b.source)).map(x=>x.ref+' | '+x.source).join('\n')}
  ];
 }
 export function payAction(g,action,f){
@@ -464,7 +474,8 @@ export function payAction(g,action,f){
   bookReview(g,tx,'Rent review '+c.id);
   c.paid=g.clock.min;
   recordInvestigationImpression(g,p.id,true);
-  return 'Ledger confirmed. $'+c.fee+' deposited in checking.';
+  const request=offerIntroduction(g);
+  return 'Ledger confirmed. $'+c.fee+' deposited in checking.'+(request?' The Employment Desk has a request for a '+request.formerRole+' opening. See inquiries leads or citydirectory.net/openings.':'');
  }
  const row=c.next;
  const delta=row.amount-row.tax-(c.first.amount-c.first.tax);
@@ -491,15 +502,35 @@ export function jobOpenings(g){
   .map(o=>({id:o.id,name:o.name,domain:o.domain,roles:Object.keys(o.roles).sort()}))
   .sort((a,b)=>a.name.localeCompare(b.name));
 }
+// A single opt-in placement request. Until a lead is sent, the ordinary
+// labor market continues without reservations or changes to resident state.
+function offerIntroduction(g){
+ if(g.s.communityLead)return;
+ const openings=jobOpenings(g);
+ const roles=['cashier','stock','clerk','support','receptionist','driver'].filter(role=>openings.filter(o=>o.roles.includes(role)).length>=2);
+ const candidates=Object.values(g.world.sim.people).filter(p=>!p.employer&&p.age>=20&&p.age<=60&&
+  p.jobSearchUntil>g.clock.min&&p.email&&p.id!==g.s.rentReview.person&&g.personByEmail(p.email)?.personId===p.id);
+ if(!roles.length||!candidates.length)return;
+ const random=new RNG(g.s.seed+':community-lead'),p=random.pick(candidates);
+ return g.s.communityLead={id:'JOB-01',community:true,person:p.id,formerRole:random.pick(roles),
+  revision:p.employmentRevision,leadUntil:g.clock.min+3*DAY,fee:24};
+}
+export function leadCases(g){
+ const jobs=payCases(g);
+ return g.s.communityLead?[...jobs,g.s.communityLead]:jobs;
+}
+export function matchingOpenings(g,c){
+ return wantsLead(g,c)?jobOpenings(g).filter(o=>fits(c,o)):[];
+}
 export function wantsLead(g,c){
  const p=g.world.sim.people[c.person];
- return !!(c.paid!=null&&c.leadUntil>g.clock.min&&p&&!p.employer&&p.employmentRevision===c.revision&&!c.application?.pending);
+ return !!((c.paid!=null||c.community)&&c.leadUntil>g.clock.min&&p&&!p.employer&&p.employmentRevision===c.revision&&!c.application?.pending);
 }
-const fits=(c,o)=>o.id!==c.first.org&&o.roles.includes(c.formerRole);
+const fits=(c,o)=>o.id!==c.first?.org&&o.roles.includes(c.formerRole);
 export function forwardOpening(g,f){
- const c=payCases(g).find(x=>x.id===f.id);
+ const c=leadCases(g).find(x=>x.id===f.id);
  if(g.s.busted||g.saveDisabled||!g.livingFullInternet()||!c||!wantsLead(g,c))return 'No open request for a lead.';
- const o=jobOpenings(g).find(x=>x.id===f.org&&fits(c,x));
+ const o=matchingOpenings(g,c).find(x=>x.id===f.org);
  if(!o)return 'That employer is no longer a match. Check the latest openings.';
  return deliverLead(g,c,o)?'Lead sent to '+g.world.sim.people[c.person].full+'. Check Mail after the next hiring round.':'Could not deliver this lead.';
 }
@@ -511,7 +542,7 @@ function deliverLead(g,c,o){
  return true;
 }
 export function reviewOpenings(g){
- for(const c of payCases(g)){
+ for(const c of leadCases(g)){
   const a=c.application;
   if(!a?.pending||Math.floor(a.sent/DAY)>=Math.floor(g.clock.min/DAY))continue;
   a.pending=false;
@@ -650,6 +681,11 @@ export function staffRound(g){
 
 // Police records desk. A citation substantiates the public chronology only.
 // The civic finding and anonymous attribution remain under registry authority.
+export const dispatchHost=g=>String(g.world.sim.town).toLowerCase().replace(/[^a-z0-9]+/g,'')+'.news';
+export function dispatchArchive(g){
+ return (g.s.investigations?.incidents||[]).filter(c=>c.minute<=g.clock.min&&g.clock.min-c.minute<=AGE)
+  .map(({id,minute,report})=>({id,minute,report}));
+}
 export function policeDocket(g){
  const retained=g.s.investigations?.incidents||[];
  return Object.values(g.s.civic?.cases||{}).filter(c=>c.status==='closed'&&c.source?.kind==='civic.review'&&

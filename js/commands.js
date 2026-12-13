@@ -19,14 +19,14 @@ import { sessionLive, sessionMetadata, downloadSessionFile, uploadSessionFile, e
 import { serviceOperational } from './software-state.js';
 import { sessionServiceRows,maintainVirtualService } from './software-maintenance.js';
 import * as D from './data.js';
-import { fmt } from './clock.js';
+import { DAY,fmt } from './clock.js';
 import { commandArgument } from './touch-terminal.js';
 import {LIMITS} from './visual-program.js';
 import {readGLSProject,exportGLS,writeGLSProject} from './gls-export.js';
 import {packageProgram,readExecutable,startExecutable,parseExecutableArgs,installedCommand,installedCommands,installCommand,updateInstalledCommand,removeCommand} from './program-package.js';
 import {describeExecutionSession} from './program-context.js';
 import {recordObservation} from './program-observations.js';
-import {practiceBooks,jobOpenings,discoveredReports,inquiryList,payAction,payStatus,payDocuments,isWorldReview} from './investigations.js';
+import {practiceBooks,jobOpenings,leadCases,wantsLead,matchingOpenings,forwardOpening,dispatchArchive,dispatchHost,observePublicReport,policeDocket,fileChronology,discoveredReports,inquiryList,payAction,payStatus,payDocuments,isWorldReview} from './investigations.js';
 import {sendPlayerMail} from './structured-mail.js';
 import {validGamePassword,authenticateVirtualAccount,changeVirtualPassword,cypherVirtualPassword} from './credentials.js';
 
@@ -168,10 +168,54 @@ function aliases(g,s){
   }
   return map;
 }
+const inquiryWrites=['accept','file','read','cite','refer'];
+const inquiryVerbs=['leads','refer','accept','file','docket','archive','read','police','cite'];
+const stamp=minute=>fmt(minute).long+' '+fmt(minute).time;
+function evidenceDesk(ctx,args){
+ const {g}=ctx,[verb,key,ref,delay,finding]=args;
+ const err=t=>ctx.out(t,'err');
+ if(verb==='police'){
+  if(args.length!==1)return err('Usage: inquiries police');
+  const seen=new Set((g.s.investigations?.incidents||[]).map(x=>x.id));
+  const rows=discoveredReports(g).filter(x=>seen.has(x.id));
+  if(!rows.length&&!ctx.piping)ctx.out('No incident reports read yet. Use inquiries archive.','dim');
+  for(const x of rows)ctx.out(x.id+'  '+stamp(x.minute)+'  '+x.text);
+  return;
+ }
+ if(verb==='archive'||verb==='read'){
+  if(!g.livingFullInternet()||!hostingStatus(g,dispatchHost(g)).ok)return err('Dispatch unavailable.');
+  const archive=dispatchArchive(g);
+  if(verb==='archive'){
+   if(args.length!==1)return err('Usage: inquiries archive | grep WORD');
+   for(const r of archive)ctx.out(r.id+'  '+stamp(r.minute)+'  '+r.report);
+   if(!ctx.piping)ctx.out(archive.length?'Open a report with inquiries read REF.':'No recent incident reports.','dim');
+   return;
+  }
+  if(args.length!==2)return err('Usage: inquiries read REF');
+  const r=archive.find(x=>x.id===key.toUpperCase());
+  if(!r||!observePublicReport(g,r.id,r.report))return err('Report unavailable. Check inquiries archive.');
+  ctx.out(r.id+'  '+stamp(r.minute)+'  '+r.report);
+  return ctx.out('Saved to reading history. Use inquiries police to review.','dim');
+ }
+ if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return err('City Directory unavailable.');
+ const rows=policeDocket(g);
+ if(verb==='docket'){
+  if(args.length!==1)return err('Usage: inquiries docket');
+  for(const c of rows){
+   const status=c.citation?'Filed '+c.citation.report+'  $'+c.citation.fee:'Open $55  due '+stamp(c.minute+10*DAY);
+   ctx.out(c.source.id+'  '+status+'  reported '+stamp(c.minute)+'  response '+(c.response?stamp(c.response.minute):'none')+'  '+c.report);
+  }
+  if(!ctx.piping)ctx.out(rows.length?'Compare with inquiries archive. Type help inquiries for filing.':'No recent closed incidents. Check inquiries archive for developing stories.','dim');
+  return;
+ }
+ if(args.length!==5)return err('Usage: inquiries cite DOCKET REF MINUTES|none unattributed|identified');
+ const docket=rows.find(c=>c.source.id.toLowerCase()===key.toLowerCase())?.source.id;
+ return ctx.out(fileChronology(g,{docket,ref,delay,finding}));
+}
 function validAlias(name,text,g,s){
   if(!/^[a-z][a-z0-9_-]{0,23}$/.test(name)||['constructor','prototype'].includes(name)||Object.hasOwn(COMMANDS,name)||typeof text!=='string'||text.length>256||/[>\r\n]/.test(text))return false;
   const [source,verb]=parse(text);
-  if(!SOURCES.includes(source)||source==='inquiries'&&['file','accept'].includes(verb))return false;
+  if(!SOURCES.includes(source)||source==='inquiries'&&inquiryWrites.includes(verb))return false;
   try{
     for(const [cmd] of textPlan(text)?.parts.slice(1)||[]){
       if(FILTERS.includes(cmd))continue;
@@ -470,19 +514,41 @@ export const COMMANDS = {
     for(const o of rows)ctx.out(o.name+'  '+o.domain+'  '+o.roles.join(', '));
     if(!rows.length&&!ctx.piping)ctx.out('No matching employers today.','dim');
   }},
-  inquiries:{group:'system',usage:'inquiries [ID | police | accept ID | file ID ref days | file ID ref new|assistance net [change]]',help:'List cases or read accepted records. File rent with days prepaid, deposits with sender and net amount. Include the signed difference for repeat clients.',run(ctx,args=[]){
+  inquiries:{group:'system',usage:'inquiries [ID | accept ID | file ID ref days | file ID ref new|assistance net [change]]',help:[
+    'Private work: list cases or read accepted records. File rent with days prepaid. For a deposit give sender and net amount, plus the signed difference for repeat clients.',
+    'inquiries leads   Find requests for employment leads. Compare employers with openings ROLE.',
+    'inquiries refer ID DOMAIN   Email a vacancy to a resident who requested one',
+    'inquiries docket   Police requests with incident and response times',
+    'inquiries archive  Dispatch index. Filter with | grep WORD',
+    'inquiries read REF   Open a Dispatch article',
+    'inquiries police   Review articles already read, including offline',
+    'inquiries cite DOCKET REF MINUTES|none unattributed|identified',
+    'Use elapsed minutes across dates. Use none only when no response was logged.'
+  ].join('\n'),run(ctx,args=[]){
     const g=ctx.g;
+    if(inquiryWrites.includes(args[0])&&(ctx.piping||ctx.viaAlias))return ctx.out('Run this action outside a pipeline or alias.','err');
+    if(['archive','read','police','docket','cite'].includes(args[0]))return evidenceDesk(ctx,args);
     if(!g.livingFullInternet()||!hostingStatus(g,'citydirectory.net').ok)return ctx.out('City Directory unavailable.','err');
-    if(args.length===1&&args[0]==='police'){
-      const seen=new Set((g.s.investigations?.incidents||[]).map(x=>x.id));
-      const rows=discoveredReports(g).filter(x=>seen.has(x.id));
-      if(!rows.length&&!ctx.piping)ctx.out('No incident reports read yet. Visit citydirectory.net/police.','dim');
-      for(const x of rows)ctx.out(x.id+'  '+fmt(x.minute).long+' '+fmt(x.minute).time+'  '+x.text);
+    if(args[0]==='leads'){
+      if(args.length!==1)return ctx.out('Usage: inquiries leads','err');
+      const rows=leadCases(g).filter(c=>wantsLead(g,c)||c.application);
+      for(const c of rows){
+        const active=wantsLead(g,c);
+        ctx.out(c.id+'  '+c.formerRole+'  '+(active?'Requested by '+stamp(c.leadUntil)+'  ':'')+(c.application?.status||''));
+        if(active)for(const o of matchingOpenings(g,c))ctx.out('  '+o.domain+'  '+o.name);
+      }
+      if(!ctx.piping)ctx.out(rows.length?'Use inquiries refer ID DOMAIN to forward one public listing.':'No requests for job leads.','dim');
       return;
+    }
+    if(args[0]==='refer'){
+      if(args.length!==3)return ctx.out('Usage: inquiries refer ID DOMAIN','err');
+      const c=leadCases(g).find(x=>x.id===args[1].toUpperCase());
+      const o=c&&matchingOpenings(g,c).find(x=>x.domain===args[2].toLowerCase());
+      if(!o)return ctx.out('No matching request and opening. Check inquiries leads.','err');
+      return ctx.out(forwardOpening(g,{id:c.id,org:o.id}));
     }
     const list=inquiryList(g);
     if(['accept','file'].includes(args[0])){
-      if(ctx.piping||ctx.viaAlias)return ctx.out('Accept or file outside a pipeline or alias.','err');
       const [verb,key,ref,finding,net,change]=args,c=list.find(x=>x.id===key?.toUpperCase());
       if(!c)return ctx.out('Choose a listed case ID.','err');
       const accept=verb==='accept';
@@ -492,6 +558,7 @@ export const COMMANDS = {
       return ctx.out(message);
     }
     if(!args.length){
+      if(!ctx.piping)ctx.out('Private inquiries · inquiries leads · inquiries docket · help inquiries','dim');
       if(!list.length&&!ctx.piping)ctx.out('No private inquiries filed.','dim');
       for(const c of list)ctx.out(c.id+'  '+payStatus(g,c)+(c.rental?'  Garage advance':c.repeat?'  Returning client':c.referred?'  Referral':'')+'  $'+c.fee+'  citydirectory.net/inquiries?id='+c.id);
       return;
@@ -1631,6 +1698,7 @@ export function complete(g, shell, line) {
   const last = parts[parts.length - 1];
   let options;
   if(parts.at(-2)==='|'&&localCommandContext(g,shell.sess)&&SOURCES.includes(parse(expandAlias(g,shell.sess,line))[0]))options=FILTERS.filter(name=>commandAvailable(g,shell.sess,name)).concat(filterCommands(g,shell.sess).map(x=>x.name));
+  else if(parts[0]==='inquiries'&&parts.length===2&&localCommandContext(g,shell.sess)&&commandAvailable(g,shell.sess,'inquiries'))options=inquiryVerbs;
   else if (parts.length === 1) options = [...Object.keys(COMMANDS).filter(c => commandAvailable(g,shell.sess,c)&&(!COMMANDS[c].item || g.hasItem(COMMANDS[c].item))&&(shell.sess.kind!=='file'||COMMANDS[c].file)&&(c!=='explorer'||!explorerError(g,shell.sess))),...installedCommands(g,shell.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name)).map(x=>x.name)];
   else {
     const s = shell.sess;

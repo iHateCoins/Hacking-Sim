@@ -27,7 +27,7 @@ import { CRYPTO } from './crypto.js';
 import { UNDERGROUND } from './underground.js';
 import { FACTIONS, standingLabel } from './factions.js';
 import {planTopics,planListings,managePlans,shopURL,siteURL,siteShows,updateSite} from './npc-planner.js';
-import {caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
+import {caseLimit,practiceBooks,shiftRate,termDays,leadRate,assistants,staffingAction,jobOpenings,matchingOpenings,wantsLead,forwardOpening,updatePractice,policeDocket,dispatchArchive,dispatchHost,fileChronology,payAction,inquiryList,payCases,payStatus,payDocuments,isWorldReview,worldReviewChoices,observePublicReport,retainedPublicReport} from './investigations.js';
 import {publicEvent} from './world-events.js';
 import {sendPlayerMail,saveMailAttachment,mailReviewStatus} from './structured-mail.js';
 import {composeMarkup} from './mail-composer.js';
@@ -43,7 +43,7 @@ import {METHOD_LESSONS,methodLesson,lessonProject} from './method-lessons.js';
 export const POS_WIKI_HOST = 'help.pos.local';
 export const SEARCH_HOST = 'webseek.net';
 export const DIR_HOST = 'citydirectory.net';
-export function newsHost(game) { return slug(game.world.sim.town) + '.news'; }
+export function newsHost(game) { return dispatchHost(game); }
 
 const handlers = [];
 export function registerSite(h) { handlers.push(h); }
@@ -53,7 +53,7 @@ export function hostOf(url) { return parseUrl(url).host; }
 export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
+
 function link(url, text, cls) { return `<a role="link" tabindex="0" class="wl${cls ? ' ' + cls : ''}" data-url="${esc(url)}">${esc(text)}</a>`; }
 
 function parseUrl(raw) {
@@ -151,7 +151,7 @@ function wikiArticleBody(id){
   let body='<h1>'+esc(q.title)+'</h1><p>'+esc(q.text)+'</p>';
   if(id==='terminal'){
     body+='<h2>Sell a digital checklist</h2><p>Open '+link(shopURL+'/manage','Planner Shop')+', choose a category and publish three steps. Type sales to see recent purchases or sales | grep webseek to check referrals.</p>';
-    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to check a garage advance or accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p>';
+    body+='<h2>Private investigations</h2><p>Open '+link(DIR_HOST+'/inquiries','City Directory private inquiries')+' to check a garage advance or accept a deposit review. Compare the dates and posting references in the two authorized extracts. Type inquiries in Terminal to list cases. The '+link(DIR_HOST+'/police','police records desk')+' also accepts citations from the Dispatch incident archive.</p><h3>File a chronology in Terminal</h3><p>Run <code>inquiries docket</code> to see requests. Use <code>inquiries archive | grep market</code> to narrow the archive by a word in the report. Open an article with <code>inquiries read REF</code>. Your reading history stays available through <code>inquiries police</code> even while disconnected.</p><p>Compare the incident and response times, including any date change. Run <code>inquiries cite DOCKET REF MINUTES unattributed</code> with your references and elapsed minutes. Use <code>none</code> when no response is recorded. Only cite what the records establish.</p>';
     body+='<h2>Community filters</h2><p>On a full internet connection, open '+link(REPOSITORY_HOST+'/community','Software Depot')+' or type commands depot. Pick a release ID and install it under a short name. Installed commands work offline. To update a published copy, use commands upgrade followed by its command name and the newer release ID.</p><pre>commands get tidy tidy\ncommands get swap swap\necho coffee | tidy | swap</pre>';
     body+='<h2>Write a filter</h2><p>'+link(wikiPath('lesson/filters'),'Build TagLines in MAD Studio')+' or use edit ~/upper.meth to write print(text.upper(stdin)), then run the commands below. Use commands filters to list installed filters. Filters accept up to 4096 characters and print up to 100 lines. Windows, system calls, prompts and waits require a standalone run.</p>'+
       '<pre>commands build Upper ~/upper.meth\ncommands install upper ~/Applications/Upper.pex\necho coffee | upper\ncommands source upper ~/copy.meth</pre>';
@@ -499,17 +499,26 @@ registerSite({
           '<label>Attribution<select name="finding" required><option value="">Choose a finding</option><option value="identified">A person is identified</option><option value="unattributed">Identity is unresolved</option></select></label>'+
           '<button type="submit">File chronology</button></form></article>';
       }).join('');
-      const body='<h1>Police evidence requests</h1><p>Open the matching article in the '+link(newsHost(game)+'/incidents','Dispatch incident archive')+'. Cite its event reference, compare the timestamps and report only what the records establish. Use Terminal’s inquiries police to list reports you’ve read.</p>'+
+      const body='<h1>Police evidence requests</h1><p>Open the matching article in the '+link(newsHost(game)+'/incidents','Dispatch incident archive')+'. Cite its event reference, compare the timestamps and report only what the records establish. In Terminal, use <code>inquiries docket</code> for requests and <code>inquiries archive</code> for Dispatch reports. Type <code>help inquiries</code> for filing instructions.</p>'+
         (req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'')+(rows||'<p>No recent closed incidents need a citation. The records desk posts requests after civic review.</p>');
       return page(req,brand+' — Police evidence',chrome(req,brand,body,nav));
     }
     if(req.path==='/openings'){
       const all=jobOpenings(game),q=(req.query.q||'').trim().slice(0,60);
       const rows=all.filter(o=>[o.name,...o.roles].some(t=>t.toLowerCase().includes(q.toLowerCase())));
+      const lead=game.s.communityLead;
+      let request=req.receipt?'<p role="status">'+esc(req.receipt)+'</p>':'';
+      if(lead&&(wantsLead(game,lead)||lead.application)){
+        const options=matchingOpenings(game,lead);
+        request+='<article class="city-order"><header><small>EMPLOYMENT DESK · '+esc(lead.id)+'</small><h2>Looking for '+esc(lead.formerRole)+' work</h2></header>'+
+          (lead.application?'<p>'+esc(lead.application.name)+' · '+esc(lead.application.status)+'</p>':'')+
+          (wantsLead(game,lead)?'<p>Could you send me one listing before '+esc(C.fmt(lead.leadUntil).long+' '+C.fmt(lead.leadUntil).time)+'? I’ll apply at the next hiring round. This is an unpaid introduction.</p>'+
+            (options.length?'<form class="wform wloan" data-action="forward-opening"><input type="hidden" name="id" value="'+esc(lead.id)+'"><label>Employer<select name="org">'+options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.name)+' · '+esc(o.domain)+'</option>').join('')+'</select></label><button type="submit">Email listing</button></form>':'<p>No matching listings today.</p>'):'')+'</article>';
+      }
       const body='<section class="employment-head"><small>'+esc(sim.town)+' / Employment Desk</small><h1>Who’s hiring</h1>'+
        '<p>Employers accepting applications today. Roles show the kinds of work each business offers. Positions can fill during the next hiring round.</p>'+
        '<form class="wform" data-action="opening-search"><input aria-label="Role or employer" name="q" maxlength="60" placeholder="Role or employer" value="'+esc(q)+'"><button type="submit">Search</button></form></section>'+
-       '<p>'+rows.length+' of '+all.length+' employers · '+link(DIR_HOST+'/inquiries','Private client requests')+'</p>'+
+       request+'<p>'+rows.length+' of '+all.length+' employers · '+link(DIR_HOST+'/inquiries','Private client requests')+'</p>'+
        '<div class="employment-list">'+rows.map(o=>'<article><h2>'+link(o.domain,o.name)+'</h2><p>'+esc(o.roles.join(' · '))+'</p></article>').join('')+'</div>'+
        (q?link(DIR_HOST+'/openings','All employers'):'');
       return page(req,'City Employment Desk',chrome(req,brand,body,nav));
@@ -597,6 +606,7 @@ registerSite({
       const rows=list.map(x=>'<li>'+link(url+'?id='+x.id,x.id+' · '+status(x)+(x.repeat?' · Returning client':x.referred?' · Referral':x.direct?' · Direct':''))+'</li>').join('');
       let body='<h1>Private inquiries</h1><p>Residents seeking help with employment and payment records. Client names appear after acceptance.</p><p>'+link(DIR_HOST+'/classifieds/manage','Advertise your investigation services')+' · '+link(DIR_HOST+'/staff','Staffing and payroll')+' · '+link(DIR_HOST+'/books','Practice books')+'</p><p>'+list.filter(x=>status(x)==='Active').length+' active · Limit '+caseLimit(game)+'</p>';
       if(req.receipt)body+='<p role="status">'+esc(req.receipt)+'</p>';
+      if(game.s.communityLead&&wantsLead(game,game.s.communityLead))body+='<p>'+link(DIR_HOST+'/openings','Employment Desk · A resident is looking for '+game.s.communityLead.formerRole+' work')+'</p>';
       if(!c)body+='<p>No matching request. Cases can appear after a job change and the next payroll run.</p>';
       if(c){
         const state=status(c),hidden='<input type="hidden" name="id" value="'+c.id+'">';
@@ -605,7 +615,7 @@ registerSite({
         if(c.assisted)body+='<p>Research desk · One assisted lead delivered</p>';
         if(c.application)body+='<p>'+esc(c.application.name)+' · '+esc(c.application.status)+'</p>';
         if(wantsLead(game,c)){
-          const matches=jobOpenings(game).filter(o=>o.id!==c.first.org&&o.roles.includes(c.formerRole));
+          const matches=matchingOpenings(game,c);
           body+='<h2>Pass along an opening</h2><p>'+esc(sim.people[c.person].full)+' asked about '+esc(c.formerRole)+' work. Send a lead by '+esc(C.fmt(c.leadUntil).long+' '+C.fmt(c.leadUntil).time)+'. Only the employer’s name and website go to your client.</p>'+
             (matches.length?'<form class="wform wloan" data-action="forward-opening">'+hidden+
               '<label>Matching employers<select name="org">'+matches.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.name)+'</option>').join('')+'</select></label><button type="submit">Send lead</button></form>':'<p>No matching openings today.</p>')+
@@ -762,6 +772,7 @@ registerSite({
     if(action==='forward-opening'){
       const receipt=forwardOpening(game,f);
       game.save();
+      if(game.s.communityLead?.id===f.id)return {goto:DIR_HOST+'/openings',receipt};
       return {goto:DIR_HOST+'/inquiries?id='+encodeURIComponent(f.id),receipt};
     }
     if(action==='pi-accept'||action==='pi-file'){
@@ -1149,7 +1160,7 @@ registerSite({
     const brand = `The ${sim.town} Dispatch`;
     const eds = game.s.news || [];
     if(req.path==='/incidents'){
-      const reports=(game.s.investigations?.incidents||[]).filter(c=>c.minute<=game.clock.min&&game.clock.min-c.minute<=14*C.DAY);
+      const reports=dispatchArchive(game);
       const rows=reports.map(c=>'<article class="wart"><small>'+esc(C.fmt(c.minute).long+' '+C.fmt(c.minute).time)+'</small><p>'+link(newsHost(game)+'/event/'+c.id,c.report)+'</p></article>').join('');
       return page(req,brand+' — Incident archive',chrome(req,brand,'<h1>Incident archive</h1>'+(rows||'<p>No recent reports.</p>')+link(DIR_HOST+'/police','Police evidence requests')));
     }
