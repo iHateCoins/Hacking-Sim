@@ -8,6 +8,7 @@ import {civicReport,civicResponse} from './civic-records.js';
 import {getNode,normalize,file,put,updateContent} from './fs.js';
 import {localFileSession,readSessionNode} from './file-access.js';
 import {playerImpression,recordInvestigationImpression} from './relationships.js';
+import {hostingStatus} from './hosting-status.js';
 import {rememberIntroduction} from './npc-memory.js';
 import {RNG} from './rng.js';
 
@@ -400,7 +401,7 @@ export function employmentRound(g,income){
   if(!g.sendEmail(p.email,g.p.email,id+' · My first paycheck',
    prior.community?'Thanks for the lead. Can you compare my first take-home pay with my last assistance deposit? I can pay $'+prior.fee+'. I’ll send the records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full:
    'That lead worked out. Could you compare my new take-home pay with the assistance payment you checked for me? I can pay the same $'+prior.fee+' fee. I’ll send both records if you accept.\n\ncitydirectory.net/inquiries?id='+id+'\n\n'+p.full).ok)continue;
-  addCase(g,{id,person:p.id,repeat:prior.id,placement:!!prior.community,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
+  addCase(g,{id,person:p.id,repeat:prior.id,openingTeam:a.team,listed:a.sent,placement:!!prior.community,first:prior.next,next,fee:prior.fee,until:now+3*DAY});
  }
  const ad=s.practice;
  if(ad)ad.leads=ad.leads.filter(x=>x.until>now);
@@ -538,12 +539,18 @@ export function forwardOpening(g,f){
  if(!o)return 'That employer is no longer a match. Check the latest openings.';
  return deliverLead(g,c,o)?'Lead sent to '+g.world.sim.people[c.person].full+'. Check Mail after the next hiring round.':'Could not deliver this lead.';
 }
+// Capture only the membership shown on a reachable public Team page.
+export function teamListing(g,o){
+ if(!o||!hostingStatus(g,o.domain).ok||o.employees.length>64)return null;
+ return o.employees.map(id=>g.world.sim.people[id]).filter(Boolean)
+  .map(p=>({ref:p.id.toUpperCase(),name:p.full})).sort((a,b)=>a.ref.localeCompare(b.ref));
+}
 function deliverLead(g,c,o){
  const p=g.world.sim.people[c.person];
  if(g.personByEmail(p.email)?.personId!==p.id||
    !g.sendEmail(g.p.email,p.email,'Opening at '+o.name,'I saw your line of work listed at '+o.name+'. Take a look at '+o.domain+' when you get a chance.').ok)return false;
  rememberIntroduction(p,g.clock.min,'openingReceived');
- c.application={org:o.id,name:o.name,sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
+ c.application={org:o.id,name:o.name,team:teamListing(g,g.world.sim.orgs[o.id]),sent:g.clock.min,pending:true,status:'Awaiting the next hiring round'};
  return true;
 }
 export function reviewOpenings(g){

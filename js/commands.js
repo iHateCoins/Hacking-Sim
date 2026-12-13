@@ -526,7 +526,7 @@ export const COMMANDS = {
     'inquiries contacts   Follow-up invitations and company requests',
     'inquiries checkin ID   Allow a former client to pass on your business address',
     'inquiries brief ID   Read the fixed sample. File with inquiries brief ID REF COUNT',
-    'Use the first lowest-rated reference and count all ratings of two stars or less.',
+    'For staff lists give the first new reference and count of additions. For ratings give the first lowest-rated reference and count at two stars or less.',
     'inquiries leads   Find requests for employment leads. Compare employers with openings ROLE.',
     'inquiries refer ID DOMAIN   Email a vacancy to a resident who requested one',
     'inquiries docket   Police requests with incident and response times',
@@ -556,6 +556,13 @@ export const COMMANDS = {
       if(action==='brief'&&args.length===2){
         const c=inquiryList(g).find(x=>x.id===id);
         if(!c||contactStatus(g,c)!=='Brief requested')return ctx.out('No open brief. Check inquiries contacts.','err');
+        if(c.contact.kind==='team'){
+          for(const [label,rows] of [['Before',c.openingTeam],['After',c.contact.rows]]){
+            for(const x of rows)ctx.out(label+'  '+x.ref+'  '+x.name);
+          }
+          if(!ctx.piping)ctx.out('Use the first After reference missing from Before and count all additions. File with inquiries brief ID REF COUNT.','dim');
+          return;
+        }
         for(const x of c.contact.rows)ctx.out(x.ref+'  '+x.rating+'/5  '+stamp(x.minute)+'  '+x.product);
         if(!ctx.piping)ctx.out('File the first lowest-rated reference and count of reviews at two stars or less with inquiries brief ID REF COUNT.','dim');
         return;

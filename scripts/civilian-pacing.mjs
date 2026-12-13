@@ -10,7 +10,9 @@ import {openCheckout} from '../js/business-public.js';
 import {introGuidance} from '../js/onboarding.js';
 import {DAY} from '../js/clock.js';
 
-const leads=process.argv[2]==='--leads';
+import {contactStatus,coverageOffers} from '../js/business-public.js';
+const contacts=process.argv[2]==='--contacts';
+const leads=contacts||process.argv[2]==='--leads';
 const requested=process.argv.slice(leads?3:2);
 const seeds=requested.length?requested:['pi','north','trade','m25-garage','quartz'];
 
@@ -93,6 +95,27 @@ function place(seed){
    const before=g.p.money;
    assert.match(cmd(['inquiries file',c.id,c.next.ref,'new',net,delta].join(' ')),/accepted/);
    assert.equal(g.p.money,before+c.fee);
+   if(contacts){
+    if(!c.contact)return {...row,result:'No invitation'};
+    assert.match(cmd('inquiries checkin '+c.id),/Message sent/);
+    while(contactStatus(g,c)==='Waiting for reply')g.tick(15);
+    const result=contactStatus(g,c);
+    if(result!=='Brief requested')return {...row,result};
+    const team=c.contact.kind==='team';
+    const lines=cmd('inquiries brief '+c.id+' | head -n 128').split('\n');
+    const beforeIds=new Set(lines.filter(x=>x.startsWith('Before')).map(x=>x.split(/\s+/)[1]));
+    const sample=team?lines.filter(x=>x.startsWith('After')).map(x=>({ref:x.split(/\s+/)[1]})).filter(x=>!beforeIds.has(x.ref)):lines.map(line=>{
+     const [ref,stars]=line.split(/\s+/);
+     return {ref,rating:Number(stars.split('/')[0])};
+    });
+    const best=team?sample[0]:sample.reduce((a,b)=>b.rating<a.rating?b:a);
+    const low=team?sample.length:sample.filter(x=>x.rating<=2).length;
+    const balance=g.p.money;
+    assert.match(cmd(['inquiries brief',c.id,best.ref,low].join(' ')),/Brief paid/);
+    assert.equal(g.p.money,balance+c.contact.fee);
+    return {...row,result:'Brief paid',kind:c.contact.kind,minutes:(g.clock.min-t)/60,fee:c.contact.fee,
+     invitation:coverageOffers(g).some(q=>q.org===o.id&&q.introduced)};
+   }
    return {...row,result:'Paid',minutes:(g.clock.min-t)/60,fee:c.fee};
   }
   return {...row,result:'No review within three days'};

@@ -719,6 +719,9 @@ try{
   const before=city.p.money;
   report(true);
   check(city.p.money===before+36&&app.content.textContent.includes('Finding accepted'),'M34 first paycheck comparison paid');
+  check(!!form('client-checkin')&&app.content.querySelector('.inquiry-index [aria-current="page"]'),'M41 client invitation and selected case');
+  send('client-checkin');
+  check(!form('client-checkin')&&app.content.textContent.includes('Waiting for reply'),'M41 check-in is a single opt-in action');
  }
  // Read the public citation and both timestamps from rendered pages.
  {

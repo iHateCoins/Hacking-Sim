@@ -633,7 +633,13 @@ registerSite({
           body+='<section class="inquiry-note"><h3>Client follow-up · '+esc(phase)+'</h3>';
           if(phase==='Check in')body+='<p>Check in by '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+'. Your client offered to make an introduction. Checking in gives them permission to share your business email. Your case records stay private.</p><form class="wform" data-action="client-checkin">'+hidden+'<button type="submit">Check in and share my address</button></form>';
           if(phase==='Waiting for reply')body+='<p>Check Mail tomorrow for a reply.</p>';
-          if(phase==='Brief requested')body+='<h3>'+link(r.domain+'/reviews',r.name)+' · $'+r.fee+'</h3><p>Use the sample below, captured '+esc(C.fmt(r.offered).long)+'. File before '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+' or before a monitoring provider signs.</p>'+
+          if(phase==='Brief requested'&&r.kind==='team'){
+            const roster=(title,minute,rows)=>'<section><h4>'+title+' · '+esc(C.fmt(minute).date)+'</h4><table class="wtable"><tr><th>Ref</th><th>Name</th></tr>'+
+              rows.map(x=>'<tr><td>'+esc(x.ref)+'</td><td>'+esc(x.name)+'</td></tr>').join('')+'</table></section>';
+            body+='<h3>'+link(r.domain+'/team',r.name)+' · $'+r.fee+'</h3><p>Compare these two public Team listings by reference. File before '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+' or before a monitoring provider signs.</p>'+
+              '<div class="employment-list">'+roster('Before',c.listed,c.openingTeam)+roster('After',r.offered,r.rows)+'</div>'+
+              '<form class="wform wloan" data-action="client-brief">'+hidden+'<label>First new reference in After<input name="ref" required maxlength="24"></label><label>Total additions<input name="low" required inputmode="numeric" maxlength="2"></label><button type="submit">Send findings</button></form>';
+          }else if(phase==='Brief requested')body+='<h3>'+link(r.domain+'/reviews',r.name)+' · $'+r.fee+'</h3><p>Use the sample below, captured '+esc(C.fmt(r.offered).long)+'. File before '+esc(C.fmt(r.until).long+' '+C.fmt(r.until).time)+' or before a monitoring provider signs.</p>'+
             '<table class="wtable"><tr><th>Ref</th><th>Product</th><th>Stars</th></tr>'+r.rows.map(x=>'<tr><td>'+esc(x.ref)+'</td><td>'+esc(x.product)+'</td><td>'+x.rating+'/5</td></tr>').join('')+'</table>'+
             '<form class="wform wloan" data-action="client-brief">'+hidden+'<label>Lowest rating reference (first listed if tied)<input name="ref" required maxlength="24"></label><label>How many reviews have two stars or less?<input name="low" required inputmode="numeric" maxlength="2"></label><button type="submit">Send findings</button></form>';
           if(phase==='Brief paid')body+='<p>'+esc(r.name)+' paid $'+r.fee+' on '+esc(C.fmt(r.paid).long)+'. '+link(DIR_HOST+'/coverage','Check monitoring offers')+'</p>';
