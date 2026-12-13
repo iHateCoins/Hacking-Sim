@@ -704,12 +704,22 @@ export function fileChronology(g,f){
  const delay=c.response?String(Math.floor(c.response.minute)-Math.floor(c.minute)):'none';
  if(String(f.delay||'').trim().toLowerCase()!==delay)return 'Check the elapsed minutes across both dates. Use none if no response was logged.';
  if(f.finding!=='unattributed')return 'The retained records do not identify a person.';
+ const route=f.route??'desk';
+ if(!['desk','dispatch'].includes(route))return 'Choose desk or dispatch.';
+ const share=route==='dispatch';
+ if(share&&(g.s.investigations?.pressQueue?.length||0)>=12)return 'The next edition is full. File with the desk only or wait for the morning edition.';
  const tx=g.tx(g.s.fin.extWorld,g.p.accChk,55,'Police records review '+c.source.id);
  if(!tx)return 'The civic payment could not be processed.';
  bookReview(g,tx,'Police '+c.id);
- c.citation={minute:g.clock.min,report:id,response:c.response?.id||null,fee:tx.amount};
+ c.citation={minute:g.clock.min,report:id,response:c.response?.id||null,fee:tx.amount,route};
+ // Copy only the public reference, headline and verified timing. Keep the
+ // source, internal records and payment out of the newspaper.
+ if(share)(state(g).pressQueue??=[]).push({ref:id,headline:viewed.text,delay,submitted:g.clock.min});
+ const receipt=share?'A public timeline will run in the next Dispatch. Your name will be withheld.':'Filed with the records desk only.';
+ g.sendEmail('records@citydirectory.net',g.p.email,'Chronology accepted · '+id,
+  'We received your chronology for '+id+'. The record does not identify a person. We transferred $55 to checking. '+receipt+'\n\ncitydirectory.net/police');
  g.recordEvent('review',0,'Police records desk accepted an incident chronology.',false,{org:c.org},c.id);
- return 'Citation filed. $55 deposited into checking. Attribution remains unresolved.';
+ return 'Citation filed. $55 deposited into checking. Attribution remains unresolved. '+receipt;
 }
 
 

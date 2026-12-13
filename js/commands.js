@@ -172,7 +172,7 @@ const inquiryWrites=['accept','file','read','cite','refer'];
 const inquiryVerbs=['leads','refer','accept','file','docket','archive','read','police','cite'];
 const stamp=minute=>fmt(minute).long+' '+fmt(minute).time;
 function evidenceDesk(ctx,args){
- const {g}=ctx,[verb,key,ref,delay,finding]=args;
+ const {g}=ctx,[verb,key,ref,delay,finding,route]=args;
  const err=t=>ctx.out(t,'err');
  if(verb==='police'){
   if(args.length!==1)return err('Usage: inquiries police');
@@ -202,15 +202,15 @@ function evidenceDesk(ctx,args){
  if(verb==='docket'){
   if(args.length!==1)return err('Usage: inquiries docket');
   for(const c of rows){
-   const status=c.citation?'Filed '+c.citation.report+'  $'+c.citation.fee:'Open $55  due '+stamp(c.minute+10*DAY);
+   const status=c.citation?'Filed '+c.citation.report+'  $'+c.citation.fee+'  '+(c.citation.route==='dispatch'?(c.citation.edition!=null?'Published':'Awaiting Dispatch'):'Desk only'):'Open $55  due '+stamp(c.minute+10*DAY);
    ctx.out(c.source.id+'  '+status+'  reported '+stamp(c.minute)+'  response '+(c.response?stamp(c.response.minute):'none')+'  '+c.report);
   }
   if(!ctx.piping)ctx.out(rows.length?'Compare with inquiries archive. Type help inquiries for filing.':'No recent closed incidents. Check inquiries archive for developing stories.','dim');
   return;
  }
- if(args.length!==5)return err('Usage: inquiries cite DOCKET REF MINUTES|none unattributed|identified');
+ if(args.length!==5&&args.length!==6)return err('Usage: inquiries cite DOCKET REF MINUTES|none unattributed|identified [desk|dispatch]');
  const docket=rows.find(c=>c.source.id.toLowerCase()===key.toLowerCase())?.source.id;
- return ctx.out(fileChronology(g,{docket,ref,delay,finding}));
+ return ctx.out(fileChronology(g,{docket,ref,delay,finding,route}));
 }
 function validAlias(name,text,g,s){
   if(!/^[a-z][a-z0-9_-]{0,23}$/.test(name)||['constructor','prototype'].includes(name)||Object.hasOwn(COMMANDS,name)||typeof text!=='string'||text.length>256||/[>\r\n]/.test(text))return false;
@@ -522,7 +522,8 @@ export const COMMANDS = {
     'inquiries archive  Dispatch index. Filter with | grep WORD',
     'inquiries read REF   Open a Dispatch article',
     'inquiries police   Review articles already read, including offline',
-    'inquiries cite DOCKET REF MINUTES|none unattributed|identified',
+    'inquiries cite DOCKET REF MINUTES|none unattributed|identified [desk|dispatch]',
+    'Desk only by default. Add dispatch to publish the verified timeline anonymously in the next edition. Both pay $55.',
     'Use elapsed minutes across dates. Use none only when no response was logged.'
   ].join('\n'),run(ctx,args=[]){
     const g=ctx.g;

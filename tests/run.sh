@@ -64,6 +64,7 @@ run_suite tests/m36-rivals.mjs
 run_suite tests/m36-opening.mjs
 run_suite tests/m37-terminal.mjs
 run_suite tests/m37-leads.mjs
+run_suite tests/m38-dispatch.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs
