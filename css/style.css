@@ -1347,3 +1347,18 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
   .web-result { min-height:44px; }
   .web-filter .waddr { font-size:16px; }
 }
+
+.file-entry:not([hidden]) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:10px;
+  background:var(--chrome); border-bottom:1px solid var(--line);
+  flex:none; max-height:45%; overflow:auto; font:13px var(--ui-font);
+}
+.file-entry .field { flex:1 1 180px; min-width:0; }
+.file-entry strong { overflow-wrap:anywhere; }
+.file-entry .file-error { flex-basis:100%; color:var(--red); }
+.file-error:empty { display:none; }
+.file-entry .field:focus-visible,.files-list .item:focus-visible { outline:2px solid var(--cyan); outline-offset:-2px; }
+@media (pointer:coarse) {
+  .file-entry .field { font-size:16px; min-height:40px; }
+  .file-entry .btn { min-height:40px; }
+}

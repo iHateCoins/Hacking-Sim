@@ -1,6 +1,8 @@
 # Bad Connection
 
-**Active — [M40–M42](ROADMAP.md#living-city-and-terminal-depth)** · Client follow-ups, business introductions and the revised inquiry desk shipped at `a704912` and `6c28157`. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990060) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49046990102) passed, including browser and offline saves. Continue career variety and M42 interface work. Preserve [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks. Earlier handoffs are historical.
+**Active — [M42 desktop and internet immersion](ROADMAP.md#living-city-and-terminal-depth)** · Desktop search and tiling at `ea76bc6` passed [regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49072234702) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49072234712). Browser navigation at `2a7f64c` and the Files changes below are the current integration checkpoint. Check the latest main workflows before continuing. Next review Mail and the browser services used for client follow-ups. Preserve career variety, the [M28.3](M28.3-ROADMAP.md) follow-ups, endurance and physical device checks.
+
+The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
 *It's not who you know. It's who you can access.*
 

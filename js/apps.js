@@ -85,11 +85,20 @@ export function makeExplorer(os,id='files',session=null){
       this.transferPanel=el('div','transfer-status');this.transferPanel.hidden=true;
       this.transferLabel=el('span','');this.transferMeter=el('progress');this.transferMeter.max=1;this.transferMeter.setAttribute('aria-label','File transfer progress');
       this.transferPanel.setAttribute('role','status');this.transferPanel.append(this.transferLabel,this.transferMeter);
-      body.append(this.bar,this.list,this.details,this.transferPanel,this.foot);
+      this.editor=el('form','file-entry');
+      this.editor.hidden=true;
+      body.append(this.bar,this.editor,this.list,this.details,this.transferPanel,this.foot);
       this.bindDrop(this.list,()=>this.path);
       this.list.tabIndex=0;
       this.list.setAttribute('aria-label','Folder contents');
       this.list.addEventListener('keydown',e=>{
+        if(!this.inBin&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+          const items=[...this.list.querySelectorAll('.item')],i=items.indexOf(e.target);
+          if(!items.length||(i<0&&e.target!==this.list))return;
+          e.preventDefault();
+          const last=items.length-1;
+          items[e.key==='Home'?0:e.key==='End'?last:e.key==='ArrowDown'?Math.min(last,i+1):i<0?last:Math.max(0,i-1)].focus();
+        }
         if(e.target===this.list&&!this.inBin&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
           e.preventDefault();this.openContext(e,this.folderActions(),this.list);
         }
@@ -112,7 +121,73 @@ export function makeExplorer(os,id='files',session=null){
       }
       this.refresh();
     },
-    onClosed(){this.closeContext();this.inBin=false;},
+    onClosed(){this.closeContext();this.endEntry();this.inBin=false;},
+    endEntry(){
+      this.editor.hidden=true;
+      this.editor.replaceChildren();
+      this.editor.onsubmit=this.editor.onkeydown=null;
+      this.entryFolder=null;
+    },
+    focusItem(name){
+      const item=[...this.list.querySelectorAll('.item')].find(b=>b.querySelector('.name')?.textContent===name);
+      (item||this.list).focus();
+    },
+    editEntry(mode,source='',expected=null){
+      const g=os.g,s=this.session,folder=this.path,form=this.editor;
+      const base=source?parentOf(source)[1]:'';
+      const home=s.user==='root'?'/root':'/home/'+s.user;
+      const [label,initial,action]={
+        folder:['Folder name','','Create'],file:['Text file name','','Create'],
+        rename:['New name',base,'Rename'],copy:['Copy to folder or new path',source+'.copy','Copy'],
+        move:['Move to folder or new path',folder,'Move'],upload:['File on this computer','~/Downloads/','Upload']
+      }[mode];
+      this.entryFolder=folder;
+      const field=el('input','field'),error=el('div','file-error');
+      field.value=initial;field.autocomplete='off';field.spellcheck=false;field.autocapitalize='off';
+      field.setAttribute('aria-label',label);error.setAttribute('role','alert');
+      const cancel=()=>{this.endEntry();this.focusItem(base);};
+      const save=el('button','btn',action),abort=btn('Cancel',cancel,'btn ghost');
+      save.type='submit';abort.type='button';
+      form.replaceChildren(el('strong','',label),field,save,abort,error);
+      form.hidden=false;
+      form.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}};
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(this.path!==folder||os.g!==g||this.inBin||explorerError(g,s)){this.endEntry();this.refresh();return;}
+        const value=field.value;
+        const fail=message=>{error.textContent=message;field.focus();};
+        if(!value.trim())return fail('Enter a name or path.');
+        if(mode==='upload'){
+          if(this.transferring)return fail('Wait for the current transfer to finish.');
+          const local=localFileSession(g);
+          this.endEntry();this.transferring=true;this.transferProgress('Uploading',0);
+          try{
+            const r=await os.uploadFile(s,normalize(value,local.cwd,local.cwd),folder,null,f=>this.transferProgress('Uploading',f));
+            this.refresh();this.transferFinished(r);this.foot.textContent=r.err||r.message;
+          }catch{this.transferFinished({err:'Upload interrupted.'});}
+          finally{this.transferring=false;}
+          return;
+        }
+        const single=mode!=='copy'&&mode!=='move';
+        if(single&&(value.includes('/')||value==='.'||value==='..'))return fail('Enter a single name without slashes.');
+        if(mode==='rename'&&value===base){cancel();return;}
+        const dest=single?(folder==='/'?'':folder)+'/'+value:normalize(value,folder,home);
+        const dir=readSessionNode(g,s,folder);
+        if(!dir||dir.t!=='d')return fail('Folder unavailable.');
+        if(single&&Object.hasOwn(dir.c,value))return fail('Destination already exists.');
+        const result=source?copySessionNode(g,s,source,dest,mode!=='copy',expected,false)
+          :createSessionNode(g,s,dest,mode==='folder'?'d':'f');
+        if(!result.ok)return fail(result.err);
+        this.endEntry();
+        if(single){this.filter='';this.toolbarPath=null;}
+        g.checkJobs();g.save();os.refresh();this.refresh();
+        this.focusItem(single?value:parentOf(dest)[1]);
+        if(mode==='file')os.openFile(dest,s);
+      };
+      field.focus();
+      if(mode==='rename'&&expected?.t==='f'&&base.lastIndexOf('.')>0)field.setSelectionRange(0,base.lastIndexOf('.'));
+      else if(mode!=='upload')field.select();
+    },
     finishChange(result){
       if(result.ok){os.g.checkJobs();os.g.save();os.refresh();this.refresh();}
       this.foot.textContent=result.err||result.message;
@@ -247,6 +322,7 @@ export function makeExplorer(os,id='files',session=null){
       this.closeContext();
       const g=os.g,s=this.session;
       const error=explorerError(g,s);
+      if(!this.editor.hidden&&(error||this.inBin||this.entryFolder!==this.path||!readSessionNode(g,s,this.path)))this.endEntry();
       if(error){
         this.bar.textContent='';this.list.textContent='';this.details.textContent='';
         this.foot.textContent=error;
@@ -282,30 +358,18 @@ export function makeExplorer(os,id='files',session=null){
         star.setAttribute('aria-label',pinned?'Remove favorite folder':'Add favorite folder');this.bar.append(pick,star);
       }
       if(s.local&&os.shell()?.remote&&!explorerError(g,os.shell().sess))this.bar.append(btn('Open remote',()=>os.openExplorer(os.shell().sess)));
-      if(canModifyNode(g,s,this.path))this.bar.append(btn('New folder',()=>{
-        const name=window.prompt('Folder name');if(!name)return;
-        if(name.includes('/')){this.foot.textContent='Enter one folder name.';return;}
-        const r=createSessionNode(g,s,(this.path==='/'?'':this.path)+'/'+name,'d');
-        if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
-      }));
+      if(canModifyNode(g,s,this.path))this.bar.append(btn('New folder',()=>this.editEntry('folder')));
       const sort=el('select','field');sort.setAttribute('aria-label','Sort files');
       for(const [key,label] of [['name','Name'],['modified','Newest modified'],['created','Newest created'],['size','Largest file']]){const opt=el('option','',label);opt.value=key;sort.append(opt);}
       sort.value=this.sort||'name';sort.addEventListener('change',()=>{this.sort=sort.value;this.refresh();});this.bar.append(sort);
-      if(canModifyNode(g,s,this.path))this.bar.append(btn('New file',()=>{
-        const name=window.prompt('New text file name');if(!name)return;
-        if(name.includes('/')){this.foot.textContent='Enter one file name.';return;}
-        const path=(this.path==='/'?'':this.path)+'/'+name,r=createSessionNode(g,s,path,'f');
-        if(r.ok){g.checkJobs();g.save();os.refresh();os.openFile(path,s);}else this.foot.textContent=r.err;
-      }));
+      if(canModifyNode(g,s,this.path))this.bar.append(btn('New file',()=>this.editEntry('file')));
       const filter=el('input','field');filter.placeholder='Filter names';filter.value=this.filter||'';filter.setAttribute('aria-label','Filter current folder');
       const applyFilter=()=>{this.filter=filter.value;filter.blur();this.refresh();};filter.onchange=applyFilter;filter.addEventListener('keydown',e=>{if(e.key==='Enter')applyFilter();});
       this.bar.append(filter,btn('Refresh',()=>this.refresh()));
       const paste=btn('Paste',()=>this.paste());paste.title='Paste a copied item into this folder';paste.disabled=!canModifyNode(g,s,this.path);this.bar.append(paste);
-      if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',async()=>{
-        const folder=this.path,source=window.prompt('Existing file on your computer','~/Downloads/');if(!source)return;
-        const local=localFileSession(g);if(this.transferring)return;this.transferring=true;this.transferProgress('Uploading',0);try{const r=await os.uploadFile(s,normalize(source,local.cwd,local.cwd),folder,null,f=>this.transferProgress('Uploading',f));this.refresh();this.transferFinished(r);this.foot.textContent=r.err||r.message;}finally{this.transferring=false;}
-      }));
+      if(!s.local&&canModifyNode(g,s,this.path))this.bar.append(btn('Upload',()=>this.editEntry('upload')));
       }
+      const focusedName=this.list.contains(active)?active.closest('.card-head')?.querySelector('.name')?.textContent:null;
       const scroll=this.list.scrollTop;
       this.list.textContent='';
       const info=k=>sessionMetadata(g,s,(this.path==='/'?'':this.path)+'/'+k);
@@ -345,24 +409,9 @@ export function makeExplorer(os,id='files',session=null){
         };
         if(this.propertyPath===p)showProperties();
         line.append(btn('Properties',()=>{this.propertyPath=p;showProperties();}));
-        if(meta&&s.kind==='shell')line.append(btn('Copy',()=>{
-          const target=window.prompt('Copy to folder or new path',p+'.copy');if(!target)return;
-          const r=copySessionNode(g,s,p,normalize(target,this.path,s.user==='root'?'/root':'/home/'+s.user),false,c,false);
-          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
-        }));
-        if(canModifyNode(g,s,p))line.append(btn('Rename',()=>{
-          const name2=window.prompt('New name',name);if(!name2||name2===name)return;
-          if(name2.includes('/')||name2==='.'||name2==='..'){this.foot.textContent='Enter one new name.';return;}
-          const dest=(this.path==='/'?'':this.path)+'/'+name2;
-          if(Object.hasOwn(node.c,name2)){this.foot.textContent='Destination already exists.';return;}
-          const r=copySessionNode(g,s,p,dest,true,c,false);
-          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
-        }));
-        if(canModifyNode(g,s,p))line.append(btn('Move',()=>{
-          const target=window.prompt('Move to folder or new path',this.path);if(!target)return;
-          const r=copySessionNode(g,s,p,normalize(target,this.path,home),true,c,false);
-          if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
-        }));
+        if(meta&&s.kind==='shell')line.append(btn('Copy',()=>this.editEntry('copy',p,c)));
+        if(canModifyNode(g,s,p))line.append(btn('Rename',()=>this.editEntry('rename',p,c)));
+        if(canModifyNode(g,s,p))line.append(btn('Move',()=>this.editEntry('move',p,c)));
         if(ok&&c.t==='f'&&!s.local){
           const download=btn('Download',async()=>{
             if(this.transferring)return;
@@ -381,7 +430,9 @@ export function makeExplorer(os,id='files',session=null){
           if(r.ok){g.checkJobs();g.save();os.refresh();}else this.foot.textContent=r.err;
         }));
         it.addEventListener('keydown',e=>{
-          if(e.key!=='Delete'||e.repeat||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return;
+          if(e.repeat||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return;
+          if(e.key==='F2'&&canModifyNode(g,s,p)){e.preventDefault();this.editEntry('rename',p,c);return;}
+          if(e.key!=='Delete')return;
           const remove=[...line.querySelectorAll('.file-inline-action')].find(b=>b.textContent==='Delete');
           if(remove){e.preventDefault();remove.click();this.list.focus();}
         });
@@ -402,6 +453,7 @@ export function makeExplorer(os,id='files',session=null){
         it.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();this.openContext(e,actions(),it);}});
         this.list.append(line);
       }
+      if(focusedName)this.focusItem(focusedName);
       this.list.scrollTop=scroll;
       const env=s.m.environment;
       const detail=env&&s.kind==='shell'?' · '+env.hardware.cores+' cores · '+env.hardware.ram+' GB RAM':'';
