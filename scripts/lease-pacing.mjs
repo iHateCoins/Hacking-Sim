@@ -1,5 +1,5 @@
 // Optional, disposable M43 experiment. One in-game hour per observation.
-// Both routes stop at the first eviction and test a fresh lease after reload.
+// The original lease routes stop at the first eviction and test a fresh lease after reload.
 // Immediate, correct submissions estimate availability, not human solve time.
 import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
@@ -79,6 +79,34 @@ function simulate(snapshot,active){
  return row;
 }
 
+function civilianWork(g,result){
+  if(g.livingFullInternet()&&hostingStatus(g,'citydirectory.net').ok){
+   for(const c of payCases(g)){
+    if(['Available','Active'].includes(payStatus(g,c))&&review(g,c))result.reviews++;
+   }
+   for(const c of policeDocket(g)){
+    if(c.citation||!resolve(g,newsHost(g)+'/event/'+c.id).ok)continue;
+    const delay=c.response?String(Math.floor(c.response.minute)-Math.floor(c.minute)):'none';
+    fileChronology(g,{docket:c.source.id,ref:c.id,delay,finding:'unattributed'});
+    if(c.citation)result.citations++;
+   }
+  }
+}
+
+// Continue from the first midnight with civilian income only.
+function firstWeek(g){
+ const week={reviews:0,citations:0,days:[]};
+ const record=()=>week.days.push({cash:g.p.money,missed:g.mortgage()?.missed??null});
+ record();
+ for(let hour=1;hour<=6*DAY/60;hour++){
+  g.tick(60);
+  if(!g.propertyOwned()||g.s.busted){week.stoppedAtHour=hour;break;}
+  civilianWork(g,week);
+  if(hour*60%DAY===0)record();
+ }
+ return week;
+}
+
 // Mixed-income scenario. Civilian actions use normal filing and payment checks.
 // Optional contracts model one successful standard fiat job every 12 minutes
 // when available. Only the board and settlement run, not the work itself.
@@ -98,17 +126,7 @@ function mixed(snapshot,contracts){
   g.tick(60);
   const l=g.s.living;
   if(l.housing==='street'||g.s.busted){result.stopped=elapsed();break;}
-  if(g.livingFullInternet()&&hostingStatus(g,'citydirectory.net').ok){
-   for(const c of payCases(g)){
-    if(['Available','Active'].includes(payStatus(g,c))&&review(g,c))result.reviews++;
-   }
-   for(const c of policeDocket(g)){
-    if(c.citation||!resolve(g,newsHost(g)+'/event/'+c.id).ok)continue;
-    const delay=c.response?String(Math.floor(c.response.minute)-Math.floor(c.minute)):'none';
-    fileChronology(g,{docket:c.source.id,ref:c.id,delay,finding:'unattributed'});
-    if(c.citation)result.citations++;
-   }
-  }
+  civilianWork(g,result);
   if(contracts&&elapsed()%12===0&&g.livingWorkReady()){
    const offer=g.s.jobs.open.find(j=>j.currency==='fiat'&&!g.advancedJob(j)&&g.jobDoable(j));
    if(offer&&g.contractBoardAction('accept',offer.id).ok){
@@ -145,9 +163,12 @@ function mixed(snapshot,contracts){
   }
  }
  result.longestGap=Math.max(result.longestGap,(result.purchase?.minute??elapsed())-last);
- return {...result,fees:practiceBooks(g).income,sales:g.s.planShop.revenue,cash:g.p.money,score:g.creditScore()};
+ const summary={...result,fees:practiceBooks(g).income,sales:g.s.planShop.revenue,cash:g.p.money,score:g.creditScore()};
+ if(week&&result.purchase)summary.week=firstWeek(g);
+ return summary;
 }
-const onlyContracts=process.argv[2]==='--contracts';
+const week=process.argv[2]==='--week';
+const onlyContracts=week||process.argv[2]==='--contracts';
 const compare=onlyContracts||process.argv[2]==='--mixed';
 const seeds=process.argv.slice(compare?3:2);
 for(const seed of seeds.length?seeds:['pi','north','trade']){

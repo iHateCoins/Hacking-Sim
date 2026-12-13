@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · M42 employer comparisons, public references and linked practice payments shipped at `0ec2529` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769606) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49160769704) passed with 390 browser checks and offline saves. The first M43 lease experiment is recorded in the roadmap. Next measure mixed income and credit progression before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
+**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · Civilian work credit and private mortgage estimates shipped at `2cfe11f` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174945) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174963) passed with 396 browser checks and offline saves. See the [three-seed results](ROADMAP.md#m43-mixed-income-and-mortgage-settlement). Next test repeat civilian work and recovery from missed payments before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
@@ -37,7 +37,31 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
 
-### M43 initial lease and income experiment
+### M43 mixed income and mortgage settlement
+
+Run `node scripts/lease-pacing.mjs --mixed` for paired runs or `--contracts` for the second route alone. Append seed names to narrow the sample. Each route adds four $5 Planner Shop checklists and eligible police filings to deposit reviews. The second route assumes a successful standard fiat contract every 12 normal-speed minutes when available. It uses board eligibility, acceptance and settlement, including repayment of the advance, but skips the work between acceptance and completion. Both routes file immediately. The minutes below measure simulated time and cannot predict human completion times.
+
+Before the change, all three civilian runs ended at 512. Adding contracts yielded $31,759, $23,945 and $36,620 respectively after 12 hours, with scores of 574, 568 and 592. None qualified. Daily review now recognizes settled civilian assignments and days with shop sales within the same eight-point work cap. Existing saves start with their current totals. Prices, fees, contract payouts and underwriting thresholds stayed fixed.
+
+| Seed | Civilian checking at 12h | Score | Minute reaching 620 | Longest gap without net checking growth (min) | Moves |
+|---|---:|---:|---:|---:|---:|
+| pi | $2,286 | 646 | 618 | 28 | 2 |
+| north | $2,066 | 644 | 618 | 24 | 0 |
+| trade | $1,944 | 632 | 666 | 36 | 2 |
+
+| With contracts | Jobs | Moves | Minute reaching $20k | Purchase minute | Score at purchase | Checking before purchase | After first payment |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| pi | 31 | 1 | 282 | 402 | 625 | $30,754 | $10,094 |
+| north | 28 | 0 | 312 | 426 | 624 | $22,978 | $2,338 |
+| trade | 31 | 1 | 324 | 378 | 620 | $23,546 | $2,911 |
+
+All three contract runs went at most 12 minutes without a net checking increase. Each bought a starter house when credit reached 620 or more, with enough for move-in costs and one payment. Each reloaded with ownership intact and paid $684 at midnight with zero missed payments. Balances include other activity during the move and through midnight. Checking gaps measure income frequency, not idle time.
+
+Run `node scripts/lease-pacing.mjs --week` to stop contracts at purchase and resume civilian filings after the first payment. At the seventh midnight, pi had $6,433 with no missed payments. North first missed payment five and ended with $114 and two payments outstanding. Trade first missed payment six and ended with $700 and two outstanding. Even pi drew down its reserve. This tests one civilian mix, not the full set of careers.
+
+Next compare repeat employer and private-client work against the same first week. Measure whether settled earnings cover recurring costs, test catching up after a missed payment and vary contract cadence before tuning. Keep the 12-hour target provisional.
+
+### M43 initial lease and income experiment (before work credit)
 
 Run `node scripts/lease-pacing.mjs` or pass space-separated seeds. Each pair starts from the same saved state after the $18 rental review. No extra money, credit or work is injected. One observation per in-game hour corresponds to one minute at normal speed. The active route files every available deposit review immediately and moves to another garage on notice when affordable. The comparison route stops working, waits for eviction and tests rehousing after a reload.
 
@@ -49,9 +73,7 @@ Run `node scripts/lease-pacing.mjs` or pass space-separated seeds. Each pair sta
 
 With no further work, all three runs had $56 at the first renewal. Housing ended at minutes 336, 378 and 336 respectively. Each player could rent again with $83–84 left after the move. Reloading did not issue a second recovery advance.
 
-All three active runs stayed housed. Their longest gaps between payments, including the initial wait and final interval, were 66, 48 and 48 minutes. These gaps leave time for other work. Immediate scripted filings omit human reading and decision time. This route alone reached under 6% of the $20,000 down payment and missed the 620 credit threshold. The daily credit review currently counts completed jobs and on-time housing, while practice fees are recorded separately.
-
-Next compare mixed civilian work with contract earnings using the same seeds. Record downtime, cash, moves and credit separately, then attempt an actual purchase when eligible and verify the first mortgage payment after reload. Leave the 12-hour target provisional. No economy changes were made in this experiment.
+All three active runs stayed housed. Their longest gaps between payments, including the initial wait and final interval, were 66, 48 and 48 minutes. These gaps leave time for other work. Immediate scripted filings omit human reading and decision time. This route alone reached under 6% of the $20,000 down payment and missed the 620 credit threshold. At the time, only completed jobs and current housing contributed to the daily review.
 
 ### M42 employer comparison and practice payments
 
