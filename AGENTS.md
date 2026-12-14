@@ -1,8 +1,12 @@
 # AGENTS.md — Bad Connection development guide
 
-**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · Civilian work credit and private mortgage estimates shipped at `2cfe11f` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174945) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174963) passed with 396 browser checks and offline saves. See the [three-seed results](ROADMAP.md#m43-mixed-income-and-mortgage-settlement). Next test repeat civilian work and recovery from missed payments before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
+**Active — [M44 alpha freeze and hands-on review](M44-REVIEW.md)** · Game build `b9ff359` passed [full regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49185964251) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49185964226) with 404 browser checks, offline saves, scenarios and five 120-day endurance runs. See [M43 results](ROADMAP.md#m43-financing-and-recovery-results). Human opening, desktop and physical phone checks remain open. After M44 review, compare PC engines, frameworks and web shells with the owner. No runtime selection, permanent fork or beta release yet.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
+
+## Current release boundary
+
+During review, keep changes focused on defects, reliability, comprehension and balance. Record manual results only when observed. Follow the owner’s request to compare game engines as well as web-based approaches after M44. Do not presume Electron, a rewrite or a separate PC branch.
 
 ## Development through closed beta
 

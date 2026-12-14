@@ -111,7 +111,26 @@ function signClients(g){
  }
 }
 
-// Continue from the first midnight with civilian income only.
+// Pay for broadband after the first payment, then look for new agreements
+// once per day. Observe 30 payment dates with no further job settlements.
+function monthOfClients(g){
+ const days=[],work={reviews:0,citations:0};
+ assert(g.livingSubscribe(2).ok);
+ for(let day=1;day<=30;day++){
+  if(day%7===1)g=new Game(JSON.parse(JSON.stringify(g.s)));
+  if((g.s.coverage?.active.length||0)<coverageCapacity(g))signClients(g);
+  days.push({cash:g.p.money,clients:g.s.coverage.active.length,missed:g.mortgage().missed});
+  if(day===30)break;
+  for(let hour=0;hour<DAY/60;hour++){
+   g.tick(60);
+   if(!g.propertyOwned()||g.s.busted)return {days,work,stopped:day};
+   civilianWork(g,work);
+  }
+ }
+ return {days,work};
+}
+
+// Continue from the first midnight, optionally seeking work when behind.
 function firstWeek(g,clients=false,rescue=false){
  const week={reviews:0,citations:0,days:[]};
  const record=()=>week.days.push({cash:g.p.money,missed:g.mortgage()?.missed??null});
@@ -138,7 +157,7 @@ function firstWeek(g,clients=false,rescue=false){
 }
 
 // Mixed-income scenario. Civilian actions use normal filing and payment checks.
-// Optional contracts model one successful standard fiat job every 12 minutes
+// Optional contracts model one successful standard fiat job every 12 or 24 minutes
 // when available. Only the board and settlement run, not the work itself.
 function mixed(snapshot,contracts){
  let g=new Game(JSON.parse(snapshot));
@@ -150,12 +169,28 @@ function mixed(snapshot,contracts){
  for(const topic in planTopics)assert.match(managePlans(g,'plan-publish',{topic,price:5,title:planTopics[topic]+' checklist',
   steps:'Review your goals\nCompare your options\nSchedule the next step'}),/Published/);
  if(contracts)assert(g.undergroundJoin('quill43desk').ok);
+ if(studio){
+  const listing=g.propertyListings().filter(q=>q.kind==='studio').sort((a,b)=>a.daily-b.daily)[0];
+  result.studioRent=listing.daily;
+  result.monitoringDays=0;
+ }
  let last=0;
  while(elapsed()<720){
   const before=g.p.money;
   g.tick(60);
   const l=g.s.living;
   if(l.housing==='street'||g.s.busted){result.stopped=elapsed();break;}
+  if(studio){
+   const notice=l.lease.decision?.action==='nonrenew'&&!l.lease.decision.moved;
+   if((l.housing==='garage'&&g.p.money>=result.studioRent*4+40)||notice){
+    const best=g.propertyListings().filter(q=>q.kind==='studio'&&q.id!==l.propertyId).sort((a,b)=>a.daily-b.daily)[0];
+    if(best&&g.livingRent(best.kind,best.id).ok)result.moves++;
+   }
+   if(l.housing==='studio'&&elapsed()%24===0){
+    signClients(g);
+    if(g.s.coverage?.active.length)result.monitoringDays++;
+   }
+  }
   civilianWork(g,result);
   if(contracts&&elapsed()%cadence===0&&g.livingWorkReady()){
    settleOffer(g,result);
@@ -188,7 +223,8 @@ function mixed(snapshot,contracts){
  }
  result.longestGap=Math.max(result.longestGap,(result.purchase?.minute??elapsed())-last);
  const summary={...result,fees:practiceBooks(g).income,sales:g.s.planShop.revenue,cash:g.p.money,score:g.creditScore()};
- if(week&&result.purchase){
+ if(month&&result.purchase)summary.month=monthOfClients(g);
+ else if(week&&result.purchase){
   const branch=()=>new Game(JSON.parse(JSON.stringify(g.s)));
   if(compareClients){
    summary.clients=firstWeek(branch(),true);
@@ -198,14 +234,16 @@ function mixed(snapshot,contracts){
  }
  return summary;
 }
-const term=process.argv[2]==='--extended'?EXTENDED_TERM:STARTER_TERM;
+const studio=process.argv[2]==='--studio';
+const month=['--month','--month-daily'].includes(process.argv[2]);
+const term=month||process.argv[2]==='--extended'?EXTENDED_TERM:STARTER_TERM;
 const compareClients=term===EXTENDED_TERM||process.argv[2]==='--clients';
-const cadence=process.argv[2]==='--daily'?24:12;
+const cadence=['--daily','--month-daily'].includes(process.argv[2])?24:12;
 const week=compareClients||process.argv[2]==='--week'||cadence===24;
 const onlyContracts=week||process.argv[2]==='--contracts';
-const compare=onlyContracts||process.argv[2]==='--mixed';
+const compare=studio||onlyContracts||process.argv[2]==='--mixed';
 const seeds=process.argv.slice(compare?3:2);
 for(const seed of seeds.length?seeds:['pi','north','trade']){
  const snapshot=start(seed);
- for(const active of onlyContracts?[true]:[false,true])console.log(JSON.stringify((compare?mixed:simulate)(snapshot,active)));
+ for(const active of studio?[false]:onlyContracts?[true]:[false,true])console.log(JSON.stringify((compare?mixed:simulate)(snapshot,active)));
 }

@@ -1,6 +1,6 @@
 # Bad Connection — Consolidated development roadmap
 
-**Active — [M43 economy and recovery](ROADMAP.md#living-city-and-terminal-depth)** · Civilian work credit and private mortgage estimates shipped at `2cfe11f` on December 13, 2026. [Standard regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174945) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49174174963) passed with 396 browser checks and offline saves. See the [three-seed results](ROADMAP.md#m43-mixed-income-and-mortgage-settlement). Next test repeat civilian work and recovery from missed payments before changing payouts. Keep physical phone testing, enlarged text, endurance and [M28.3](M28.3-ROADMAP.md) follow-ups open.
+**Active — [M44 alpha freeze and hands-on review](M44-REVIEW.md)** · Game build `b9ff359` passed [full regression](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49185964251) and [production](https://github.com/iHateCoins/Hacking-Sim/actions/runs/49185964226) with 404 browser checks, offline saves, scenarios and five 120-day endurance runs. See [M43 results](ROADMAP.md#m43-financing-and-recovery-results). Human opening, desktop and physical phone checks remain open. After M44 review, compare PC engines, frameworks and web shells with the owner. No runtime selection, permanent fork or beta release yet.
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
@@ -32,10 +32,40 @@ The player should be able to spend a day pursuing a self-chosen lead and see the
 
 ### Before closed beta
 
+Use the [M44 review guide](M44-REVIEW.md) to record hands-on results. Revisit the PC edition together after M44, before deciding on beta distribution.
+
 - On fresh profiles, observe whether first-time players can find and finish meaningful paid work in 10–15 minutes on either route. Time the next interesting choice as well. Automated availability alone cannot demonstrate this.
 - Verify the full endurance matrix and multiple long-running seeds. Exercise ordinary reloads, export/restore, offline launch and PWA updates. Confirm balances, deadlines, permissions and previously discovered records survive.
 - Run hands-on desktop and physical phone sessions, including touch, thermal behavior and optional writing disabled. Resolve critical blockers, list known issues and keep a tested rollback revision.
 - Carry remaining M28.1–M28.3 issues into the relevant passes. After feature freeze prioritize reliability, comprehension and tuning. These milestones describe goals, not completed features.
+
+### M43 financing and recovery results
+
+The original $100,000 starter house still requires $20,000 down and a credit score of 620. The 120-day mortgage remains the default. A second starter-only term trades lower daily payments for more interest. The lender and Prestige Rentals show the same quote. Scheduling tests include fractional interest, a smaller last payment and the down payment.
+
+| Term | Daily payment | Total on schedule | Interest |
+|---|---:|---:|---:|
+| 120 days | $684 | $102,003 | $2,003 |
+| 600 days | $151 | $110,242 | $10,242 |
+
+Existing loans retain their terms. Checking must cover the full overdue amount for automatic recovery. A manual partial payment reduces it without changing the foreclosure deadline. A stale payment form must be reviewed again. The bank offers a route to compare sale and relocation before foreclosure.
+
+Run `node scripts/lease-pacing.mjs` with one of the flags below and optional seed names. The scenarios use disposable worlds, immediate correct filings and assumed successful board work when available. No balance or credit injections are used in the pacing script. A separate deterministic recovery test uses fixture capital and losses.
+
+- `--clients` and `--extended` compare standard and longer terms after the first payment. Each forks a civilian-only week, a week with paid broadband and initial monitoring clients, and an attempt to resume available contracts when overdue. The standard term left north two payments behind even with clients. Trade caught up with a $1,650 job in the recovery fork. North could not find a qualifying job during the sampled overdue periods. The extended term stayed current in all three first weeks, though north still drew $139 from reserves with clients.
+- `--daily` allows one standard fiat job per 24 normal-speed minutes before purchase, then uses civilian filings and shop sales. All three bought at minute 576 on the short term and lost the home within six payment dates. One payment in reserve is a weak test of affordability.
+- `--month` and `--month-daily` use the longer term. After purchase the player stops taking contracts, subscribes to gigabit service after the first payment, files available civilian work, keeps the four checklists on sale and checks for vacant monitoring slots daily. Reloads occur every seven days. Day one checking is measured after the first payment and before the $15 subscription. The two cadences describe assumed pre-purchase opportunities, not human solve times.
+
+| Seed | Minutes per opportunity | Purchase minute | First payment closing cash | Payment 30 closing cash | Misses |
+|---|---:|---:|---:|---:|---:|
+| pi | 12 | 402 | $10,627 | $13,706 | 0 |
+| north | 12 | 426 | $2,871 | $4,607 | 0 |
+| trade | 12 | 378 | $3,444 | $6,822 | 0 |
+| pi | 24 | 552 | $280 | $3,599 | 0 |
+| north | 24 | 552 | $476 | $1,986 | 0 |
+| trade | 24 | 576 | $1,204 | $4,776 | 0 |
+
+**Open balance question.** The `--studio` route moves from a garage to the cheapest available studio when it can afford four days plus a $40 cushion. It fills a monitoring slot, runs the shop and files reviews without contracts. At 12 hours, pi had $2,692 and 702 credit, north $2,570 and 700, trade $2,234 and 690. All stayed housed. None reached the down payment. The six successful owner runs above used mixed income to purchase and civilian income to maintain ownership. Human playtesting should check whether the long civilian path is enjoyable and whether people discover monitoring agreements. No general payout increase was applied.
 
 ### M43 mixed income and mortgage settlement
 
@@ -59,7 +89,7 @@ All three contract runs went at most 12 minutes without a net checking increase.
 
 Run `node scripts/lease-pacing.mjs --week` to stop contracts at purchase and resume civilian filings after the first payment. At the seventh midnight, pi had $6,433 with no missed payments. North first missed payment five and ended with $114 and two payments outstanding. Trade first missed payment six and ended with $700 and two outstanding. Even pi drew down its reserve. This tests one civilian mix, not the full set of careers.
 
-Next compare repeat employer and private-client work against the same first week. Measure whether settled earnings cover recurring costs, test catching up after a missed payment and vary contract cadence before tuning. Keep the 12-hour target provisional.
+The subsequent financing and recovery runs above extend this baseline. The 12-hour target remains provisional.
 
 ### M43 initial lease and income experiment (before work credit)
 
