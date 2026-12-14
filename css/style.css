@@ -1465,3 +1465,9 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .wcontent .credit-history { margin:12px 16px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
 .wcontent .credit-history summary { cursor:pointer; color:#173e69; font-weight:600; }
 .wcontent .credit-history p { margin:8px 0 0; }
+.wcontent .mortgage-statement { display:block; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.mortgage-statement .mortgage-due { background:#fff4dd; color:#663908; border-left:4px solid #bc7017; padding:12px; }
+.mortgage-statement .winline { display:flex; flex-wrap:wrap; gap:8px; }
+.mortgage-statement .winline input { flex:1 1 9em; min-width:0; max-width:100%; }
+.home-estimate nav.mortgage-terms { display:grid; gap:6px; background:#f1f6fb; overflow-wrap:anywhere; }
+.wcontent form[data-action="mortgageproperty"] { flex-wrap:wrap; align-items:center; padding-block:4px; }

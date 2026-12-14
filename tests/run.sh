@@ -70,6 +70,7 @@ run_suite tests/m39-deskbrief.mjs
 run_suite tests/m40-work.mjs
 run_suite tests/m41-contacts.mjs
 run_suite tests/m43-credit.mjs
+run_suite tests/m44-recovery.mjs
 run_suite tests/m24.mjs
 run_suite tests/m17.mjs
 run_suite tests/balance.mjs

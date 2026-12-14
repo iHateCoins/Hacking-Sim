@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import {Game} from '../js/game.js';
 import {DAY} from '../js/clock.js';
 import {payCases,payAction,payStatus,practiceBooks,policeDocket,fileChronology} from '../js/investigations.js';
+import {coverageOffers,coverageCapacity,changeCoverage} from '../js/business-public.js';
 import {hostingStatus} from '../js/hosting-status.js';
-import {mortgageQuote,MIN_MORTGAGE_SCORE,propertyCosts} from '../js/property.js';
+import {mortgageQuote,STARTER_TERM,EXTENDED_TERM,MIN_MORTGAGE_SCORE,propertyCosts} from '../js/property.js';
 import {managePlans,planTopics} from '../js/npc-planner.js';
 import {resolve,newsHost} from '../js/web.js';
 
@@ -93,15 +94,44 @@ function civilianWork(g,result){
   }
 }
 
+function settleOffer(g,result){
+   const offer=g.s.jobs.open.find(j=>j.currency==='fiat'&&!g.advancedJob(j)&&g.jobDoable(j));
+   if(offer&&g.contractBoardAction('accept',offer.id).ok){
+    const cash=g.p.money,done=g.s.jobs.done;
+    g.completeJob(offer);
+    assert.equal(g.s.jobs.done,done+1);
+    result.jobs++;result.jobNet+=g.p.money-cash;
+   }
+}
+
+function signClients(g){
+ for(const q of coverageOffers(g)){
+  if((g.s.coverage?.active.length||0)>=coverageCapacity(g))break;
+  changeCoverage(g,'coverage-start',{org:q.org,fee:q.fee,version:g.s.coverage?.version??0});
+ }
+}
+
 // Continue from the first midnight with civilian income only.
-function firstWeek(g){
+function firstWeek(g,clients=false,rescue=false){
  const week={reviews:0,citations:0,days:[]};
  const record=()=>week.days.push({cash:g.p.money,missed:g.mortgage()?.missed??null});
  record();
+ if(clients){
+  assert(g.livingSubscribe(2).ok);
+  signClients(g);
+  week.clients=g.s.coverage.active.length;
+ }
+ if(rescue)Object.assign(week,{jobs:0,jobNet:0});
  for(let hour=1;hour<=6*DAY/60;hour++){
   g.tick(60);
   if(!g.propertyOwned()||g.s.busted){week.stoppedAtHour=hour;break;}
   civilianWork(g,week);
+  if(rescue&&g.mortgage()?.missed&&g.livingWorkReady()){
+   week.firstMiss??=hour;
+   const beforeJob=week.jobNet;
+   settleOffer(g,week);
+   if(week.jobNet>beforeJob)g=new Game(JSON.parse(JSON.stringify(g.s)));
+  }
   if(hour*60%DAY===0)record();
  }
  return week;
@@ -114,7 +144,7 @@ function mixed(snapshot,contracts){
  let g=new Game(JSON.parse(snapshot));
  const start=g.clock.min,elapsed=()=>(g.clock.min-start)/60;
  const house=g.propertyForSale().find(q=>q.kind==='ownedHouse');
- const {down,payment}=mortgageQuote(house.price);
+ const {down,payment}=propertyCosts(g,house,true,term).quote;
  const result={seed:g.s.seed,contracts,reviews:0,citations:0,jobs:0,jobNet:0,moves:0,
   cashReady:null,creditReady:null,longestGap:0,purchase:null};
  for(const topic in planTopics)assert.match(managePlans(g,'plan-publish',{topic,price:5,title:planTopics[topic]+' checklist',
@@ -127,14 +157,8 @@ function mixed(snapshot,contracts){
   const l=g.s.living;
   if(l.housing==='street'||g.s.busted){result.stopped=elapsed();break;}
   civilianWork(g,result);
-  if(contracts&&elapsed()%12===0&&g.livingWorkReady()){
-   const offer=g.s.jobs.open.find(j=>j.currency==='fiat'&&!g.advancedJob(j)&&g.jobDoable(j));
-   if(offer&&g.contractBoardAction('accept',offer.id).ok){
-    const cash=g.p.money,done=g.s.jobs.done;
-    g.completeJob(offer);
-    assert.equal(g.s.jobs.done,done+1);
-    result.jobs++;result.jobNet+=g.p.money-cash;
-   }
+  if(contracts&&elapsed()%cadence===0&&g.livingWorkReady()){
+   settleOffer(g,result);
   }
   if(g.p.money>before){
    result.longestGap=Math.max(result.longestGap,elapsed()-last);
@@ -144,7 +168,7 @@ function mixed(snapshot,contracts){
   if(g.creditScore()>=MIN_MORTGAGE_SCORE)result.creditReady??=elapsed();
   if(g.p.money>=propertyCosts(g,house).cash+payment&&g.creditScore()>=MIN_MORTGAGE_SCORE&&g.livingFullInternet()){
    const balance=g.p.money,score=g.creditScore();
-   const bought=g.propertyBuy(house.id,true);
+   const bought=g.propertyBuy(house.id,true,term);
    if(bought.ok){
     result.purchase={minute:elapsed(),balance,score};
     g=new Game(JSON.parse(JSON.stringify(g.s)));
@@ -164,10 +188,20 @@ function mixed(snapshot,contracts){
  }
  result.longestGap=Math.max(result.longestGap,(result.purchase?.minute??elapsed())-last);
  const summary={...result,fees:practiceBooks(g).income,sales:g.s.planShop.revenue,cash:g.p.money,score:g.creditScore()};
- if(week&&result.purchase)summary.week=firstWeek(g);
+ if(week&&result.purchase){
+  const branch=()=>new Game(JSON.parse(JSON.stringify(g.s)));
+  if(compareClients){
+   summary.clients=firstWeek(branch(),true);
+   summary.rescue=firstWeek(branch(),false,true);
+  }
+  summary.week=firstWeek(g);
+ }
  return summary;
 }
-const week=process.argv[2]==='--week';
+const term=process.argv[2]==='--extended'?EXTENDED_TERM:STARTER_TERM;
+const compareClients=term===EXTENDED_TERM||process.argv[2]==='--clients';
+const cadence=process.argv[2]==='--daily'?24:12;
+const week=compareClients||process.argv[2]==='--week'||cadence===24;
 const onlyContracts=week||process.argv[2]==='--contracts';
 const compare=onlyContracts||process.argv[2]==='--mixed';
 const seeds=process.argv.slice(compare?3:2);

@@ -1,3 +1,4 @@
+import {RENTAL_HOST} from "../js/living.js";
 // Real browser, real Game, disposable save slot. Never touches existing profiles.
 import { Game } from '../js/game.js';
 import { resolve as webResolve,newsHost,drawStreetArt } from '../js/web.js';
@@ -761,8 +762,45 @@ try{
   surface.style.width='390px';
   const metrics=estimate().querySelectorAll('.estimate-pair article');
   check(metrics[0].getBoundingClientRect().bottom<=metrics[1].getBoundingClientRect().top&&estimate().scrollWidth<=estimate().clientWidth+1,'M43 personal estimate fits a 390px window');
+  estimate().querySelector('.mortgage-terms [data-url]').click();
+  check(estimate().querySelector('header').textContent.includes('$151/day')&&estimate().textContent.includes('$110,242 total')&&city.p.money===beforeQuote,'M44 comparing terms changes the quote without applying');
+  estimate().style.fontSize='21px';
+  check(estimate().scrollWidth<=estimate().clientWidth+1,'M44 enlarged quote text fits a narrow window');
   app.content.querySelector('[data-action="logout"]').click();app.back();
   check(!estimate(),'M43 history cannot restore a signed-out estimate');
+  {
+   const owner=Game.newGame('quill','pi');
+   owner.saveKey=Game.newSlotKey();
+   let restoredKey;
+   try{
+    owner.livingCoffee();owner.livingGarage(owner.garageListings()[0].id);
+    owner.earn(30000,'Fixture savings');owner.creditRecordUpdate('credit.review',200,{});
+    const desk=makeApps({...os,g:owner,wm:{setTitle(){}}}).find(a=>a.id==='browser');
+    mount(desk);desk.go(RENTAL_HOST,true);
+    const loanForm=[...desk.content.querySelectorAll('form[data-action="mortgageproperty"]')].find(f=>f.elements.namedItem('days').value==='600');
+    send(loanForm);
+    check(owner.mortgage()?.payment===151,'M44 rental application matches extended bank quote');
+    owner.spend(owner.p.money-100,'Fixture loss');
+    owner.clock.min=owner.mortgage().nextDue;owner.mortgageTick();
+    desk.sessions[bank]={player:true};desk.go(loans,true);
+    desk.content.parentElement.style.width='390px';
+    const bill=desk.content.querySelector('.mortgage-statement');
+    bill.style.fontSize='21px';
+    check(bill.textContent.includes('$151 overdue')&&bill.scrollWidth<=bill.clientWidth+1,'M44 enlarged mortgage deadline and controls fit 390px');
+    const payment=bill.querySelector('form');
+    payment.elements.namedItem('amount').value='50';send(payment);
+    check(desk.content.textContent.includes('$101 overdue')&&owner.p.money===50,'M44 partial payment updates the statement');
+    check(await owner.save(),'M44 owner save succeeds');
+    restoredKey=await Game.importBackup(await Game.exportBackup(owner.saveKey));
+    const copy=await Game.load(restoredKey);
+    check(copy.mortgageView().arrears===101&&copy.mortgage().graceUntil===owner.mortgage().graceUntil&&copy.p.money===50&&copy.creditScore()===owner.creditScore(),'M44 backup preserves checking, partial payment, credit and deadline');
+    copy.earn(51,'Fixture income');copy.mortgageTick();
+    check(!copy.mortgage().missed&&!copy.p.money&&owner.mortgageView().arrears===101,'M44 imported profile catches up independently');
+   }finally{
+    if(restoredKey)await Game.wipe(restoredKey);
+    await Game.wipe(owner.saveKey);
+   }
+  }
   style.remove();surface.removeAttribute('style');
   app.go('citydirectory.net/inquiries',true);
   check(!!form('pi-accept')&&!form('pi-file'),'PI anonymous offer');

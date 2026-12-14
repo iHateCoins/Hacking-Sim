@@ -9,15 +9,34 @@ export const OWNED_PROPERTIES=Object.freeze([
  {kind:'ownedFacility',name:'Computing facility',price:1500000,power:250000,servers:128}
 ]);
 const nextDay=now=>(Math.floor(now/DAY)+1)*DAY;
+export const STARTER_TERM=ECONOMIC_PROGRESSION.starterMortgageDays;
+export const EXTENDED_TERM=600;
 export const MIN_MORTGAGE_SCORE=620;
 export function mortgageQuote(price,down=Math.round(price*.2),apr=ECONOMIC_PROGRESSION.starterAPR,days=ECONOMIC_PROGRESSION.starterMortgageDays){
  const principal=price-down,r=apr/365;
  return {price,down,principal,apr,days,payment:principal<=0?0:Math.ceil(r?principal*r/(1-(1+r)**(-days)):principal/days)};
 }
+export function mortgageTerms(listing){
+ return listing.kind==='ownedHouse'?[STARTER_TERM,EXTENDED_TERM]:[STARTER_TERM];
+}
+// Match servicing's fractional interest carry and smaller final installment.
+export function scheduledTotal(quote){
+ let balance=quote.principal,carry=0,total=quote.down;
+ for(let i=0;i<quote.days&&balance>0;i++){
+  carry+=balance*quote.apr/365;
+  const interest=Math.floor(carry);
+  carry-=interest;
+  balance+=interest;
+  const paid=Math.min(balance,quote.payment);
+  balance-=paid;
+  total+=paid;
+ }
+ return total;
+}
 // Use the same move-in costs for the authenticated bank estimate and sale.
-export function propertyCosts(g,listing,finance=true){
+export function propertyCosts(g,listing,finance=true,days=STARTER_TERM){
  const l=g.s.living;
- const quote=mortgageQuote(listing.price,finance?Math.round(listing.price*.2):listing.price);
+ const quote=mortgageQuote(listing.price,finance?Math.round(listing.price*.2):listing.price,undefined,days);
  const arrears=(l.rentArrears||0)+(l.netArrears||0);
  const utilities=g.utilityMoveCost?.()||0;
  const equity=l.owned?l.owned.price-(g.mortgage()?.balance||0):0;
@@ -32,12 +51,13 @@ export const propertyMethods={
  propertyOwned(){return this.s.living.owned||null;},
  mortgage(){return this.s.fin.mortgage?.status==='active'?this.s.fin.mortgage:null;},
  mortgageView(){const owned=this.propertyOwned(),m=this.mortgage();return owned?{name:owned.name,price:owned.price,equity:Math.max(0,owned.price-(m?.balance||0)),balance:m?.balance||0,payment:m?.payment||0,arrears:m?Math.min(m.balance,Math.max(0,m.missed*m.payment-(m.arrearsPaid||0))):0,next:m?.nextDue??null,grace:m?.graceUntil??null}:null;},
- propertyBuy(id,finance=false){
+ propertyBuy(id,finance=false,days=STARTER_TERM){
    const l=this.s.living,q=this.propertyForSale().find(x=>x.id===id),previous=l.owned,oldLoan=this.mortgage();
    if(!l.m25Start||this.s.busted||!this.livingFullInternet()||l.housing==='street'||!q||previous?.id===q.id)return {err:'Connect from a property and choose a different available property.'};
    if(this.homeNet.machines.length-2>q.servers||this.livingEquipmentWatts()>q.power||(previous?.racks||0)>Math.ceil(q.servers/8))return {err:'The property cannot accommodate your equipment.'};
    const seller=this.world.sim.people[q.owner],bank=this.world.sim.orgs[this.p.bank];
-   const {quote,arrears,equity,shortfall}=propertyCosts(this,q,finance);
+   if(finance&&!mortgageTerms(q).includes(days))return {err:'Choose an available mortgage term.'};
+   const {quote,arrears,equity,shortfall}=propertyCosts(this,q,finance,days);
    const oldBank=oldLoan&&this.world.sim.orgs[oldLoan.bank];
    if(!seller?.accChk||!this.acct(seller.accChk)||equity<0||shortfall>0||oldLoan&&!this.acct(oldBank?.accOp))return {err:'Insufficient funds, equity or seller/lender unavailable.'};
    let lendingScore=null;
