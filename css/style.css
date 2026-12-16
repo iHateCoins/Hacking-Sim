@@ -1320,7 +1320,7 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .keyboard-open.short-viewport :is(#start-apps,#start-options):not([hidden]){min-height:96px}
 :root[data-ui-contrast=high] :is(#start-menu,.window-options,#taskbar,.win.active .win-bar){background:#060b12;border-color:white}
 
-/* ---------- Window switcher (Ctrl+Tab) ---------- */
+/* ---------- Window switcher (Alt+`) ---------- */
 #window-switcher{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100001;width:min(360px,calc(100vw - 24px));max-height:min(70dvh,560px);display:flex;flex-direction:column;border:1px solid #ffffff30;border-radius:14px;background:linear-gradient(126deg,#243449fa,#101c2bfc 80%);box-shadow:0 18px 52px #0007,0 3px 10px #0003;color:#eef5ff;font:13px var(--ui-font);padding:6px}
 #window-switcher[hidden]{display:none}
 #window-switcher .ws-list{display:flex;flex-direction:column;gap:2px;overflow:auto;padding:2px}

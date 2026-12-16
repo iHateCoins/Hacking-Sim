@@ -934,7 +934,7 @@ wsList.className = 'ws-list';
 wsList.setAttribute('role', 'listbox');
 const wsFoot = document.createElement('div');
 wsFoot.className = 'ws-foot dim';
-wsFoot.textContent = 'Ctrl+Tab or Alt+` to switch · Enter to open · Esc to cancel';
+wsFoot.textContent = 'Alt+` or Ctrl+Tab to switch · Enter to open · Esc to cancel';
 switcher.append(wsList, wsFoot);
 $('os').appendChild(switcher);
 function wsRender() {
@@ -968,14 +968,29 @@ function wsRender() {
   const sel = wsList.querySelector('.sel');
   if (sel) { sel.scrollIntoView({ block: 'nearest' }); if (!wsList.contains(document.activeElement)) sel.focus({ preventScroll: true }); }
 }
-function wsCycle(dir) { ws.advance(dir); wsRender(); }
-function wsCommit() { ws.commit(); wsRender(); }
+let wsReturnFocus = null;
+function wsOpen(dir) {
+  if (ws.isOpen) return false;
+  wsReturnFocus = document.activeElement;
+  if (!ws.open(dir)) { wsReturnFocus = null; return false; }
+  wsRender();
+  return true;
+}
+function wsCycle(dir) {
+  if (ws.isOpen) { ws.advance(dir); wsRender(); }
+  else wsOpen(dir);
+}
+function wsCommit() { ws.commit(); wsReturnFocus = null; wsRender(); }
 function wsCancel() {
   const focusInside = !switcher.hidden && switcher.contains(document.activeElement);
-  ws.cancel(); wsRender();
-  if (focusInside && wm.active) wm.focus(wm.active, false);
+  const returnFocus = wsReturnFocus;
+  ws.cancel(); wsReturnFocus = null; wsRender();
+  if (focusInside) {
+    if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true });
+    else if (wm.active) wm.focus(wm.active, false);
+  }
 }
-function wsReset() { ws.cancel(); ws.index = 0; if (!switcher.hidden) switcher.hidden = true; }
+function wsReset() { ws.cancel(); ws.index = 0; wsReturnFocus = null; if (!switcher.hidden) switcher.hidden = true; }
 switcher.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wsCancel(); }
   else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); wsCommit(); }
@@ -986,7 +1001,7 @@ switcher.addEventListener('keydown', e => {
 const wsButton = $('switchwindows');
 if (wsButton) wsButton.addEventListener('click', () => {
   if (mode !== 'play' || !g) return;
-  if (ws.isOpen) wsCancel(); else { ws.open(1); wsRender(); }
+  if (ws.isOpen) wsCancel(); else wsOpen(1);
 });
 const isTypingTarget = el => !!el && typeof el.matches === 'function' && el.matches('input, textarea, select, [contenteditable="true"]');
 function wsShortcut(e) {
