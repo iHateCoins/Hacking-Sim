@@ -4,6 +4,17 @@
 
 The browser tab count opens a searchable list of open tabs, recently closed tabs and the current tab’s history. Reopening resolves addresses with the current session. Up to eight closed tabs stay in memory. Ctrl-click or Command-click a page link to open a new tab. In Files, use the arrow keys to browse, F2 to rename and Escape to cancel. Creation, rename, copy, move and upload fields stay inside the window.
 
+## Collaborative development — branch authority
+
+This standing owner-approved workflow supersedes conflicting instructions about direct development on main or publication in historical handoffs below. It does not change the active milestone, release boundary, or game design requirements.
+
+- `main` is the authoritative reviewed branch. `DeepSeekDev` is the integration candidate branch for DeepSeek/Cline development. Check the current branch and working tree before editing.
+- DeepSeek works in the owner's local checkout of `DeepSeekDev`; it may edit project files, run tests, and create local commits. Do not push, pull, fetch, use GitHub credentials, open or merge remote pull requests, switch to main, or change remotes. The owner handles remote synchronization and publication. Never force-push, reset away owner work, or modify repository security settings.
+- Loren and ChatGPT establish milestone requirements and acceptance criteria. DeepSeek implements authorized scope and reports exact local commit IDs, changes, design decisions, tests actually completed, failures, limitations, and remaining work. Continue routine decisions within scope; escalate material changes.
+- Loren manually pushes candidate commits to GitHub. ChatGPT independently reviews the actual diff and available CI evidence; DeepSeek investigates and remedies valid findings locally. Loren alone authorizes and performs integration into main.
+- Before each new assignment, the owner synchronizes the development checkout with approved main and confirms the baseline. Preserve unmerged work; do not silently discard or bundle unrelated changes.
+- Keep existing immersion, architecture, safety and regression requirements. Do not weaken tests, bypass failures, or change CI/release workflows without explicit owner approval. Distinguish synthetic browser checks from real manual playtesting. M44 alpha freeze remains active unless the owner explicitly authorizes an exception.
+
 ## Current release boundary
 
 During review, keep changes focused on defects, reliability, comprehension and balance. Record manual results only when observed. Follow the owner’s request to compare game engines as well as web-based approaches after M44. Do not presume Electron, a rewrite or a separate PC branch.

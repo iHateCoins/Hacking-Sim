@@ -1320,6 +1320,27 @@ button.net-row { cursor:pointer; border-radius:6px; } button.net-row:hover:not(:
 .keyboard-open.short-viewport :is(#start-apps,#start-options):not([hidden]){min-height:96px}
 :root[data-ui-contrast=high] :is(#start-menu,.window-options,#taskbar,.win.active .win-bar){background:#060b12;border-color:white}
 
+/* ---------- Window switcher (Alt+`) ---------- */
+#window-switcher{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100001;width:min(360px,calc(100vw - 24px));max-height:min(70dvh,560px);display:flex;flex-direction:column;border:1px solid #ffffff30;border-radius:14px;background:linear-gradient(126deg,#243449fa,#101c2bfc 80%);box-shadow:0 18px 52px #0007,0 3px 10px #0003;color:#eef5ff;font:13px var(--ui-font);padding:6px}
+#window-switcher[hidden]{display:none}
+#window-switcher .ws-list{display:flex;flex-direction:column;gap:2px;overflow:auto;padding:2px}
+#window-switcher .ws-item{display:flex;align-items:center;gap:12px;border:0;border-radius:8px;padding:10px 12px;font:inherit;color:inherit;background:none;text-align:left;cursor:pointer}
+#window-switcher .ws-item:is(:hover,:focus-visible){background:#ffffff18;outline:none}
+#window-switcher .ws-item.sel{background:#ffffff18;outline:2px solid var(--cyan);outline-offset:-2px}
+#window-switcher .ws-glyph{width:22px;height:22px;flex:none;display:grid;place-items:center}
+#window-switcher .ws-glyph svg{width:22px;height:22px}
+#window-switcher .ws-title{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#window-switcher .ws-state{flex:none}
+#window-switcher .ws-item.min .ws-title{opacity:.6}
+#window-switcher .ws-foot{padding:7px 12px 9px;border-top:1px solid #fff2;margin-top:4px}
+:root[data-ui-contrast=high] #window-switcher{background:#060b12;border-color:white}
+
+/* ---------- Taskbar window switcher button ---------- */
+#switchwindows{width:40px;height:36px;border:1px solid transparent;border-radius:8px;background:transparent;flex:none;display:grid;place-items:center;cursor:pointer}
+#switchwindows svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2.2;display:block;margin:auto}
+#switchwindows:hover{background:#a4caff22}
+@media (max-width:700px), (pointer: coarse) and (max-width:1100px) and (max-height:600px){#switchwindows{width:36px}}
+
 /* Browser navigation stays reachable even when the tab strip overflows. */
 .browser-app { position:relative; container-type:inline-size; }
 .web-strip { display:flex; align-items:center; gap:5px; padding:4px 7px; border-bottom:1px solid var(--line); background:var(--glass); flex:none; }

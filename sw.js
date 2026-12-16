@@ -1,7 +1,7 @@
 // M26 verified development release; all eight regression jobs passed at 175793b.
 // Bad Connection native offline shell. Deployment stamps RELEASE for every shell update.
 importScripts('./model-cache.js');
-const RELEASE='v15-native-016';
+const RELEASE='v15-native-017';
 const ROOT=new URL(self.registration.scope);
 const PREFIX='greyline-shell:'+ROOT.href+':';
 const CACHE=PREFIX+RELEASE;
@@ -127,6 +127,7 @@ const FILES=[
   "js/visual-program.js",
   "js/web-hosting.js",
   "js/web.js",
+  "js/window-switcher.js",
   "js/wm.js",
   "js/world.js",
   "js/world-events.js",

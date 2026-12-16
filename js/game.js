@@ -461,6 +461,9 @@ export class Game {
     if (this.s.mail.length > 40) this.s.mail.length = 40;
   }
   unread() { return this.s.mail.filter(m => !m.read).length; }
+  // Combined unread across the system inbox and the player's personal mailbox.
+  // Keeps the terminal welcome, the status bar and the Mail badge in agreement.
+  unreadInbox() { return this.unread() + (this.p.mail || []).filter(m => !m.read).length; }
 }
 
 

@@ -26,6 +26,7 @@ import {desktopLayout,setDesktopPin,addWebsiteShortcut,removeWebsiteShortcut} fr
 import {newsHost,POS_WIKI_HOST} from './web.js';
 import {UNDERGROUND} from './underground.js';
 import { WindowManager } from './wm.js';
+import { WindowSwitcher } from './window-switcher.js';
 import {openApplicationWindow,syncApplicationShortcuts} from './program-window.js';
 import { makeApps, makeExplorer, makeNotepad, GLYPHS } from './apps.js';
 import { downloadSessionFile, uploadSessionFile, sessionLive, explorerError, readSessionNode, localFileSession } from './file-access.js';
@@ -425,7 +426,7 @@ function status() {
   $('trace').hidden = !tr;
   $('s-trace').style.width = sh ? Math.min(100, sh.trace) + '%' : '0';
   $('s-trace-n').textContent = sh ? Math.floor(sh.trace) + '%' : '0%';
-  const u = g.unread()+(g.p.mail||[]).filter(m=>!m.read).length;
+  const u = g.unreadInbox();
   $('s-mail').textContent = u ? `${u} new` : 'none';
   $('mailstat').classList.toggle('new', u > 0);
   const mi = document.querySelector('.icon[data-app="mail"]');
@@ -546,7 +547,7 @@ function welcome(entry, fresh) {
   const t = entry.term;
   t.out('');
   t.out(fresh ? `Welcome, ${g.p.user}.` : `Welcome back, ${g.p.user}.`, 'ok');
-  t.out(`Network · ${connectionLabel()}   Mail · ${g.unread()} unread`);
+  t.out(`Network · ${connectionLabel()}   Balance · $${g.p.money.toLocaleString('en-US')}   Mail · ${g.unreadInbox()} unread`);
   if (g.s.busted) t.out('This profile has ended. Use Start > Log out to create a new world without deleting this one.', 'warn');
   const intro=introGuidance(g);
   if(intro.automatic){t.out(intro.text,'dim');t.out('Type "tutorial" for help, "tutorial skip" to disable introductory guidance.','dim');}
@@ -657,6 +658,7 @@ async function saveCurrent() {
 function enterDesktop(game, fresh) {
   clearBackup();
   greyClipboard.clear();
+  wsReset();
   g = game; g.showExactHeat=presentation.heat==='on'; mode = 'play';noticePresenter=new NoticePresenter(g,performance.now());mailToastPresenter=new MailToastPresenter(g);noticeKey='';playSound('startup');
   g.resourceWindows=()=>Object.values(wm.wins).filter(w=>w.open).map(w=>({id:w.app.id,name:w.app.title,kind:w.app.resourceKind||(w.app.id.startsWith('term')?'terminal':w.app.id)}));
   dismissTouchInput($('login'));
@@ -917,6 +919,111 @@ document.addEventListener('pointerdown', e => {
   if(!$('network-flyout').hidden&&!$('network-flyout').contains(e.target)&&!$('network-tray').contains(e.target))showNetwork(false);
   if (!$('start-menu').hidden && !$('start-menu').contains(e.target) && !$('start-button').contains(e.target)) setStart(false);
 });
+// ---- Window switcher and keyboard window management ----
+// Reachable by mouse/touch (the taskbar switcher button), by a browser-capturable
+// shortcut (Alt+`), and by Ctrl+Tab / Alt+Tab in standalone or packaged shells
+// (a regular browser tab may reserve Ctrl+Tab, and the OS reserves Alt+Tab).
+const ws = new WindowSwitcher(wm);
+const switcher = document.createElement('section');
+switcher.id = 'window-switcher';
+switcher.hidden = true;
+switcher.setAttribute('role', 'dialog');
+switcher.setAttribute('aria-label', 'Window switcher');
+const wsList = document.createElement('div');
+wsList.className = 'ws-list';
+wsList.setAttribute('role', 'listbox');
+const wsFoot = document.createElement('div');
+wsFoot.className = 'ws-foot dim';
+wsFoot.textContent = 'Alt+` or Ctrl+Tab to switch · Enter to open · Esc to cancel';
+switcher.append(wsList, wsFoot);
+$('os').appendChild(switcher);
+function wsRender() {
+  const wins = ws.windows();
+  if (!wins.length || !ws.isOpen) { switcher.hidden = true; return; }
+  switcher.hidden = false;
+  wsList.textContent = '';
+  wins.forEach((win, i) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'ws-item' + (i === ws.index ? ' sel' : '') + (win.min ? ' min' : '');
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(i === ws.index));
+    item.dataset.app = win.app.id;
+    const glyph = document.createElement('span');
+    glyph.className = 'ws-glyph';
+    glyph.innerHTML = win.app.glyph || '';
+    const title = document.createElement('span');
+    title.className = 'ws-title';
+    title.textContent = win.title.textContent;
+    item.append(glyph, title);
+    if (win.min) { const state = document.createElement('span'); state.className = 'ws-state dim'; state.textContent = 'Minimized'; item.append(state); }
+    item.addEventListener('click', () => { ws.select(i); ws.commit(); wsRender(); });
+    item.addEventListener('mouseenter', () => {
+      if (ws.index === i) return;
+      ws.select(i);
+      for (const b of wsList.children) { b.classList.toggle('sel', b === item); b.setAttribute('aria-selected', String(b === item)); }
+    });
+    wsList.appendChild(item);
+  });
+  const sel = wsList.querySelector('.sel');
+  if (sel) { sel.scrollIntoView({ block: 'nearest' }); if (!wsList.contains(document.activeElement)) sel.focus({ preventScroll: true }); }
+}
+let wsReturnFocus = null;
+function wsOpen(dir) {
+  if (ws.isOpen) return false;
+  wsReturnFocus = document.activeElement;
+  if (!ws.open(dir)) { wsReturnFocus = null; return false; }
+  wsRender();
+  return true;
+}
+function wsCycle(dir) {
+  if (ws.isOpen) { ws.advance(dir); wsRender(); }
+  else wsOpen(dir);
+}
+function wsCommit() { ws.commit(); wsReturnFocus = null; wsRender(); }
+function wsCancel() {
+  const focusInside = !switcher.hidden && switcher.contains(document.activeElement);
+  const returnFocus = wsReturnFocus;
+  ws.cancel(); wsReturnFocus = null; wsRender();
+  if (focusInside) {
+    if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true });
+    else if (wm.active) wm.focus(wm.active, false);
+  }
+}
+function wsReset() { ws.cancel(); ws.index = 0; wsReturnFocus = null; if (!switcher.hidden) switcher.hidden = true; }
+switcher.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wsCancel(); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); wsCommit(); }
+  else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); wsCycle(e.shiftKey ? -1 : 1); }
+  else if (['ArrowDown', 'ArrowRight'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); wsCycle(1); }
+  else if (['ArrowUp', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); wsCycle(-1); }
+});
+const wsButton = $('switchwindows');
+if (wsButton) wsButton.addEventListener('click', () => {
+  if (mode !== 'play' || !g) return;
+  if (ws.isOpen) wsCancel(); else wsOpen(1);
+});
+const isTypingTarget = el => !!el && typeof el.matches === 'function' && el.matches('input, textarea, select, [contenteditable="true"]');
+function wsShortcut(e) {
+  if (e.key === 'Tab' && (e.ctrlKey || e.altKey) && !e.metaKey) return e.shiftKey ? -1 : 1;
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'Backquote' || e.key === '`')) return e.shiftKey ? -1 : 1;
+  return 0;
+}
+document.addEventListener('keydown', e => {
+  if (mode !== 'play' || !g) return;
+  if (e.key === 'Escape' && !switcher.hidden) { e.preventDefault(); wsCancel(); return; }
+  const dir = wsShortcut(e);
+  if (dir) { e.preventDefault(); wsCycle(dir); return; }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !isTypingTarget(e.target)) {
+    const win = wm.wins[wm.active];
+    if (win && win.open && !win.min && !wm.mobile.matches) {
+      e.preventDefault();
+      wm.arrange(win, { ArrowUp: 'max', ArrowDown: 'restore', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]);
+    }
+  }
+});
+
+
 document.addEventListener('keydown', e => {
   if(e.key==='Escape'&&!$('sound-panel').hidden){setSoundPanel(false);$('sound-tray').focus();return;}
   if(e.key==='Escape'&&!$('calendar-panel').hidden){setCalendar(false);$('clock').focus();return;}

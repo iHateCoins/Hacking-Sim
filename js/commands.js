@@ -677,11 +677,16 @@ export const COMMANDS = {
       }
       const groups = { files: 'Files', system: 'System', net: 'Network & hacking', game: 'Work' };
       for (const [k, title] of Object.entries(groups)) {
+        const rows = Object.entries(COMMANDS).filter(([name, cmd]) =>
+          cmd.group === k &&
+          commandAvailable(ctx.g, ctx.sh?.sess, name) &&
+          !(cmd.item && !ctx.g.hasItem(cmd.item)) &&
+          !(ctx.sh?.sess.kind === 'file' && !cmd.file) &&
+          !(name === 'explorer' && ctx.sh && explorerError(ctx.g, ctx.sh.sess))
+        );
+        if (!rows.length) continue;
         ctx.out(`\n${title}`, 'accent');
-        for (const [name, cmd] of Object.entries(COMMANDS)) {
-          if (cmd.group !== k || !commandAvailable(ctx.g,ctx.sh?.sess,name) || (cmd.item && !ctx.g.hasItem(cmd.item))||(ctx.sh?.sess.kind==='file'&&!cmd.file)||(name==='explorer'&&ctx.sh&&explorerError(ctx.g,ctx.sh.sess))) continue;
-          ctx.out('  '+name+' — '+cmd.help);
-        }
+        for (const [name, cmd] of rows) ctx.out('  '+name+' — '+cmd.help);
       }
       const custom=installedCommands(ctx.g,ctx.sh?.sess).filter(x=>!Object.hasOwn(COMMANDS,x.name));
       if(custom.length){ctx.out('\nInstalled commands','accent');for(const x of custom)ctx.out('  '+x.name+' · revision '+x.revision);}

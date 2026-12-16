@@ -303,6 +303,38 @@ try{
    await until("document.getElementById('sound-level').textContent==='55%'&&document.getElementById('sound-tray').classList.contains('muted')");
    await evaluate("document.getElementById('sound-close').click();true");
    await until("document.getElementById('sound-panel').hidden");
+   // M44: real desktop window switcher — browser-compatible Alt+Backquote shortcut,
+   // Tab cycling, Escape cancel focus restoration and Enter commit.
+   await evaluate(`(async()=>{
+     const switcher=document.getElementById('window-switcher');
+     const isOpen=()=>!switcher.hidden;
+     const items=()=>[...switcher.querySelectorAll('.ws-item')];
+     const backquote=String.fromCharCode(96);
+     document.querySelector('#icons .icon[data-app=notepad]').click();
+     await Promise.resolve();
+     const termInput=document.querySelector('.termwrap input.cmd');
+     termInput.focus();
+     termInput.dispatchEvent(new KeyboardEvent('keydown',{key:backquote,code:'Backquote',altKey:true,bubbles:true,cancelable:true}));
+     if(!isOpen())throw Error('Switcher did not open with Alt+Backquote');
+     if(items().length<2)throw Error('Expected at least two open windows in the switcher');
+     if(!switcher.contains(document.activeElement)||!document.activeElement.classList.contains('ws-item'))throw Error('Switcher did not focus a window entry');
+     const beforeSel=switcher.querySelector('.ws-item.sel')?.dataset.app;
+     switcher.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+     const afterSel=switcher.querySelector('.ws-item.sel')?.dataset.app;
+     if(!beforeSel||!afterSel||beforeSel===afterSel)throw Error('Switcher Tab did not advance the highlight');
+     switcher.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+     if(isOpen())throw Error('Switcher did not close on Escape');
+     if(document.activeElement!==termInput)throw Error('Focus did not return to the terminal input on cancel');
+     termInput.dispatchEvent(new KeyboardEvent('keydown',{key:backquote,code:'Backquote',altKey:true,bubbles:true,cancelable:true}));
+     if(!isOpen())throw Error('Switcher did not reopen');
+     const activeBefore=document.querySelector('.win.active')?.getAttribute('aria-label');
+     switcher.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+     if(isOpen())throw Error('Switcher did not close on Enter');
+     const activeAfter=document.querySelector('.win.active')?.getAttribute('aria-label');
+     if(!activeAfter||activeAfter===activeBefore)throw Error('Switcher Enter did not activate a different window');
+     return true;
+   })()`);
+   console.log('M44: real desktop window switcher open, cycle, cancel focus restoration and commit passed');
    await call('Page.reload');
    await until("document.getElementById('new-profile')?.dataset.ready==='true'&&document.getElementById('sound-volume').value==='55'&&document.getElementById('sound-muted').checked");
    console.log('M28.2: real offline shell sound tray controls and persisted preferences passed');

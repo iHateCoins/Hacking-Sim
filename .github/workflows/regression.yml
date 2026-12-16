@@ -1,6 +1,8 @@
 name: Greyline regression
 on:
   workflow_call:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       endurance:
@@ -14,7 +16,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/m21.7' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.05') || contains(github.event.head_commit.message, 'M20.5.11')
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/m21.7' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'M20.5.05') || contains(github.event.head_commit.message, 'M20.5.11')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

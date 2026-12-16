@@ -14,6 +14,7 @@ import { COMMANDS } from '../js/commands.js';
 import { SYSTEM_GROUPS, SYSTEM_INSTRUCTIONS } from '../js/program-library.js';
 import { renderProgramInterface } from '../js/program-interface.js';
 import { el,WindowManager } from '../js/wm.js';
+import { WindowSwitcher } from '../js/window-switcher.js';
 import { packageProgram,readExecutable,startExecutable } from '../js/program-package.js';
 import { saveAppPreferences,appPreferences,setAppShortcut,appShortcuts } from '../js/program-app-settings.js';
 
@@ -49,6 +50,7 @@ try{
  shortcuts[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
  check(document.activeElement===shortcuts[1]&&shortcuts[1].classList.contains('sel'),'M27 desktop icon arrow navigation');
  const one=compactWM.open('one'),two=compactWM.open('two');
+ check(compactWM.mruWindows().map(w=>w.app.id).join(',')==='two,one','Window manager lists open windows most-recently-focused first');
  check(one.w.inert&&!two.w.inert&&one.w.getAttribute('aria-hidden')==='true','Compact background windows are inaccessible');
  const taskOne=testTasks.querySelector('[data-task=one]');taskOne.click();
  check(!one.w.inert&&two.w.inert&&compactWM.active==='one','Taskbar switches active compact window');
@@ -78,6 +80,24 @@ try{
  tile('ArrowUp');check(one.max&&!one.w.dataset.snap,'Maximize suspends tiling');
  tile('ArrowDown');check(!one.max&&!one.w.dataset.snap&&JSON.stringify(one.rect)===originalBounds,'Restore keeps floating geometry');
  testDesk.remove();testIcons.remove();testTasks.remove();
+ {
+   const swDesk=el('div'),swIcons=el('div'),swTasks=el('div');fixture.append(swDesk,swIcons,swTasks);
+   const swWM=new WindowManager({desk:swDesk,icons:swIcons,tasks:swTasks});swWM.mobile={matches:false};swWM.saved={};swWM.persist=()=>{};
+   for(const id of ['a','b','c'])swWM.define({id,title:id,glyph:'',mount(){}});
+   swWM.open('a');swWM.open('b');swWM.open('c');
+   const sw=new WindowSwitcher(swWM);
+   check(sw.windows().map(w=>w.app.id).join(',')==='c,b,a','window switcher orders windows most-recently-focused first');
+   check(sw.open(1)&&sw.index===1&&sw.highlighted().app.id==='b','window switcher opens highlighting the next window');
+   check(sw.advance(1)&&sw.index===2&&sw.highlighted().app.id==='a','window switcher advances forward');
+   check(sw.advance(1)&&sw.index===0&&sw.highlighted().app.id==='c','window switcher wraps forward');
+   check(sw.advance(-1)&&sw.index===2&&sw.highlighted().app.id==='a','window switcher advances backward');
+   sw.cancel();check(!sw.isOpen&&swWM.active==='c','window switcher cancel leaves the active window untouched');
+   check(sw.open(-1)&&sw.index===2&&sw.highlighted().app.id==='a','reverse shortcut opens highlighting the least recent window');
+   const committed=sw.commit();check(!sw.isOpen&&committed?.app.id==='a'&&swWM.active==='a','window switcher commit activates the highlighted window');
+   sw.select(2);check(sw.index===2&&sw.highlighted().app.id==='b','window switcher select chooses the requested entry');
+   sw.select(99);check(sw.index===2,'window switcher select clamps to the last entry');
+   swDesk.remove();swIcons.remove();swTasks.remove();
+ }
  g=Game.newGame('m17test','m17-browser');
  const existing=await Game.listSaves();
  key=Game.newSlotKey();g.saveKey=key;
