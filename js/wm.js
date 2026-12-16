@@ -350,6 +350,12 @@ export class WindowManager {
     return Object.values(this.wins).filter(w => w.open && !w.min).sort((a, b) => b.w.style.zIndex - a.w.style.zIndex)[0];
   }
 
+  // Open windows ordered most-recently-focused first, for the window switcher.
+  mruWindows() {
+    return Object.values(this.wins).filter(w => w.open)
+      .sort((a, b) => Number(b.w.style.zIndex || 0) - Number(a.w.style.zIndex || 0));
+  }
+
   minimize(id) {
     const win = this.wins[id];
     dismissTouchInput(win.w);

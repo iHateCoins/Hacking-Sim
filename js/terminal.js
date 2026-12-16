@@ -37,9 +37,9 @@ export class Terminal {
     if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); this.clear(); return; }
     if (this.busy) { if (e.key !== 'Tab') return; e.preventDefault(); return; }
     if (e.key === 'Enter') { e.preventDefault(); this.submit(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); this.histMove(-1); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); this.histMove(1); }
-    else if (e.key === 'Tab') { e.preventDefault(); this.tab(); }
+    else if (e.key === 'ArrowUp' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); this.histMove(-1); }
+    else if (e.key === 'ArrowDown' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); this.histMove(1); }
+    else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); this.tab(); }
   }
 
   submit() {

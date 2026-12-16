@@ -10,7 +10,7 @@
 
 globalThis.localStorage = { _d: {}, getItem(k) { return this._d[k] ?? null; }, setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } };
 
-const R = new URL('../js/', import.meta.url).pathname;
+const R = new URL('../js/', import.meta.url);
 const { Game } = await import(R + 'game.js');
 const W = await import(R + 'world.js');
 const { getNode } = await import(R + 'fs.js');
@@ -93,7 +93,7 @@ if(mode!=='seed'){
 
 // 9: ping has no ctx.ctx typo (source scan)
 {
-  const src = await (await import('node:fs/promises')).readFile(R + 'commands.js', 'utf8');
+  const src = await (await import('node:fs/promises')).readFile(new URL('commands.js', R), 'utf8');
   check('9: no ctx.ctx typo', !src.includes('ctx.ctx'));
 }
 
